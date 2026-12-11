@@ -1311,14 +1311,14 @@ export const EVENT_DEFS = [
     effect: 'Any 1 player may equip the Berserker or Monk class.',
   },
   {
-    id: 'gift_wrap',
-    name: 'Gift Wrap',
+    id: 'gift',
+    name: 'Gift',
     cardType: 'event',
     copies: 1,
-    img: 'assets/events/gift_wrap.webp',
+    img: 'assets/events/gift.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Place your equipment or 1 held treasure card on top of the treasure pile.',
+    effect: "Place your equipment or 1 held treasure card in another player's hand.",
   },
   {
     id: 'trailblaze',

@@ -1622,24 +1622,86 @@ function resolveEventCard(state, card, mode) {
     return;
   }
 
-  if (id === 'gift_wrap') {
-    const opts = [];
-    if (leader.equipment) opts.push({ id: 'equip', label: `Wrap ${leader.equipment.name} (Equipped)`, desc: 'Put on top of Treasure Deck.' });
-    for (const t of leader.treasureHand) {
-      opts.push({ id: `hand_${t.uid}`, label: `Wrap ${t.name} (Hand)`, desc: 'Put on top of Treasure Deck.' });
+  if (id === 'gift') {
+    const items = [];
+    if (leader.equipment) {
+      items.push({
+        key: 'equip',
+        name: leader.equipment.name,
+        kind: 'Equipped',
+        isEquip: true,
+        desc: leader.equipment.effect || 'Equipped Treasure',
+      });
     }
-    if (opts.length === 0) {
-      addLog(state, 'event', `Gift Wrap: ${leader.name} has no Equipment or Treasure.`);
+    for (const t of leader.treasureHand) {
+      items.push({
+        key: `hand_${t.uid}`,
+        name: t.name,
+        kind: t.type === 'Equipment' ? 'Hand Equipment' : 'Hand',
+        isEquip: t.type === 'Equipment',
+        desc: t.effect || 'Held Treasure',
+      });
+    }
+    if (items.length === 0) {
+      addLog(state, 'event', `Gift: ${leader.name} has no Equipment or Treasure to give.`);
       return done();
     }
+    const eligible = state.players.filter(pl => pl.index !== leader.index && pl.treasureHand.length < 2);
+    if (eligible.length === 0) {
+      addLog(state, 'event', `Gift: All other players are already at their 2-Treasure hand limit.`);
+      return done();
+    }
+
+    if (items.length === 1) {
+      const it = items[0];
+      state.pendingPrompt = {
+        type: 'event_choice',
+        eventId: 'gift_pick_target',
+        card,
+        playerIndex: leader.index,
+        extra: { itemKey: it.key, itemName: it.name, isEquip: it.isEquip },
+        title: 'Gift — Choose Recipient',
+        subtitle: `Choose another player to place ${it.name} into their hand.`,
+        options: eligible.map(o => ({
+          id: `target_${o.index}`,
+          label: `Give to ${o.name} (${o.treasureHand.length}/2 Treasures)`,
+          desc: o.equipment ? `Equipped: ${o.equipment.name}` : 'No Equipment',
+        })),
+      };
+      return;
+    }
+
+    if (eligible.length === 1) {
+      const rec = eligible[0];
+      state.pendingPrompt = {
+        type: 'event_choice',
+        eventId: 'gift_direct',
+        card,
+        playerIndex: leader.index,
+        extra: { targetIdx: rec.index },
+        title: `Gift — Give to ${rec.name}`,
+        subtitle: `Choose your Equipment or 1 held Treasure to place in ${rec.name}'s hand.`,
+        options: items.map(it => ({
+          id: it.key,
+          label: `Give ${it.name} (${it.kind}) → ${rec.name}`,
+          desc: it.desc,
+        })),
+      };
+      return;
+    }
+
     state.pendingPrompt = {
       type: 'event_choice',
-      eventId: id,
+      eventId: 'gift_pick_item',
       card,
       playerIndex: leader.index,
-      title: 'Gift Wrap',
-      subtitle: 'Place your Equipment or 1 held Treasure on top of the Treasure pile.',
-      options: opts,
+      title: 'Gift — Choose Treasure to Give',
+      subtitle: "Choose your Equipment or 1 held Treasure to place in another player's hand.",
+      options: items.map(it => ({
+        id: it.key,
+        label: `Give ${it.name} (${it.kind})`,
+        desc: it.desc,
+      })),
     };
     return;
   }
@@ -2146,19 +2208,71 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       } else {
         addLog(state, 'event', 'Wingman: Maiden Deck is empty.');
       }
-    } else if (eventId === 'gift_wrap') {
-      if (optionId === 'equip' && p.equipment) {
-        const eq = p.equipment;
-        p.equipment = null;
-        if (eq.id !== 'living_weapon_equip') state.treasureDeck.push(eq);
-        addLog(state, 'event', `Gift Wrap: ${p.name} places ${eq.name} on top of Treasure Deck.`);
-      } else if (optionId.startsWith('hand_')) {
-        const uid = optionId.replace('hand_', '');
-        const idx = p.treasureHand.findIndex(t => t.uid === uid);
-        if (idx >= 0) {
-          const [t] = p.treasureHand.splice(idx, 1);
-          state.treasureDeck.push(t);
-          addLog(state, 'event', `Gift Wrap: ${p.name} places a Treasure on top of Treasure Deck.`);
+    } else if (eventId === 'gift_pick_item') {
+      const eligible = state.players.filter(pl => pl.index !== p.index && pl.treasureHand.length < 2);
+      const chosenEquip = optionId === 'equip' ? p.equipment : null;
+      const chosenHand = optionId.startsWith('hand_')
+        ? p.treasureHand.find(t => t.uid === optionId.replace('hand_', ''))
+        : null;
+      const itemObj = chosenEquip || chosenHand;
+      if (itemObj && eligible.length > 0) {
+        state.pendingPrompt = {
+          type: 'event_choice',
+          eventId: 'gift_pick_target',
+          card,
+          playerIndex: p.index,
+          extra: {
+            itemKey: optionId,
+            itemName: itemObj.name,
+            isEquip: Boolean(chosenEquip || itemObj.type === 'Equipment'),
+          },
+          title: 'Gift — Choose Recipient',
+          subtitle: `Choose another player to place ${itemObj.name} into their hand.`,
+          options: eligible.map(o => ({
+            id: `target_${o.index}`,
+            label: `Give to ${o.name} (${o.treasureHand.length}/2 Treasures)`,
+            desc: o.equipment ? `Equipped: ${o.equipment.name}` : 'No Equipment',
+          })),
+        };
+        return true;
+      }
+    } else if (eventId === 'gift_pick_target' && optionId.startsWith('target_')) {
+      const targetIdx = Number(optionId.split('_')[1]);
+      const recipient = state.players[targetIdx];
+      const itemKey = extra?.itemKey || '';
+      if (recipient && recipient.index !== p.index && recipient.treasureHand.length < 2) {
+        if (itemKey === 'equip' && p.equipment) {
+          const eq = p.equipment;
+          p.equipment = null;
+          recipient.treasureHand.push(eq);
+          addLog(state, 'event', `Gift: ${p.name} places ${eq.name} into ${recipient.name}'s hand!`);
+        } else if (itemKey.startsWith('hand_')) {
+          const uid = itemKey.replace('hand_', '');
+          const idx = p.treasureHand.findIndex(t => t.uid === uid);
+          if (idx >= 0) {
+            const [t] = p.treasureHand.splice(idx, 1);
+            recipient.treasureHand.push(t);
+            addLog(state, 'event', `Gift: ${p.name} places a Treasure into ${recipient.name}'s hand!`);
+          }
+        }
+      }
+    } else if (eventId === 'gift_direct') {
+      const targetIdx = extra?.targetIdx;
+      const recipient = typeof targetIdx === 'number' ? state.players[targetIdx] : null;
+      if (recipient && recipient.index !== p.index && recipient.treasureHand.length < 2) {
+        if (optionId === 'equip' && p.equipment) {
+          const eq = p.equipment;
+          p.equipment = null;
+          recipient.treasureHand.push(eq);
+          addLog(state, 'event', `Gift: ${p.name} places ${eq.name} into ${recipient.name}'s hand!`);
+        } else if (optionId.startsWith('hand_')) {
+          const uid = optionId.replace('hand_', '');
+          const idx = p.treasureHand.findIndex(t => t.uid === uid);
+          if (idx >= 0) {
+            const [t] = p.treasureHand.splice(idx, 1);
+            recipient.treasureHand.push(t);
+            addLog(state, 'event', `Gift: ${p.name} places a Treasure into ${recipient.name}'s hand!`);
+          }
         }
       }
     } else if (eventId === 'traveling_merchant_light') {

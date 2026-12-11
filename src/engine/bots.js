@@ -73,7 +73,7 @@ function evaluateCardForParty(state, card) {
       council: 1.0,
       wingman: 3.0,
       betrothal: 0.5,
-      gift_wrap: -0.5,
+      gift: 1.5,
       sirens_song: 0.5,
       spooky_graveyard: 0.5,
       dark_forest: 0.5,
@@ -804,6 +804,43 @@ function handleBotPrompt(state, botIdx) {
     }
     if (id === 'brief_respite') {
       return resolvePendingPrompt(state, 'skip', 'Cooperative play — not stealing from teammates.');
+    }
+    if (id === 'gift_pick_item' || id === 'gift_direct') {
+      // Prefer gifting a held Treasure (especially spare Equipment) instead of unequipping active gear
+      const spareEquipOpt = opts.find(
+        o => o.id.startsWith('hand_') && bot.treasureHand.find(t => `hand_${t.uid}` === o.id)?.type === 'Equipment'
+      );
+      const anyHandOpt = opts.find(o => o.id.startsWith('hand_'));
+      const pick = spareEquipOpt || anyHandOpt || opts[0];
+      return resolvePendingPrompt(
+        state,
+        pick.id,
+        spareEquipOpt
+          ? `Gifting spare Equipment (${pick.label}) to a teammate.`
+          : anyHandOpt
+          ? `Gifting held Treasure (${pick.label}) while keeping active Equipment.`
+          : `Gifting equipped item (${pick.label}).`
+      );
+    }
+    if (id === 'gift_pick_target') {
+      const isEquip = Boolean(prompt.extra?.isEquip);
+      const candidates = opts
+        .map(o => ({ opt: o, pl: state.players[Number(o.id.split('_')[1])] }))
+        .filter(x => x.pl);
+      candidates.sort((a, b) => {
+        if (isEquip && Boolean(a.pl.equipment) !== Boolean(b.pl.equipment)) {
+          return a.pl.equipment ? 1 : -1;
+        }
+        return a.pl.treasureHand.length - b.pl.treasureHand.length;
+      });
+      const best = candidates[0];
+      if (best) {
+        return resolvePendingPrompt(
+          state,
+          best.opt.id,
+          `Gifting ${prompt.extra?.itemName || 'Treasure'} to ${best.pl.name} (${best.pl.treasureHand.length}/2 Treasures${best.pl.equipment ? '' : ', needs Equipment'}).`
+        );
+      }
     }
   }
 
