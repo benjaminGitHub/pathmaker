@@ -47,6 +47,13 @@ function partyPowerScore(state) {
   return { diceTotal, hpTotal };
 }
 
+function isPartyBossReady(state) {
+  const { diceTotal, hpTotal } = partyPowerScore(state);
+  const eqCount = state.players.filter(p => p.equipment).length;
+  const compCount = state.players.filter(p => p.companion).length;
+  return diceTotal >= 15 && eqCount + compCount >= 5 && hpTotal >= 12;
+}
+
 // Heuristic value of walking onto a card for this party right now
 function evaluateCardForParty(state, card) {
   if (!card) return 0;
@@ -87,9 +94,7 @@ function evaluateCardForParty(state, card) {
   // Enemy evaluation
   if (card.isBoss) {
     // Require real party upgrades (Equipment + Companions) before rushing a Boss!
-    const eqCount = state.players.filter(p => p.equipment).length;
-    const compCount = state.players.filter(p => p.companion).length;
-    if (diceTotal >= 14 && eqCount + compCount >= 4 && hpTotal >= 12) return 7.0; // Geared up — go kill the Boss!
+    if (isPartyBossReady(state)) return 7.0; // Geared up — go kill the Boss!
     if (state.escapedBosses.length >= 2) return 2.5; // MUST NOT let 3rd Boss escape!
     return -5.5; // Not geared enough yet to fight Boss safely
   }
@@ -201,8 +206,7 @@ function handleBotPlacement(state, botIdx) {
   const knownB = scorePathForBot(state, bot, 'B').score;
   const isStrongerPath = targetPath === 'A' ? knownA >= knownB : knownB > knownA;
 
-  const { diceTotal, hpTotal } = partyPowerScore(state);
-  const readyToFightBoss = diceTotal >= 11 && hpTotal >= 12;
+  const readyToFightBoss = isPartyBossReady(state);
 
   let chosen;
   let chosenSlot = openSlots[0];
@@ -276,6 +280,25 @@ function scorePathForBot(state, bot, pathKey) {
 
 function handleBotVote(state, botIdx) {
   const bot = state.players[botIdx];
+
+  // Outside of Battle: equip any upgrades or empty-slot Companions before evaluating paths & voting
+  for (const t of [...bot.treasureHand]) {
+    if (t.type === 'Equipment' && (!t.requiresDark || bot.alignment <= 2)) {
+      if (!bot.equipment || scoreEquipment(t) > scoreEquipment(bot.equipment)) {
+        addLog(state, 'bot', `${bot.name} equips ${t.name} before voting.`, `Upgrade over ${bot.equipment ? bot.equipment.name : 'empty slot'}.`);
+        equipTreasureFromHand(state, botIdx, t.uid);
+      }
+    }
+  }
+  if (bot.maidenHand.length > 0 && !bot.companion) {
+    const m = bot.maidenHand[0];
+    const campHasKnownWitch = state.camp.some(c => c.faceUpInCamp && c.isWitch);
+    if (!m.isWitch && m.canCompanion && Object.keys(m.companionDice || {}).length > 0 && (state.camp.length < 3 || campHasKnownWitch)) {
+      addLog(state, 'bot', `${bot.name} sets ${m.name} as Companion before voting.`, 'Empty Companion slot — adding permanent attack die.');
+      setMaidenAsCompanion(state, botIdx, m.uid);
+    }
+  }
+
   const evalA = scorePathForBot(state, bot, 'A');
   const evalB = scorePathForBot(state, bot, 'B');
 
@@ -367,20 +390,26 @@ function handleBotPathPrepAndReveal(state, botIdx) {
     } else {
       // Non-Witch Maiden!
       const hasHiddenCamp = state.camp.some(m => !m.faceUpInCamp);
+      const hasKnownCampWitch = state.camp.some(m => m.faceUpInCamp && m.isWitch);
       const hasHiddenPath = state.activePath.slice(state.pathProgress + 1).some(sl => sl && !sl.faceUp);
       if (maiden.id === 'fortuneteller' && hasHiddenCamp && state.camp.length >= 2) {
         addLog(state, 'bot', `${bot.name} plays Fortuneteller!`, `Camp has ${state.camp.length}/4 cards with face-down Maidens — scouting for Witches.`);
         playMaidenInstant(state, botIdx, maiden.uid);
         if (state.pendingPrompt) return true;
-      } else if (state.camp.length >= 2) {
-        addLog(state, 'bot', `${bot.name} rescues a Maiden into Camp.`, `${maiden.name} is safe (non-Witch) and Camp is at ${state.camp.length}/4.`);
-        rescueMaidenToCamp(state, botIdx, maiden.uid);
       } else if (maiden.id === 'mary_sue' && !bot.companion) {
         addLog(state, 'bot', `${bot.name} plays Mary Sue!`, 'Full heal + Favor 5 + permanent +1 Black die Companion.');
         playMaidenInstant(state, botIdx, maiden.uid);
-      } else if (!bot.companion && maiden.canCompanion && Object.keys(maiden.companionDice || {}).length > 0) {
+      } else if (
+        !bot.companion &&
+        maiden.canCompanion &&
+        Object.keys(maiden.companionDice || {}).length > 0 &&
+        (state.camp.length < 3 || hasKnownCampWitch)
+      ) {
         addLog(state, 'bot', `${bot.name} sets ${maiden.name} as Companion.`, 'Empty Companion slot — adds permanent attack die.');
         setMaidenAsCompanion(state, botIdx, maiden.uid);
+      } else if (state.camp.length >= 2 && !hasKnownCampWitch) {
+        addLog(state, 'bot', `${bot.name} rescues a Maiden into Camp.`, `${maiden.name} is safe (non-Witch) and Camp is at ${state.camp.length}/4.`);
+        rescueMaidenToCamp(state, botIdx, maiden.uid);
       } else if (maiden.id === 'bard' && bot.treasureHand.length === 0) {
         addLog(state, 'bot', `${bot.name} plays Bard for Treasures!`, 'Treasure hand empty — drawing 2 Treasures.');
         playMaidenInstant(state, botIdx, maiden.uid);
