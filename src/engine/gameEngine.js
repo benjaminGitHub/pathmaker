@@ -1915,7 +1915,7 @@ function promptNextGroupEventPlayer(state, card, queue) {
     }
     for (const src of sources) {
       options.push({ id: `heal__${src.key}`, label: `Sacrifice ${src.label} & -1 Favor → Full HP`, desc: 'Restore to 4/4 HP.' });
-      for (const cid of ['black_mage', 'dark_acolyte', 'dark_knight']) {
+      for (const cid of ['black_mage', 'dark_acolyte']) {
         const c = CLASS_BY_ID[cid];
         options.push({ id: `class_${cid}__${src.key}`, label: `Sacrifice ${src.label} & -1 Favor → ${c.name} (Crescent)`, desc: `${c.effect1} ${c.effect2}` });
       }

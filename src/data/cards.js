@@ -180,7 +180,7 @@ export const CLASS_PAIRS = [
     back: {
       id: 'dark_knight',
       name: 'Dark Knight',
-      category: 'Crescent',
+      category: 'None',
       img: 'assets/classes/dark_knight.webp',
       dice: { purple: 1 },
       effect1: 'Add 1 Purple die to attack rolls.',

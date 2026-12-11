@@ -754,7 +754,7 @@ function handleBotPrompt(state, botIdx) {
       // If holding a Witch in hand, sacrifice it for an unclaimed Crescent class or heal!
       if (bot.maidenHand.some(m => m.isWitch)) {
         const freeCrescent = !bot.classId
-          ? ['dark_knight', 'black_mage', 'dark_acolyte']
+          ? ['dark_acolyte', 'black_mage']
               .filter(cid => !isClassPairTaken(state, cid, botIdx))
               .map(cid => opts.find(o => o.id === `class_${cid}__hand`))
               .find(Boolean)
