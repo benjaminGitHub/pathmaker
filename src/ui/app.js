@@ -1,0 +1,2152 @@
+// Pathmaker Interactive Tabletop UI (Solo + PeerJS WebRTC Online Multiplayer)
+
+import { ART_BUNDLE } from '../data/artBundle.js';
+import {
+  ALIGNMENT_RULES,
+  BACKGROUNDS,
+  BACKS,
+  CLASS_BY_ID,
+  CLASS_PAIRS,
+  DICE_DEFS,
+} from '../data/cards.js';
+import { getNextBotActor, stepBotAI } from '../engine/bots.js';
+import {
+  createInitialGame,
+  getClassDef,
+  getPlayerAttackDicePool,
+  previewRollOutcome,
+} from '../engine/gameEngine.js';
+import {
+  MultiplayerManager,
+  executePlayerAction,
+} from '../net/multiplayer.js';
+
+const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+const initialJoinCode = (urlParams.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+const ui = {
+  state: createInitialGame({ humanBackgroundId: BACKGROUNDS[0].id }),
+  mySeatIndex: 0,
+  godmode: false,
+  botSpeed: 'normal', // 'step' | 'normal' | 'fast'
+  selectedPathCardUid: null,
+  loadedDieActiveUid: null,
+  loadedDieSelectedIndex: null,
+  inspectedCard: null, // { card, kind }
+  activeModal: 'setup', // 'setup' | 'codex' | 'rules' | 'heal_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | null
+  pendingItemAction: null,
+  evasiveSelected: [],
+  setupTab: initialJoinCode ? 'join' : 'solo', // 'solo' | 'host' | 'join'
+  setupBgId: BACKGROUNDS[0].id,
+  playerName: 'Adventurer',
+  joinRoomCode: initialJoinCode,
+  allowHostGodmode: false,
+  copyToast: false,
+  botTimer: null,
+};
+
+const mp = new MultiplayerManager({
+  onLobbyUpdate: () => {
+    render();
+  },
+  onStatusChange: () => {
+    render();
+  },
+  onStateUpdate: sanitizedState => {
+    ui.state = sanitizedState;
+    ui.mySeatIndex = mp.mySeatIndex;
+    if (ui.activeModal === 'setup') ui.activeModal = null;
+    ensureDefaultSelection();
+    render();
+  },
+  onRemoteAction: (seatIndex, action, payload) => {
+    const changed = executePlayerAction(ui.state, seatIndex, action, payload);
+    if (changed) {
+      ensureDefaultSelection();
+      mp.broadcastGameState(ui.state);
+      render();
+      scheduleBotIfNeeded();
+    }
+  },
+  onGuestReconnected: seatIndex => {
+    if (ui.state && ui.state.players[seatIndex]) {
+      ui.state.players[seatIndex].isBot = false;
+      mp.broadcastGameState(ui.state);
+      render();
+    }
+  },
+  onSeatConvertedToBot: seatIndex => {
+    if (ui.state && ui.state.players[seatIndex]) {
+      ui.state.players[seatIndex].isBot = true;
+      mp.broadcastGameState(ui.state);
+      render();
+      scheduleBotIfNeeded();
+    }
+  },
+});
+
+const appEl = document.getElementById('app');
+
+function canUseGodmode() {
+  if (mp.mode === 'solo') return true;
+  if (mp.mode === 'host') return mp.allowHostGodmode;
+  return false;
+}
+
+function isGodmodeOn() {
+  return ui.godmode && canUseGodmode();
+}
+
+function artUrl(path) {
+  if (!path) return ART_BUNDLE[BACKS.path] || BACKS.path;
+  return ART_BUNDLE[path] || path;
+}
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getCardImage(card, kind) {
+  if (!card || card.hidden) return artUrl(BACKS[kind] || BACKS.path);
+  if (card.img) return artUrl(card.img);
+  return artUrl(BACKS[kind] || BACKS.path);
+}
+
+function diceFaceIcon(face) {
+  if (face === 'hit') return '⚔';
+  if (face === 'block') return '🛡';
+  if (face === 'injury') return '✕';
+  return '·';
+}
+
+function categoryIcon(cat) {
+  const map = { Star: '★', Crescent: '☾', Shield: '🛡', Wand: '✦', None: '●' };
+  return map[cat] || '●';
+}
+
+function renderDicePoolChips(pool) {
+  const order = ['black', 'blue', 'yellow', 'green', 'purple'];
+  const chips = [];
+  for (const col of order) {
+    const n = pool[col] || 0;
+    const def = DICE_DEFS[col];
+    for (let i = 0; i < n; i++) {
+      chips.push(
+        `<span class="die-pip" title="${def.name} die" style="background:${def.color};color:${def.textColor}">${col[0].toUpperCase()}</span>`
+      );
+    }
+  }
+  return chips.join('');
+}
+
+function dispatchAction(action, payload = {}) {
+  if (mp.mode === 'guest') {
+    mp.sendActionToHost(action, payload);
+    return true;
+  }
+  const changed = executePlayerAction(ui.state, ui.mySeatIndex, action, payload);
+  if (changed) {
+    ensureDefaultSelection();
+    if (mp.mode === 'host') mp.broadcastGameState(ui.state);
+    render();
+    scheduleBotIfNeeded();
+  }
+  return changed;
+}
+
+function scheduleBotIfNeeded() {
+  if (ui.botTimer) {
+    clearTimeout(ui.botTimer);
+    ui.botTimer = null;
+  }
+  if (mp.mode === 'guest') return; // Host runs all bots authoritatively!
+  if (ui.activeModal === 'setup') return;
+  if (ui.state.status !== 'playing') return;
+
+  const actor = getNextBotActor(ui.state);
+  if (!actor) return;
+  if (ui.botSpeed === 'step') return; // Wait for manual Step button / Spacebar
+
+  const delay = ui.botSpeed === 'fast' ? 180 : 650;
+  ui.botTimer = setTimeout(() => {
+    ui.botTimer = null;
+    if (ui.activeModal === 'setup' || mp.mode === 'guest') return;
+    stepBotAI(ui.state);
+    ensureDefaultSelection();
+    if (mp.mode === 'host') mp.broadcastGameState(ui.state);
+    render();
+    scheduleBotIfNeeded();
+  }, delay);
+}
+
+function ensureDefaultSelection() {
+  const s = ui.state;
+  const myIdx = ui.mySeatIndex;
+  const me = s.players[myIdx];
+  if (s.phase === 'placement' && s.activePlayerIndex === myIdx && me && !me.isBot) {
+    const stillValid = me.pathHand.some(c => c.uid === ui.selectedPathCardUid);
+    if (!stillValid) {
+      ui.selectedPathCardUid = me.pathHand[0]?.uid || null;
+    }
+  } else {
+    ui.selectedPathCardUid = null;
+  }
+}
+
+// ---------- RENDERERS ----------
+
+function renderTopBar() {
+  const s = ui.state;
+  const phaseLabel = {
+    placement: `Round ${s.turnNumber} · Placement`,
+    voting: `Round ${s.turnNumber} · Path Vote`,
+    pathing: `Round ${s.turnNumber} · Path ${s.chosenPath} (${Math.min(4, s.pathProgress + 1)}/4)`,
+    battle: `Battle · Round ${s.battle?.round || 1}`,
+  }[s.phase];
+
+  const botActor = mp.mode !== 'guest' ? getNextBotActor(s) : null;
+  const hasAnyBots = s.players.some(p => p.isBot);
+
+  return `
+    <header class="top-bar">
+      <div class="brand-group">
+        <h1 class="brand-title">PATHMAKER</h1>
+        <span class="phase-badge ${s.phase === 'battle' ? 'phase-battle' : ''}">${esc(phaseLabel)}</span>
+        ${
+          mp.mode !== 'solo' && mp.roomCode
+            ? `<button class="mp-chip ${mp.status === 'disconnected' || mp.status === 'error' ? 'offline' : ''}" data-action="copy-invite" title="Click to copy Invite Link">
+                ${mp.mode === 'host' ? '👑' : '🌐'} Room ${esc(mp.roomCode)}${ui.copyToast ? ' · Copied!' : ''}
+              </button>`
+            : ''
+        }
+      </div>
+
+      <div class="hud-counters">
+        <span class="counter-chip" title="Remaining Path Deck">Path <strong>${s.pathDeck.length}</strong></span>
+        <span class="counter-chip" title="Remaining Maiden Deck">Maidens <strong>${s.maidenDeck.length}</strong></span>
+        <span class="counter-chip" title="Remaining Treasure Deck">Treasures <strong>${s.treasureDeck.length}</strong></span>
+        <span class="counter-chip camp-chip" title="Rescued Maidens in Camp (4 non-Witches to Win)">Camp <strong>${s.camp.length}/4</strong></span>
+        <span class="counter-chip danger-chip" title="Escaped Bosses (3 to Lose)">Escaped Bosses <strong>${s.escapedBosses.length}/3</strong></span>
+      </div>
+
+      <div class="hud-controls">
+        ${
+          ui.botSpeed === 'step' && botActor
+            ? `<button id="btn-step-bot" class="btn btn-primary btn-sm" data-action="step-bot">Step Bot: ${esc(s.players[botActor.playerIndex].name)} ▶</button>`
+            : ''
+        }
+        ${
+          canUseGodmode()
+            ? `<button id="btn-godmode" class="btn btn-sm btn-godmode ${isGodmodeOn() ? 'active' : ''}" data-action="toggle-godmode" title="Toggle Godmode [G] — see all hands, hidden cards & AI reasoning">
+                ${isGodmodeOn() ? '👁 GODMODE ON' : '👁 Godmode'}
+              </button>`
+            : ''
+        }
+        ${
+          mp.mode !== 'guest' && hasAnyBots
+            ? `<select id="select-bot-speed" class="speed-select" title="Bot Pacing">
+                <option value="step" ${ui.botSpeed === 'step' ? 'selected' : ''}>Bots: Step-by-Step</option>
+                <option value="normal" ${ui.botSpeed === 'normal' ? 'selected' : ''}>Bots: Normal</option>
+                <option value="fast" ${ui.botSpeed === 'fast' ? 'selected' : ''}>Bots: Fast</option>
+              </select>`
+            : ''
+        }
+        <button id="btn-codex" class="btn btn-sm" data-action="open-codex">Classes</button>
+        <button id="btn-rules" class="btn btn-sm" data-action="open-rules">Rules</button>
+        <button id="btn-new-game" class="btn btn-sm" data-action="open-setup">${mp.mode !== 'solo' ? 'Lobby' : 'New Game'}</button>
+      </div>
+    </header>
+  `;
+}
+
+function renderCharacterMat(p, isTopRow) {
+  const s = ui.state;
+  const cls = getClassDef(p);
+  const pool = getPlayerAttackDicePool(s, p.index);
+  const isLeader = s.leaderIndex === p.index;
+  const botActor = getNextBotActor(s);
+  const isActiveActor =
+    (botActor && botActor.playerIndex === p.index) ||
+    (s.phase === 'placement' && s.activePlayerIndex === p.index) ||
+    (s.phase === 'pathing' && s.activePlayerIndex === p.index) ||
+    (s.phase === 'battle' &&
+      s.battle?.substep !== 'roll_danger' &&
+      s.battle?.attackerOrder?.[s.battle.attackerPos] === p.index);
+
+  const hpPips = Array.from({ length: p.maxHp }, (_, i) => `<span class="hp-pip ${i < p.hp ? 'filled' : ''}"></span>`).join('');
+  const alignPips = [1, 2, 3, 4, 5]
+    .map(
+      v =>
+        `<span class="align-pip ${p.alignment === v ? 'active' : ''} ${v <= 2 ? 'dark' : ''}" title="${esc(
+          ALIGNMENT_RULES[v].desc
+        )}">${v}</span>`
+    )
+    .join('');
+
+  const voteChip =
+    s.phase === 'voting' && s.votes[p.index]
+      ? `<span class="tag tag-leader">Voted ${s.votes[p.index]}</span>`
+      : '';
+
+  const pendingX = s.phase === 'battle' && s.battle ? s.battle.pendingInjuries[p.index] : 0;
+
+  const lobbySeat = mp.mode !== 'solo' ? mp.lobbySeats[p.index] : null;
+  const onlineBadge =
+    lobbySeat && lobbySeat.mode === 'human' && p.index !== ui.mySeatIndex
+      ? lobbySeat.connected
+        ? '<span class="mp-chip">Online</span>'
+        : `<span class="mp-chip offline">Offline</span>${
+            mp.mode === 'host'
+              ? `<button class="btn btn-xs" data-action="host-kick-seat" data-seat="${p.index}" title="Hand disconnected seat to AI Bot">Bot Takeover</button>`
+              : ''
+          }`
+      : p.isBot && mp.mode !== 'solo'
+      ? '<span class="tag" style="background:#2d251f;color:var(--text-dim)">AI Bot</span>'
+      : '';
+
+  let handHtml = '';
+  if (isTopRow) {
+    if (!isGodmodeOn()) {
+      handHtml = `
+        <div class="bot-hand-strip">
+          <div class="bot-hand-hidden">
+            <span class="mini-back-stack"><img class="mini-back-img" src="${artUrl(BACKS.path)}" alt="" /> Path: <strong>${p.pathHand.length}</strong></span>
+            <span class="mini-back-stack"><img class="mini-back-img" src="${artUrl(BACKS.maiden)}" alt="" /> Maiden: <strong>${p.maidenHand.length}</strong></span>
+            <span class="mini-back-stack"><img class="mini-back-img" src="${artUrl(BACKS.treasure)}" alt="" /> Treasure: <strong>${p.treasureHand.length}</strong></span>
+          </div>
+        </div>
+      `;
+    } else {
+      const allCards = [
+        ...p.pathHand.map(c => ({ card: c, kind: c.cardType, label: c.name })),
+        ...p.maidenHand.map(c => ({ card: c, kind: 'maiden', label: c.name })),
+        ...p.treasureHand.map(c => ({ card: c, kind: 'treasure', label: c.name })),
+      ];
+      handHtml = `
+        <div class="bot-hand-strip">
+          <div class="godmode-hand">
+            <span class="tag tag-god">HAND (${allCards.length})</span>
+            ${
+              allCards.length === 0
+                ? '<span style="font-size:10px;color:var(--text-dim)">Empty hand</span>'
+                : allCards
+                    .map(
+                      ({ card, kind, label }) => `
+                      <button class="god-mini-card ${card.isWitch ? 'witch-card' : ''}" data-action="inspect-bot-card" data-player="${p.index}" data-kind="${kind}" data-uid="${esc(card.uid)}" title="Inspect ${esc(label)}">
+                        <img src="${esc(getCardImage(card, kind))}" alt="" />
+                        <span>${card.isWitch ? '⚠ ' : ''}${esc(label)}</span>
+                      </button>
+                    `
+                    )
+                    .join('')
+            }
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  return `
+    <div class="seat-card ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${p.knockedOut ? 'is-ko' : ''}">
+      <div class="seat-header">
+        <img class="seat-avatar" src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
+        <div class="seat-identity">
+          <div class="seat-name-row">
+            <span class="seat-name">${esc(p.name)}${p.index === ui.mySeatIndex ? ' (You)' : ''}</span>
+            ${isLeader ? '<span class="tag tag-leader">Leader</span>' : ''}
+            ${
+              (s.phase === 'placement' || s.phase === 'pathing') && s.activePlayerIndex === p.index && !isLeader
+                ? `<span class="tag" style="background:#2c5f9e;color:#eef6ff">${s.phase === 'placement' ? 'Placing' : 'Revealing'}</span>`
+                : ''
+            }
+            ${onlineBadge}
+            ${p.knockedOut ? '<span class="tag tag-ko">K.O.</span>' : ''}
+            ${pendingX > 0 ? `<span class="tag tag-ko">${pendingX}✕ Threat</span>` : ''}
+            ${voteChip}
+          </div>
+          <div class="seat-stats-row">
+            <span title="Hit Points (${p.hp}/${p.maxHp})">HP <span class="hp-pips">${hpPips}</span></span>
+            <span title="Favor / Alignment (1–5)">Favor <span class="align-pips">${alignPips}</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="seat-gear-row">
+        <button class="gear-pill ${p.background.used ? 'used' : ''}" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="background" title="Background: ${esc(p.background.ability)}">
+          BG: ${esc(p.background.name)}
+        </button>
+        ${
+          cls
+            ? `<button class="gear-pill" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="class" title="${esc(cls.effect1)} ${esc(cls.effect2)}">${categoryIcon(cls.category)} ${esc(cls.name)}</button>`
+            : `<span class="gear-pill empty">Class: None</span>`
+        }
+        ${
+          p.equipment
+            ? `<button class="gear-pill" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="equipment" title="${esc(p.equipment.effect)}">⚔ ${esc(p.equipment.name)}</button>`
+            : `<span class="gear-pill empty">Equip: None</span>`
+        }
+        ${
+          p.companion
+            ? `<button class="gear-pill" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="companion" title="${esc(p.companion.companionEffect)}">${p.companionLocked ? '💍' : '♥'} ${esc(p.companion.name)}</button>`
+            : `<span class="gear-pill empty">Comp: None</span>`
+        }
+      </div>
+
+      <div class="dice-mini-row" title="Current Attack Dice Pool">
+        <span style="font-size:10px;color:var(--text-dim);margin-right:3px;">Dice:</span>
+        ${renderDicePoolChips(pool)}
+      </div>
+
+      ${handHtml}
+    </div>
+  `;
+}
+
+function renderActionBanner() {
+  const s = ui.state;
+  const myIdx = ui.mySeatIndex;
+  const leader = s.players[s.leaderIndex];
+  const active = s.players[s.activePlayerIndex];
+  const botActor = mp.mode !== 'guest' ? getNextBotActor(s) : null;
+
+  if (s.status !== 'playing') {
+    return `
+      <div class="action-banner">
+        <div class="action-banner-text"><strong>${s.status === 'won' ? 'VICTORY!' : 'DEFEAT!'}</strong> ${esc(s.endReason)}</div>
+        <div class="action-banner-actions">
+          <button class="btn btn-primary btn-sm" data-action="open-setup">Play Again</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (s.pendingPrompt && s.pendingPrompt.playerIndex !== myIdx && !s.players[s.pendingPrompt.playerIndex]?.isBot) {
+    const waiter = s.players[s.pendingPrompt.playerIndex];
+    return `
+      <div class="action-banner">
+        <div class="action-banner-text">
+          <strong>Waiting for ${esc(waiter.name)}</strong> to choose (${esc(s.pendingPrompt.title)})...
+        </div>
+      </div>
+    `;
+  }
+
+  if (s.phase === 'placement') {
+    if (active.index === myIdx && !active.isBot) {
+      const needA = !s.placedAThisTurn;
+      const needB = !s.placedBThisTurn;
+      const selected = active.pathHand.find(c => c.uid === ui.selectedPathCardUid);
+      const whatLeft = needA && needB ? '1 card on Path A and 1 on Path B' : needA ? '1 card on Path A' : '1 card on Path B';
+      return `
+        <div class="action-banner">
+          <div class="action-banner-text">
+            <strong>Your Placement Turn:</strong> Place ${whatLeft}.
+            ${selected ? `Selected: <strong>${esc(selected.name)}</strong> — click a highlighted open slot!` : 'Select a Path card from your hand below.'}
+          </div>
+          <div class="action-banner-actions">
+            <span style="font-size:11px;color:var(--text-muted)">Round Leader: <strong>${esc(leader.name)}</strong> · Path A Slot 1 &amp; Path B Slot 4 are Face-Up</span>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="action-banner">
+        <div class="action-banner-text">
+          <strong>${esc(active.name)}</strong> is placing Path cards onto Path A and Path B... (Round Leader: <strong>${esc(leader.name)}</strong>)
+        </div>
+        <div class="action-banner-actions">
+          ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step ${esc(active.name)} ▶</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  if (s.phase === 'voting') {
+    const myVote = s.votes[myIdx];
+    return `
+      <div class="action-banner">
+        <div class="action-banner-text">
+          <strong>Path Vote!</strong> Choose which Path the party walks. The unchosen Path is discarded (discarded Bosses escape!). Leader (${esc(leader.name)}) breaks ties.
+        </div>
+        <div class="action-banner-actions">
+          ${
+            !myVote
+              ? `<button id="btn-vote-a" class="btn btn-primary btn-sm" data-action="vote" data-path="A">Vote Path A</button>
+                 <button id="btn-vote-b" class="btn btn-primary btn-sm" data-action="vote" data-path="B">Vote Path B</button>`
+              : `<span class="tag tag-leader">You voted Path ${myVote}</span>`
+          }
+          ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Next Bot Vote ▶</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  if (s.phase === 'pathing') {
+    if (active.index === myIdx && !active.isBot && s.pathSubstep === 'prep') {
+      return `
+        <div class="action-banner">
+          <div class="action-banner-text">
+            <strong>Your Turn to Reveal (Slot ${s.pathProgress + 1}):</strong> Optional prep (equip Equipment, play/rescue/set Maidens), then reveal! (Round Leader: <strong>${esc(leader.name)}</strong>)
+          </div>
+          <div class="action-banner-actions">
+            <button id="btn-reveal-card" class="btn btn-primary btn-sm" data-action="reveal-path">Reveal Path Card (${s.pathProgress + 1}/4) ▶</button>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="action-banner">
+        <div class="action-banner-text">
+          <strong>${esc(active.name)}</strong> is revealing Path ${s.chosenPath} Slot ${s.pathProgress + 1}... (Round Leader: <strong>${esc(leader.name)}</strong>)
+        </div>
+        <div class="action-banner-actions">
+          ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step ${esc(active.name)} ▶</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  if (s.phase === 'battle' && s.battle) {
+    const b = s.battle;
+    const activeAttackerIdx = b.attackerOrder[b.attackerPos];
+    const activeAttacker = s.players[activeAttackerIdx];
+    let msg = '';
+    if (b.substep === 'roll_danger') {
+      msg = `<strong>Combat Round ${b.round}:</strong> Leader <strong>${esc(leader.name)}</strong> rolls ${b.danger} Red Danger dice.`;
+    } else if (b.substep === 'attacker_prep') {
+      msg = `<strong>${esc(activeAttacker?.name)}'s Attack:</strong> Use combat abilities or roll attack dice!`;
+    } else if (b.substep === 'post_roll') {
+      msg = `<strong>${esc(s.players[b.lastRoll.playerIndex].name)} Rolled!</strong> Review dice, use Loaded Die/Barmaid if desired, then resolve.`;
+    }
+    return `
+      <div class="action-banner">
+        <div class="action-banner-text">${msg}</div>
+        <div class="action-banner-actions">
+          ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step Bot ▶</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  return '';
+}
+
+function renderPathTrack(pathKey) {
+  const s = ui.state;
+  const myIdx = ui.mySeatIndex;
+  const slots = s.phase === 'pathing' && s.chosenPath === pathKey ? s.activePath : pathKey === 'A' ? s.pathA : s.pathB;
+  const canDropHere =
+    s.phase === 'placement' &&
+    s.activePlayerIndex === myIdx &&
+    !s.players[myIdx].isBot &&
+    Boolean(ui.selectedPathCardUid) &&
+    ((pathKey === 'A' && !s.placedAThisTurn) || (pathKey === 'B' && !s.placedBThisTurn));
+
+  const isChosen = s.phase === 'pathing' && s.chosenPath === pathKey;
+  const isDiscarded = s.phase === 'pathing' && s.chosenPath && s.chosenPath !== pathKey;
+
+  const votesForPath = s.phase === 'voting' ? s.players.filter((_, i) => s.votes[i] === pathKey).map(p => p.name) : [];
+
+  return `
+    <div class="path-track ${isChosen ? 'chosen-path' : ''} ${isDiscarded ? 'discarded-path' : ''}">
+      <div class="path-track-header">
+        <div class="path-track-title">
+          PATH ${pathKey}
+          <span style="font-family:Inter,sans-serif;font-size:10.5px;font-weight:500;color:var(--text-muted)">
+            ${pathKey === 'A' ? '(Slot 1 Face-Up)' : '(Slot 4 Face-Up)'}
+          </span>
+        </div>
+        ${
+          votesForPath.length > 0
+            ? `<span class="tag tag-leader">Votes (${votesForPath.length}): ${esc(votesForPath.join(', '))}</span>`
+            : ''
+        }
+      </div>
+      <div class="path-slots">
+        ${slots
+          .map((slot, idx) => {
+            const isFaceUpRule = (pathKey === 'A' && idx === 0) || (pathKey === 'B' && idx === 3);
+            const isCurrentStep = isChosen && s.pathProgress === idx;
+            const isResolved = slot && slot.resolved;
+
+            if (!slot) {
+              return `
+                <div class="path-slot ${isFaceUpRule ? 'face-up-slot' : ''} ${canDropHere ? 'drop-ready' : ''}"
+                     ${canDropHere ? `data-action="place-slot" data-path="${pathKey}" data-slot="${idx}"` : ''}>
+                  <div class="slot-placeholder">
+                    <strong>Slot ${idx + 1}</strong>
+                    ${isFaceUpRule ? 'FACE-UP' : 'Face-Down'}
+                    ${canDropHere ? '<div style="color:var(--brass-bright);margin-top:4px;font-weight:700">Click to Place</div>' : ''}
+                  </div>
+                </div>
+              `;
+            }
+
+            const card = slot.card;
+            const humanPlaced = slot.placedBy === myIdx;
+            const canSee = (slot.faceUp || humanPlaced || isGodmodeOn()) && !card?.hidden;
+            const isGodPeek = !slot.faceUp && !humanPlaced && isGodmodeOn();
+            const isSelfPeek = !slot.faceUp && humanPlaced;
+
+            return `
+              <div class="path-slot ${isCurrentStep ? 'current-step' : ''} ${isResolved ? 'resolved-step' : ''}">
+                ${
+                  canSee
+                    ? `
+                      <img class="slot-card-img" src="${esc(getCardImage(card, card.cardType))}" style="${card.artFilter ? `filter:${card.artFilter}` : ''}"
+                           alt="${esc(card.name)}" data-action="inspect-board-card" data-path="${pathKey}" data-slot="${idx}" />
+                      <div class="slot-top-badge">
+                        ${
+                          card.cardType === 'enemy'
+                            ? `<span class="stat-pill hp">♥${card.hp}</span><span class="stat-pill ${card.isBoss ? 'boss' : 'danger'}">${card.isBoss ? 'BOSS' : `✕${card.danger}`}</span>`
+                            : `<span class="stat-pill">EVENT</span>`
+                        }
+                      </div>
+                      ${isGodPeek ? `<div class="god-peek-ribbon">GODMODE PEEK</div>` : ''}
+                      ${isSelfPeek ? `<div class="god-peek-ribbon" style="background:rgba(44,95,158,0.88);color:#eef6ff">YOUR FACE-DOWN</div>` : ''}
+                      <div class="slot-card-overlay">${esc(card.name)}</div>
+                    `
+                    : `
+                      <img class="slot-card-img" src="${artUrl(BACKS.path)}" alt="Face-down Path card" />
+                      <div class="slot-card-overlay">Face-Down (${esc(s.players[slot.placedBy].name)})</div>
+                    `
+                }
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderSideZones() {
+  const s = ui.state;
+  return `
+    <div class="side-zones">
+      <div class="zone-box">
+        <div class="zone-title">
+          <span>CAMP</span>
+          <span>${s.camp.length} / 4</span>
+        </div>
+        <div class="zone-hint">Reveal at 4: 0 Witches = WIN · 2+ Witches = LOSE · 1 Witch = Discard all.</div>
+        <div class="camp-grid">
+          ${[0, 1, 2, 3]
+            .map(i => {
+              const m = s.camp[i];
+              if (!m) return `<div class="camp-slot">Slot ${i + 1}</div>`;
+              if ((m.faceUpInCamp || isGodmodeOn()) && !m.hidden) {
+                const borderCol = m.isWitch ? '#d95353' : m.faceUpInCamp ? '#6cc291' : 'var(--amber-god)';
+                return `
+                  <div class="camp-slot" style="border-style:solid;border-color:${borderCol}">
+                    <img class="slot-card-img" src="${artUrl(m.img)}" alt="${esc(m.name)}" data-action="inspect-camp" data-index="${i}" />
+                    ${!m.faceUpInCamp && isGodmodeOn() ? `<div class="god-peek-ribbon">GOD PEEK</div>` : ''}
+                    <div class="slot-card-overlay">${m.isWitch ? '⚠ WITCH' : esc(m.name)}</div>
+                  </div>
+                `;
+              }
+              return `
+                <div class="camp-slot" style="border-style:solid">
+                  <img class="slot-card-img" src="${artUrl(BACKS.maiden)}" alt="Face-down Maiden in Camp" />
+                  <div class="slot-card-overlay">Face-Down</div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+
+      <div class="zone-box">
+        <div class="zone-title">
+          <span>ESCAPED BOSSES</span>
+          <span style="color:#f18c8c">${s.escapedBosses.length} / 3</span>
+        </div>
+        <div class="zone-hint">If 3 Bosses are discarded, you lose.</div>
+        <div class="boss-grid">
+          ${[0, 1, 2]
+            .map(i => {
+              const b = s.escapedBosses[i];
+              if (!b) return `<div class="boss-slot">${i + 1}</div>`;
+              return `
+                <div class="boss-slot" style="border-style:solid;border-color:var(--crimson)">
+                  <img class="slot-card-img" src="${artUrl(b.img)}" alt="${esc(b.name)}" data-action="inspect-boss" data-index="${i}" />
+                  <div class="slot-card-overlay">${esc(b.name)}</div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderBattleArena() {
+  const s = ui.state;
+  const b = s.battle;
+  const myIdx = ui.mySeatIndex;
+  const enemy = b.enemy;
+  const hpPct = Math.max(0, Math.min(100, (b.enemyHp / b.enemyMaxHp) * 100));
+  const leader = s.players[s.leaderIndex];
+  const attackerIdx = b.attackerOrder[b.attackerPos];
+  const isMyDangerRoll = b.substep === 'roll_danger' && leader.index === myIdx && !leader.isBot;
+  const isMyAttackPrep = b.substep === 'attacker_prep' && attackerIdx === myIdx && !s.players[myIdx].isBot;
+  const isMyPostRoll = b.substep === 'post_roll' && b.lastRoll?.playerIndex === myIdx && !s.players[myIdx].isBot;
+
+  const me = s.players[myIdx];
+  const myLoadedDie = me.treasureHand.find(t => t.id === 'loaded_die');
+  const myBarmaid = me.maidenHand.find(m => m.id === 'barmaid');
+  const outcome = b.substep === 'post_roll' ? previewRollOutcome(s) : null;
+
+  return `
+    <div class="battle-arena">
+      <div class="enemy-stage">
+        <div class="enemy-card-frame" data-action="inspect-battle-enemy" title="Click to inspect full Enemy rules">
+          <img src="${artUrl(enemy.img)}" alt="${esc(enemy.name)}" />
+          <div class="slot-top-badge">
+            <span class="stat-pill hp">♥ ${b.enemyHp}/${b.enemyMaxHp}</span>
+            <span class="stat-pill ${enemy.isBoss ? 'boss' : 'danger'}">${enemy.isBoss ? 'BOSS · ' : ''}✕${b.danger}</span>
+          </div>
+          <div class="slot-card-overlay">${esc(enemy.name)}</div>
+        </div>
+        <div class="enemy-hp-bar-wrap">
+          <div class="enemy-hp-fill" style="width:${hpPct}%"></div>
+          <div class="enemy-hp-label">${b.enemyHp} / ${b.enemyMaxHp} HP</div>
+        </div>
+        <div class="enemy-rules-box">
+          <div><strong>Rewards:</strong> ${enemy.maidens} Maidens · ${enemy.treasures} Treasures</div>
+          ${enemy.lightEffect && b.alignmentMode === 'light' ? `<div style="color:#f4d98a;margin-top:3px"><strong>Light Active:</strong> ${esc(enemy.lightEffect)}</div>` : ''}
+          ${enemy.darkEffect && b.alignmentMode === 'dark' ? `<div style="color:#f09c9c;margin-top:3px"><strong>Dark Active:</strong> ${esc(enemy.darkEffect)}</div>` : ''}
+          ${enemy.special ? `<div style="margin-top:3px">${esc(enemy.special)}</div>` : ''}
+        </div>
+      </div>
+
+      <div class="battle-controls-col">
+        <div class="battle-section">
+          <div class="battle-section-title">
+            <span>Enemy Danger Roll (${b.danger} Red Dice)</span>
+            ${
+              isMyDangerRoll
+                ? `<button id="btn-roll-danger" class="btn btn-danger btn-sm" data-action="roll-danger">Roll ${b.danger} Red Dice</button>`
+                : ''
+            }
+          </div>
+          <div class="dice-tray">
+            ${
+              b.redDice.length === 0
+                ? `<span style="color:var(--text-dim);font-size:11.5px">Waiting for ${esc(leader.name)} to roll Danger dice...</span>`
+                : b.redDice
+                    .map(
+                      d => `
+                      <div class="die-cube" style="background:${DICE_DEFS.red.color};color:${DICE_DEFS.red.textColor}">
+                        <span class="die-face-icon">${diceFaceIcon(d.face)}</span>
+                        <span class="die-face-text">${d.face === 'injury' ? 'INJURY' : 'BLANK'}</span>
+                      </div>
+                    `
+                    )
+                    .join('')
+            }
+          </div>
+        </div>
+
+        <div class="battle-section">
+          <div class="battle-section-title">
+            <span>Pending Injuries &amp; Turn Order</span>
+            <span style="font-family:Inter,sans-serif;font-size:10.5px;color:var(--text-muted)">Clockwise from ${esc(leader.name)}</span>
+          </div>
+          <div class="pending-strip">
+            ${s.players
+              .map(pl => {
+                const doneThisRound = Boolean(b.resolvedThisRound?.[pl.index]);
+                const initX = b.initialInjuries?.[pl.index] || 0;
+                const curX = b.pendingInjuries[pl.index] || 0;
+                return `
+                <div class="pending-chip ${b.substep !== 'roll_danger' && attackerIdx === pl.index ? 'is-attacker' : ''} ${curX > 0 ? 'has-injury' : ''}">
+                  <span>${esc(pl.name)}${pl.knockedOut ? ' (KO)' : ''}</span>
+                  <span class="pending-x" style="${doneThisRound ? 'color:#8ee0b1;font-weight:600' : ''}">${
+                  doneThisRound ? `✓${initX > 0 ? ` (${initX}✕)` : ''}` : `${curX}✕`
+                }</span>
+                </div>
+              `;
+              })
+              .join('')}
+          </div>
+        </div>
+
+        <div class="battle-section" style="flex:1">
+          <div class="battle-section-title">
+            <span>Attack Roll Tray</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${
+                isMyAttackPrep
+                  ? `
+                    ${me.equipment?.id === 'lighteater' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="use-lighteater">Lighteater (-1 Favor → +1 Purple)</button>` : ''}
+                    ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">Ignore 1✕ (-1 Favor)</button>` : ''}
+                    ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Red Mage Heal (-1 Favor)</button>` : ''}
+                    <button id="btn-roll-attack" class="btn btn-primary btn-sm" data-action="roll-attack">Roll Your Attack Dice</button>
+                  `
+                  : ''
+              }
+              ${
+                isMyPostRoll
+                  ? `
+                    ${myBarmaid ? `<button class="btn btn-sm" data-action="play-maiden-barmaid" data-uid="${esc(myBarmaid.uid)}">Play Barmaid (+2 Hits)</button>` : ''}
+                    <button id="btn-resolve-attack" class="btn btn-emerald btn-sm" data-action="resolve-attack">Confirm &amp; Resolve Roll ✓</button>
+                  `
+                  : ''
+              }
+            </div>
+          </div>
+
+          ${
+            b.lastRoll
+              ? `
+                <div class="dice-tray">
+                  ${b.lastRoll.dice
+                    .map((d, idx) => {
+                      const def = DICE_DEFS[d.color];
+                      const canMod = isMyPostRoll && Boolean(myLoadedDie);
+                      return `
+                        <div class="die-cube ${canMod ? 'clickable' : ''} ${d.modified ? 'modified' : ''}"
+                             style="background:${def.color};color:${def.textColor}"
+                             ${canMod ? `data-action="select-loaded-die" data-index="${idx}" title="Click to modify with Loaded Die"` : ''}>
+                          <span class="die-face-icon">${diceFaceIcon(d.face)}</span>
+                          <span class="die-face-text">${esc(d.face)}</span>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>
+                ${
+                  isMyPostRoll && myLoadedDie && ui.loadedDieSelectedIndex !== null
+                    ? `
+                      <div style="margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                        <span style="font-size:11px;color:var(--brass-bright)">Use Loaded Die on die #${ui.loadedDieSelectedIndex + 1}:</span>
+                        <button class="btn btn-xs btn-primary" data-action="apply-loaded-die" data-face="hit">Set to HIT ⚔</button>
+                        <button class="btn btn-xs btn-emerald" data-action="apply-loaded-die" data-face="block">Set to BLOCK 🛡</button>
+                        <button class="btn btn-xs" data-action="apply-loaded-die" data-face="blank">Set to BLANK ·</button>
+                        <button class="btn btn-xs" data-action="cancel-loaded-die">Cancel</button>
+                      </div>
+                    `
+                    : isMyPostRoll && myLoadedDie
+                    ? `<div style="margin-top:6px;font-size:11px;color:var(--brass)">Tip: You hold Loaded Die — click any rolled die above to change its face!</div>`
+                    : ''
+                }
+                ${
+                  outcome
+                    ? `
+                      <div class="outcome-preview">
+                        <div>
+                          <strong>Damage to ${esc(enemy.name)}:</strong> ${outcome.totalDamage}
+                          (${outcome.hitDamage} from hits${outcome.classBonusDamage ? ` + ${outcome.classBonusDamage} class special` : ''})
+                          &nbsp;|&nbsp;
+                          <strong>Defense:</strong> ${outcome.effectiveBlocks} Block${me.alignment === 1 && b.lastRoll.playerIndex === myIdx ? ' (Favor 1: Cannot Block!)' : ''} vs ${outcome.pendingInj}✕
+                          → <strong style="color:${outcome.selfDamage > 0 ? '#ff9494' : '#8ee0b1'}">${outcome.selfDamage > 0 ? `Takes ${outcome.selfDamage} HP dmg` : '0 damage taken'}</strong>
+                        </div>
+                        ${outcome.triggers.map(t => `<div style="color:var(--brass-bright);font-size:11px">✦ ${esc(t.text)}</div>`).join('')}
+                      </div>
+                    `
+                    : ''
+                }
+              `
+              : `
+                <div style="font-size:11.5px;color:var(--text-muted)">
+                  ${
+                    isMyAttackPrep
+                      ? `Your attack dice pool: ${renderDicePoolChips(getPlayerAttackDicePool(s, myIdx))}`
+                      : b.substep === 'roll_danger'
+                      ? 'Roll Enemy Red Dice first to assign Pending Injuries.'
+                      : `Waiting for ${esc(s.players[attackerIdx]?.name || 'party')}...`
+                  }
+                </div>
+              `
+          }
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPlayerDock() {
+  const s = ui.state;
+  const myIdx = ui.mySeatIndex;
+  const me = s.players[myIdx];
+  const isMyPlacement = s.phase === 'placement' && s.activePlayerIndex === myIdx && !me.isBot;
+  const isBattle = s.phase === 'battle' && Boolean(s.battle);
+  const outsideBattle = s.status === 'playing' && !isBattle;
+  const canUseBg =
+    !me.background.used &&
+    s.status === 'playing' &&
+    (me.background.timing === 'anytime' || (me.background.timing === 'battle' && isBattle));
+
+  return `
+    <section class="player-dock">
+      <div>
+        ${renderCharacterMat(me, false)}
+        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+          ${
+            canUseBg
+              ? `<button class="btn btn-xs btn-primary" data-action="use-background">Use ${esc(me.background.name)} BG</button>`
+              : ''
+          }
+          ${
+            me.classId === 'dark_acolyte' && me.maidenHand.length > 0
+              ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend">Dark Acolyte: Sacrifice Maiden → Dark Knight</button>`
+              : ''
+          }
+          ${
+            me.classId === 'red_mage' && me.alignment > 1
+              ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Red Mage: -1 Favor → Heal 1</button>`
+              : ''
+          }
+        </div>
+      </div>
+
+      <div class="hand-groups">
+        <div class="hand-group">
+          <div class="hand-group-label">Path Hand (${me.pathHand.length}/3)</div>
+          <div class="hand-cards-row">
+            ${
+              me.pathHand.length === 0
+                ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Path cards</div>`
+                : me.pathHand
+                    .map(c => {
+                      const sel = ui.selectedPathCardUid === c.uid;
+                      return `
+                        <div class="hand-card ${sel ? 'selected' : ''}">
+                          <div class="hand-card-thumb" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">
+                            <img src="${esc(getCardImage(c, c.cardType))}" style="${c.artFilter ? `filter:${c.artFilter}` : ''}" alt="${esc(c.name)}" />
+                            <div class="slot-top-badge">
+                              ${
+                                c.cardType === 'enemy'
+                                  ? `<span class="stat-pill hp">♥${c.hp}</span><span class="stat-pill ${c.isBoss ? 'boss' : 'danger'}">${c.isBoss ? 'BOSS' : `✕${c.danger}`}</span>`
+                                  : `<span class="stat-pill">EVENT</span>`
+                              }
+                            </div>
+                          </div>
+                          <div class="hand-card-body">
+                            <div class="hand-card-title" title="${esc(c.name)}">${esc(c.name)}</div>
+                            <div class="hand-card-actions">
+                              ${
+                                isMyPlacement
+                                  ? `<button class="btn btn-xs ${sel ? 'btn-primary' : ''}" data-action="select-path-card" data-uid="${esc(c.uid)}">${sel ? 'Selected' : 'Select'}</button>`
+                                  : `<button class="btn btn-xs" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">Inspect</button>`
+                              }
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join('')
+            }
+          </div>
+        </div>
+
+        <div class="hand-group">
+          <div class="hand-group-label">Maiden (${me.maidenHand.length}/1)</div>
+          <div class="hand-cards-row">
+            ${
+              me.maidenHand.length === 0
+                ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Maiden</div>`
+                : me.maidenHand
+                    .map(m => {
+                      const canInstantPlay =
+                        s.status === 'playing' && m.canPlay && (m.id === 'selfless_heroine' ? isBattle : true);
+                      return `
+                        <div class="hand-card ${m.isWitch ? 'witch-card' : ''}">
+                          <div class="hand-card-thumb" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}">
+                            <img src="${artUrl(m.img)}" alt="${esc(m.name)}" />
+                            ${m.isWitch ? `<div class="slot-top-badge"><span class="stat-pill boss">WITCH</span></div>` : ''}
+                          </div>
+                          <div class="hand-card-body">
+                            <div class="hand-card-title" title="${esc(m.name)}">${esc(m.name)}</div>
+                            <div class="hand-card-actions">
+                              ${outsideBattle ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (anytime outside Battle)">Camp</button>` : ''}
+                              ${outsideBattle && m.canCompanion && !me.companion ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (anytime outside Battle)">Comp</button>` : ''}
+                              ${canInstantPlay ? `<button class="btn btn-xs btn-primary" data-action="maiden-play" data-uid="${esc(m.uid)}">Play</button>` : ''}
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join('')
+            }
+          </div>
+        </div>
+
+        <div class="hand-group">
+          <div class="hand-group-label">Treasures (${me.treasureHand.length}/2)</div>
+          <div class="hand-cards-row">
+            ${
+              me.treasureHand.length === 0
+                ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Treasures</div>`
+                : me.treasureHand
+                    .map(t => {
+                      const darkLocked = Boolean(t.requiresDark && me.alignment > 2);
+                      const canEquip = t.type === 'Equipment' && outsideBattle && !darkLocked;
+                      const canUse =
+                        s.status === 'playing' &&
+                        t.type === 'Consumable' &&
+                        !t.unplayable &&
+                        (t.id === 'potion' ||
+                          t.id === 'forgiving_tablet' ||
+                          t.id === 'bottled_favor' ||
+                          (t.id === 'wedding_ring' && Boolean(me.companion) && !me.companionLocked) ||
+                          (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb', 'muleta'].includes(t.id)));
+                      return `
+                        <div class="hand-card">
+                          <div class="hand-card-thumb" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}">
+                            <img src="${artUrl(t.img)}" style="${t.artFilter ? `filter:${t.artFilter}` : ''}" alt="${esc(t.name)}" />
+                            <div class="slot-top-badge"><span class="stat-pill">${t.type === 'Equipment' ? 'EQUIP' : 'ITEM'}</span></div>
+                          </div>
+                          <div class="hand-card-body">
+                            <div class="hand-card-title" title="${esc(t.name)}">${esc(t.name)}</div>
+                            <div class="hand-card-actions">
+                              ${canEquip ? `<button class="btn btn-xs btn-primary" data-action="equip-treasure" data-uid="${esc(t.uid)}">Equip</button>` : ''}
+                              ${darkLocked ? `<span style="font-size:10px;color:var(--text-dim)">Favor ≤ 2</span>` : ''}
+                              ${canUse ? `<button class="btn btn-xs btn-emerald" data-action="use-treasure" data-uid="${esc(t.uid)}">Use</button>` : ''}
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join('')
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderLogSidebar() {
+  const s = ui.state;
+  return `
+    <aside class="log-sidebar">
+      <div class="log-header">
+        <h2>CHRONICLE</h2>
+        <span style="font-size:10.5px;color:${isGodmodeOn() ? 'var(--amber-god)' : 'var(--text-dim)'}">
+          ${isGodmodeOn() ? 'AI Trace ON' : mp.mode !== 'solo' ? `Room ${esc(mp.roomCode)}` : 'Tabletop View'}
+        </span>
+      </div>
+      <div class="log-list">
+        ${s.log
+          .map(
+            entry => `
+            <div class="log-entry kind-${entry.kind}">
+              <div><span style="color:var(--text-dim);font-size:10px">R${entry.turn}</span> ${esc(entry.text)}</div>
+              ${isGodmodeOn() && entry.aiReason ? `<div class="ai-reason-box"><strong>AI Reason:</strong> ${esc(entry.aiReason)}</div>` : ''}
+            </div>
+          `
+          )
+          .join('')}
+      </div>
+      <form id="chat-form" class="chat-form">
+        <input id="chat-input" class="chat-input" type="text" maxlength="160" placeholder="Table chat..." autocomplete="off" />
+        <button type="submit" class="btn btn-xs btn-primary">Send</button>
+      </form>
+    </aside>
+  `;
+}
+
+function renderBgPickerGrid() {
+  return `
+    <h3 style="font-size:13px;color:var(--brass-bright);margin-top:4px">Choose Your Background (+1 Black Die + Once-Per-Game Ability)</h3>
+    <div class="bg-picker-grid">
+      ${BACKGROUNDS.map(
+        bg => `
+        <button class="bg-option ${ui.setupBgId === bg.id ? 'selected' : ''}" data-action="pick-setup-bg" data-id="${bg.id}">
+          <img src="${artUrl(bg.img)}" alt="${esc(bg.name)}" />
+          <div>
+            <h4>${esc(bg.name)}</h4>
+            <p>${esc(bg.ability)}</p>
+          </div>
+        </button>
+      `
+      ).join('')}
+    </div>
+  `;
+}
+
+function renderLobbyRoster() {
+  return `
+    <div class="mp-roster-grid">
+      ${mp.lobbySeats
+        .map(seat => {
+          const bgName = seat.bgId ? BACKGROUNDS.find(b => b.id === seat.bgId)?.name || '' : 'Random BG';
+          const isMe = mp.mode !== 'solo' && seat.index === mp.mySeatIndex;
+          return `
+            <div class="mp-seat-card ${seat.mode === 'human' ? 'is-human' : ''}">
+              <div>
+                <div style="font-weight:700;font-size:12.5px">
+                  Seat ${seat.index + 1}: ${esc(seat.name)}${isMe ? ' (You)' : ''}${seat.isHost ? ' 👑' : ''}
+                </div>
+                <div style="font-size:11px;color:var(--text-muted)">
+                  ${seat.mode === 'human' ? (seat.connected ? `🟢 Connected · ${esc(bgName)}` : '🔴 Disconnected') : '🤖 AI Bot Fill-In'}
+                </div>
+              </div>
+              ${
+                mp.mode === 'host' && seat.index > 0 && seat.mode === 'human'
+                  ? `<button class="btn btn-xs" data-action="host-kick-seat" data-seat="${seat.index}">Make Bot</button>`
+                  : ''
+              }
+            </div>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
+function renderModals() {
+  const s = ui.state;
+  const myIdx = ui.mySeatIndex;
+
+  // 1. Setup & Online Multiplayer Lobby Modal
+  if (ui.activeModal === 'setup') {
+    const tab = ui.setupTab;
+    const isHostingLive = mp.mode === 'host' && mp.roomCode;
+    const isJoinedLive = mp.mode === 'guest' && (mp.status === 'lobby' || mp.status === 'playing');
+    const statusClass =
+      mp.status === 'error' || mp.status === 'disconnected'
+        ? 'status-error'
+        : mp.status === 'lobby' || mp.status === 'playing'
+        ? 'status-ok'
+        : '';
+
+    let bodyHtml = '';
+    let footerHtml = '';
+
+    if (tab === 'solo') {
+      bodyHtml = `
+        <p style="color:var(--text-muted)">
+          Play cooperatively with 3 fair-knowledge AI teammates (<strong>Rowan</strong>, <strong>Elara</strong>, and <strong>Thorne</strong>).
+          Defeat a <strong>Boss</strong> or rescue <strong>4 non-Witch Maidens</strong> in Camp to win. If <strong>3 Bosses escape</strong> or <strong>2+ Witches</strong> are revealed in Camp, you lose.
+        </p>
+        ${renderBgPickerGrid()}
+        <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:10px 12px;background:#1b1612;border:1px solid var(--border-subtle);border-radius:8px">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input id="chk-setup-godmode" type="checkbox" ${ui.godmode ? 'checked' : ''} />
+            <span><strong>Start with Godmode ON</strong> (see all bots' hands, hidden cards &amp; AI reasoning)</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px">
+            <span>Bot Speed:</span>
+            <select id="sel-setup-speed" class="speed-select">
+              <option value="normal" ${ui.botSpeed === 'normal' ? 'selected' : ''}>Normal (watch turns flow)</option>
+              <option value="step" ${ui.botSpeed === 'step' ? 'selected' : ''}>Step-by-Step (manual audit)</option>
+              <option value="fast" ${ui.botSpeed === 'fast' ? 'selected' : ''}>Fast</option>
+            </select>
+          </label>
+        </div>
+      `;
+      footerHtml = `
+        ${mp.inGame ? `<button class="btn btn-sm" data-action="close-modal">Return to Game</button>` : ''}
+        <button id="btn-start-expedition" class="btn btn-primary" data-action="start-game">Begin Solo Expedition ▶</button>
+      `;
+    } else if (tab === 'host') {
+      const inviteUrl = isHostingLive ? mp.getInviteUrl() : '';
+      bodyHtml = `
+        <p style="color:var(--text-muted)">
+          Host a peer-to-peer online table for <strong>1–4 friends</strong> — no accounts or server needed! Any unfilled seats are automatically played by cooperative AI Bots.
+        </p>
+        ${mp.statusText ? `<div class="mp-status-bar ${statusClass}">${esc(mp.statusText)}</div>` : ''}
+        ${
+          isHostingLive
+            ? `
+              <div class="mp-room-banner">
+                <div>
+                  <div style="font-size:10px;text-transform:uppercase;color:var(--text-muted);letter-spacing:0.08em">Room Code</div>
+                  <div class="mp-room-code">${esc(mp.roomCode)}</div>
+                </div>
+                <div class="mp-invite-row">
+                  <input class="mp-invite-input" type="text" readonly value="${esc(inviteUrl)}" />
+                  <button id="btn-copy-invite" class="btn btn-sm btn-emerald" data-action="copy-invite">
+                    ${ui.copyToast ? 'Copied ✓' : 'Copy Invite Link'}
+                  </button>
+                </div>
+              </div>
+              <h3 style="font-size:12.5px;color:var(--brass-bright);margin:4px 0 6px">Table Seats (Friends join automatically via link)</h3>
+              ${renderLobbyRoster()}
+            `
+            : `
+              <div class="mp-form-row">
+                <div class="mp-field">
+                  <label for="inp-host-name">Your Display Name</label>
+                  <input id="inp-host-name" class="mp-input" type="text" maxlength="18" value="${esc(ui.playerName)}" placeholder="Your name" />
+                </div>
+              </div>
+              ${renderBgPickerGrid()}
+              <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#1b1612;border:1px solid var(--border-subtle);border-radius:8px">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px">
+                  <input id="chk-host-godmode" type="checkbox" ${ui.allowHostGodmode ? 'checked' : ''} />
+                  <span>Allow Host Godmode (Playtest debug only — keep OFF for fair games!)</span>
+                </label>
+              </div>
+            `
+        }
+      `;
+      footerHtml = isHostingLive
+        ? `
+          <button class="btn btn-sm" data-action="leave-online-room">Close Room</button>
+          ${mp.inGame ? `<button class="btn btn-sm" data-action="close-modal">Return to Game</button>` : ''}
+          <button id="btn-launch-online" class="btn btn-primary" data-action="host-start-online">${mp.inGame ? 'Restart Online Game ▶' : 'Start Online Game ▶'}</button>
+        `
+        : `
+          <button id="btn-create-room" class="btn btn-primary" data-action="host-create-room">Create Online Room ▶</button>
+        `;
+    } else {
+      bodyHtml = `
+        <p style="color:var(--text-muted)">
+          Enter your friend's <strong>Room Code</strong> (or open their invite link) to join their Pathmaker table with your own private hand.
+        </p>
+        ${mp.statusText ? `<div class="mp-status-bar ${statusClass}">${esc(mp.statusText)}</div>` : ''}
+        ${
+          isJoinedLive
+            ? `
+              <h3 style="font-size:12.5px;color:var(--brass-bright);margin:4px 0 6px">Connected to Room ${esc(mp.roomCode)} — Waiting for Host to start...</h3>
+              ${renderLobbyRoster()}
+            `
+            : `
+              <div class="mp-form-row">
+                <div class="mp-field">
+                  <label for="inp-join-code">Room Code</label>
+                  <input id="inp-join-code" class="mp-input" type="text" maxlength="10" style="text-transform:uppercase;letter-spacing:0.12em" value="${esc(ui.joinRoomCode)}" placeholder="e.g. K7M9P" />
+                </div>
+                <div class="mp-field">
+                  <label for="inp-join-name">Your Display Name</label>
+                  <input id="inp-join-name" class="mp-input" type="text" maxlength="18" value="${esc(ui.playerName)}" placeholder="Your name" />
+                </div>
+              </div>
+              ${renderBgPickerGrid()}
+            `
+        }
+      `;
+      footerHtml = isJoinedLive
+        ? `
+          <button class="btn btn-sm" data-action="leave-online-room">Leave Room</button>
+          ${mp.inGame ? `<button class="btn btn-primary" data-action="close-modal">Return to Game</button>` : ''}
+        `
+        : `
+          <button id="btn-join-room" class="btn btn-primary" data-action="guest-join-room">Join Room ▶</button>
+        `;
+    }
+
+    return `
+      <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:860px">
+          <div class="modal-header">
+            <h2>PATHMAKER — Tabletop Lobby</h2>
+            <span class="phase-badge">Online Co-op + AI Bots</span>
+          </div>
+          <div class="modal-body">
+            <div class="mode-tabs">
+              <button class="mode-tab ${tab === 'solo' ? 'active' : ''}" data-action="switch-setup-tab" data-tab="solo">🤖 Solo vs. AI Bots</button>
+              <button class="mode-tab ${tab === 'host' ? 'active' : ''}" data-action="switch-setup-tab" data-tab="host">👑 Host Online Room</button>
+              <button class="mode-tab ${tab === 'join' ? 'active' : ''}" data-action="switch-setup-tab" data-tab="join">🌐 Join Friend's Room</button>
+            </div>
+            ${bodyHtml}
+          </div>
+          <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end">
+            ${footerHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 2. Human Pending Prompt (Event / Alignment / Reward choice — ONLY for the seat being prompted!)
+  if (s.pendingPrompt && s.pendingPrompt.playerIndex === myIdx && !s.players[myIdx].isBot && s.pendingPrompt.options?.length > 0) {
+    const pr = s.pendingPrompt;
+    return `
+      <div class="modal-backdrop">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2>${esc(pr.title)}</h2>
+          </div>
+          <div class="modal-body">
+            <div class="prompt-layout">
+              <img class="prompt-card-art" src="${esc(getCardImage(pr.card, pr.card?.cardType))}" style="${pr.card?.artFilter ? `filter:${pr.card.artFilter}` : ''}" alt="" />
+              <div>
+                <p style="color:var(--text-muted);margin-bottom:10px">${esc(pr.subtitle)}</p>
+                <div class="prompt-options">
+                  ${pr.options
+                    .map(
+                      o => `
+                      <button class="prompt-option-btn" data-action="resolve-prompt" data-option="${esc(o.id)}">
+                        <strong>${esc(o.label)}</strong>
+                        <span>${esc(o.desc)}</span>
+                      </button>
+                    `
+                    )
+                    .join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 3. Heal Target / Smoke Bomb / Astrologist / Evasive Modals
+  if (ui.activeModal === 'heal_target') {
+    const { source, uid } = ui.pendingItemAction || {};
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card" style="max-width:460px">
+          <div class="modal-header"><h2>Choose Player to Heal</h2></div>
+          <div class="modal-body">
+            <div class="prompt-options">
+              ${s.players
+                .map(
+                  pl => `
+                  <button class="prompt-option-btn" data-action="confirm-heal-target" data-target="${pl.index}" data-source="${esc(source)}" data-uid="${esc(uid || '')}">
+                    <strong>${esc(pl.name)} (${pl.hp}/${pl.maxHp} HP)</strong>
+                    <span>${pl.classId === 'undead' ? 'Undead — cannot recover HP' : 'Restore HP'}</span>
+                  </button>
+                `
+                )
+                .join('')}
+            </div>
+          </div>
+          <div class="modal-footer"><button class="btn btn-sm" data-action="close-modal">Cancel</button></div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (ui.activeModal === 'smoke_bomb') {
+    const { uid } = ui.pendingItemAction || {};
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card" style="max-width:440px">
+          <div class="modal-header"><h2>Smoke Bomb — Choose Reward</h2></div>
+          <div class="modal-body">
+            <div class="prompt-options">
+              <button class="prompt-option-btn" data-action="confirm-smoke-bomb" data-reward="maiden" data-uid="${esc(uid)}">
+                <strong>Receive 1 Maiden</strong>
+                <span>End encounter and draw 1 Maiden card.</span>
+              </button>
+              <button class="prompt-option-btn" data-action="confirm-smoke-bomb" data-reward="treasure" data-uid="${esc(uid)}">
+                <strong>Receive 1 Treasure</strong>
+                <span>End encounter and draw 1 Treasure card.</span>
+              </button>
+            </div>
+          </div>
+          <div class="modal-footer"><button class="btn btn-sm" data-action="close-modal">Cancel</button></div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (ui.activeModal === 'astrologist') {
+    const me = s.players[myIdx];
+    const items = [
+      ...me.maidenHand.map(c => ({ handType: 'maiden', uid: c.uid, label: `Maiden: ${c.name}` })),
+      ...me.treasureHand.map(c => ({ handType: 'treasure', uid: c.uid, label: `Treasure: ${c.name}` })),
+      ...me.pathHand.map(c => ({ handType: 'path', uid: c.uid, label: `Path: ${c.name}` })),
+    ];
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card" style="max-width:480px">
+          <div class="modal-header"><h2>Astrologist — Discard 1 Card &amp; Reveal 1</h2></div>
+          <div class="modal-body">
+            <p style="font-size:12px;color:var(--text-muted);margin:0 0 10px">Discard 1 card (ignoring penalties), then turn 1 face-down card on the Path or in Camp face up.</p>
+            <div class="prompt-options">
+              ${items
+                .map(
+                  it => `
+                  <button class="prompt-option-btn" data-action="confirm-astrologist" data-handtype="${it.handType}" data-uid="${esc(it.uid)}">
+                    <strong>${esc(it.label)}</strong>
+                    <span>Discard ignoring penalties, then reveal 1 face-down card.</span>
+                  </button>
+                `
+                )
+                .join('')}
+              ${
+                items.length === 0
+                  ? `<button class="prompt-option-btn" data-action="confirm-astrologist" data-handtype="none" data-uid="">
+                      <strong>Skip Discard (Hand Empty) → Reveal 1 Card</strong>
+                      <span>Turn 1 face-down card on the Path or in Camp face up.</span>
+                    </button>`
+                  : ''
+              }
+            </div>
+          </div>
+          <div class="modal-footer"><button class="btn btn-sm" data-action="close-modal">Cancel</button></div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (ui.activeModal === 'evasive') {
+    const me = s.players[myIdx];
+    const pending = s.phase === 'battle' && s.battle ? s.battle.pendingInjuries[myIdx] || 0 : 0;
+    const selected = ui.evasiveSelected || [];
+    const items = [
+      ...me.maidenHand.map(c => ({ key: `maiden:${c.uid}`, handType: 'maiden', uid: c.uid, label: `Maiden: ${c.name}` })),
+      ...me.treasureHand.map(c => ({ key: `treasure:${c.uid}`, handType: 'treasure', uid: c.uid, label: `Treasure: ${c.name}` })),
+      ...me.pathHand.map(c => ({ key: `path:${c.uid}`, handType: 'path', uid: c.uid, label: `Path: ${c.name}` })),
+    ];
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card" style="max-width:480px">
+          <div class="modal-header"><h2>Evasive Background</h2></div>
+          <div class="modal-body">
+            <p style="font-size:12px;color:var(--text-muted);margin:0 0 10px">
+              ${pending > 0 ? `Ignores all <strong>${pending} Pending Injur${pending === 1 ? 'y' : 'ies'}</strong> assigned to you this round!` : 'No Pending Injuries right now.'}
+              Optionally click any cards below to discard them as well:
+            </p>
+            <div class="prompt-options">
+              ${items
+                .map(it => {
+                  const isOn = selected.includes(it.key);
+                  return `
+                    <button class="prompt-option-btn ${isOn ? 'selected' : ''}" style="${isOn ? 'border-color:var(--crimson);background:var(--crimson-soft)' : ''}" data-action="toggle-evasive-card" data-key="${esc(it.key)}">
+                      <strong>${isOn ? '☑ Discard: ' : '☐ Keep: '}${esc(it.label)}</strong>
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+          <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end">
+            <button class="btn btn-sm" data-action="close-modal">Cancel</button>
+            <button class="btn btn-sm btn-primary" data-action="confirm-evasive">
+              Activate Evasive${selected.length > 0 ? ` (Discard ${selected.length})` : ' (Keep Hand)'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 4. Card Inspector Modal
+  if (ui.inspectedCard) {
+    const { card, kind } = ui.inspectedCard;
+    const blocks = [];
+    if (kind === 'enemy') {
+      blocks.push(['Stats (Spreadsheet)', `HP: ${card.hp} · Danger: ${card.danger} Red Dice · Maidens: ${card.maidens} · Treasures: ${card.treasures}`]);
+      if (card.lightEffect) blocks.push(['Light Effect (Favor ≥ 3)', card.lightEffect]);
+      if (card.darkEffect) blocks.push(['Dark Effect (Favor ≤ 3)', card.darkEffect]);
+      if (card.special) blocks.push(['Special Rules', card.special]);
+    } else if (kind === 'event') {
+      if (card.lightEffect) blocks.push(['Light Effect (Favor ≥ 3)', card.lightEffect]);
+      if (card.darkEffect) blocks.push(['Dark Effect (Favor ≤ 3)', card.darkEffect]);
+      if (card.effect) blocks.push(['Event Effect', card.effect]);
+    } else if (kind === 'maiden') {
+      blocks.push(['Type', card.isWitch ? 'WITCH (Dangerous in Camp!)' : 'Maiden (Safe for Camp)']);
+      blocks.push(['Instant Play Effect', card.playEffect]);
+      blocks.push(['Companion Effect', card.companionEffect]);
+    } else if (kind === 'treasure') {
+      blocks.push(['Type', card.type]);
+      blocks.push(['Spreadsheet Effect', card.effect]);
+    } else if (kind === 'class') {
+      const other = CLASS_BY_ID[card.flipTo];
+      blocks.push(['Category', `${categoryIcon(card.category)} ${card.category}`]);
+      blocks.push(['Effect 1', card.effect1]);
+      if (card.effect2) blocks.push(['Effect 2', card.effect2]);
+      if (card.condition) blocks.push(['Flip Condition', card.condition]);
+      if (other) blocks.push(['Opposite Side', `${other.name} (${other.category}): ${other.effect1} ${other.effect2}`]);
+    } else if (kind === 'background') {
+      blocks.push(['Base Bonus', '+1 Black die to all attack rolls.']);
+      blocks.push(['Once-Per-Game Ability', card.ability]);
+    }
+
+    return `
+      <div class="modal-backdrop" data-action="close-inspector">
+        <div class="modal-card" style="max-width:640px">
+          <div class="modal-header">
+            <h2>${esc(card.name)}</h2>
+            <button class="btn btn-sm" data-action="close-inspector">Close ✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="inspector-grid">
+              <img class="inspector-art" src="${esc(getCardImage(card, kind))}" style="${card.artFilter ? `filter:${card.artFilter}` : ''}" alt="${esc(card.name)}" />
+              <div>
+                <div style="font-size:11px;color:var(--brass);margin-bottom:8px;font-weight:600">
+                  Authoritative Rules (Master Spreadsheet)
+                </div>
+                ${blocks
+                  .map(
+                    ([label, val]) => `
+                    <div class="rule-block">
+                      <div class="rule-block-label">${esc(label)}</div>
+                      <div>${esc(val)}</div>
+                    </div>
+                  `
+                  )
+                  .join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 5. Class Codex Modal
+  if (ui.activeModal === 'codex') {
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card" style="max-width:900px">
+          <div class="modal-header">
+            <h2>Class Codex (12 Unique Double-Sided Cards)</h2>
+            <button class="btn btn-sm" data-action="close-modal">Close ✕</button>
+          </div>
+          <div class="modal-body">
+            <p style="color:var(--text-muted)">Classes are unique across the table. If another player gains a Class you hold, the card moves to them.</p>
+            <div class="codex-grid">
+              ${CLASS_PAIRS.map(pair => {
+                const owner = s.players.find(pl => pl.classId === pair.front.id || pl.classId === pair.back.id);
+                return `
+                  <div class="codex-pair">
+                    ${[pair.front, pair.back]
+                      .map(
+                        face => `
+                        <div class="codex-face" data-action="inspect-class-id" data-id="${face.id}">
+                          <img src="${artUrl(face.img)}" style="${face.artFilter ? `filter:${face.artFilter}` : ''}" alt="${esc(face.name)}" />
+                          <strong>${categoryIcon(face.category)} ${esc(face.name)} ${owner && owner.classId === face.id ? `<span class="tag tag-leader">${esc(owner.name)}</span>` : ''}</strong>
+                          <p>${esc(face.effect1)} ${esc(face.effect2)}</p>
+                          ${face.condition ? `<p style="color:var(--brass)">Flip: ${esc(face.condition)}</p>` : ''}
+                        </div>
+                      `
+                      )
+                      .join('')}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 6. Quick Rules Modal
+  if (ui.activeModal === 'rules') {
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card" style="max-width:740px">
+          <div class="modal-header">
+            <h2>Pathmaker — Quick Rules Reference (Dec 6 Rulebook)</h2>
+            <button class="btn btn-sm" data-action="close-modal">Close ✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="rule-block">
+              <div class="rule-block-label">Win &amp; Lose Conditions</div>
+              <div><strong>WIN:</strong> Defeat any Boss (Infinite Purity, Eternal Demon, Unjust Despot) OR reveal 4 Maidens in Camp with 0 Witches.</div>
+              <div style="margin-top:4px"><strong>LOSE:</strong> 3 Bosses enter Escaped Bosses OR 2+ Witches are revealed in Camp.</div>
+            </div>
+            <div class="rule-block">
+              <div class="rule-block-label">Setup &amp; Recovery</div>
+              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>3 Favor</strong>, 1 Background, and <strong>1 Treasure</strong> card, and <strong>1 Maiden</strong> starts face down in Camp. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
+            </div>
+            <div class="rule-block">
+              <div class="rule-block-label">3-Phase Turn Loop</div>
+              <div><strong>1. Placement:</strong> Starting with the Leader and going clockwise, each player draws to 3 Path cards and places 1 on Path A (Slot 1 Face-Up) and 1 on Path B (Slot 4 Face-Up) until both paths are full. Leadership does not change during Placement.</div>
+              <div style="margin-top:4px"><strong>2. Pathing:</strong> All 4 players vote on Path A or Path B (Leader breaks ties). The unchosen Path is discarded immediately (Bosses go to Escaped Bosses). Leader reveals Slot 1, then each clockwise player reveals Slots 2–4 using their own Favor for Light/Dark effects. When all 4 cards are resolved, pass Leadership clockwise once for the next Round!</div>
+              <div style="margin-top:4px"><strong>3. Battle:</strong> The Round Leader rolls Red Danger dice equal to Danger Value, takes first Pending Injury clockwise, attacks first clockwise, and starts loot distribution clockwise. Hits reduce Enemy HP (0 = victory!); Shields block Pending Injuries (unless Favor = 1).</div>
+            </div>
+            <div class="rule-block">
+              <div class="rule-block-label">Dice Faces (Master Spreadsheet)</div>
+              <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:4px">
+                <div><strong>Red (Danger):</strong> 3× Injury (✕), 3× Blank</div>
+                <div><strong>Black:</strong> 3× Hit, 1× Block, 2× Blank</div>
+                <div><strong>Blue:</strong> 2× Hit, 4× Blank (triggers spells!)</div>
+                <div><strong>Yellow:</strong> 2× Hit, 1× Block, 3× Blank</div>
+                <div><strong>Green:</strong> 1× Hit, 3× Block, 2× Blank</div>
+                <div><strong>Purple:</strong> 4× Hit, 2× Blank</div>
+              </div>
+            </div>
+            <div class="rule-block">
+              <div class="rule-block-label">Godmode Controls</div>
+              <div>Press <strong>G</strong> or click <strong>Godmode</strong> in the top bar anytime to reveal all bots' hands, peek at face-down Path &amp; Camp cards, and view every bot's <strong>AI Reason</strong> in the Chronicle. Switch Bots to <strong>Step-by-Step</strong> (press <strong>Space</strong> to advance) to audit bots one move at a time.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  return '';
+}
+
+function render() {
+  const s = ui.state;
+  const centerContent =
+    s.phase === 'battle' && s.battle
+      ? renderBattleArena()
+      : `
+        <div class="paths-layout">
+          <div class="paths-column">
+            ${renderPathTrack('A')}
+            ${renderPathTrack('B')}
+          </div>
+          ${renderSideZones()}
+        </div>
+      `;
+
+  // Render the other 3 seats clockwise from the local player's seat
+  const topSeatsHtml = [1, 2, 3]
+    .map(off => renderCharacterMat(s.players[(ui.mySeatIndex + off) % 4], true))
+    .join('');
+
+  appEl.innerHTML = `
+    ${renderTopBar()}
+    <main class="workspace">
+      <div class="tabletop">
+        <section class="bots-row">
+          ${topSeatsHtml}
+        </section>
+        <section class="center-board">
+          ${renderActionBanner()}
+          ${centerContent}
+        </section>
+        ${renderPlayerDock()}
+      </div>
+      ${renderLogSidebar()}
+    </main>
+    ${renderModals()}
+  `;
+
+  // Bind non-click controls
+  const speedEl = document.getElementById('select-bot-speed');
+  if (speedEl) {
+    speedEl.onchange = e => {
+      ui.botSpeed = e.target.value;
+      render();
+      scheduleBotIfNeeded();
+    };
+  }
+  const setupSpeed = document.getElementById('sel-setup-speed');
+  if (setupSpeed) {
+    setupSpeed.onchange = e => {
+      ui.botSpeed = e.target.value;
+    };
+  }
+  const setupGod = document.getElementById('chk-setup-godmode');
+  if (setupGod) {
+    setupGod.onchange = e => {
+      ui.godmode = e.target.checked;
+    };
+  }
+  const hostGod = document.getElementById('chk-host-godmode');
+  if (hostGod) {
+    hostGod.onchange = e => {
+      ui.allowHostGodmode = e.target.checked;
+      if (mp.mode === 'host') mp.updateHostProfile({ allowHostGodmode: ui.allowHostGodmode });
+    };
+  }
+  const hostNameEl = document.getElementById('inp-host-name');
+  if (hostNameEl) {
+    hostNameEl.oninput = e => {
+      ui.playerName = e.target.value;
+    };
+  }
+  const joinNameEl = document.getElementById('inp-join-name');
+  if (joinNameEl) {
+    joinNameEl.oninput = e => {
+      ui.playerName = e.target.value;
+    };
+  }
+  const joinCodeEl = document.getElementById('inp-join-code');
+  if (joinCodeEl) {
+    joinCodeEl.oninput = e => {
+      ui.joinRoomCode = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    };
+  }
+  const chatForm = document.getElementById('chat-form');
+  if (chatForm) {
+    chatForm.onsubmit = e => {
+      e.preventDefault();
+      const inp = document.getElementById('chat-input');
+      const text = inp ? inp.value.trim() : '';
+      if (text) {
+        dispatchAction('chat', { text });
+        if (inp) inp.value = '';
+      }
+    };
+  }
+}
+
+// ---------- INTERACTION HANDLER ----------
+
+appEl.addEventListener('click', e => {
+  const target = e.target.closest('[data-action]');
+  if (!target) return;
+  const action = target.dataset.action;
+  const s = ui.state;
+  const myIdx = ui.mySeatIndex;
+  const me = s.players[myIdx];
+
+  switch (action) {
+    case 'toggle-godmode':
+      if (!canUseGodmode()) break;
+      ui.godmode = !ui.godmode;
+      render();
+      break;
+
+    case 'step-bot':
+      if (mp.mode === 'guest') break;
+      stepBotAI(s);
+      ensureDefaultSelection();
+      if (mp.mode === 'host') mp.broadcastGameState(s);
+      render();
+      scheduleBotIfNeeded();
+      break;
+
+    case 'open-setup':
+      ui.activeModal = 'setup';
+      ui.inspectedCard = null;
+      render();
+      break;
+
+    case 'switch-setup-tab':
+      ui.setupTab = target.dataset.tab;
+      render();
+      break;
+
+    case 'pick-setup-bg':
+      ui.setupBgId = target.dataset.id;
+      if (mp.mode === 'host' && !mp.inGame) mp.updateHostProfile({ bgId: ui.setupBgId });
+      else if (mp.mode === 'guest' && !mp.inGame) mp.updateGuestProfile({ bgId: ui.setupBgId });
+      render();
+      break;
+
+    case 'start-game':
+      mp.reset();
+      ui.mySeatIndex = 0;
+      ui.state = createInitialGame({ humanBackgroundId: ui.setupBgId });
+      ui.activeModal = null;
+      ui.inspectedCard = null;
+      ui.loadedDieSelectedIndex = null;
+      ensureDefaultSelection();
+      render();
+      scheduleBotIfNeeded();
+      break;
+
+    case 'host-create-room': {
+      const nameInput = document.getElementById('inp-host-name');
+      if (nameInput) ui.playerName = nameInput.value.trim() || 'Host';
+      mp.startHost({
+        hostName: ui.playerName || 'Host',
+        hostBgId: ui.setupBgId,
+        allowHostGodmode: ui.allowHostGodmode,
+      });
+      ui.mySeatIndex = 0;
+      render();
+      break;
+    }
+
+    case 'copy-invite': {
+      const url = mp.getInviteUrl();
+      if (url) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).catch(() => {});
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+          } catch {}
+          document.body.removeChild(ta);
+        }
+        ui.copyToast = true;
+        render();
+        setTimeout(() => {
+          ui.copyToast = false;
+          render();
+        }, 1800);
+      }
+      break;
+    }
+
+    case 'host-kick-seat':
+      if (mp.mode === 'host') {
+        mp.kickOrBotSeat(Number(target.dataset.seat));
+        render();
+      }
+      break;
+
+    case 'host-start-online': {
+      if (mp.mode !== 'host') break;
+      const seatModes = mp.lobbySeats.map(st => st.mode);
+      const seatNames = mp.lobbySeats.map(st => st.name);
+      const seatBackgroundIds = mp.lobbySeats.map(st => st.bgId);
+      ui.mySeatIndex = 0;
+      if (!mp.allowHostGodmode) ui.godmode = false;
+      ui.state = createInitialGame({
+        seatModes,
+        seatNames,
+        seatBackgroundIds,
+      });
+      ui.activeModal = null;
+      ui.inspectedCard = null;
+      ui.loadedDieSelectedIndex = null;
+      ensureDefaultSelection();
+      mp.broadcastGameState(ui.state);
+      render();
+      scheduleBotIfNeeded();
+      break;
+    }
+
+    case 'guest-join-room': {
+      const codeInput = document.getElementById('inp-join-code');
+      const nameInput = document.getElementById('inp-join-name');
+      if (codeInput) ui.joinRoomCode = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (nameInput) ui.playerName = nameInput.value.trim() || 'Friend';
+      mp.joinRoom({
+        roomCode: ui.joinRoomCode,
+        playerName: ui.playerName || 'Friend',
+        bgId: ui.setupBgId,
+      });
+      render();
+      break;
+    }
+
+    case 'leave-online-room':
+      mp.reset();
+      ui.mySeatIndex = 0;
+      ui.godmode = false;
+      render();
+      break;
+
+    case 'open-codex':
+      ui.activeModal = 'codex';
+      render();
+      break;
+
+    case 'open-rules':
+      ui.activeModal = 'rules';
+      render();
+      break;
+
+    case 'close-modal':
+      if (target.classList.contains('modal-backdrop') && e.target !== target) break;
+      ui.activeModal = null;
+      ui.pendingItemAction = null;
+      render();
+      break;
+
+    case 'close-inspector':
+      if (target.classList.contains('modal-backdrop') && e.target !== target) break;
+      ui.inspectedCard = null;
+      render();
+      break;
+
+    case 'select-path-card':
+      ui.selectedPathCardUid = target.dataset.uid;
+      render();
+      break;
+
+    case 'place-slot': {
+      const pathKey = target.dataset.path;
+      const slotIdx = Number(target.dataset.slot);
+      if (ui.selectedPathCardUid) {
+        dispatchAction('place-path-card', {
+          uid: ui.selectedPathCardUid,
+          pathKey,
+          slotIdx,
+        });
+      }
+      break;
+    }
+
+    case 'vote':
+      dispatchAction('cast-vote', { pathKey: target.dataset.path });
+      break;
+
+    case 'reveal-path':
+      dispatchAction('reveal-path');
+      break;
+
+    case 'resolve-prompt':
+      dispatchAction('resolve-prompt', { optionId: target.dataset.option });
+      break;
+
+    case 'equip-treasure':
+      dispatchAction('equip-treasure', { uid: target.dataset.uid });
+      break;
+
+    case 'use-treasure': {
+      const uid = target.dataset.uid;
+      const item = me.treasureHand.find(t => t.uid === uid);
+      if (!item) break;
+      if (item.id === 'potion') {
+        ui.pendingItemAction = { source: 'potion', uid };
+        ui.activeModal = 'heal_target';
+        render();
+      } else if (item.id === 'smoke_bomb') {
+        ui.pendingItemAction = { uid };
+        ui.activeModal = 'smoke_bomb';
+        render();
+      } else {
+        dispatchAction('use-treasure', { uid });
+      }
+      break;
+    }
+
+    case 'confirm-heal-target': {
+      const tIdx = Number(target.dataset.target);
+      const source = target.dataset.source;
+      const uid = target.dataset.uid;
+      ui.activeModal = null;
+      ui.pendingItemAction = null;
+      if (source === 'potion') dispatchAction('use-treasure', { uid, targetArg: tIdx });
+      else if (source === 'wizard') dispatchAction('use-background', { targetArg: tIdx });
+      else if (source === 'red_mage') dispatchAction('red-mage-heal', { targetIdx: tIdx });
+      if (mp.mode === 'guest') render();
+      break;
+    }
+
+    case 'confirm-smoke-bomb':
+      ui.activeModal = null;
+      dispatchAction('use-treasure', { uid: target.dataset.uid, targetArg: target.dataset.reward });
+      if (mp.mode === 'guest') render();
+      break;
+
+    case 'maiden-rescue':
+      dispatchAction('rescue-maiden', { uid: target.dataset.uid });
+      break;
+
+    case 'maiden-comp':
+      dispatchAction('set-companion', { uid: target.dataset.uid });
+      break;
+
+    case 'maiden-play':
+      dispatchAction('play-maiden', { uid: target.dataset.uid });
+      break;
+
+    case 'play-maiden-barmaid':
+      dispatchAction('play-maiden', { uid: target.dataset.uid });
+      break;
+
+    case 'use-background':
+      if (me.background.id === 'wizard') {
+        ui.pendingItemAction = { source: 'wizard' };
+        ui.activeModal = 'heal_target';
+        render();
+      } else if (me.background.id === 'astrologist') {
+        ui.activeModal = 'astrologist';
+        render();
+      } else if (me.background.id === 'evasive') {
+        ui.evasiveSelected = [];
+        ui.activeModal = 'evasive';
+        render();
+      } else {
+        dispatchAction('use-background');
+      }
+      break;
+
+    case 'toggle-evasive-card': {
+      const k = target.dataset.key;
+      const cur = ui.evasiveSelected || [];
+      ui.evasiveSelected = cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k];
+      render();
+      break;
+    }
+
+    case 'confirm-evasive': {
+      const list = (ui.evasiveSelected || []).map(k => {
+        const idx = k.indexOf(':');
+        return { handType: k.slice(0, idx), uid: k.slice(idx + 1) };
+      });
+      ui.activeModal = null;
+      ui.evasiveSelected = [];
+      dispatchAction('use-background', { targetArg: { discardList: list } });
+      if (mp.mode === 'guest') render();
+      break;
+    }
+
+    case 'confirm-astrologist':
+      ui.activeModal = null;
+      dispatchAction('use-background', {
+        targetArg: { handType: target.dataset.handtype, uid: target.dataset.uid },
+      });
+      if (mp.mode === 'guest') render();
+      break;
+
+    case 'dark-acolyte-ascend':
+      if (me.maidenHand[0]) {
+        dispatchAction('dark-acolyte-ascend', { uid: me.maidenHand[0].uid });
+      }
+      break;
+
+    case 'open-red-mage-heal':
+      ui.pendingItemAction = { source: 'red_mage' };
+      ui.activeModal = 'heal_target';
+      render();
+      break;
+
+    case 'use-lighteater':
+      dispatchAction('lighteater');
+      break;
+
+    case 'use-ignore-injury':
+      dispatchAction('ignore-injury');
+      break;
+
+    case 'roll-danger':
+      dispatchAction('roll-danger');
+      break;
+
+    case 'roll-attack':
+      ui.loadedDieSelectedIndex = null;
+      dispatchAction('roll-attack');
+      break;
+
+    case 'select-loaded-die':
+      ui.loadedDieSelectedIndex = Number(target.dataset.index);
+      render();
+      break;
+
+    case 'cancel-loaded-die':
+      ui.loadedDieSelectedIndex = null;
+      render();
+      break;
+
+    case 'apply-loaded-die': {
+      const ld = me.treasureHand.find(t => t.id === 'loaded_die');
+      if (ld && ui.loadedDieSelectedIndex !== null) {
+        const dieIndex = ui.loadedDieSelectedIndex;
+        ui.loadedDieSelectedIndex = null;
+        dispatchAction('use-treasure', {
+          uid: ld.uid,
+          targetArg: { dieIndex, newFace: target.dataset.face },
+        });
+      }
+      break;
+    }
+
+    case 'resolve-attack':
+      ui.loadedDieSelectedIndex = null;
+      dispatchAction('confirm-roll');
+      break;
+
+    // Inspection actions (strictly respect hidden cards!)
+    case 'inspect-my-card': {
+      const kind = target.dataset.kind;
+      const uid = target.dataset.uid;
+      const card =
+        me.pathHand.find(c => c.uid === uid) ||
+        me.maidenHand.find(c => c.uid === uid) ||
+        me.treasureHand.find(c => c.uid === uid);
+      if (card && !card.hidden) {
+        ui.inspectedCard = { card, kind };
+        render();
+      }
+      break;
+    }
+
+    case 'inspect-bot-card': {
+      if (!isGodmodeOn()) break;
+      const pl = s.players[Number(target.dataset.player)];
+      const kind = target.dataset.kind;
+      const uid = target.dataset.uid;
+      const card =
+        pl.pathHand.find(c => c.uid === uid) ||
+        pl.maidenHand.find(c => c.uid === uid) ||
+        pl.treasureHand.find(c => c.uid === uid);
+      if (card && !card.hidden) {
+        ui.inspectedCard = { card, kind };
+        render();
+      }
+      break;
+    }
+
+    case 'inspect-seat-slot': {
+      const pl = s.players[Number(target.dataset.player)];
+      const slot = target.dataset.slot;
+      if (slot === 'background') ui.inspectedCard = { card: pl.background, kind: 'background' };
+      else if (slot === 'class' && pl.classId) ui.inspectedCard = { card: CLASS_BY_ID[pl.classId], kind: 'class' };
+      else if (slot === 'equipment' && pl.equipment) ui.inspectedCard = { card: pl.equipment, kind: 'treasure' };
+      else if (slot === 'companion' && pl.companion) ui.inspectedCard = { card: pl.companion, kind: 'maiden' };
+      render();
+      break;
+    }
+
+    case 'inspect-board-card': {
+      const pathKey = target.dataset.path;
+      const slotIdx = Number(target.dataset.slot);
+      const arr = s.phase === 'pathing' && s.chosenPath === pathKey ? s.activePath : pathKey === 'A' ? s.pathA : s.pathB;
+      const slotObj = arr[slotIdx];
+      const card = slotObj?.card;
+      const canSee = isGodmodeOn() || slotObj?.faceUp || slotObj?.placedBy === myIdx;
+      if (card && !card.hidden && canSee) {
+        ui.inspectedCard = { card, kind: card.cardType };
+        render();
+      }
+      break;
+    }
+
+    case 'inspect-battle-enemy':
+      if (s.battle?.enemy) {
+        ui.inspectedCard = { card: s.battle.enemy, kind: 'enemy' };
+        render();
+      }
+      break;
+
+    case 'inspect-camp': {
+      const m = s.camp[Number(target.dataset.index)];
+      if (m && !m.hidden && (isGodmodeOn() || m.faceUpInCamp)) {
+        ui.inspectedCard = { card: m, kind: 'maiden' };
+        render();
+      }
+      break;
+    }
+
+    case 'inspect-boss': {
+      const b = s.escapedBosses[Number(target.dataset.index)];
+      if (b) {
+        ui.inspectedCard = { card: b, kind: 'enemy' };
+        render();
+      }
+      break;
+    }
+
+    case 'inspect-class-id': {
+      const c = CLASS_BY_ID[target.dataset.id];
+      if (c) {
+        ui.activeModal = null;
+        ui.inspectedCard = { card: c, kind: 'class' };
+        render();
+      }
+      break;
+    }
+  }
+});
+
+// Keyboard shortcuts: [G] toggles Godmode, [Space] steps bot in Step mode, [Esc] closes inspector/modals
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'g' || e.key === 'G') {
+    if (!canUseGodmode()) return;
+    ui.godmode = !ui.godmode;
+    render();
+  } else if (e.key === ' ' && mp.mode !== 'guest' && ui.botSpeed === 'step' && ui.activeModal !== 'setup') {
+    if (getNextBotActor(ui.state)) {
+      e.preventDefault();
+      stepBotAI(ui.state);
+      ensureDefaultSelection();
+      if (mp.mode === 'host') mp.broadcastGameState(ui.state);
+      render();
+    }
+  } else if (e.key === 'Escape') {
+    if (ui.inspectedCard) {
+      ui.inspectedCard = null;
+      render();
+    } else if (ui.activeModal && ui.activeModal !== 'setup') {
+      ui.activeModal = null;
+      render();
+    }
+  }
+});
+
+render();

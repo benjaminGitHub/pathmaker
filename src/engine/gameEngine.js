@@ -1,0 +1,3012 @@
+// Pathmaker Core Rules Engine
+// Implements the Dec 6, 2026 Rulebook + First 7 Tabs of the Master Spreadsheet
+
+import {
+  BACKGROUNDS,
+  CLASS_BY_ID,
+  CLASS_PAIRS,
+  CLASS_PAIR_BY_FACE,
+  DICE_DEFS,
+  SPECIAL_LIVING_WEAPON_EQUIP,
+  SPECIAL_WARRIOR_PRINCESS_COMP,
+  buildMaidenDeck,
+  buildPathDeck,
+  buildTreasureDeck,
+  rollDie,
+  shuffle,
+} from '../data/cards.js';
+
+const BOT_NAMES = ['Rowan', 'Elara', 'Thorne'];
+
+export function createInitialGame({
+  humanName = 'You',
+  humanBackgroundId = null,
+  seatModes = ['human', 'bot', 'bot', 'bot'],
+  seatNames = null,
+  seatBackgroundIds = null,
+} = {}) {
+  const bgs = shuffle(BACKGROUNDS);
+  const usedIds = new Set();
+  const chosenBgs = [0, 1, 2, 3].map(idx => {
+    const requestedId =
+      (Array.isArray(seatBackgroundIds) && seatBackgroundIds[idx]) ||
+      (idx === 0 ? humanBackgroundId : null);
+    if (requestedId) {
+      const picked = BACKGROUNDS.find(b => b.id === requestedId);
+      if (picked) {
+        usedIds.add(picked.id);
+        return picked;
+      }
+    }
+    const next = bgs.find(b => !usedIds.has(b.id)) || bgs[idx % bgs.length];
+    usedIds.add(next.id);
+    return next;
+  });
+
+  const players = [0, 1, 2, 3].map(idx => ({
+    index: idx,
+    name:
+      (Array.isArray(seatNames) && seatNames[idx]) ||
+      (idx === 0 ? humanName : BOT_NAMES[idx - 1]),
+    isBot: seatModes[idx] === 'bot',
+    portrait: `assets/players/p${idx + 1}.webp`,
+    hp: 4,
+    maxHp: 4,
+    alignment: 3, // Favor 1..5
+    background: { ...chosenBgs[idx], used: false },
+    equipment: null,
+    companion: null,
+    companionLocked: false, // Wedding Ring / Mary Sue
+    classId: null, // current face ID in CLASS_BY_ID
+    pathHand: [], // max 3
+    maidenHand: [], // normal max 1
+    treasureHand: [], // normal max 2
+    nextAttackBonusDice: {}, // e.g. Lady of the Night (+3 blue)
+    knockedOut: false,
+    // Fair Bot Knowledge (no cheating!): tracks cards this player has legally seen
+    knownPathCards: {}, // key: `${pathKey}:${slotIdx}` -> card snapshot
+    peekedTopPath: null,
+  }));
+
+  const state = {
+    status: 'playing', // 'playing' | 'won' | 'lost'
+    endReason: '',
+    turnNumber: 1,
+    leaderIndex: 0,
+    activePlayerIndex: 0,
+    phase: 'placement', // 'placement' | 'voting' | 'pathing' | 'battle'
+    placedAThisTurn: false,
+    placedBThisTurn: false,
+    maidenPlayedThisTurn: false,
+
+    // Decks & Discards
+    pathDeck: buildPathDeck(),
+    pathDiscard: [],
+    maidenDeck: buildMaidenDeck(),
+    maidenDiscard: [],
+    treasureDeck: buildTreasureDeck(),
+    treasureDiscard: [],
+
+    // Board Areas
+    pathA: [null, null, null, null], // slot 0 is FACE UP
+    pathB: [null, null, null, null], // slot 3 is FACE UP
+    camp: [], // face-down Maiden cards; triggers reveal at 4
+    escapedBosses: [], // 3 = lose
+
+    // Voting & Pathing
+    votes: [null, null, null, null], // 'A' | 'B'
+    voteReasons: ['', '', '', ''],
+    chosenPath: null, // 'A' | 'B'
+    activePath: [], // 4 slot objects from chosen path
+    pathProgress: 0, // 0..3
+    pathSubstep: 'prep', // 'prep' | 'resolving'
+
+    // Battle State
+    battle: null,
+
+    // Interactive Prompt (for human choices during Events / Alignment / Rewards)
+    pendingPrompt: null,
+
+    // Players
+    players,
+
+    // Chronicle Log
+    log: [],
+    lastCampReveal: null,
+  };
+
+  addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, 3 Favor, 1 starting Treasure each, and 1 mystery Maiden in Camp.');
+  for (const p of state.players) {
+    const t = drawFromTreasureDeck(state);
+    if (t) p.treasureHand.push(t);
+  }
+  const setupMaiden = drawFromMaidenDeck(state);
+  if (setupMaiden) addMaidenToCamp(state, setupMaiden, 'Setup');
+  drawPathToHandLimit(state, 0);
+  return state;
+}
+
+export function addLog(state, kind, text, aiReason = null) {
+  state.log.unshift({
+    id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    kind, // 'system' | 'phase' | 'combat' | 'event' | 'bot' | 'win' | 'lose' | 'warn'
+    text,
+    aiReason,
+    turn: state.turnNumber,
+  });
+  if (state.log.length > 160) state.log.length = 160;
+}
+
+// ---------- DECK HELPERS ----------
+
+export function drawFromPathDeck(state) {
+  if (state.pathDeck.length === 0) {
+    // Recycle non-boss discarded path cards so playtest never softlocks
+    const recyclable = state.pathDiscard.filter(c => !c.isBoss);
+    if (recyclable.length === 0) return null;
+    state.pathDeck = shuffle(recyclable);
+    state.pathDiscard = state.pathDiscard.filter(c => c.isBoss);
+    addLog(state, 'system', `Path Deck depleted — reshuffled ${state.pathDeck.length} discarded Path cards.`);
+  }
+  return state.pathDeck.pop() || null;
+}
+
+export function drawPathToHandLimit(state, playerIndex) {
+  const p = state.players[playerIndex];
+  let drawn = 0;
+  while (p.pathHand.length < 3) {
+    const c = drawFromPathDeck(state);
+    if (!c) break;
+    p.pathHand.push(c);
+    drawn++;
+  }
+  if (drawn > 0) {
+    addLog(state, 'phase', `${p.name} draws ${drawn} Path card${drawn > 1 ? 's' : ''} (${p.pathHand.length} in hand).`);
+  }
+}
+
+export function drawFromMaidenDeck(state) {
+  if (state.maidenDeck.length === 0) {
+    if (state.maidenDiscard.length === 0) return null;
+    state.maidenDeck = shuffle(state.maidenDiscard);
+    state.maidenDiscard = [];
+    addLog(state, 'system', `Maiden Deck reshuffled (${state.maidenDeck.length} cards).`);
+  }
+  return state.maidenDeck.pop() || null;
+}
+
+export function drawFromTreasureDeck(state) {
+  if (state.treasureDeck.length === 0) {
+    if (state.treasureDiscard.length === 0) return null;
+    state.treasureDeck = shuffle(state.treasureDiscard);
+    state.treasureDiscard = [];
+    addLog(state, 'system', `Treasure Deck reshuffled (${state.treasureDeck.length} cards).`);
+  }
+  return state.treasureDeck.pop() || null;
+}
+
+export function discardPathCard(state, card, reason = '') {
+  if (!card) return;
+  if (card.isBoss) {
+    state.escapedBosses.push(card);
+    addLog(
+      state,
+      'warn',
+      `BOSS ESCAPED! ${card.name} enters Escaped Bosses (${state.escapedBosses.length}/3)${reason ? ` — ${reason}` : ''}.`
+    );
+    if (state.escapedBosses.length >= 3 && state.status === 'playing') {
+      state.status = 'lost';
+      state.endReason = `3 Bosses escaped (${state.escapedBosses.map(b => b.name).join(', ')}). The Realm sinks into darkness.`;
+      addLog(state, 'lose', state.endReason);
+    }
+  } else {
+    state.pathDiscard.push(card);
+  }
+}
+
+// ---------- ALIGNMENT, HP, CLASS, MAIDEN, TREASURE HELPERS ----------
+
+export function getClassDef(player) {
+  return player.classId ? CLASS_BY_ID[player.classId] : null;
+}
+
+export function setPlayerAlignment(state, playerIndex, newVal, reason = '') {
+  const p = state.players[playerIndex];
+  const clamped = Math.max(1, Math.min(5, newVal));
+  if (clamped === p.alignment) return;
+  const old = p.alignment;
+  p.alignment = clamped;
+  addLog(state, 'system', `${p.name}'s Favor changes ${old} → ${clamped}${reason ? ` (${reason})` : ''}.`);
+  checkAlignmentTriggers(state, playerIndex);
+}
+
+export function deltaAlignment(state, playerIndex, delta, reason = '') {
+  const p = state.players[playerIndex];
+  setPlayerAlignment(state, playerIndex, p.alignment + delta, reason);
+}
+
+export function checkAlignmentTriggers(state, playerIndex) {
+  const p = state.players[playerIndex];
+  // Ring of Protection: When alignment is 1, discard this card, gain 3 alignment, equip another Equipment if you can
+  if (p.alignment === 1 && p.equipment && p.equipment.id === 'ring_of_protection') {
+    const ring = p.equipment;
+    p.equipment = null;
+    state.treasureDiscard.push(ring);
+    addLog(state, 'event', `${p.name}'s Ring of Protection shatters at Favor 1! +3 Favor!`);
+    p.alignment = Math.min(5, p.alignment + 3);
+    const altEquipIdx = p.treasureHand.findIndex(t => t.type === 'Equipment');
+    if (altEquipIdx >= 0) {
+      const [eq] = p.treasureHand.splice(altEquipIdx, 1);
+      p.equipment = eq;
+      addLog(state, 'event', `${p.name} immediately equips ${eq.name} from hand!`);
+    }
+  }
+
+  // Class alignment flip checks
+  const cls = getClassDef(p);
+  if (!cls) return;
+  if (
+    (cls.id === 'white_mage' && p.alignment === 1) ||
+    (cls.id === 'black_mage' && p.alignment === 5) ||
+    (cls.id === 'priest' && p.alignment === 5) ||
+    (cls.id === 'knight' && p.alignment === 1) ||
+    (cls.id === 'oathbreaker' && p.alignment === 5) ||
+    (cls.id === 'mage' && p.alignment === 5) ||
+    (cls.id === 'red_mage' && p.alignment === 1) ||
+    (cls.id === 'rogue' && p.alignment === 1) ||
+    (cls.id === 'undead' && p.alignment >= 3)
+  ) {
+    flipPlayerClass(state, playerIndex, `Favor reached ${p.alignment}`);
+  }
+}
+
+export function flipPlayerClass(state, playerIndex, reason = '') {
+  const p = state.players[playerIndex];
+  const cls = getClassDef(p);
+  if (!cls || !cls.flipTo) return false;
+  const next = CLASS_BY_ID[cls.flipTo];
+  if (!next) return false;
+  p.classId = next.id;
+  addLog(state, 'event', `${p.name}'s Class flips: ${cls.name} → ${next.name}${reason ? ` (${reason})` : ''}!`);
+  return true;
+}
+
+export function grantPlayerClass(state, playerIndex, targetClassId, force = false) {
+  const p = state.players[playerIndex];
+  const curCls = getClassDef(p);
+  if (curCls && curCls.id === 'undead' && !force) {
+    addLog(state, 'warn', `${p.name} is Undead and cannot change classes!`);
+    return false;
+  }
+  const target = CLASS_BY_ID[targetClassId];
+  if (!target) return false;
+
+  // Rulebook: Class cards are unique. If another player holds either side of this card, move it!
+  const targetPair = CLASS_PAIR_BY_FACE[targetClassId];
+  for (const other of state.players) {
+    if (other.index !== playerIndex && other.classId && CLASS_PAIR_BY_FACE[other.classId] === targetPair) {
+      const stolenName = CLASS_BY_ID[other.classId].name;
+      other.classId = null;
+      addLog(state, 'event', `${p.name} claims ${target.name}, taking the unique card from ${other.name} (${stolenName})!`);
+    }
+  }
+  p.classId = targetClassId;
+  addLog(state, 'event', `${p.name} equips Class: ${target.name} (${target.category}).`);
+  checkAlignmentTriggers(state, playerIndex);
+  return true;
+}
+
+export function healPlayer(state, playerIndex, amount, reason = '') {
+  const p = state.players[playerIndex];
+  if (p.classId === 'undead') {
+    addLog(state, 'warn', `${p.name} is Undead and cannot recover hit points.`);
+    return 0;
+  }
+  const before = p.hp;
+  p.hp = Math.min(p.maxHp, p.hp + amount);
+  if (p.hp > 0) p.knockedOut = false;
+  const gained = p.hp - before;
+  if (gained > 0) {
+    addLog(state, 'system', `${p.name} restores ${gained} HP (${p.hp}/${p.maxHp})${reason ? ` — ${reason}` : ''}.`);
+  }
+  return gained;
+}
+
+export function damagePlayer(state, playerIndex, amount, reason = '') {
+  if (amount <= 0) return 0;
+  const p = state.players[playerIndex];
+  if (p.knockedOut) return 0;
+  const before = p.hp;
+  p.hp = Math.max(0, p.hp - amount);
+  const lost = before - p.hp;
+  addLog(state, 'combat', `${p.name} takes ${lost} damage (${p.hp}/${p.maxHp} HP)${reason ? ` — ${reason}` : ''}.`);
+
+  // Enemy HP-loss alignment triggers during battle
+  if (lost > 0 && state.phase === 'battle' && state.battle) {
+    const enemy = state.battle.enemy;
+    const mode = state.battle.alignmentMode;
+    if (enemy.id === 'black_dragon' && mode === 'dark') {
+      deltaAlignment(state, playerIndex, -1, 'Black Dragon Dark effect');
+    }
+    if (enemy.id === 'necrolyte' && mode === 'light') {
+      deltaAlignment(state, playerIndex, -1, 'Necrolyte Light effect');
+    }
+    if (enemy.id === 'spore_spewer') {
+      if (mode === 'light') deltaAlignment(state, playerIndex, -1, 'Spore Spewer Light effect');
+      if (mode === 'dark') deltaAlignment(state, playerIndex, 1, 'Spore Spewer Dark effect');
+    }
+  }
+
+  if (p.hp <= 0) {
+    handleKnockOut(state, playerIndex);
+  }
+  return lost;
+}
+
+export function handleKnockOut(state, playerIndex) {
+  const p = state.players[playerIndex];
+  // Dark Acolyte special: If K.O.d, restore all HP, lose 3 alignment, change class to Undead
+  if (p.classId === 'dark_acolyte') {
+    p.hp = p.maxHp;
+    p.knockedOut = false;
+    addLog(state, 'event', `${p.name}'s Dark Acolyte triggers on K.O.! Restores full HP, loses 3 Favor, and becomes Undead!`);
+    deltaAlignment(state, playerIndex, -3, 'Dark Acolyte revival');
+    grantPlayerClass(state, playerIndex, 'undead', true);
+    return;
+  }
+
+  addLog(state, 'warn', `${p.name} is KNOCKED OUT! Discards hand and companion.`);
+
+  // Undead flip on KO
+  if (p.classId === 'undead') {
+    flipPlayerClass(state, playerIndex, 'Knocked Out');
+  }
+
+  // Discard companion (unless permanent like Mary Sue / Wedding Ring)
+  if (p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
+    const comp = p.companion;
+    p.companion = null;
+    if (comp.id !== 'warrior_princess_comp') {
+      state.maidenDiscard.push(comp);
+      if (comp.id === 'young_witch') flipPlayerClass(state, playerIndex, 'Young Witch discarded');
+    }
+  }
+
+  // Discard entire hand
+  while (p.pathHand.length > 0) {
+    discardPathCard(state, p.pathHand.pop(), `${p.name} K.O.`);
+  }
+  while (p.maidenHand.length > 0) {
+    const m = p.maidenHand.pop();
+    discardMaidenCard(state, playerIndex, m, true);
+  }
+  while (p.treasureHand.length > 0) {
+    state.treasureDiscard.push(p.treasureHand.pop());
+  }
+
+  if (state.phase === 'battle') {
+    p.knockedOut = true;
+  } else {
+    // Rulebook: When a Character has 0 hit points while not in a Battle phase, after penalizing, immediately set health to 2.
+    p.hp = Math.min(2, p.maxHp);
+    p.knockedOut = false;
+    addLog(state, 'system', `${p.name} recovers to ${p.hp}/${p.maxHp} HP outside of battle.`);
+  }
+}
+
+export function discardMaidenCard(state, playerIndex, maiden, ignorePenalty = false) {
+  if (!maiden) return;
+  state.maidenDiscard.push(maiden);
+  if (ignorePenalty) return;
+  const p = state.players[playerIndex];
+  if (maiden.id === 'wicked_witch') {
+    addLog(state, 'warn', `Wicked Witch discard penalty! ${p.name} loses 1 HP.`);
+    damagePlayer(state, playerIndex, 1, 'Wicked Witch discarded');
+  } else if (maiden.id === 'old_witch') {
+    addLog(state, 'warn', `Old Witch discard penalty! All players lose 1 HP.`);
+    for (let i = 0; i < 4; i++) damagePlayer(state, i, 1, 'Old Witch discarded');
+  } else if (maiden.id === 'swamp_witch') {
+    addLog(state, 'warn', `Swamp Witch discard penalty! ${p.name} loses 2 Favor.`);
+    deltaAlignment(state, playerIndex, -2, 'Swamp Witch discarded');
+  } else if (maiden.id === 'young_witch' || maiden.id === 'unfair_maiden') {
+    flipPlayerClass(state, playerIndex, `${maiden.name} discarded`);
+  }
+}
+
+export function addMaidenToCamp(state, maiden, sourceText = '') {
+  if (!maiden) return;
+  maiden.faceUpInCamp = false;
+  state.camp.push(maiden);
+  addLog(state, 'phase', `A Maiden is placed face-down in Camp (${state.camp.length}/4)${sourceText ? ` — ${sourceText}` : ''}.`);
+  if (state.camp.length >= 4) {
+    revealCamp(state);
+  }
+}
+
+export function revealCamp(state) {
+  const revealed = [...state.camp];
+  const witches = revealed.filter(m => m.isWitch);
+  const names = revealed.map(m => `${m.name}${m.isWitch ? ' [WITCH!]' : ''}`).join(', ');
+  state.lastCampReveal = { cards: revealed, witchCount: witches.length };
+
+  if (witches.length === 0) {
+    state.status = 'won';
+    state.endReason = `Camp Revealed (4/4): ${names} — 0 Witches! You rescued 4 Maidens and WON the game!`;
+    addLog(state, 'win', state.endReason);
+  } else if (witches.length >= 2) {
+    state.status = 'lost';
+    state.endReason = `Camp Revealed (4/4): ${names} — ${witches.length} Witches infiltrated the Camp! You LOSE!`;
+    addLog(state, 'lose', state.endReason);
+  } else {
+    addLog(state, 'warn', `Camp Revealed (4/4): ${names} — 1 Witch found! All 4 Camp cards are discarded.`);
+    for (const m of revealed) state.maidenDiscard.push(m);
+    state.camp = [];
+  }
+}
+
+// ---------- PAYABLE TREASURE HELPERS ----------
+
+function isTreasurePayableBy(player, treasure) {
+  if (treasure.cannotPay) return false;
+  if (treasure.requiresDark && player.alignment > 2) return false;
+  return true;
+}
+
+export function getPayableTreasures(player) {
+  return player.treasureHand.filter(t => isTreasurePayableBy(player, t));
+}
+
+export function spendOneTreasure(state, playerIndex, treasureUid = null) {
+  const p = state.players[playerIndex];
+  const idx = treasureUid
+    ? p.treasureHand.findIndex(t => t.uid === treasureUid && isTreasurePayableBy(p, t))
+    : p.treasureHand.findIndex(t => isTreasurePayableBy(p, t));
+  if (idx < 0) return null;
+  const [spent] = p.treasureHand.splice(idx, 1);
+  state.treasureDiscard.push(spent);
+  return spent;
+}
+
+// ---------- PHASE 1: PLACEMENT ----------
+
+export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex) {
+  if (state.status !== 'playing' || state.phase !== 'placement') return false;
+  if (playerIndex !== state.activePlayerIndex) return false;
+  if (pathKey === 'A' && state.placedAThisTurn) return false;
+  if (pathKey === 'B' && state.placedBThisTurn) return false;
+
+  const pathArr = pathKey === 'A' ? state.pathA : state.pathB;
+  if (slotIndex < 0 || slotIndex > 3 || pathArr[slotIndex] !== null) return false;
+
+  const p = state.players[playerIndex];
+  const cardIdx = p.pathHand.findIndex(c => c.uid === cardUid);
+  if (cardIdx < 0) return false;
+
+  const [card] = p.pathHand.splice(cardIdx, 1);
+  const faceUp = (pathKey === 'A' && slotIndex === 0) || (pathKey === 'B' && slotIndex === 3);
+
+  pathArr[slotIndex] = {
+    card,
+    faceUp,
+    placedBy: playerIndex,
+    resolved: false,
+  };
+
+  // Record fair bot knowledge
+  const key = `${pathKey}:${slotIndex}`;
+  p.knownPathCards[key] = card;
+  if (faceUp) {
+    for (const pl of state.players) {
+      pl.knownPathCards[key] = card;
+    }
+  }
+
+  if (pathKey === 'A') state.placedAThisTurn = true;
+  if (pathKey === 'B') state.placedBThisTurn = true;
+
+  addLog(
+    state,
+    'phase',
+    `${p.name} placed ${faceUp ? card.name + ' (FACE-UP)' : 'a face-down card'} on Path ${pathKey} Slot ${slotIndex + 1}.`
+  );
+
+  // Check if player placed both A and B this turn
+  if (state.placedAThisTurn && state.placedBThisTurn) {
+    const aFull = state.pathA.every(s => s !== null);
+    const bFull = state.pathB.every(s => s !== null);
+    if (aFull && bFull) {
+      state.phase = 'voting';
+      state.votes = [null, null, null, null];
+      state.voteReasons = ['', '', '', ''];
+      addLog(
+        state,
+        'phase',
+        `Both Paths are full! Entering Path Vote (Leader ${state.players[state.leaderIndex].name} breaks ties).`
+      );
+    } else {
+      state.activePlayerIndex = (state.activePlayerIndex + 1) % 4;
+      state.placedAThisTurn = false;
+      state.placedBThisTurn = false;
+      drawPathToHandLimit(state, state.activePlayerIndex);
+    }
+  }
+  return true;
+}
+
+// ---------- PHASE 2: VOTING & PATHING ----------
+
+export function castPathVote(state, playerIndex, choice, aiReason = null) {
+  if (state.status !== 'playing' || state.phase !== 'voting') return false;
+  if (choice !== 'A' && choice !== 'B') return false;
+  state.votes[playerIndex] = choice;
+  state.voteReasons[playerIndex] = aiReason || '';
+  const p = state.players[playerIndex];
+  addLog(state, 'phase', `${p.name} votes for Path ${choice}.`, aiReason);
+
+  if (state.votes.every(v => v !== null)) {
+    resolvePathVote(state);
+  }
+  return true;
+}
+
+function resolvePathVote(state) {
+  const countA = state.votes.filter(v => v === 'A').length;
+  const countB = state.votes.filter(v => v === 'B').length;
+  let winner = 'A';
+  let tieBreak = '';
+  if (countA > countB) winner = 'A';
+  else if (countB > countA) winner = 'B';
+  else {
+    winner = state.votes[state.leaderIndex];
+    tieBreak = ` (Tie broken by Leader ${state.players[state.leaderIndex].name})`;
+  }
+
+  state.chosenPath = winner;
+  const chosenArr = winner === 'A' ? state.pathA : state.pathB;
+  const discardedArr = winner === 'A' ? state.pathB : state.pathA;
+
+  addLog(state, 'phase', `Party chooses Path ${winner} (${countA}–${countB})${tieBreak}! Discarding Path ${winner === 'A' ? 'B' : 'A'}.`);
+
+  for (const slot of discardedArr) {
+    if (slot && slot.card) {
+      discardPathCard(state, slot.card, `Discarded on unchosen Path ${winner === 'A' ? 'B' : 'A'}`);
+    }
+  }
+  if (state.status !== 'playing') return;
+
+  state.activePath = chosenArr.map(s => ({ ...s }));
+  state.pathProgress = 0;
+  state.activePlayerIndex = state.leaderIndex;
+  state.phase = 'pathing';
+  state.pathSubstep = 'prep';
+  state.maidenPlayedThisTurn = false;
+}
+
+// ---------- START-OF-TURN & PLAYER ACTIONS ----------
+
+export function equipTreasureFromHand(state, playerIndex, treasureUid) {
+  if (state.status !== 'playing' || state.phase === 'battle') return false;
+  const p = state.players[playerIndex];
+  const idx = p.treasureHand.findIndex(t => t.uid === treasureUid && t.type === 'Equipment');
+  if (idx < 0) return false;
+  if (p.treasureHand[idx].requiresDark && p.alignment > 2) {
+    addLog(state, 'warn', `${p.treasureHand[idx].name} requires 2 or less Favor to equip!`);
+    return false;
+  }
+  const [eq] = p.treasureHand.splice(idx, 1);
+  if (p.equipment) {
+    const old = p.equipment;
+    if (old.id !== 'living_weapon_equip') state.treasureDiscard.push(old);
+    addLog(state, 'event', `${p.name} replaces ${old.name} with ${eq.name}.`);
+  } else {
+    addLog(state, 'event', `${p.name} equips ${eq.name}.`);
+  }
+  p.equipment = eq;
+  return true;
+}
+
+export function setMaidenAsCompanion(state, playerIndex, maidenUid) {
+  if (state.status !== 'playing' || state.phase === 'battle') return false;
+  const p = state.players[playerIndex];
+  if (p.companion) {
+    addLog(state, 'warn', `${p.name} already has a Companion (${p.companion.name}).`);
+    return false;
+  }
+  const idx = p.maidenHand.findIndex(m => m.uid === maidenUid);
+  if (idx < 0) return false;
+  const maiden = p.maidenHand[idx];
+  if (!maiden.canCompanion) {
+    addLog(state, 'warn', `${maiden.name} cannot be set as a Companion!`);
+    return false;
+  }
+  p.maidenHand.splice(idx, 1);
+  p.companion = maiden;
+  if (maiden.permanentCompanion) p.companionLocked = true;
+  addLog(state, 'event', `${p.name} sets ${maiden.name} as their Companion!`);
+  if (maiden.id === 'young_witch') {
+    flipPlayerClass(state, playerIndex, 'Young Witch set as Companion');
+  }
+  return true;
+}
+
+export function rescueMaidenToCamp(state, playerIndex, maidenUid) {
+  if (state.status !== 'playing' || state.phase === 'battle') return false;
+  const p = state.players[playerIndex];
+  const idx = p.maidenHand.findIndex(m => m.uid === maidenUid);
+  if (idx < 0) return false;
+  const [maiden] = p.maidenHand.splice(idx, 1);
+  addMaidenToCamp(state, maiden, `rescued by ${p.name}`);
+  return true;
+}
+
+export function playMaidenInstant(state, playerIndex, maidenUid, fromCompanion = false) {
+  if (state.status !== 'playing') return false;
+  const p = state.players[playerIndex];
+  let maiden = null;
+  if (fromCompanion) {
+    maiden = p.companion;
+    if (!maiden) return false;
+  } else {
+    const idx = p.maidenHand.findIndex(m => m.uid === maidenUid);
+    if (idx < 0) return false;
+    maiden = p.maidenHand[idx];
+    if (!maiden.canPlay) {
+      addLog(state, 'warn', `${maiden.name} cannot be played!`);
+      return false;
+    }
+    p.maidenHand.splice(idx, 1);
+  }
+
+  addLog(state, 'event', `${p.name} activates ${maiden.name}${fromCompanion ? ' (Companion)' : ''}: ${maiden.playEffect}`);
+
+  switch (maiden.id) {
+    case 'lady_of_the_night':
+      p.nextAttackBonusDice.blue = (p.nextAttackBonusDice.blue || 0) + 3;
+      deltaAlignment(state, playerIndex, -1, 'Lady of the Night');
+      break;
+    case 'young_witch':
+      flipPlayerClass(state, playerIndex, 'Young Witch played');
+      break;
+    case 'selfless_heroine':
+      if (state.phase === 'battle' && state.battle) {
+        addLog(state, 'event', `Selfless Heroine ends the combat against ${state.battle.enemy.name} without rewards!`);
+        const enemy = state.battle.enemy;
+        state.battle = null;
+        discardPathCard(state, enemy, 'Combat ended by Selfless Heroine');
+        if (state.status === 'playing') finishCurrentPathCard(state);
+      }
+      break;
+    case 'mary_sue':
+      healPlayer(state, playerIndex, 4, 'Mary Sue');
+      setPlayerAlignment(state, playerIndex, 5, 'Mary Sue');
+      if (!fromCompanion) {
+        if (p.companion && !p.companionLocked) state.maidenDiscard.push(p.companion);
+        p.companion = maiden;
+        p.companionLocked = true;
+        return true; // stays as companion!
+      }
+      break;
+    case 'barmaid':
+      if (state.phase === 'battle' && state.battle && state.battle.lastRoll) {
+        // Flip up to 2 non-hit dice to hit
+        let flipped = 0;
+        for (const d of state.battle.lastRoll.dice) {
+          if (d.face !== 'hit' && flipped < 2) {
+            d.face = 'hit';
+            d.modified = true;
+            flipped++;
+          }
+        }
+        addLog(state, 'combat', `Barmaid flips ${flipped} rolled dice to HIT!`);
+      } else {
+        p.nextAttackBonusDice.autoHits = (p.nextAttackBonusDice.autoHits || 0) + 2;
+        addLog(state, 'event', `Barmaid readies +2 auto-hits on ${p.name}'s next attack!`);
+      }
+      break;
+    case 'fair_maiden':
+      healPlayer(state, playerIndex, 2, 'Fair Maiden');
+      deltaAlignment(state, playerIndex, 3, 'Fair Maiden');
+      break;
+    case 'noblewoman':
+      healPlayer(state, playerIndex, 1, 'Noblewoman');
+      p.background.used = false;
+      deltaAlignment(state, playerIndex, 1, 'Noblewoman');
+      addLog(state, 'event', `${p.name}'s Background (${p.background.name}) is refreshed!`);
+      break;
+    case 'pretty_boy':
+      healPlayer(state, playerIndex, 3, 'Pretty Boy');
+      deltaAlignment(state, playerIndex, 1, 'Pretty Boy');
+      break;
+    case 'bard': {
+      let kept = 0;
+      let overflow = 0;
+      for (let k = 0; k < 2; k++) {
+        const t = drawFromTreasureDeck(state);
+        if (!t) break;
+        if (p.treasureHand.length < 2) {
+          p.treasureHand.push(t);
+          kept++;
+        } else {
+          state.treasureDiscard.push(t);
+          overflow++;
+        }
+      }
+      addLog(
+        state,
+        'event',
+        `Bard: ${p.name} draws ${kept} Treasure${kept === 1 ? '' : 's'}${overflow > 0 ? ` (${overflow} discarded at 2-Treasure hand limit)` : ''}!`
+      );
+      break;
+    }
+    case 'runaway_sorceress':
+      p.nextAttackBonusDice.purple = (p.nextAttackBonusDice.purple || 0) + 2;
+      addLog(state, 'event', `Runaway Sorceress grants ${p.name} +2 Purple dice on their next attack roll!`);
+      break;
+    case 'fortuneteller':
+      if (fromCompanion) {
+        // Triggered inside Tropical Paradise group prompt: auto-reveal up to 2 face-down Camp/Path cards safely
+        let flipped = 0;
+        for (let i = 0; i < state.camp.length && flipped < 2; i++) {
+          const m = state.camp[i];
+          if (!m.faceUpInCamp) {
+            m.faceUpInCamp = true;
+            flipped++;
+            addLog(state, m.isWitch ? 'warn' : 'event', `Fortuneteller reveals Camp Slot ${i + 1} → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe)'}!`);
+          }
+        }
+        const startSlot = state.pathSubstep === 'prep' ? state.pathProgress : state.pathProgress + 1;
+        for (let i = startSlot; i < state.activePath.length && flipped < 2; i++) {
+          const sl = state.activePath[i];
+          if (sl && !sl.faceUp) {
+            sl.faceUp = true;
+            const key = `${state.chosenPath}:${i}`;
+            for (const pl of state.players) pl.knownPathCards[key] = sl.card;
+            flipped++;
+            addLog(state, 'event', `Fortuneteller reveals Path ${state.chosenPath} Slot ${i + 1} → ${sl.card.name}!`);
+          }
+        }
+        if (flipped === 0) addLog(state, 'event', 'Fortuneteller: No face-down cards in Camp or on the current Path to reveal.');
+      } else {
+        openFortunetellerPrompt(state, playerIndex, maiden, 2);
+      }
+      break;
+  }
+
+  if (!fromCompanion) {
+    state.maidenDiscard.push(maiden);
+  }
+  return true;
+}
+
+function getFortunetellerTargets(state) {
+  const options = [];
+  for (let i = 0; i < state.camp.length; i++) {
+    if (!state.camp[i].faceUpInCamp) {
+      options.push({
+        id: `camp_${i}`,
+        label: `Turn Camp Slot ${i + 1} Face Up`,
+        desc: 'Reveal whether this Camp card is a safe Maiden or a Witch.',
+      });
+    }
+  }
+  if (state.activePath.length > 0) {
+    const startSlot = state.pathSubstep === 'prep' ? state.pathProgress : state.pathProgress + 1;
+    for (let i = startSlot; i < state.activePath.length; i++) {
+      const sl = state.activePath[i];
+      if (sl && !sl.faceUp) {
+        options.push({
+          id: `path_${i}`,
+          label: `Turn Path ${state.chosenPath} Slot ${i + 1} Face Up`,
+          desc: `Placed by ${state.players[sl.placedBy].name}.`,
+        });
+      }
+    }
+  }
+  return options;
+}
+
+function openFortunetellerPrompt(state, playerIndex, card, remaining) {
+  const targets = getFortunetellerTargets(state);
+  if (targets.length === 0 || remaining <= 0) {
+    if (remaining === 2) {
+      addLog(state, 'event', 'Fortuneteller: No face-down cards in Camp or on the current Path to reveal.');
+    }
+    return;
+  }
+  state.pendingPrompt = {
+    type: 'maiden_instant_choice',
+    eventId: 'fortuneteller_pick',
+    card,
+    playerIndex,
+    extra: { remaining },
+    title: `Fortuneteller: Reveal a Card (${remaining} left)`,
+    subtitle: 'Choose a face-down card in Camp or on the current Path to turn face up.',
+    options: [
+      ...targets,
+      { id: 'done', label: 'Stop Revealing', desc: 'Keep remaining cards face down.' },
+    ],
+  };
+}
+
+export function playConsumableTreasure(state, playerIndex, treasureUid, targetArg = null) {
+  const p = state.players[playerIndex];
+  const idx = p.treasureHand.findIndex(t => t.uid === treasureUid && t.type === 'Consumable');
+  if (idx < 0) return false;
+  const item = p.treasureHand[idx];
+  if (item.unplayable) return false;
+
+  if (item.id === 'muleta') {
+    if (state.phase !== 'battle' || !state.battle) return false;
+    p.treasureHand.splice(idx, 1);
+    state.treasureDiscard.push(item);
+    const total = state.battle.pendingInjuries.reduce((a, b) => a + b, 0);
+    state.battle.pendingInjuries = [0, 0, 0, 0];
+    state.battle.pendingInjuries[playerIndex] = total;
+    addLog(state, 'combat', `${p.name} waves the Muleta! All ${total} Pending Injuries shift to ${p.name}!`);
+    return true;
+  }
+
+  if (item.id === 'smoke_bomb') {
+    if (state.phase !== 'battle' || !state.battle) return false;
+    p.treasureHand.splice(idx, 1);
+    state.treasureDiscard.push(item);
+    const enemy = state.battle.enemy;
+    state.battle = null;
+    addLog(state, 'event', `${p.name} throws a Smoke Bomb! Encounter with ${enemy.name} ends.`);
+    discardPathCard(state, enemy, 'Smoke Bomb');
+    if (state.status !== 'playing') return true;
+    const rewardType = targetArg || (p.maidenHand.length === 0 ? 'maiden' : 'treasure');
+    if (rewardType === 'maiden') {
+      const m = drawFromMaidenDeck(state);
+      if (m) {
+        if (p.maidenHand.length < 1) p.maidenHand.push(m);
+        else addMaidenToCamp(state, m, 'Smoke Bomb overflow');
+        addLog(state, 'event', `${p.name} receives 1 Maiden from Smoke Bomb.`);
+      }
+    } else {
+      const t = drawFromTreasureDeck(state);
+      if (t) {
+        if (p.treasureHand.length < 2) p.treasureHand.push(t);
+        else state.treasureDiscard.push(t);
+        addLog(state, 'event', `${p.name} receives 1 Treasure from Smoke Bomb.`);
+      }
+    }
+    if (state.status === 'playing') finishCurrentPathCard(state);
+    return true;
+  }
+
+  if (item.id === 'potion') {
+    const targetIdx = typeof targetArg === 'number' ? targetArg : playerIndex;
+    p.treasureHand.splice(idx, 1);
+    state.treasureDiscard.push(item);
+    healPlayer(state, targetIdx, 4, `${p.name}'s Potion`);
+    return true;
+  }
+
+  if (item.id === 'forgiving_tablet') {
+    p.treasureHand.splice(idx, 1);
+    state.treasureDiscard.push(item);
+    setPlayerAlignment(state, playerIndex, 3, 'Forgiving Tablet');
+    return true;
+  }
+
+  if (item.id === 'bottled_favor') {
+    p.treasureHand.splice(idx, 1);
+    state.treasureDiscard.push(item);
+    deltaAlignment(state, playerIndex, 2, 'Bottled Favor');
+    return true;
+  }
+
+  if (item.id === 'rage_potion') {
+    if (state.phase !== 'battle' || !state.battle) return false;
+    p.treasureHand.splice(idx, 1);
+    state.treasureDiscard.push(item);
+    state.battle.rageStacks[playerIndex] = (state.battle.rageStacks[playerIndex] || 0) + 1;
+    addLog(state, 'combat', `${p.name} drinks a Rage Potion! +1 Black die for the rest of this battle.`);
+    return true;
+  }
+
+  if (item.id === 'trick_room') {
+    if (state.phase !== 'battle' || !state.battle) return false;
+    p.treasureHand.splice(idx, 1);
+    state.treasureDiscard.push(item);
+    state.battle.pendingInjuries = [0, 0, 0, 0];
+    addLog(state, 'combat', `${p.name} triggers Trick Room! All Pending Injuries are removed!`);
+    return true;
+  }
+
+  if (item.id === 'wedding_ring') {
+    if (!p.companion) return false;
+    p.treasureHand.splice(idx, 1);
+    state.treasureDiscard.push(item);
+    p.companionLocked = true;
+    addLog(state, 'event', `${p.name} slips on the Wedding Ring! ${p.companion.name} can never be removed or replaced.`);
+    return true;
+  }
+
+  if (item.id === 'loaded_die') {
+    if (state.phase !== 'battle' || !state.battle || !state.battle.lastRoll) return false;
+    const { dieIndex, newFace } = targetArg || {};
+    const die = state.battle.lastRoll.dice[dieIndex];
+    if (!die || !newFace) return false;
+    p.treasureHand.splice(idx, 1);
+    state.treasureDiscard.push(item);
+    const oldFace = die.face;
+    die.face = newFace;
+    die.modified = true;
+    addLog(state, 'combat', `${p.name} uses Loaded Die: ${die.color} die changed from ${oldFace} → ${newFace}!`);
+    return true;
+  }
+
+  return false;
+}
+
+export function useBackgroundAbility(state, playerIndex, targetArg = null) {
+  const p = state.players[playerIndex];
+  if (p.background.used) return false;
+  const id = p.background.id;
+
+  if (id === 'heroic') {
+    p.background.used = true;
+    setPlayerAlignment(state, playerIndex, 5, 'Heroic Background');
+    return true;
+  }
+  if (id === 'wizard') {
+    const targetIdx = typeof targetArg === 'number' ? targetArg : playerIndex;
+    p.background.used = true;
+    healPlayer(state, targetIdx, 4, `${p.name}'s Wizard Background`);
+    return true;
+  }
+  if (id === 'antihero') {
+    if (state.phase !== 'battle') return false;
+    p.background.used = true;
+    p.nextAttackBonusDice.purple = (p.nextAttackBonusDice.purple || 0) + 3;
+    addLog(state, 'combat', `${p.name} activates Antihero Background! +3 Purple dice on this attack!`);
+    return true;
+  }
+  if (id === 'firebrand') {
+    if (state.phase !== 'battle') return false;
+    p.background.used = true;
+    p.nextAttackBonusDice.yellow = (p.nextAttackBonusDice.yellow || 0) + 3;
+    addLog(state, 'combat', `${p.name} activates Firebrand Background! +3 Yellow dice on this attack!`);
+    return true;
+  }
+  if (id === 'evasive') {
+    p.background.used = true;
+    let cleared = 0;
+    if (state.phase === 'battle' && state.battle && (state.battle.pendingInjuries[playerIndex] || 0) > 0) {
+      cleared = state.battle.pendingInjuries[playerIndex];
+      state.battle.pendingInjuries[playerIndex] = 0;
+    }
+    let discardedNames = [];
+    if (targetArg === 'all') {
+      while (p.pathHand.length > 0) {
+        const c = p.pathHand.pop();
+        discardedNames.push(c.name);
+        discardPathCard(state, c, 'Evasive Background');
+      }
+      while (p.maidenHand.length > 0) {
+        const m = p.maidenHand.pop();
+        discardedNames.push(m.name);
+        discardMaidenCard(state, playerIndex, m, false);
+      }
+      while (p.treasureHand.length > 0) {
+        const t = p.treasureHand.pop();
+        discardedNames.push(t.name);
+        state.treasureDiscard.push(t);
+      }
+    } else if (Array.isArray(targetArg?.discardList)) {
+      for (const item of targetArg.discardList) {
+        if (item.handType === 'maiden') {
+          const idx = p.maidenHand.findIndex(c => c.uid === item.uid);
+          if (idx >= 0) {
+            const [m] = p.maidenHand.splice(idx, 1);
+            discardedNames.push(m.name);
+            discardMaidenCard(state, playerIndex, m, false);
+          }
+        } else if (item.handType === 'treasure') {
+          const idx = p.treasureHand.findIndex(c => c.uid === item.uid);
+          if (idx >= 0) {
+            const [t] = p.treasureHand.splice(idx, 1);
+            discardedNames.push(t.name);
+            state.treasureDiscard.push(t);
+          }
+        } else if (item.handType === 'path') {
+          const idx = p.pathHand.findIndex(c => c.uid === item.uid);
+          if (idx >= 0) {
+            const [c] = p.pathHand.splice(idx, 1);
+            discardedNames.push(c.name);
+            discardPathCard(state, c, 'Evasive Background');
+          }
+        }
+      }
+    }
+    const parts = [];
+    if (cleared > 0) parts.push(`ignores ${cleared} Pending Injur${cleared === 1 ? 'y' : 'ies'}`);
+    if (discardedNames.length > 0) parts.push(`discards ${discardedNames.join(', ')}`);
+    addLog(
+      state,
+      cleared > 0 ? 'combat' : 'event',
+      `${p.name} activates Evasive Background${parts.length ? `: ${parts.join(' and ')}` : ''}!`
+    );
+    return true;
+  }
+  if (id === 'astrologist') {
+    const { handType, uid } = targetArg || {};
+    let discardedLabel = null;
+    if (handType === 'maiden') {
+      const idx = p.maidenHand.findIndex(c => c.uid === uid);
+      if (idx < 0) return false;
+      const [m] = p.maidenHand.splice(idx, 1);
+      discardMaidenCard(state, playerIndex, m, true); // Ignoring penalties!
+      discardedLabel = `${m.name} (no penalty)`;
+    } else if (handType === 'treasure') {
+      const idx = p.treasureHand.findIndex(c => c.uid === uid);
+      if (idx < 0) return false;
+      const [t] = p.treasureHand.splice(idx, 1);
+      state.treasureDiscard.push(t);
+      discardedLabel = t.name;
+    } else if (handType === 'path') {
+      const idx = p.pathHand.findIndex(c => c.uid === uid);
+      if (idx < 0) return false;
+      const [c] = p.pathHand.splice(idx, 1);
+      if (c.isBoss) {
+        // Ignoring penalties: put back into pathDiscard without escaping? Or safely ignore boss escape penalty!
+        state.pathDiscard.push(c);
+        discardedLabel = `${c.name} (penalty ignored)`;
+      } else {
+        discardPathCard(state, c, 'Astrologist');
+        discardedLabel = c.name;
+      }
+    } else if (handType !== 'none') {
+      return false;
+    }
+    p.background.used = true;
+    addLog(
+      state,
+      'event',
+      `${p.name} activates Astrologist Background${discardedLabel ? `, discarding ${discardedLabel}` : ''}!`
+    );
+    openFortunetellerPrompt(state, playerIndex, { name: 'Astrologist' }, 1);
+    return true;
+  }
+  return false;
+}
+
+// Active Class & Equipment activated abilities (Lighteater, Rogue, Invisibility Cloak, Red Mage, Dark Acolyte)
+export function useLighteater(state, playerIndex) {
+  const p = state.players[playerIndex];
+  if (state.phase !== 'battle' || !p.equipment || p.equipment.id !== 'lighteater') return false;
+  if (p.alignment <= 1) return false;
+  deltaAlignment(state, playerIndex, -1, 'Lighteater');
+  p.nextAttackBonusDice.purple = (p.nextAttackBonusDice.purple || 0) + 1;
+  addLog(state, 'combat', `${p.name} feeds Lighteater (-1 Favor) → +1 Purple die!`);
+  return true;
+}
+
+export function useIgnoreInjuryAbility(state, playerIndex) {
+  const p = state.players[playerIndex];
+  if (state.phase !== 'battle' || !state.battle) return false;
+  const hasAbility = p.classId === 'rogue' || (p.equipment && p.equipment.id === 'invisibility_cloak');
+  if (!hasAbility || p.alignment <= 1 || state.battle.pendingInjuries[playerIndex] <= 0) return false;
+  state.battle.pendingInjuries[playerIndex]--;
+  const src = p.classId === 'rogue' ? 'Rogue' : 'Invisibility Cloak';
+  addLog(state, 'combat', `${p.name} uses ${src} (-1 Favor) to ignore 1 Pending Injury!`);
+  deltaAlignment(state, playerIndex, -1, src);
+  return true;
+}
+
+export function useRedMageHeal(state, playerIndex, targetIdx) {
+  const p = state.players[playerIndex];
+  if (p.classId !== 'red_mage' || p.alignment <= 1) return false;
+  const target = state.players[targetIdx];
+  if (!target || target.hp >= target.maxHp || target.classId === 'undead') return false;
+  deltaAlignment(state, playerIndex, -1, 'Red Mage Heal');
+  healPlayer(state, targetIdx, 1, `${p.name}'s Red Mage`);
+  return true;
+}
+
+export function useDarkAcolyteAscend(state, playerIndex, maidenUid) {
+  const p = state.players[playerIndex];
+  if (p.classId !== 'dark_acolyte') return false;
+  const idx = p.maidenHand.findIndex(m => m.uid === maidenUid);
+  if (idx < 0) return false;
+  const [m] = p.maidenHand.splice(idx, 1);
+  addLog(state, 'event', `${p.name} sacrifices ${m.name} as Dark Acolyte!`);
+  discardMaidenCard(state, playerIndex, m, false);
+  flipPlayerClass(state, playerIndex, 'Dark Acolyte sacrificed a Maiden');
+  return true;
+}
+
+// ---------- REVEAL PATH CARD & EVENT RESOLUTION ----------
+
+export function revealNextPathCard(state) {
+  if (state.status !== 'playing' || state.phase !== 'pathing' || state.pathSubstep !== 'prep') return false;
+  const slot = state.activePath[state.pathProgress];
+  if (!slot) return false;
+
+  slot.faceUp = true;
+  state.pathSubstep = 'resolving';
+  const card = slot.card;
+  const revealer = state.players[state.activePlayerIndex];
+
+  addLog(
+    state,
+    'phase',
+    `${revealer.name} reveals Path ${state.chosenPath} Slot ${state.pathProgress + 1}: ${card.name} (${card.cardType.toUpperCase()})!`
+  );
+
+  const hasAlignmentBranch = Boolean(card.lightEffect || card.darkEffect);
+  if (hasAlignmentBranch) {
+    if (revealer.alignment >= 4) {
+      resolveRevealedCardWithAlignment(state, card, 'light');
+    } else if (revealer.alignment <= 2) {
+      resolveRevealedCardWithAlignment(state, card, 'dark');
+    } else {
+      // Alignment === 3: Revealing player picks Light or Dark
+      state.pendingPrompt = {
+        type: 'alignment_choice',
+        playerIndex: revealer.index,
+        title: `${card.name}: Choose Light or Dark`,
+        subtitle: `${revealer.name} (revealing player) is at Favor 3 and chooses which effect applies.`,
+        card,
+        options: [
+          {
+            id: 'light',
+            label: 'Light Effect',
+            desc: card.lightEffect || '(No Light effect — safe / neutral)',
+          },
+          {
+            id: 'dark',
+            label: 'Dark Effect',
+            desc: card.darkEffect || '(No Dark effect — safe / neutral)',
+          },
+        ],
+      };
+    }
+  } else {
+    resolveRevealedCardWithAlignment(state, card, revealer.alignment >= 3 ? 'light' : 'dark');
+  }
+  return true;
+}
+
+export function resolveRevealedCardWithAlignment(state, card, alignmentMode) {
+  state.pendingPrompt = null;
+  if (card.cardType === 'enemy') {
+    startEnemyEncounter(state, card, alignmentMode);
+  } else {
+    resolveEventCard(state, card, alignmentMode);
+  }
+}
+
+export function finishCurrentPathCard(state) {
+  if (state.status !== 'playing') return;
+  // Rulebook: Out of battle, any character at 0 HP recovers to 2
+  for (const p of state.players) {
+    if (p.hp <= 0 || p.knockedOut) {
+      p.hp = Math.min(2, p.maxHp);
+      p.knockedOut = false;
+    }
+  }
+
+  const slot = state.activePath[state.pathProgress];
+  if (slot) slot.resolved = true;
+  state.pathProgress++;
+  state.pendingPrompt = null;
+  state.battle = null;
+
+  if (state.pathProgress >= 4) {
+    // Updated Rulebook: When there are no more path cards, pass leadership clockwise once and begin Placement again!
+    state.leaderIndex = (state.leaderIndex + 1) % 4;
+    state.activePlayerIndex = state.leaderIndex;
+    state.pathA = [null, null, null, null];
+    state.pathB = [null, null, null, null];
+    state.activePath = [];
+    state.chosenPath = null;
+    state.votes = [null, null, null, null];
+    state.placedAThisTurn = false;
+    state.placedBThisTurn = false;
+    state.maidenPlayedThisTurn = false;
+    state.turnNumber++;
+    for (const p of state.players) p.knownPathCards = {};
+    state.phase = 'placement';
+    addLog(
+      state,
+      'phase',
+      `Path complete! Leadership passes clockwise to ${state.players[state.leaderIndex].name} for Round ${state.turnNumber} Placement.`
+    );
+    drawPathToHandLimit(state, state.activePlayerIndex);
+  } else {
+    state.activePlayerIndex = (state.activePlayerIndex + 1) % 4;
+    state.phase = 'pathing';
+    state.pathSubstep = 'prep';
+    state.maidenPlayedThisTurn = false;
+    addLog(
+      state,
+      'phase',
+      `${state.players[state.activePlayerIndex].name} steps up to reveal Slot ${state.pathProgress + 1} (Leader remains ${state.players[state.leaderIndex].name}).`
+    );
+  }
+}
+
+// ---------- EVENT EXECUTION ----------
+
+function resolveEventCard(state, card, mode) {
+  const leader = state.players[state.activePlayerIndex];
+  const id = card.id;
+
+  const done = () => {
+    state.pathDiscard.push(card);
+    if (state.status === 'playing') finishCurrentPathCard(state);
+  };
+
+  if (id === 'romantic_vista') {
+    if (leader.companion && leader.companion.canPlay) {
+      playMaidenInstant(state, leader.index, null, true);
+    } else {
+      addLog(state, 'event', `${leader.name} gazes at the Romantic Vista, but has no playable Companion.`);
+    }
+    return done();
+  }
+
+  if (id === 'tropical_paradise') {
+    const maiden = drawFromMaidenDeck(state);
+    if (maiden) {
+      let given = false;
+      for (let off = 0; off < 4; off++) {
+        const pl = state.players[(leader.index + off) % 4];
+        if (pl.maidenHand.length < 1) {
+          pl.maidenHand.push(maiden);
+          addLog(state, 'event', `Tropical Paradise: ${pl.name} receives 1 Maiden card!`);
+          given = true;
+          break;
+        }
+      }
+      if (!given) {
+        addMaidenToCamp(state, maiden, 'Overflow from Tropical Paradise (all hands full)');
+      }
+    } else {
+      addLog(state, 'event', 'Tropical Paradise: Maiden Deck is empty.');
+    }
+    return done();
+  }
+
+  if (id === 'brief_respite') {
+    for (let i = 0; i < 4; i++) healPlayer(state, i, 1, 'Brief Respite');
+    if (mode === 'light') {
+      deltaAlignment(state, leader.index, 1, 'Brief Respite (Light)');
+      return done();
+    } else {
+      // Dark: steal 1 treasure from another player even if >=2
+      const victims = state.players.filter(pl => pl.index !== leader.index && pl.treasureHand.length > 0);
+      if (victims.length === 0) {
+        addLog(state, 'event', 'Brief Respite (Dark): No other player holds Treasure to steal.');
+        return done();
+      }
+      state.pendingPrompt = {
+        type: 'event_choice',
+        eventId: id,
+        card,
+        playerIndex: leader.index,
+        title: 'Brief Respite (Dark): Steal 1 Treasure',
+        subtitle: 'Choose a teammate to take a Treasure from (or skip).',
+        options: [
+          ...victims.map(v => ({
+            id: `steal_${v.index}`,
+            label: `Steal from ${v.name}`,
+            desc: `${v.name} holds ${v.treasureHand.length} Treasure(s).`,
+          })),
+          { id: 'skip', label: 'Skip', desc: 'Do not steal from teammates.' },
+        ],
+      };
+      return;
+    }
+  }
+
+  if (id === 'sirens_song') {
+    if (mode === 'light') {
+      deltaAlignment(state, leader.index, -1, "Siren's Song (Light)");
+      while (leader.pathHand.length > 0) discardPathCard(state, leader.pathHand.pop(), "Siren's Song");
+      while (leader.maidenHand.length > 0) discardMaidenCard(state, leader.index, leader.maidenHand.pop(), false);
+      while (leader.treasureHand.length > 0) state.treasureDiscard.push(leader.treasureHand.pop());
+      addLog(state, 'warn', `${leader.name} discarded their entire hand to Siren's Song!`);
+    } else {
+      const m = drawFromMaidenDeck(state);
+      if (m) {
+        leader.maidenHand.push(m);
+        addLog(state, 'event', `${leader.name} draws a Maiden card from Siren's Song (Dark)!`);
+      }
+    }
+    return done();
+  }
+
+  if (id === 'premonition') {
+    if (mode === 'light') {
+      const hiddenSlots = [];
+      for (let i = state.pathProgress + 1; i < state.activePath.length; i++) {
+        const sl = state.activePath[i];
+        if (sl && !sl.faceUp) hiddenSlots.push(i);
+      }
+      if (hiddenSlots.length === 0) {
+        addLog(state, 'event', 'Premonition (Light): No face-down cards remain in the current Path.');
+        return done();
+      }
+      state.pendingPrompt = {
+        type: 'event_choice',
+        eventId: 'premonition_light',
+        card,
+        playerIndex: leader.index,
+        title: 'Premonition (Light): Reveal a Path Card',
+        subtitle: 'Choose a face-down card in the current Path to turn face up.',
+        options: hiddenSlots.map(i => ({
+          id: `slot_${i}`,
+          label: `Turn Path ${state.chosenPath} Slot ${i + 1} Face Up`,
+          desc: `Placed by ${state.players[state.activePath[i].placedBy].name}.`,
+        })),
+      };
+      return;
+    } else {
+      const hiddenCamp = state.camp
+        .map((m, idx) => ({ m, idx }))
+        .filter(({ m }) => !m.faceUpInCamp);
+      if (hiddenCamp.length === 0) {
+        addLog(state, 'event', 'Premonition (Dark): No face-down cards in Camp to turn face up.');
+        return done();
+      }
+      state.pendingPrompt = {
+        type: 'event_choice',
+        eventId: 'premonition_dark',
+        card,
+        playerIndex: leader.index,
+        title: 'Premonition (Dark): Reveal a Camp Card',
+        subtitle: 'Choose a face-down Maiden in Camp to turn face up.',
+        options: hiddenCamp.map(({ idx }) => ({
+          id: `camp_${idx}`,
+          label: `Turn Camp Slot ${idx + 1} Face Up`,
+          desc: 'Reveal whether this Camp card is a safe Maiden or a Witch.',
+        })),
+      };
+      return;
+    }
+  }
+
+  if (id === 'spooky_graveyard') {
+    if (mode === 'dark') {
+      const r = rollDie('purple');
+      if (r.face === 'hit') {
+        const t = drawFromTreasureDeck(state);
+        if (t && leader.treasureHand.length < 2) leader.treasureHand.push(t);
+        else if (t) state.treasureDiscard.push(t);
+        addLog(state, 'event', `Spooky Graveyard (Dark): ${leader.name} rolled Purple HIT → +1 Treasure!`);
+      } else {
+        addLog(state, 'warn', `Spooky Graveyard (Dark): ${leader.name} rolled Purple BLANK → -2 Favor!`);
+        deltaAlignment(state, leader.index, -2, 'Spooky Graveyard');
+      }
+    } else {
+      addLog(state, 'event', 'Spooky Graveyard (Light): The spirits stay quiet.');
+    }
+    return done();
+  }
+
+  if (id === 'shady_dealer') {
+    if (mode === 'light') {
+      const r = rollDie('red');
+      if (r.face === 'injury') {
+        if (leader.treasureHand.length > 0) {
+          const lost = leader.treasureHand.pop();
+          state.treasureDiscard.push(lost);
+          addLog(state, 'warn', `Shady Dealer (Light): Red INJURY! ${leader.name} discards ${lost.name}.`);
+        } else {
+          addLog(state, 'event', `Shady Dealer (Light): Red INJURY, but ${leader.name} holds no items.`);
+        }
+      } else {
+        addLog(state, 'event', `Shady Dealer (Light): Red BLANK — ${leader.name} keeps all items.`);
+      }
+    } else {
+      const r = rollDie('black');
+      if (r.face === 'hit') {
+        const t = drawFromTreasureDeck(state);
+        if (t && leader.treasureHand.length < 2) leader.treasureHand.push(t);
+        else if (t) state.treasureDiscard.push(t);
+        addLog(state, 'event', `Shady Dealer (Dark): Black HIT! ${leader.name} gains 1 Treasure!`);
+      } else {
+        addLog(state, 'event', `Shady Dealer (Dark): Black ${r.face.toUpperCase()} — no deal.`);
+      }
+    }
+    return done();
+  }
+
+  if (id === 'conscription') {
+    if (mode === 'light') {
+      grantPlayerClass(state, leader.index, 'soldier');
+    } else {
+      deltaAlignment(state, leader.index, -1, 'Conscription (Dark)');
+    }
+    return done();
+  }
+
+  if (id === 'separation') {
+    if (leader.companion && !leader.companion.permanentCompanion && !leader.companionLocked) {
+      const comp = leader.companion;
+      leader.companion = null;
+      if (comp.id !== 'warrior_princess_comp') discardMaidenCard(state, leader.index, comp, false);
+      addLog(state, 'warn', `Separation: ${leader.name} discards Companion ${comp.name}.`);
+    } else if (leader.companion) {
+      addLog(state, 'event', `Separation: ${leader.companion.name} cannot be removed!`);
+    } else {
+      addLog(state, 'event', `Separation: ${leader.name} has no Companion.`);
+    }
+    return done();
+  }
+
+  if (id === 'betrothal') {
+    if (leader.companion && (leader.companion.permanentCompanion || leader.companionLocked)) {
+      addLog(state, 'event', `Betrothal: ${leader.companion.name} cannot be replaced!`);
+      return done();
+    }
+    if (leader.companion) {
+      const old = leader.companion;
+      leader.companion = null;
+      if (old.id !== 'warrior_princess_comp') discardMaidenCard(state, leader.index, old, false);
+    }
+    const nm = drawFromMaidenDeck(state);
+    if (nm) {
+      if (nm.canCompanion) {
+        leader.companion = nm;
+        if (nm.permanentCompanion) leader.companionLocked = true;
+        addLog(state, 'event', `Betrothal: ${leader.name} draws and binds ${nm.name} as Companion!`);
+        if (nm.id === 'young_witch') flipPlayerClass(state, leader.index, 'Betrothal Young Witch');
+      } else {
+        addLog(state, 'warn', `Betrothal drew ${nm.name}, who cannot be a Companion — placed in hand.`);
+        leader.maidenHand.push(nm);
+      }
+    }
+    return done();
+  }
+
+  if (id === 'dark_forest') {
+    const r = rollDie('red');
+    if (r.face === 'injury') {
+      addLog(state, 'warn', `Dark Forest: ${leader.name} rolled Red INJURY!`);
+      const hasHand = leader.maidenHand.length > 0;
+      const hasComp = Boolean(leader.companion && !leader.companion.permanentCompanion && !leader.companionLocked);
+      if (hasHand && hasComp) {
+        state.pendingPrompt = {
+          type: 'event_choice',
+          eventId: 'dark_forest_injury',
+          card,
+          playerIndex: leader.index,
+          title: 'Dark Forest (Injury): Choose Maiden to Discard',
+          subtitle: 'Discard a Maiden from your hand OR your Companion.',
+          options: [
+            { id: 'hand', label: `Discard Hand Maiden (${leader.maidenHand[0].name})`, desc: leader.maidenHand[0].playEffect },
+            { id: 'comp', label: `Discard Companion (${leader.companion.name})`, desc: leader.companion.companionEffect },
+          ],
+        };
+        return;
+      } else if (hasHand) {
+        discardMaidenCard(state, leader.index, leader.maidenHand.pop(), false);
+      } else if (hasComp) {
+        const comp = leader.companion;
+        leader.companion = null;
+        if (comp.id !== 'warrior_princess_comp') discardMaidenCard(state, leader.index, comp, false);
+      } else {
+        addLog(state, 'event', `${leader.name} had no Maiden to lose.`);
+      }
+      return done();
+    } else {
+      // Search Path deck for ANY event of your choice (deduplicated by card id for clean selection)
+      const seen = new Set();
+      const availableEvents = [];
+      for (const c of state.pathDeck) {
+        if (c.cardType === 'event' && !seen.has(c.id)) {
+          seen.add(c.id);
+          availableEvents.push(c);
+        }
+      }
+      if (availableEvents.length > 0) {
+        state.pendingPrompt = {
+          type: 'event_choice',
+          eventId: 'dark_forest_search',
+          card,
+          playerIndex: leader.index,
+          title: 'Dark Forest (Safe!): Search Path Deck for an Event',
+          subtitle: 'Choose any Event remaining in the Path Deck to resolve immediately.',
+          options: availableEvents.map(ev => ({
+            id: ev.uid,
+            label: ev.name,
+            desc: ev.effect || ev.lightEffect || ev.darkEffect,
+          })),
+        };
+        return;
+      }
+      return done();
+    }
+  }
+
+  if (id === 'abandoned_cart') {
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: id,
+      card,
+      playerIndex: leader.index,
+      title: 'Abandoned Cart',
+      subtitle: 'Roll 1 Purple die (4/6 Hit → +2 Treasures, 2/6 Blank → -1 Favor)?',
+      options: [
+        { id: 'roll', label: 'Search Cart (Roll Purple Die)', desc: 'Hit: +2 Treasures. Blank: -1 Favor.' },
+        { id: 'skip', label: 'Leave It', desc: 'Do nothing.' },
+      ],
+    };
+    return;
+  }
+
+  if (id === 'trailblaze') {
+    while (leader.pathHand.length > 0) discardPathCard(state, leader.pathHand.pop(), 'Trailblaze');
+    while (leader.maidenHand.length > 0) discardMaidenCard(state, leader.index, leader.maidenHand.pop(), false);
+    while (leader.treasureHand.length > 0) state.treasureDiscard.push(leader.treasureHand.pop());
+    addLog(state, 'event', `Trailblaze: ${leader.name} discards their entire hand.`);
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: id,
+      card,
+      playerIndex: leader.index,
+      title: 'Trailblaze: Shift Favor',
+      subtitle: 'Move your Favor up or down by 1.',
+      options: [
+        { id: 'up', label: '+1 Favor', desc: `Move Favor ${leader.alignment} → ${Math.min(5, leader.alignment + 1)}` },
+        { id: 'down', label: '-1 Favor', desc: `Move Favor ${leader.alignment} → ${Math.max(1, leader.alignment - 1)}` },
+      ],
+    };
+    return;
+  }
+
+  if (id === 'inquisition') {
+    if (state.camp.length === 0) {
+      addLog(state, 'event', 'Inquisition: Camp is empty.');
+      return done();
+    }
+    const removed = state.camp.pop();
+    state.maidenDiscard.push(removed);
+    if (removed.isWitch) {
+      addLog(state, 'event', `Inquisition purged ${removed.name} (WITCH!) from Camp! ${leader.name} gains +2 Favor!`);
+      deltaAlignment(state, leader.index, 2, 'Inquisition purged Witch');
+    } else {
+      addLog(state, 'warn', `Inquisition removed ${removed.name} (innocent!) from Camp! ${leader.name} loses 2 Favor.`);
+      deltaAlignment(state, leader.index, -2, 'Inquisition wrong target');
+    }
+    return done();
+  }
+
+  if (id === 'wingman') {
+    const others = state.players.filter(pl => pl.index !== leader.index);
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: id,
+      card,
+      playerIndex: leader.index,
+      title: 'Wingman: Deal a New Maiden',
+      subtitle: "Draw 1 Maiden from the deck and place it directly into another player's hand without looking (ignores hand limit).",
+      options: others.map(o => ({
+        id: `give_${o.index}`,
+        label: `Deal 1 Maiden to ${o.name}`,
+        desc: `${o.name} currently holds ${o.maidenHand.length} Maiden(s)${o.companion ? ` · Comp: ${o.companion.name}` : ' · No Companion'}.`,
+      })),
+    };
+    return;
+  }
+
+  if (id === 'gift_wrap') {
+    const opts = [];
+    if (leader.equipment) opts.push({ id: 'equip', label: `Wrap ${leader.equipment.name} (Equipped)`, desc: 'Put on top of Treasure Deck.' });
+    for (const t of leader.treasureHand) {
+      opts.push({ id: `hand_${t.uid}`, label: `Wrap ${t.name} (Hand)`, desc: 'Put on top of Treasure Deck.' });
+    }
+    if (opts.length === 0) {
+      addLog(state, 'event', `Gift Wrap: ${leader.name} has no Equipment or Treasure.`);
+      return done();
+    }
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: id,
+      card,
+      playerIndex: leader.index,
+      title: 'Gift Wrap',
+      subtitle: 'Place your Equipment or 1 held Treasure on top of the Treasure pile.',
+      options: opts,
+    };
+    return;
+  }
+
+  if (id === 'traveling_merchant') {
+    if (mode === 'dark') {
+      const t = drawFromTreasureDeck(state);
+      if (t && leader.treasureHand.length < 2) leader.treasureHand.push(t);
+      else if (t) state.treasureDiscard.push(t);
+      deltaAlignment(state, leader.index, -1, 'Traveling Merchant (Dark)');
+      addLog(state, 'event', `Traveling Merchant (Dark): ${leader.name} draws 1 Treasure and loses 1 Favor.`);
+      return done();
+    }
+    const peeked = [];
+    for (let i = 0; i < 5; i++) {
+      const t = drawFromTreasureDeck(state);
+      if (t) peeked.push(t);
+    }
+    if (peeked.length === 0 || getPayableTreasures(leader).length === 0) {
+      for (const t of peeked) state.treasureDiscard.push(t);
+      addLog(state, 'event', `Traveling Merchant (Light): ${leader.name} browses ${peeked.length} wares but cannot trade.`);
+      return done();
+    }
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: 'traveling_merchant_light',
+      card,
+      playerIndex: leader.index,
+      extra: { peeked },
+      title: 'Traveling Merchant (Light): Trade a Treasure',
+      subtitle: 'Discard 1 Treasure from hand to take one of these 5 peeked Treasures (others discarded).',
+      options: [
+        ...peeked.map((t, idx) => ({
+          id: `buy_${idx}`,
+          label: `Buy ${t.name} (${t.type})`,
+          desc: t.effect,
+        })),
+        { id: 'skip', label: 'Buy Nothing', desc: 'Discard all 5 peeked cards.' },
+      ],
+    };
+    return;
+  }
+
+  if (id === 'shore') {
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: id,
+      card,
+      playerIndex: leader.index,
+      title: 'Shore: Equip Corsair Class?',
+      subtitle: 'Any 1 player may equip the Corsair class (+3 Black dice, flips to Snake Eyes on 2 black blanks).',
+      options: [
+        ...state.players.map(pl => ({
+          id: `pick_${pl.index}`,
+          label: `${pl.name} becomes Corsair`,
+          desc: pl.classId ? `Replaces ${CLASS_BY_ID[pl.classId].name}` : 'No current class',
+        })),
+        { id: 'skip', label: 'No One', desc: 'Skip equipping Corsair.' },
+      ],
+    };
+    return;
+  }
+
+  if (id === 'mountains') {
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: id,
+      card,
+      playerIndex: leader.index,
+      title: 'Mountains: Equip Berserker or Monk?',
+      subtitle: 'Any 1 player may equip Berserker or Monk.',
+      options: [
+        ...state.players.map(pl => ({
+          id: `berserker_${pl.index}`,
+          label: `${pl.name} → Berserker`,
+          desc: '+1 Black (+1 Purple when injured)',
+        })),
+        ...state.players.map(pl => ({
+          id: `monk_${pl.index}`,
+          label: `${pl.name} → Monk`,
+          desc: '+1 Black (+1 Blue when uninjured)',
+        })),
+        { id: 'skip', label: 'No One', desc: 'Skip.' },
+      ],
+    };
+    return;
+  }
+
+  if (id === 'council') {
+    const queue = [0, 1, 2, 3].map(offset => (leader.index + offset) % 4);
+    promptNextGroupEventPlayer(state, card, queue);
+    return;
+  }
+
+  // Group ("Each player may...") Events: Inn, Barracks, Dark Shrine, Chapel, Magic Tower, Back Alley
+  if (['inn', 'barracks', 'dark_shrine', 'chapel', 'magic_tower', 'back_alley'].includes(id)) {
+    if (id === 'barracks') {
+      for (let i = 0; i < 4; i++) healPlayer(state, i, 1, 'Barracks');
+    }
+    const queue = [0, 1, 2, 3].map(offset => (leader.index + offset) % 4);
+    promptNextGroupEventPlayer(state, card, queue);
+    return;
+  }
+
+  return done();
+}
+
+function promptNextGroupEventPlayer(state, card, queue) {
+  if (queue.length === 0) {
+    state.pendingPrompt = null;
+    state.pathDiscard.push(card);
+    if (state.status === 'playing') finishCurrentPathCard(state);
+    return;
+  }
+
+  const nextIdx = queue[0];
+  const rest = queue.slice(1);
+  const p = state.players[nextIdx];
+  const payable = getPayableTreasures(p);
+  const options = [];
+
+  if (card.id === 'tropical_paradise') {
+    if (p.companion && p.companion.canPlay) {
+      options.push({
+        id: 'activate_comp',
+        label: `Activate ${p.companion.name}'s Play Effect`,
+        desc: p.companion.playEffect,
+      });
+    }
+    options.push({ id: 'skip', label: 'Skip', desc: 'Do not activate Companion effect.' });
+  } else if (card.id === 'council') {
+    const others = state.players.filter(o => o.index !== p.index);
+    for (const o of others) {
+      if (p.treasureHand.length > 0 && o.treasureHand.length < 2) {
+        for (const t of p.treasureHand) {
+          options.push({
+            id: `pass_treasure_${t.uid}_${o.index}`,
+            label: `Give ${t.name} (Treasure) → ${o.name}`,
+            desc: `${o.name} has ${o.treasureHand.length}/2 Treasures.`,
+          });
+        }
+      }
+      if (p.maidenHand.length > 0 && o.maidenHand.length < 1) {
+        for (const m of p.maidenHand) {
+          options.push({
+            id: `pass_maiden_${m.uid}_${o.index}`,
+            label: `Give ${m.name} (Maiden) → ${o.name}`,
+            desc: `${o.name} has ${o.maidenHand.length}/1 Maiden.`,
+          });
+        }
+      }
+      if (p.pathHand.length > 0 && o.pathHand.length < 3) {
+        for (const pc of p.pathHand) {
+          options.push({
+            id: `pass_path_${pc.uid}_${o.index}`,
+            label: `Give ${pc.name} (Path) → ${o.name}`,
+            desc: `${o.name} has ${o.pathHand.length}/3 Path cards.`,
+          });
+        }
+      }
+    }
+    if (options.length === 0) {
+      options.push({ id: 'skip', label: 'No Eligible Pass', desc: 'All teammates are at hand limit for your cards.' });
+    }
+  } else if (card.id === 'inn') {
+    const freeViaBarmaid = p.companion && p.companion.id === 'barmaid';
+    if (p.hp < p.maxHp && (freeViaBarmaid || payable.length > 0)) {
+      options.push({
+        id: 'heal',
+        label: freeViaBarmaid ? 'Rest at Inn (FREE via Barmaid!)' : 'Spend 1 Treasure → Full HP',
+        desc: `Restore ${p.name} from ${p.hp} to 4 HP.`,
+      });
+    }
+    options.push({ id: 'skip', label: 'Skip', desc: 'Do not rest at the Inn.' });
+  } else if (card.id === 'barracks') {
+    for (const cid of ['soldier', 'archer', 'knight']) {
+      const c = CLASS_BY_ID[cid];
+      options.push({ id: `class_${cid}`, label: `Equip ${c.name} (Shield)`, desc: `${c.effect1} ${c.effect2}` });
+    }
+    options.push({ id: 'skip', label: 'Keep Current Class', desc: p.classId ? `Keep ${CLASS_BY_ID[p.classId].name}` : 'Stay classless' });
+  } else if (card.id === 'chapel') {
+    if (payable.length > 0) {
+      options.push({ id: 'align', label: 'Spend 1 Treasure → +1 Favor', desc: `Favor ${p.alignment} → ${Math.min(5, p.alignment + 1)}` });
+      for (const cid of ['white_mage', 'priest', 'paladin']) {
+        const c = CLASS_BY_ID[cid];
+        options.push({ id: `class_${cid}`, label: `Spend 1 Treasure → ${c.name} (Star)`, desc: `${c.effect1} ${c.effect2}` });
+      }
+      if (p.maidenHand.length > 0) {
+        options.push({
+          id: 'purge_maiden',
+          label: `Spend 1 Treasure → Discard ${p.maidenHand[0].name} (Hand)`,
+          desc: 'Discard held Maiden without any Witch/discard penalty!',
+        });
+      }
+      state.camp.forEach((m, idx) => {
+        const labelName = m.faceUpInCamp ? `${m.name}${m.isWitch ? ' [WITCH!]' : ''}` : 'Face-Down';
+        options.push({
+          id: `purge_camp_${idx}`,
+          label: `Spend 1 Treasure → Discard Camp Slot ${idx + 1} (${labelName})`,
+          desc: 'Remove this Maiden from Camp and discard it without penalty!',
+        });
+      });
+    }
+    options.push({ id: 'skip', label: 'Leave Chapel', desc: 'Spend nothing.' });
+  } else if (card.id === 'dark_shrine') {
+    const sources = [];
+    if (p.maidenHand.length > 0) sources.push({ key: 'hand', label: `Hand Maiden (${p.maidenHand[0].name})` });
+    if (p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
+      sources.push({ key: 'comp', label: `Companion (${p.companion.name})` });
+    }
+    for (const src of sources) {
+      options.push({ id: `heal__${src.key}`, label: `Sacrifice ${src.label} & -1 Favor → Full HP`, desc: 'Restore to 4/4 HP.' });
+      for (const cid of ['black_mage', 'dark_acolyte', 'dark_knight']) {
+        const c = CLASS_BY_ID[cid];
+        options.push({ id: `class_${cid}__${src.key}`, label: `Sacrifice ${src.label} & -1 Favor → ${c.name} (Crescent)`, desc: `${c.effect1} ${c.effect2}` });
+      }
+    }
+    options.push({ id: 'skip', label: 'Decline Dark Shrine', desc: 'Keep your Maiden and Favor.' });
+  } else if (card.id === 'magic_tower') {
+    if (payable.length > 0) {
+      for (const cid of ['mage', 'blue_mage']) {
+        const c = CLASS_BY_ID[cid];
+        options.push({ id: `class_${cid}`, label: `Spend 1 Treasure → ${c.name} (Wand)`, desc: `${c.effect1} ${c.effect2}` });
+      }
+      options.push({ id: 'peek', label: 'Spend 1 Treasure → Peek Top Path Card', desc: 'Inspect the next card in the Path Deck (repeatable).' });
+    }
+    options.push({ id: 'skip', label: 'Leave Magic Tower', desc: 'Spend nothing further.' });
+  } else if (card.id === 'back_alley') {
+    if (payable.length > 0) {
+      options.push({ id: 'swap_treasure', label: 'Discard 1 Treasure → Draw 1 Treasure', desc: 'Swap a held Treasure for a new one.' });
+      options.push({ id: 'peek', label: 'Pay 1 Treasure → Peek Top Path Card', desc: 'Inspect the next card in the Path Deck.' });
+    }
+    options.push({ id: 'class_rogue', label: 'Become Rogue (Free)', desc: '+1 Black die; spend 1 Favor to ignore a Pending Injury.' });
+    options.push({ id: 'skip', label: 'Walk Away', desc: 'Do nothing.' });
+  }
+
+  // If the only option is 'skip', auto-advance cleanly
+  if (options.length === 1 && options[0].id === 'skip') {
+    addLog(state, 'event', `${card.name}: ${p.name} has no eligible action.`);
+    promptNextGroupEventPlayer(state, card, rest);
+    return;
+  }
+
+  state.pendingPrompt = {
+    type: 'group_event_choice',
+    eventId: card.id,
+    card,
+    playerIndex: nextIdx,
+    queue: rest,
+    title: `${card.name} — ${p.name === 'You' ? 'Your' : `${p.name}'s`} Choice`,
+    subtitle: card.effect,
+    options,
+  };
+}
+
+export function resolvePendingPrompt(state, optionId, aiReason = null) {
+  const prompt = state.pendingPrompt;
+  if (!prompt) return false;
+  const p = state.players[prompt.playerIndex];
+
+  if (aiReason) {
+    addLog(state, 'bot', `${p.name} chooses "${prompt.options.find(o => o.id === optionId)?.label || optionId}".`, aiReason);
+  }
+
+  if (prompt.type === 'alignment_choice') {
+    resolveRevealedCardWithAlignment(state, prompt.card, optionId);
+    return true;
+  }
+
+  if (prompt.type === 'warrior_princess_skip') {
+    state.pendingPrompt = null;
+    if (optionId === 'skip') {
+      deltaAlignment(state, p.index, 1, 'Warrior Princess (Light)');
+      addLog(state, 'event', `${p.name} parleys with Warrior Princess and skips combat (+1 Favor)!`);
+      state.pathDiscard.push(prompt.card);
+      finishCurrentPathCard(state);
+    } else {
+      beginBattleState(state, prompt.card, 'light');
+    }
+    return true;
+  }
+
+  if (prompt.type === 'combat_trigger_choice') {
+    const { triggerKind, remainingTriggers, ctx } = prompt;
+    state.pendingPrompt = null;
+    if (triggerKind === 'priest_align' && optionId.startsWith('target_')) {
+      const tIdx = Number(optionId.split('_')[1]);
+      deltaAlignment(state, tIdx, 1, `${p.name}'s Priest Yellow Blank`);
+    } else if (triggerKind === 'staff') {
+      deltaAlignment(state, p.index, optionId === 'up' ? 1 : -1, "Mahagin's Staff (2 Blue Blanks)");
+    }
+    continueAttackTriggers(state, remainingTriggers, ctx);
+    return true;
+  }
+
+  if (prompt.type === 'bandit_light_choice') {
+    const { enemy, step, queue } = prompt;
+    state.pendingPrompt = null;
+    if (step === 'align') {
+      if (optionId === 'gain_align') {
+        deltaAlignment(state, p.index, 1, `${enemy.name} (Light)`);
+      } else {
+        addLog(state, 'event', `${enemy.name} (Light): ${p.name} declines +1 Favor.`);
+      }
+      // Next: ask this same player if they may discard 1 path card
+      if (p.pathHand.length > 0) {
+        promptBanditLightDiscard(state, enemy, p.index, queue);
+        return true;
+      }
+    } else if (step === 'discard') {
+      if (optionId.startsWith('discard_')) {
+        const uid = optionId.replace('discard_', '');
+        const idx = p.pathHand.findIndex(c => c.uid === uid);
+        if (idx >= 0) {
+          const [disc] = p.pathHand.splice(idx, 1);
+          addLog(state, 'event', `${enemy.name} (Light): ${p.name} chooses to discard Path card (${disc.name}).`);
+          discardPathCard(state, disc, `${enemy.name} Light discard`);
+          if (state.status !== 'playing') return true;
+        }
+      } else {
+        addLog(state, 'event', `${enemy.name} (Light): ${p.name} keeps all Path cards.`);
+      }
+    }
+    promptNextBanditLightPlayer(state, enemy, queue);
+    return true;
+  }
+
+  if (prompt.type === 'battle_reward_choice') {
+    state.pendingPrompt = null;
+    if (prompt.rewardKind === 'living_weapon' && optionId.startsWith('equip_')) {
+      const idx = Number(optionId.split('_')[1]);
+      const target = state.players[idx];
+      if (target.equipment && target.equipment.id !== 'living_weapon_equip') {
+        state.treasureDiscard.push(target.equipment);
+      }
+      target.equipment = { ...SPECIAL_LIVING_WEAPON_EQUIP, uid: `lw_${Date.now()}` };
+      addLog(state, 'event', `${target.name} equips Living Weapon (+1 Black, +1 Blue)!`);
+    } else if (prompt.rewardKind === 'warrior_princess' && optionId.startsWith('comp_')) {
+      const idx = Number(optionId.split('_')[1]);
+      const target = state.players[idx];
+      if (!target.companion) {
+        target.companion = { ...SPECIAL_WARRIOR_PRINCESS_COMP, uid: `wp_${Date.now()}` };
+        addLog(state, 'event', `Warrior Princess joins ${target.name} as Companion (+1 Black, +1 Blue)!`);
+      }
+    } else if (prompt.rewardKind === 'orc_equipment' && optionId.startsWith('pick_')) {
+      const uid = optionId.replace('pick_', '');
+      const eqIdx = state.treasureDeck.findIndex(t => t.uid === uid);
+      if (eqIdx >= 0) {
+        const [foundEq] = state.treasureDeck.splice(eqIdx, 1);
+        state.treasureDeck = shuffle(state.treasureDeck);
+        if (p.treasureHand.length < 2) {
+          p.treasureHand.push(foundEq);
+          addLog(state, 'event', `Orc (Dark): ${p.name} searches the Treasure Deck and takes ${foundEq.name}!`);
+        } else {
+          state.treasureDiscard.push(foundEq);
+          addLog(state, 'event', `Orc (Dark): ${p.name} found ${foundEq.name} (discarded — Treasure hand full).`);
+        }
+      }
+    }
+    finishCurrentPathCard(state);
+    return true;
+  }
+
+  if (prompt.type === 'group_event_choice') {
+    const { card, queue } = prompt;
+    state.pendingPrompt = null;
+
+    if (card.id === 'tropical_paradise' && optionId === 'activate_comp') {
+      playMaidenInstant(state, p.index, null, true);
+    } else if (card.id === 'council' && optionId.startsWith('pass_')) {
+      const parts = optionId.split('_');
+      const kind = parts[1];
+      const targetIdx = Number(parts[parts.length - 1]);
+      const uid = parts.slice(2, -1).join('_');
+      const recipient = state.players[targetIdx];
+      if (kind === 'treasure') {
+        const i = p.treasureHand.findIndex(c => c.uid === uid);
+        if (i >= 0 && recipient.treasureHand.length < 2) {
+          const [moved] = p.treasureHand.splice(i, 1);
+          recipient.treasureHand.push(moved);
+          addLog(state, 'event', `Council: ${p.name} passes a Treasure card to ${recipient.name}.`);
+        }
+      } else if (kind === 'maiden') {
+        const i = p.maidenHand.findIndex(c => c.uid === uid);
+        if (i >= 0 && recipient.maidenHand.length < 1) {
+          const [moved] = p.maidenHand.splice(i, 1);
+          recipient.maidenHand.push(moved);
+          addLog(state, 'event', `Council: ${p.name} passes a Maiden card to ${recipient.name}.`);
+        }
+      } else if (kind === 'path') {
+        const i = p.pathHand.findIndex(c => c.uid === uid);
+        if (i >= 0 && recipient.pathHand.length < 3) {
+          const [moved] = p.pathHand.splice(i, 1);
+          recipient.pathHand.push(moved);
+          addLog(state, 'event', `Council: ${p.name} passes a Path card to ${recipient.name}.`);
+        }
+      }
+    } else if (card.id === 'inn' && optionId === 'heal') {
+      const free = p.companion && p.companion.id === 'barmaid';
+      if (!free) spendOneTreasure(state, p.index);
+      healPlayer(state, p.index, 4, free ? 'Inn (Free via Barmaid)' : 'Inn');
+    } else if (card.id === 'barracks' && optionId.startsWith('class_')) {
+      grantPlayerClass(state, p.index, optionId.replace('class_', ''));
+    } else if (card.id === 'chapel' && optionId !== 'skip') {
+      spendOneTreasure(state, p.index);
+      if (optionId === 'align') deltaAlignment(state, p.index, 1, 'Chapel');
+      else if (optionId.startsWith('class_')) grantPlayerClass(state, p.index, optionId.replace('class_', ''));
+      else if (optionId === 'purge_maiden' && p.maidenHand.length > 0) {
+        const purged = p.maidenHand.pop();
+        discardMaidenCard(state, p.index, purged, true);
+        addLog(state, 'event', `Chapel safely purges ${purged.name} from ${p.name}'s hand (no penalty)!`);
+      } else if (optionId.startsWith('purge_camp_')) {
+        const campIdx = Number(optionId.replace('purge_camp_', ''));
+        if (campIdx >= 0 && campIdx < state.camp.length) {
+          const [purged] = state.camp.splice(campIdx, 1);
+          discardMaidenCard(state, p.index, purged, true);
+          addLog(
+            state,
+            'event',
+            `Chapel: ${p.name} spends 1 Treasure and safely purges ${purged.name}${purged.isWitch ? ' [WITCH!]' : ''} from Camp (no penalty)!`
+          );
+        }
+      }
+    } else if (card.id === 'dark_shrine' && optionId !== 'skip') {
+      const [effectPart, srcKey] = optionId.split('__');
+      if (srcKey === 'hand' && p.maidenHand.length > 0) {
+        discardMaidenCard(state, p.index, p.maidenHand.pop(), false);
+      } else if (srcKey === 'comp' && p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
+        const comp = p.companion;
+        p.companion = null;
+        if (comp.id !== 'warrior_princess_comp') discardMaidenCard(state, p.index, comp, false);
+      }
+      deltaAlignment(state, p.index, -1, 'Dark Shrine');
+      if (effectPart === 'heal') healPlayer(state, p.index, 4, 'Dark Shrine');
+      else if (effectPart.startsWith('class_')) grantPlayerClass(state, p.index, effectPart.replace('class_', ''));
+    } else if (card.id === 'magic_tower' && optionId !== 'skip') {
+      spendOneTreasure(state, p.index);
+      if (optionId.startsWith('class_')) grantPlayerClass(state, p.index, optionId.replace('class_', ''));
+      else if (optionId === 'peek') {
+        const top = state.pathDeck[state.pathDeck.length - 1];
+        p.peekedTopPath = top || null;
+        addLog(state, 'event', `Magic Tower: ${p.name} peeks at top Path card${!p.isBot && top ? ` (${top.name})` : ''}.`);
+      }
+      // Magic Tower is repeatable "any amount of times" while player still has payable Treasure!
+      if (getPayableTreasures(p).length > 0) {
+        promptNextGroupEventPlayer(state, card, [p.index, ...queue]);
+        return true;
+      }
+    } else if (card.id === 'back_alley' && optionId !== 'skip') {
+      if (optionId === 'swap_treasure') {
+        spendOneTreasure(state, p.index);
+        const nt = drawFromTreasureDeck(state);
+        if (nt) p.treasureHand.push(nt);
+        addLog(state, 'event', `Back Alley: ${p.name} swaps 1 Treasure for a new draw.`);
+      } else if (optionId === 'peek') {
+        spendOneTreasure(state, p.index);
+        const top = state.pathDeck[state.pathDeck.length - 1];
+        p.peekedTopPath = top || null;
+        addLog(state, 'event', `Back Alley: ${p.name} peeks at top Path card${!p.isBot && top ? ` (${top.name})` : ''}.`);
+      } else if (optionId === 'class_rogue') {
+        grantPlayerClass(state, p.index, 'rogue');
+      }
+    }
+
+    promptNextGroupEventPlayer(state, card, queue);
+    return true;
+  }
+
+  if (prompt.type === 'event_choice') {
+    const { eventId, card, extra } = prompt;
+    state.pendingPrompt = null;
+
+    if (eventId === 'brief_respite' && optionId.startsWith('steal_')) {
+      const vIdx = Number(optionId.split('_')[1]);
+      const victim = state.players[vIdx];
+      if (victim.treasureHand.length > 0) {
+        const stolen = victim.treasureHand.pop();
+        p.treasureHand.push(stolen);
+        addLog(state, 'event', `Brief Respite (Dark): ${p.name} steals a Treasure from ${victim.name}.`);
+      }
+    } else if (eventId === 'abandoned_cart' && optionId === 'roll') {
+      const r = rollDie('purple');
+      if (r.face === 'hit') {
+        for (let k = 0; k < 2; k++) {
+          const t = drawFromTreasureDeck(state);
+          if (t && p.treasureHand.length < 2) p.treasureHand.push(t);
+          else if (t) state.treasureDiscard.push(t);
+        }
+        addLog(state, 'event', `Abandoned Cart: Purple HIT! ${p.name} gains up to 2 Treasures!`);
+      } else {
+        addLog(state, 'warn', `Abandoned Cart: Purple BLANK! ${p.name} loses 1 Favor.`);
+        deltaAlignment(state, p.index, -1, 'Abandoned Cart');
+      }
+    } else if (eventId === 'trailblaze') {
+      deltaAlignment(state, p.index, optionId === 'up' ? 1 : -1, 'Trailblaze');
+    } else if (eventId === 'wingman' && optionId.startsWith('give_')) {
+      const tIdx = Number(optionId.split('_')[1]);
+      const drawn = drawFromMaidenDeck(state);
+      if (drawn) {
+        state.players[tIdx].maidenHand.push(drawn);
+        addLog(state, 'event', `Wingman: ${p.name} draws a Maiden blind and places it directly into ${state.players[tIdx].name}'s hand!`);
+      } else {
+        addLog(state, 'event', 'Wingman: Maiden Deck is empty.');
+      }
+    } else if (eventId === 'gift_wrap') {
+      if (optionId === 'equip' && p.equipment) {
+        const eq = p.equipment;
+        p.equipment = null;
+        if (eq.id !== 'living_weapon_equip') state.treasureDeck.push(eq);
+        addLog(state, 'event', `Gift Wrap: ${p.name} places ${eq.name} on top of Treasure Deck.`);
+      } else if (optionId.startsWith('hand_')) {
+        const uid = optionId.replace('hand_', '');
+        const idx = p.treasureHand.findIndex(t => t.uid === uid);
+        if (idx >= 0) {
+          const [t] = p.treasureHand.splice(idx, 1);
+          state.treasureDeck.push(t);
+          addLog(state, 'event', `Gift Wrap: ${p.name} places a Treasure on top of Treasure Deck.`);
+        }
+      }
+    } else if (eventId === 'traveling_merchant_light') {
+      const peeked = extra.peeked || [];
+      const boughtList = extra.boughtList || [];
+      if (optionId.startsWith('buy_')) {
+        const buyIdx = Number(optionId.split('_')[1]);
+        spendOneTreasure(state, p.index);
+        const [bought] = peeked.splice(buyIdx, 1);
+        boughtList.push(bought);
+        addLog(state, 'event', `Traveling Merchant (Light): ${p.name} trades 1 Treasure for ${bought.name}!`);
+        // Allow buying additional peeked items while player still has payable Treasures!
+        if (peeked.length > 0 && getPayableTreasures(p).length > 0) {
+          state.pendingPrompt = {
+            type: 'event_choice',
+            eventId: 'traveling_merchant_light',
+            card,
+            playerIndex: p.index,
+            extra: { peeked, boughtList },
+            title: 'Traveling Merchant (Light): Trade Another Treasure?',
+            subtitle: 'Discard another Treasure to obtain another peeked item, or finish shopping.',
+            options: [
+              ...peeked.map((t, idx) => ({
+                id: `buy_${idx}`,
+                label: `Buy ${t.name} (${t.type})`,
+                desc: t.effect,
+              })),
+              { id: 'skip', label: 'Done Shopping', desc: 'Keep obtained items and discard the rest.' },
+            ],
+          };
+          return true;
+        }
+      }
+      for (const bItem of boughtList) p.treasureHand.push(bItem);
+      for (const rem of peeked) state.treasureDiscard.push(rem);
+    } else if (eventId === 'premonition_light' && optionId.startsWith('slot_')) {
+      const slotIdx = Number(optionId.split('_')[1]);
+      const sl = state.activePath[slotIdx];
+      if (sl) {
+        sl.faceUp = true;
+        const key = `${state.chosenPath}:${slotIdx}`;
+        for (const pl of state.players) pl.knownPathCards[key] = sl.card;
+        addLog(
+          state,
+          'event',
+          `Premonition (Light): Path ${state.chosenPath} Slot ${slotIdx + 1} turned face up → ${sl.card.name}!`
+        );
+      }
+    } else if (eventId === 'premonition_dark' && optionId.startsWith('camp_')) {
+      const campIdx = Number(optionId.split('_')[1]);
+      const m = state.camp[campIdx];
+      if (m) {
+        m.faceUpInCamp = true;
+        addLog(
+          state,
+          m.isWitch ? 'warn' : 'event',
+          `Premonition (Dark): Camp Slot ${campIdx + 1} turned face up → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
+        );
+      }
+    } else if (eventId === 'dark_forest_injury') {
+      if (optionId === 'hand' && p.maidenHand.length > 0) {
+        discardMaidenCard(state, p.index, p.maidenHand.pop(), false);
+      } else if (optionId === 'comp' && p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
+        const comp = p.companion;
+        p.companion = null;
+        if (comp.id !== 'warrior_princess_comp') discardMaidenCard(state, p.index, comp, false);
+      }
+    } else if (eventId === 'shore' && optionId.startsWith('pick_')) {
+      grantPlayerClass(state, Number(optionId.split('_')[1]), 'corsair');
+    } else if (eventId === 'mountains' && optionId !== 'skip') {
+      const [cls, idxStr] = optionId.split('_');
+      grantPlayerClass(state, Number(idxStr), cls);
+    } else if (eventId === 'dark_forest_search') {
+      const idx = state.pathDeck.findIndex(c => c.uid === optionId);
+      if (idx >= 0) {
+        const [chosenEv] = state.pathDeck.splice(idx, 1);
+        state.pathDeck = shuffle(state.pathDeck);
+        state.pathDiscard.push(card);
+        addLog(state, 'event', `Dark Forest reveals ${chosenEv.name} from the Path Deck!`);
+        resolveRevealedCardWithAlignment(state, chosenEv, p.alignment >= 3 ? 'light' : 'dark');
+        return true;
+      }
+    }
+
+    state.pathDiscard.push(card);
+    if (state.status === 'playing') finishCurrentPathCard(state);
+    return true;
+  }
+
+  if (prompt.type === 'maiden_instant_choice') {
+    const { eventId, card, extra } = prompt;
+    state.pendingPrompt = null;
+    if (eventId === 'fortuneteller_pick') {
+      if (optionId === 'done') {
+        addLog(state, 'event', 'Fortuneteller: Finished revealing cards.');
+        return true;
+      }
+      if (optionId.startsWith('camp_')) {
+        const campIdx = Number(optionId.split('_')[1]);
+        const m = state.camp[campIdx];
+        if (m) {
+          m.faceUpInCamp = true;
+          addLog(
+            state,
+            m.isWitch ? 'warn' : 'event',
+            `Fortuneteller turns Camp Slot ${campIdx + 1} face up → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
+          );
+        }
+      } else if (optionId.startsWith('path_')) {
+        const slotIdx = Number(optionId.split('_')[1]);
+        const sl = state.activePath[slotIdx];
+        if (sl) {
+          sl.faceUp = true;
+          const key = `${state.chosenPath}:${slotIdx}`;
+          for (const pl of state.players) pl.knownPathCards[key] = sl.card;
+          addLog(
+            state,
+            'event',
+            `Fortuneteller turns Path ${state.chosenPath} Slot ${slotIdx + 1} face up → ${sl.card.name}!`
+          );
+        }
+      }
+      const nextRem = (extra?.remaining || 1) - 1;
+      if (nextRem > 0) {
+        openFortunetellerPrompt(state, p.index, card, nextRem);
+      }
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// ---------- PHASE 3: BATTLE PHASE ----------
+
+function startEnemyEncounter(state, enemy, alignmentMode) {
+  const revealer = state.players[state.activePlayerIndex];
+
+  // Angel Light effect: auto-skip & set revealing player's alignment to 5
+  if (enemy.id === 'angel' && alignmentMode === 'light') {
+    setPlayerAlignment(state, revealer.index, 5, 'Angel (Light)');
+    addLog(state, 'event', `Angel (Light): ${revealer.name} skips the battle and ascends to Favor 5!`);
+    state.pathDiscard.push(enemy);
+    finishCurrentPathCard(state);
+    return;
+  }
+
+  // Warrior Princess Light effect: optional skip & +1 Alignment for revealing player
+  if (enemy.id === 'warrior_princess' && alignmentMode === 'light') {
+    state.pendingPrompt = {
+      type: 'warrior_princess_skip',
+      playerIndex: revealer.index,
+      card: enemy,
+      title: 'Warrior Princess (Light): Parley or Fight?',
+      subtitle: 'Skip encounter for +1 Favor, or fight to win her as a +1 Black / +1 Blue Companion!',
+      options: [
+        { id: 'skip', label: 'Skip Encounter (+1 Favor)', desc: 'Avoid combat and gain +1 Favor.' },
+        { id: 'fight', label: 'Fight Warrior Princess', desc: '12 HP, Danger 6. Defeat to recruit her as a Companion!' },
+      ],
+    };
+    return;
+  }
+
+  beginBattleState(state, enemy, alignmentMode);
+}
+
+function beginBattleState(state, enemy, alignmentMode) {
+  let effectiveDanger = enemy.danger;
+  if (enemy.id === 'black_dragon' && alignmentMode === 'light') {
+    effectiveDanger = Math.max(1, effectiveDanger - 1);
+  }
+  state.phase = 'battle';
+  state.battle = {
+    enemy,
+    alignmentMode,
+    enemyHp: enemy.hp,
+    enemyMaxHp: enemy.hp,
+    danger: effectiveDanger,
+    round: 1,
+    substep: 'roll_danger', // 'roll_danger' | 'attacker_prep' | 'post_roll'
+    redDice: [],
+    pendingInjuries: [0, 0, 0, 0],
+    attackerOrder: [],
+    attackerPos: 0,
+    rageStacks: [0, 0, 0, 0],
+    lastRoll: null,
+  };
+
+  addLog(
+    state,
+    'combat',
+    `BATTLE BEGINS vs ${enemy.name}${enemy.isBoss ? ' [BOSS]' : ''} (${enemy.hp} HP, Danger ${effectiveDanger})!`
+  );
+}
+
+export function rollEnemyDangerDice(state) {
+  if (state.phase !== 'battle' || !state.battle || state.battle.substep !== 'roll_danger') return false;
+  const b = state.battle;
+  const enemy = b.enemy;
+
+  let rolls = [];
+  for (let i = 0; i < b.danger; i++) rolls.push(rollDie('red'));
+
+  // Infinite Purity: ALL blank dice are rerolled once!
+  if (enemy.id === 'infinite_purity') {
+    let rerolled = 0;
+    rolls = rolls.map(d => {
+      if (d.face === 'blank') {
+        rerolled++;
+        return { ...rollDie('red'), rerolled: true };
+      }
+      return d;
+    });
+    if (rerolled > 0) addLog(state, 'combat', `Infinite Purity rerolls ${rerolled} Red Blank(s)!`);
+  }
+
+  b.redDice = rolls;
+  const injuries = rolls.filter(d => d.face === 'injury').length;
+  const blanks = rolls.filter(d => d.face === 'blank').length;
+  addLog(state, 'combat', `Round ${b.round}: ${enemy.name} rolls ${b.danger} Red dice → ${injuries} ✕ Injuries, ${blanks} Blanks.`);
+
+  // Enemy Red-Blank Triggers
+  if (enemy.id === 'eternal_demon' && blanks >= 2) {
+    const times = Math.floor(blanks / 2);
+    addLog(state, 'warn', `Eternal Demon rolled ${blanks} Red Blanks! Everyone loses ${times} Favor!`);
+    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -times, 'Eternal Demon');
+  }
+  if (enemy.id === 'unjust_despot' && blanks >= 4) {
+    addLog(state, 'warn', `Unjust Despot rolled ${blanks} Red Blanks! Everyone discards their held Treasure cards!`);
+    for (const pl of state.players) {
+      while (pl.treasureHand.length > 0) state.treasureDiscard.push(pl.treasureHand.pop());
+    }
+  }
+  if (enemy.id === 'red_dragon' && blanks >= 4) {
+    addLog(state, 'warn', `Red Dragon rolled ${blanks} Red Blanks! Fire breath hits everyone for 1 HP!`);
+    for (let i = 0; i < 4; i++) damagePlayer(state, i, 1, 'Red Dragon breath');
+  }
+  if (enemy.id === 'smarmy_vizir' && blanks >= 2) {
+    addLog(state, 'warn', `Smarmy Vizir rolled ${blanks} Red Blanks! All players flip their Class cards!`);
+    for (let i = 0; i < 4; i++) flipPlayerClass(state, i, 'Smarmy Vizir');
+  }
+
+  if (checkAllKnockedOut(state)) return true;
+
+  // Assign Pending Injuries clockwise starting from Leader
+  b.pendingInjuries = [0, 0, 0, 0];
+  const aliveOrder = [0, 1, 2, 3]
+    .map(off => (state.leaderIndex + off) % 4)
+    .filter(idx => !state.players[idx].knockedOut);
+
+  const stepSize =
+    enemy.id === 'voracious_wolves' || (enemy.id === 'blue_dragon' && b.alignmentMode === 'dark') ? 2 : 1;
+
+  let remaining = injuries;
+  let cursor = 0;
+  // Pass 1: standard clockwise distribution (honoring Archer/Sniper -1 and Paladin/Soldier/Knight/Shield +1)
+  const modApplied = [false, false, false, false];
+  let safety = 0;
+  while (remaining > 0 && aliveOrder.length > 0 && safety < 50) {
+    safety++;
+    const idx = aliveOrder[cursor % aliveOrder.length];
+    const pl = state.players[idx];
+    const cls = getClassDef(pl);
+    let mod = 0;
+    if (!modApplied[idx]) {
+      if (cls && cls.injuryMod) mod += cls.injuryMod;
+      if (pl.equipment && pl.equipment.injuryMod) mod += pl.equipment.injuryMod;
+      modApplied[idx] = true;
+    }
+
+    const baseAssign = Math.min(remaining, stepSize);
+    let actual = baseAssign + mod;
+    if (actual < 0) actual = 0;
+    actual = Math.min(remaining, actual);
+    b.pendingInjuries[idx] += actual;
+    remaining -= actual;
+    cursor++;
+    // If everyone had negative mod and remaining stayed stuck, break deadlock by assigning 1 normally
+    if (safety > aliveOrder.length * 2 && remaining > 0) {
+      b.pendingInjuries[idx] += 1;
+      remaining -= 1;
+    }
+  }
+
+  const assignSummary = aliveOrder
+    .filter(i => b.pendingInjuries[i] > 0)
+    .map(i => `${state.players[i].name}: ${b.pendingInjuries[i]}✕`)
+    .join(', ');
+  addLog(state, 'combat', `Pending Injuries assigned → ${assignSummary || 'None!'}`);
+
+  b.initialInjuries = [...b.pendingInjuries];
+  b.resolvedThisRound = [false, false, false, false];
+  b.attackerOrder = aliveOrder;
+  b.attackerPos = 0;
+  b.lastRoll = null;
+  b.substep = 'attacker_prep';
+  return true;
+}
+
+export function getPlayerAttackDicePool(state, playerIndex) {
+  const p = state.players[playerIndex];
+  const pool = { black: 1, blue: 0, yellow: 0, green: 0, purple: 0 }; // Base 1 Black from Background
+
+  // Alignment 5 -> +1 Yellow
+  if (p.alignment === 5) pool.yellow += 1;
+
+  // Class dice
+  const cls = getClassDef(p);
+  if (cls && cls.dice) {
+    for (const [col, n] of Object.entries(cls.dice)) pool[col] = (pool[col] || 0) + n;
+  }
+  if (cls && cls.id === 'dark_knight' && p.alignment <= 2) {
+    pool.purple += 2;
+  }
+  const pending = state.battle ? state.battle.pendingInjuries[playerIndex] : 0;
+  if (cls && cls.id === 'berserker' && pending > 0) {
+    pool.purple += 1;
+  }
+  if (cls && cls.id === 'monk' && pending === 0) {
+    pool.blue += 1;
+  }
+
+  // Equipment dice
+  if (p.equipment && p.equipment.dice) {
+    for (const [col, n] of Object.entries(p.equipment.dice)) pool[col] = (pool[col] || 0) + n;
+  }
+
+  // Companion dice
+  if (p.companion && p.companion.companionDice) {
+    for (const [col, n] of Object.entries(p.companion.companionDice)) pool[col] = (pool[col] || 0) + n;
+  }
+
+  // Rage Potion stacks
+  if (state.battle && state.battle.rageStacks[playerIndex]) {
+    pool.black += state.battle.rageStacks[playerIndex];
+  }
+
+  // Temporary next-attack bonus dice (Lighteater, Lady of the Night, Antihero, Firebrand)
+  for (const [col, n] of Object.entries(p.nextAttackBonusDice || {})) {
+    if (col !== 'autoHits' && n > 0) pool[col] = (pool[col] || 0) + n;
+  }
+
+  return pool;
+}
+
+export function rollActiveAttackerDice(state) {
+  if (state.phase !== 'battle' || !state.battle || state.battle.substep !== 'attacker_prep') return false;
+  const b = state.battle;
+  const attackerIdx = b.attackerOrder[b.attackerPos];
+  const p = state.players[attackerIdx];
+  if (!p || p.knockedOut) {
+    advanceBattleAttacker(state);
+    return true;
+  }
+
+  const pool = getPlayerAttackDicePool(state, attackerIdx);
+  const autoHits = p.nextAttackBonusDice.autoHits || 0;
+  p.nextAttackBonusDice = {};
+
+  let dice = [];
+  for (const color of ['black', 'blue', 'yellow', 'green', 'purple']) {
+    for (let i = 0; i < (pool[color] || 0); i++) {
+      dice.push(rollDie(color));
+    }
+  }
+
+  // Infinite Purity: ALL blank dice are rerolled once!
+  if (b.enemy.id === 'infinite_purity') {
+    let rerolled = 0;
+    dice = dice.map(d => {
+      if (d.face === 'blank') {
+        rerolled++;
+        return { ...rollDie(d.color), rerolled: true };
+      }
+      return d;
+    });
+    if (rerolled > 0) addLog(state, 'combat', `Infinite Purity forces ${p.name} to reroll ${rerolled} Blank attack die/dice!`);
+  }
+
+  b.lastRoll = {
+    playerIndex: attackerIdx,
+    dice,
+    autoHits,
+  };
+  b.substep = 'post_roll';
+  return true;
+}
+
+export function previewRollOutcome(state) {
+  const b = state.battle;
+  if (!b || !b.lastRoll) return null;
+  const { playerIndex, dice, autoHits } = b.lastRoll;
+  const p = state.players[playerIndex];
+  const cls = getClassDef(p);
+  const eq = p.equipment;
+
+  const counts = {
+    hitsByColor: { black: 0, blue: 0, yellow: 0, green: 0, purple: 0 },
+    blanksByColor: { black: 0, blue: 0, yellow: 0, green: 0, purple: 0 },
+    totalHits: 0,
+    totalBlocks: 0,
+  };
+
+  for (const d of dice) {
+    if (d.face === 'hit') {
+      counts.hitsByColor[d.color]++;
+      counts.totalHits++;
+    } else if (d.face === 'block') {
+      counts.totalBlocks++;
+    } else if (d.face === 'blank') {
+      counts.blanksByColor[d.color]++;
+    }
+  }
+
+  // Base hit damage + Equipment hit multipliers
+  let hitDamage = autoHits || 0;
+  for (const [col, n] of Object.entries(counts.hitsByColor)) {
+    if (n === 0) continue;
+    let perHit = 1;
+    if (col === 'black' && eq && eq.id === 'gun') perHit = 2;
+    if (col === 'blue' && eq && eq.id === 'rapier') perHit = 2;
+    if (col === 'purple' && eq && eq.id === 'phantom_kings_crooked_steel') perHit = 2;
+    hitDamage += n * perHit;
+    if (eq && eq.id === 'twin_blades') hitDamage += 1; // First hit of each color +1
+  }
+
+  // Class Special Damage & Effects
+  let classBonusDamage = 0;
+  const triggers = [];
+  const bb = counts.blanksByColor;
+
+  if (cls) {
+    if (cls.id === 'white_mage' && bb.yellow >= 1 && bb.blue >= 1) {
+      triggers.push({ kind: 'heal_all', amount: 1, text: 'White Mage: Yellow+Blue blank → Party heals 1 HP!' });
+    }
+    if (cls.id === 'black_mage' && bb.purple >= 1 && bb.blue >= 1) {
+      classBonusDamage += 8;
+      triggers.push({ kind: 'dmg', text: 'Black Mage: Purple+Blue blank → +8 damage!' });
+    }
+    if (cls.id === 'priest' && bb.yellow >= 1) {
+      triggers.push({ kind: 'priest_align', text: 'Priest: Yellow blank → +1 Favor to an ally!' });
+    }
+    if (cls.id === 'veteran' && counts.totalHits >= 1 && counts.totalBlocks >= 1) {
+      classBonusDamage += 1;
+      triggers.push({ kind: 'dmg', text: 'Veteran: Sword+Shield → +1 damage!' });
+    }
+    if (cls.id === 'oathbreaker' && bb.green >= 1 && bb.blue >= 1) {
+      classBonusDamage += 3;
+      triggers.push({ kind: 'dmg', text: 'Oathbreaker: Green+Blue blank → +3 damage!' });
+    }
+    if (cls.id === 'mage' && bb.blue >= 1) {
+      triggers.push({ kind: 'mage_align', amount: bb.blue, text: `Mage: ${bb.blue} Blue blank(s) → +${bb.blue} Favor!` });
+    }
+    if (cls.id === 'blue_mage' && bb.blue >= 2) {
+      classBonusDamage += 3;
+      triggers.push({ kind: 'dmg', text: 'Blue Mage: 2+ Blue blanks → +3 damage!' });
+    }
+    if (cls.id === 'soulflayer' && bb.blue >= 3) {
+      classBonusDamage += 7;
+      triggers.push({ kind: 'dmg', text: 'Soulflayer: 3+ Blue blanks → +7 damage!' });
+    }
+    if (cls.id === 'assassin' && bb.purple >= 1 && bb.black >= 1) {
+      classBonusDamage += 5;
+      triggers.push({ kind: 'dmg', text: 'Assassin: Purple+Black blank → +5 damage!' });
+    }
+  }
+
+  // Berserking Experiment takes DOUBLE damage from class special effects!
+  if (b.enemy.id === 'berserking_experiment' && classBonusDamage > 0) {
+    classBonusDamage *= 2;
+    triggers.push({ kind: 'info', text: 'Berserking Experiment takes DOUBLE class effect damage!' });
+  }
+
+  // Equipment blank specials
+  if (eq && eq.id === 'dracips_flute' && bb.blue >= 1) {
+    triggers.push({ kind: 'flute', count: bb.blue, text: `Dracip's Flute: Reroll ${bb.blue} threatening injury!` });
+  }
+  if (eq && eq.id === 'mahagins_staff' && bb.blue >= 2) {
+    triggers.push({ kind: 'staff', text: "Mahagin's Staff: 2 Blue blanks → Increase or decrease Favor by 1!" });
+  }
+  if (eq && eq.id === 'mimic' && bb.purple >= 1) {
+    triggers.push({ kind: 'mimic_bite', text: 'Mimic (Purple Blank): Bites you for 1 HP!' });
+  }
+
+  // Shield blocking (Alignment 1 cannot block!)
+  const effectiveBlocks = p.alignment === 1 ? 0 : counts.totalBlocks;
+  const pendingInj = b.pendingInjuries[playerIndex] || 0;
+  const selfDamage = Math.max(0, pendingInj - effectiveBlocks);
+
+  return {
+    totalDamage: hitDamage + classBonusDamage,
+    hitDamage,
+    classBonusDamage,
+    effectiveBlocks,
+    pendingInj,
+    selfDamage,
+    triggers,
+    blanksByColor: bb,
+  };
+}
+
+export function resolveActiveAttackRoll(state) {
+  if (state.phase !== 'battle' || !state.battle || state.battle.substep !== 'post_roll') return false;
+  const b = state.battle;
+  const { playerIndex, dice } = b.lastRoll;
+  const p = state.players[playerIndex];
+  const out = previewRollOutcome(state);
+
+  const rollDesc = dice.map(d => `${d.color[0].toUpperCase()}:${d.face}`).join(' ');
+  addLog(
+    state,
+    'combat',
+    `${p.name} attacks [${rollDesc}] → ${out.totalDamage} dmg, ${out.effectiveBlocks} block vs ${out.pendingInj}✕.`
+  );
+
+  continueAttackTriggers(state, [...out.triggers], { playerIndex, out });
+  return true;
+}
+
+function continueAttackTriggers(state, triggers, ctx) {
+  const b = state.battle;
+  if (!b) return;
+  const { playerIndex } = ctx;
+  const p = state.players[playerIndex];
+
+  while (triggers.length > 0) {
+    const tr = triggers.shift();
+    addLog(state, 'event', tr.text);
+
+    if (tr.kind === 'heal_all') {
+      for (let i = 0; i < 4; i++) healPlayer(state, i, tr.amount, 'White Mage');
+    } else if (tr.kind === 'mimic_bite') {
+      damagePlayer(state, playerIndex, 1, 'Mimic Purple Blank');
+    } else if (tr.kind === 'priest_align') {
+      state.pendingPrompt = {
+        type: 'combat_trigger_choice',
+        triggerKind: 'priest_align',
+        playerIndex,
+        card: getClassDef(p),
+        remainingTriggers: triggers,
+        ctx,
+        title: "Priest (Yellow Blank): Raise a Player's Favor by 1",
+        subtitle: 'Choose which player gains +1 Favor.',
+        options: state.players.map(pl => ({
+          id: `target_${pl.index}`,
+          label: `${pl.name} (Favor ${pl.alignment} → ${Math.min(5, pl.alignment + 1)})`,
+          desc: pl.index === playerIndex && pl.alignment === 4 ? 'Reaches Favor 5 → flips Priest to Paladin!' : `Current Favor: ${pl.alignment}`,
+        })),
+      };
+      return;
+    } else if (tr.kind === 'mage_align') {
+      deltaAlignment(state, playerIndex, tr.amount, 'Mage Blue Blank');
+    } else if (tr.kind === 'staff') {
+      state.pendingPrompt = {
+        type: 'combat_trigger_choice',
+        triggerKind: 'staff',
+        playerIndex,
+        card: p.equipment,
+        remainingTriggers: triggers,
+        ctx,
+        title: "Mahagin's Staff (2 Blue Blanks): Shift Favor",
+        subtitle: 'Increase or decrease your Favor by 1.',
+        options: [
+          { id: 'up', label: '+1 Favor', desc: `Move Favor ${p.alignment} → ${Math.min(5, p.alignment + 1)}` },
+          { id: 'down', label: '-1 Favor', desc: `Move Favor ${p.alignment} → ${Math.max(1, p.alignment - 1)}` },
+        ],
+      };
+      return;
+    } else if (tr.kind === 'flute') {
+      for (let k = 0; k < tr.count; k++) {
+        const threatIdx = b.pendingInjuries.findIndex(v => v > 0);
+        if (threatIdx >= 0) {
+          const r = rollDie('red');
+          if (r.face === 'blank') {
+            b.pendingInjuries[threatIdx]--;
+            addLog(state, 'combat', `Dracip's Flute rerolled injury on ${state.players[threatIdx].name} → BLANK (Cancelled)!`);
+          } else {
+            addLog(state, 'combat', `Dracip's Flute rerolled injury on ${state.players[threatIdx].name} → still INJURY.`);
+          }
+        }
+      }
+    }
+  }
+
+  finalizeAttackRoll(state, ctx);
+}
+
+function finalizeAttackRoll(state, ctx) {
+  const b = state.battle;
+  if (!b) return;
+  const { playerIndex, out } = ctx;
+  const p = state.players[playerIndex];
+  const cls = getClassDef(p);
+
+  // Class post-roll flip triggers
+  const bb = out.blanksByColor;
+  if (cls) {
+    if (cls.id === 'archer' && bb.green >= 1 && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Green+Black blank');
+    else if (cls.id === 'sniper') flipPlayerClass(state, playerIndex, 'After Sniper attack');
+    else if (cls.id === 'blue_mage' && bb.blue >= 3) flipPlayerClass(state, playerIndex, '3 Blue blanks');
+    else if (cls.id === 'berserker' && bb.purple >= 1) flipPlayerClass(state, playerIndex, 'Purple blank');
+    else if (cls.id === 'monk' && bb.blue >= 1) flipPlayerClass(state, playerIndex, 'Blue blank');
+    else if (cls.id === 'corsair' && bb.black >= 2) flipPlayerClass(state, playerIndex, '2 Black blanks');
+    else if (cls.id === 'snake_eyes' && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Black blank');
+  }
+
+  // Apply damage to Enemy FIRST (Rulebook: if Enemy HP reaches 0, combat is over immediately!)
+  b.enemyHp = Math.max(0, b.enemyHp - out.totalDamage);
+  if (b.enemyHp <= 0) {
+    handleEnemyDefeated(state);
+    return;
+  }
+
+  // Recompute self damage in case Dracip's Flute cancelled one of our own pending injuries!
+  const remainingPending = b.pendingInjuries[playerIndex] || 0;
+  const selfDmg = Math.max(0, remainingPending - out.effectiveBlocks);
+  b.pendingInjuries[playerIndex] = 0;
+  if (b.resolvedThisRound) b.resolvedThisRound[playerIndex] = true;
+
+  if (selfDmg > 0) {
+    damagePlayer(state, playerIndex, selfDmg, `${b.enemy.name} attack`);
+  } else if (remainingPending > 0) {
+    addLog(state, 'combat', `${p.name} blocked all ${remainingPending} Pending Injuries!`);
+  }
+
+  if (checkAllKnockedOut(state)) return;
+
+  advanceBattleAttacker(state);
+}
+
+function advanceBattleAttacker(state) {
+  const b = state.battle;
+  if (!b) return;
+  b.lastRoll = null;
+  b.attackerPos++;
+  while (b.attackerPos < b.attackerOrder.length && state.players[b.attackerOrder[b.attackerPos]].knockedOut) {
+    b.attackerPos++;
+  }
+  if (b.attackerPos >= b.attackerOrder.length) {
+    b.round++;
+    b.substep = 'roll_danger';
+    b.redDice = [];
+    b.resolvedThisRound = [false, false, false, false];
+    b.initialInjuries = [0, 0, 0, 0];
+    addLog(state, 'combat', `--- Combat Round ${b.round} vs ${b.enemy.name} (${b.enemyHp}/${b.enemyMaxHp} HP) ---`);
+  } else {
+    b.substep = 'attacker_prep';
+  }
+}
+
+function checkAllKnockedOut(state) {
+  if (state.players.every(p => p.knockedOut)) {
+    const enemy = state.battle.enemy;
+    addLog(state, 'warn', `ALL ADVENTURERS KNOCKED OUT! ${enemy.name} escapes without rewards.`);
+    state.battle = null;
+    discardPathCard(state, enemy, 'Party Knocked Out');
+    if (state.status === 'playing') {
+      finishCurrentPathCard(state);
+    }
+    return true;
+  }
+  return false;
+}
+
+function promptNextBanditLightPlayer(state, enemy, queue) {
+  if (queue.length === 0) {
+    state.pendingPrompt = null;
+    if (state.status === 'playing') finishCurrentPathCard(state);
+    return;
+  }
+  const idx = queue[0];
+  const rest = queue.slice(1);
+  const p = state.players[idx];
+  const titleOwner = p.name === 'You' ? 'Your' : `${p.name}'s`;
+
+  if (p.alignment < 5) {
+    state.pendingPrompt = {
+      type: 'bandit_light_choice',
+      step: 'align',
+      enemy,
+      card: enemy,
+      playerIndex: idx,
+      queue: rest,
+      title: `${enemy.name} (Light) — ${titleOwner} Favor Choice`,
+      subtitle: 'When defeated, all players MAY gain 1 alignment and MAY discard 1 path card.',
+      options: [
+        { id: 'gain_align', label: 'Gain +1 Favor', desc: `Raise Favor ${p.alignment} → ${p.alignment + 1}` },
+        { id: 'skip_align', label: 'Decline (+0 Favor)', desc: `Stay at Favor ${p.alignment}` },
+      ],
+    };
+  } else if (p.pathHand.length > 0) {
+    promptBanditLightDiscard(state, enemy, idx, rest);
+  } else {
+    promptNextBanditLightPlayer(state, enemy, rest);
+  }
+}
+
+function promptBanditLightDiscard(state, enemy, playerIndex, queue) {
+  const p = state.players[playerIndex];
+  const titleOwner = p.name === 'You' ? 'Your' : `${p.name}'s`;
+  state.pendingPrompt = {
+    type: 'bandit_light_choice',
+    step: 'discard',
+    enemy,
+    card: enemy,
+    playerIndex,
+    queue,
+    title: `${enemy.name} (Light) — ${titleOwner} Discard Choice`,
+    subtitle: 'You MAY discard 1 Path card from your hand (discarded Bosses escape!).',
+    options: [
+      ...p.pathHand.map(c => ({
+        id: `discard_${c.uid}`,
+        label: `Discard ${c.name}${c.isBoss ? ' [BOSS — WILL ESCAPE!]' : ''}`,
+        desc: c.cardType === 'enemy' ? `Enemy · HP ${c.hp}, Danger ${c.danger}` : `Event · ${c.effect || c.lightEffect || c.darkEffect}`,
+      })),
+      { id: 'keep_all', label: 'Keep All Path Cards', desc: 'Do not discard any Path card.' },
+    ],
+  };
+}
+
+function handleEnemyDefeated(state) {
+  const b = state.battle;
+  const enemy = b.enemy;
+  const mode = b.alignmentMode;
+  const leaderIdx = state.leaderIndex;
+
+  addLog(state, 'win', `VICTORY! ${enemy.name} is defeated!`);
+
+  if (enemy.isBoss) {
+    state.battle = null;
+    state.status = 'won';
+    state.endReason = `You defeated the Boss ${enemy.name}! Peace returns to the Realm — YOU WIN!`;
+    addLog(state, 'win', state.endReason);
+    return;
+  }
+
+  // Soldier -> Veteran upgrade on Dangerous enemy (Danger >= 6)
+  if (enemy.danger >= 6) {
+    for (const pl of state.players) {
+      if (pl.classId === 'soldier') {
+        flipPlayerClass(state, pl.index, `Defeated dangerous enemy (${enemy.name})`);
+      }
+    }
+  }
+
+  // Calculate rewards
+  let maidenRewards = enemy.maidens || 0;
+  let treasureRewards = enemy.treasures || 0;
+  const isBanditLight = ['goblin', 'bandit', 'bandit_gang'].includes(enemy.id) && mode === 'light';
+  const isOrcDark = enemy.id === 'orc' && mode === 'dark';
+
+  if (enemy.id === 'angel' && mode === 'dark') {
+    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Defeated Angel (Dark)');
+    treasureRewards += 4;
+  }
+  if (['goblin', 'bandit', 'bandit_gang'].includes(enemy.id) && mode === 'dark') {
+    const extraT = enemy.id === 'bandit_gang' ? 2 : 1;
+    treasureRewards += extraT;
+    addLog(state, 'event', `${enemy.name} (Dark): +${extraT} bonus Treasure!`);
+  }
+  if (enemy.id === 'rabbit') {
+    for (let i = 0; i < 4; i++) healPlayer(state, i, 1, 'Rabbit defeated');
+  }
+
+  // Reward Maidens: fewest Maidens in hand first (ties clockwise from Leader), skipping hand limit (1); overflow → Camp!
+  for (let m = 0; m < maidenRewards; m++) {
+    const card = drawFromMaidenDeck(state);
+    if (!card) break;
+    const eligible = [0, 1, 2, 3]
+      .map(off => state.players[(leaderIdx + off) % 4])
+      .filter(pl => pl.maidenHand.length < 1)
+      .sort((a, b) => a.maidenHand.length - b.maidenHand.length);
+    if (eligible.length > 0) {
+      const pl = eligible[0];
+      pl.maidenHand.push(card);
+      addLog(state, 'event', `Reward: ${pl.name} receives a Maiden card.`);
+    } else {
+      addMaidenToCamp(state, card, `Overflow reward from ${enemy.name}`);
+      if (state.status !== 'playing') return;
+    }
+  }
+
+  // Reward Treasures: fewest Treasures in hand first (ties clockwise from Leader), skipping hand limit (2); overflow discarded!
+  for (let t = 0; t < treasureRewards; t++) {
+    const card = drawFromTreasureDeck(state);
+    if (!card) break;
+    const eligible = [0, 1, 2, 3]
+      .map(off => state.players[(leaderIdx + off) % 4])
+      .filter(pl => pl.treasureHand.length < 2)
+      .sort((a, b) => a.treasureHand.length - b.treasureHand.length);
+    if (eligible.length > 0) {
+      const pl = eligible[0];
+      pl.treasureHand.push(card);
+      addLog(state, 'event', `Reward: ${pl.name} receives a Treasure card.`);
+    } else {
+      state.treasureDiscard.push(card);
+      addLog(state, 'system', `Overflow Treasure (${card.name}) discarded (all hands full).`);
+    }
+  }
+
+  state.battle = null;
+  state.pathDiscard.push(enemy);
+
+  // Goblin / Bandit / Bandit Gang (Light): each player MAY gain 1 alignment and MAY discard 1 path card
+  if (isBanditLight) {
+    const queue = [0, 1, 2, 3].map(off => (leaderIdx + off) % 4);
+    promptNextBanditLightPlayer(state, enemy, queue);
+    return;
+  }
+
+  // Orc (Dark): Leader searches Treasure Deck for an Equipment of their choice
+  if (isOrcDark) {
+    const equips = state.treasureDeck.filter(t => t.type === 'Equipment');
+    if (equips.length > 0) {
+      state.pendingPrompt = {
+        type: 'battle_reward_choice',
+        rewardKind: 'orc_equipment',
+        playerIndex: leaderIdx,
+        card: enemy,
+        title: 'Orc (Dark): Search Treasure Deck for an Equipment',
+        subtitle: 'Choose an Equipment card from the Treasure Deck (deck will shuffle afterwards).',
+        options: [
+          ...equips.map(eq => ({
+            id: `pick_${eq.uid}`,
+            label: eq.name,
+            desc: eq.effect,
+          })),
+          { id: 'skip', label: 'Take None', desc: 'Leave Treasure Deck unchanged.' },
+        ],
+      };
+      return;
+    }
+  }
+
+  // Special Enemy-as-Reward Prompts
+  if (enemy.id === 'living_weapon') {
+    state.pendingPrompt = {
+      type: 'battle_reward_choice',
+      rewardKind: 'living_weapon',
+      playerIndex: leaderIdx,
+      card: enemy,
+      title: 'Living Weapon Defeated!',
+      subtitle: 'Anyone may immediately equip Living Weapon (+1 Black, +1 Blue).',
+      options: [
+        ...state.players.map(pl => ({
+          id: `equip_${pl.index}`,
+          label: `${pl.name} equips Living Weapon`,
+          desc: pl.equipment ? `Replaces ${pl.equipment.name}` : 'Empty Equipment slot',
+        })),
+        { id: 'skip', label: 'No One', desc: 'Leave Living Weapon behind.' },
+      ],
+    };
+    return;
+  }
+
+  if (enemy.id === 'warrior_princess') {
+    const eligible = state.players.filter(pl => !pl.companion);
+    if (eligible.length > 0) {
+      state.pendingPrompt = {
+        type: 'battle_reward_choice',
+        rewardKind: 'warrior_princess',
+        playerIndex: leaderIdx,
+        card: enemy,
+        title: 'Warrior Princess Defeated!',
+        subtitle: 'Any player without a Companion may recruit Warrior Princess (+1 Black, +1 Blue).',
+        options: [
+          ...eligible.map(pl => ({
+            id: `comp_${pl.index}`,
+            label: `${pl.name} recruits Warrior Princess`,
+            desc: '+1 Black die and +1 Blue die to attack rolls.',
+          })),
+          { id: 'skip', label: 'No One', desc: 'Leave her behind.' },
+        ],
+      };
+      return;
+    }
+  }
+
+  finishCurrentPathCard(state);
+}
