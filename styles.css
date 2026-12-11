@@ -688,14 +688,32 @@ button:disabled {
 }
 
 .path-slot.drop-ready {
-  border: 2px solid var(--brass-bright);
-  background: rgba(207, 165, 82, 0.16);
-  cursor: pointer;
+  border: 2px dashed var(--brass);
+  background: rgba(207, 165, 82, 0.12);
+  transition: border-color 0.14s, transform 0.14s, background 0.14s, box-shadow 0.14s;
 }
 
-.path-slot.drop-ready:hover {
-  transform: translateY(-2px);
-  background: rgba(207, 165, 82, 0.26);
+body.is-dragging-path-card .path-slot.drop-ready {
+  border: 2px solid var(--brass-bright);
+  background: rgba(207, 165, 82, 0.2);
+  box-shadow: inset 0 0 12px rgba(231, 194, 114, 0.2);
+}
+
+.path-slot.drop-ready.drag-over {
+  border: 2px solid #ffe08a;
+  background: rgba(231, 194, 114, 0.34);
+  transform: scale(1.03);
+  box-shadow: 0 0 16px rgba(231, 194, 114, 0.5), inset 0 0 14px rgba(255, 224, 138, 0.28);
+}
+
+.slot-drop-hint {
+  color: var(--brass-bright);
+  margin-top: 4px;
+  font-weight: 700;
+}
+
+.path-slot.drop-ready.drag-over .slot-drop-hint {
+  color: #fff3c4;
 }
 
 .path-slot.current-step {
@@ -1120,6 +1138,77 @@ button:disabled {
   border-color: var(--brass-bright);
   box-shadow: 0 0 0 2px rgba(231, 194, 114, 0.45);
   transform: translateY(-3px);
+}
+
+.hand-card.draggable-path-card {
+  border-color: rgba(231, 194, 114, 0.55);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.hand-card.draggable-path-card:hover {
+  border-color: var(--brass-bright);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(231, 194, 114, 0.35);
+}
+
+.hand-card.draggable-path-card .hand-card-thumb {
+  cursor: grab;
+}
+
+.hand-card.dragging-source {
+  opacity: 0.32;
+  border-style: dashed;
+  border-color: var(--brass);
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.drag-hint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--brass-bright);
+  letter-spacing: 0.02em;
+  margin-left: auto;
+  pointer-events: none;
+}
+
+body.is-dragging-path-card,
+body.is-dragging-path-card * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.path-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 112px;
+  background: #1b1612;
+  border: 2px solid var(--brass-bright);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  z-index: 9999;
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.72), 0 0 18px rgba(231, 194, 114, 0.45);
+  will-change: transform;
+  opacity: 0.96;
+}
+
+.path-drag-ghost .hand-card-thumb {
+  height: 76px;
+}
+
+.path-drag-ghost .hand-card-body {
+  padding: 4px 6px;
+  background: #1d1712;
 }
 
 .hand-card.witch-card {

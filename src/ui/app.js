@@ -29,7 +29,8 @@ const ui = {
   mySeatIndex: 0,
   godmode: false,
   botSpeed: 'normal', // 'step' | 'normal' | 'fast'
-  selectedPathCardUid: null,
+  dragState: null, // { uid, card, pointerId, startX, startY, offsetX, offsetY, width, active, ghostEl, hoveredSlot }
+  suppressClickUntil: 0,
   loadedDieActiveUid: null,
   loadedDieSelectedIndex: null,
   inspectedCard: null, // { card, kind }
@@ -183,17 +184,88 @@ function scheduleBotIfNeeded() {
   }, delay);
 }
 
-function ensureDefaultSelection() {
+function isMyPlacementTurn() {
   const s = ui.state;
   const myIdx = ui.mySeatIndex;
   const me = s.players[myIdx];
-  if (s.phase === 'placement' && s.activePlayerIndex === myIdx && me && !me.isBot) {
-    const stillValid = me.pathHand.some(c => c.uid === ui.selectedPathCardUid);
-    if (!stillValid) {
-      ui.selectedPathCardUid = me.pathHand[0]?.uid || null;
+  return Boolean(s.phase === 'placement' && s.activePlayerIndex === myIdx && me && !me.isBot);
+}
+
+function createDragGhost(card) {
+  const ghost = document.createElement('div');
+  ghost.className = 'path-drag-ghost';
+  ghost.innerHTML = `
+    <div class="hand-card-thumb">
+      <img src="${esc(getCardImage(card, card.cardType))}" draggable="false" style="${card.artFilter ? `filter:${card.artFilter}` : ''}" alt="${esc(card.name)}" />
+      <div class="slot-top-badge">
+        ${
+          card.cardType === 'enemy'
+            ? `<span class="stat-pill hp">♥${card.hp}</span><span class="stat-pill ${card.isBoss ? 'boss' : 'danger'}">${card.isBoss ? 'BOSS' : `✕${card.danger}`}</span>`
+            : `<span class="stat-pill">EVENT</span>`
+        }
+      </div>
+    </div>
+    <div class="hand-card-body">
+      <div class="hand-card-title">${esc(card.name)}</div>
+    </div>
+  `;
+  return ghost;
+}
+
+function positionDragGhost(ghostEl, clientX, clientY, offsetX, offsetY) {
+  const x = Math.round(clientX - offsetX);
+  const y = Math.round(clientY - offsetY);
+  ghostEl.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(-2deg) scale(1.04)`;
+}
+
+function findDropSlotAt(clientX, clientY) {
+  const slots = appEl.querySelectorAll('.path-slot.drop-ready[data-drop-path][data-drop-slot]');
+  for (const slot of slots) {
+    const rect = slot.getBoundingClientRect();
+    if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
+      return slot;
     }
-  } else {
-    ui.selectedPathCardUid = null;
+  }
+  return null;
+}
+
+function setHoveredDropSlot(nextSlot) {
+  const d = ui.dragState;
+  if (!d) return;
+  if (d.hoveredSlot === nextSlot) return;
+  if (d.hoveredSlot) {
+    d.hoveredSlot.classList.remove('drag-over');
+    const oldHint = d.hoveredSlot.querySelector('.slot-drop-hint');
+    if (oldHint) oldHint.textContent = 'Drop Card';
+  }
+  d.hoveredSlot = nextSlot;
+  if (nextSlot) {
+    nextSlot.classList.add('drag-over');
+    const newHint = nextSlot.querySelector('.slot-drop-hint');
+    if (newHint) newHint.textContent = 'Drop Here!';
+  }
+}
+
+function cancelPathDrag() {
+  const d = ui.dragState;
+  if (!d) return;
+  setHoveredDropSlot(null);
+  if (d.ghostEl && d.ghostEl.parentNode) {
+    d.ghostEl.parentNode.removeChild(d.ghostEl);
+  }
+  document.body.classList.remove('is-dragging-path-card');
+  const src = appEl.querySelector('.hand-card.dragging-source');
+  if (src) src.classList.remove('dragging-source');
+  ui.dragState = null;
+}
+
+function ensureDefaultSelection() {
+  const d = ui.dragState;
+  if (!d) return;
+  const me = ui.state.players[ui.mySeatIndex];
+  const stillValid = isMyPlacementTurn() && me?.pathHand.some(c => c.uid === d.uid);
+  if (!stillValid) {
+    cancelPathDrag();
   }
 }
 
@@ -439,13 +511,12 @@ function renderActionBanner() {
     if (active.index === myIdx && !active.isBot) {
       const needA = !s.placedAThisTurn;
       const needB = !s.placedBThisTurn;
-      const selected = active.pathHand.find(c => c.uid === ui.selectedPathCardUid);
       const whatLeft = needA && needB ? '1 card on Path A and 1 on Path B' : needA ? '1 card on Path A' : '1 card on Path B';
       return `
         <div class="action-banner">
           <div class="action-banner-text">
             <strong>Your Placement Turn:</strong> Place ${whatLeft}.
-            ${selected ? `Selected: <strong>${esc(selected.name)}</strong> — click a highlighted open slot!` : 'Select a Path card from your hand below.'}
+            Drag a Path card from your hand onto a highlighted open slot!
           </div>
           <div class="action-banner-actions">
             <span style="font-size:11px;color:var(--text-muted)">Round Leader: <strong>${esc(leader.name)}</strong> · Path A Slot 1 &amp; Path B Slot 4 are Face-Up</span>
@@ -540,10 +611,8 @@ function renderPathTrack(pathKey) {
   const myIdx = ui.mySeatIndex;
   const slots = s.phase === 'pathing' && s.chosenPath === pathKey ? s.activePath : pathKey === 'A' ? s.pathA : s.pathB;
   const canDropHere =
-    s.phase === 'placement' &&
-    s.activePlayerIndex === myIdx &&
-    !s.players[myIdx].isBot &&
-    Boolean(ui.selectedPathCardUid) &&
+    isMyPlacementTurn() &&
+    s.players[myIdx].pathHand.length > 0 &&
     ((pathKey === 'A' && !s.placedAThisTurn) || (pathKey === 'B' && !s.placedBThisTurn));
 
   const isChosen = s.phase === 'pathing' && s.chosenPath === pathKey;
@@ -576,11 +645,11 @@ function renderPathTrack(pathKey) {
             if (!slot) {
               return `
                 <div class="path-slot ${isFaceUpRule ? 'face-up-slot' : ''} ${canDropHere ? 'drop-ready' : ''}"
-                     ${canDropHere ? `data-action="place-slot" data-path="${pathKey}" data-slot="${idx}"` : ''}>
+                     ${canDropHere ? `data-drop-path="${pathKey}" data-drop-slot="${idx}"` : ''}>
                   <div class="slot-placeholder">
                     <strong>Slot ${idx + 1}</strong>
                     ${isFaceUpRule ? 'FACE-UP' : 'Face-Down'}
-                    ${canDropHere ? '<div style="color:var(--brass-bright);margin-top:4px;font-weight:700">Click to Place</div>' : ''}
+                    ${canDropHere ? '<div class="slot-drop-hint">Drop Card</div>' : ''}
                   </div>
                 </div>
               `;
@@ -915,11 +984,12 @@ function renderPlayerDock() {
                 ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Path cards</div>`
                 : me.pathHand
                     .map(c => {
-                      const sel = ui.selectedPathCardUid === c.uid;
+                      const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === c.uid);
                       return `
-                        <div class="hand-card ${sel ? 'selected' : ''}">
+                        <div class="hand-card ${isMyPlacement ? 'draggable-path-card' : ''} ${isDraggingThis ? 'dragging-source' : ''}"
+                             ${isMyPlacement ? `data-drag-path-uid="${esc(c.uid)}"` : ''}>
                           <div class="hand-card-thumb" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">
-                            <img src="${esc(getCardImage(c, c.cardType))}" style="${c.artFilter ? `filter:${c.artFilter}` : ''}" alt="${esc(c.name)}" />
+                            <img src="${esc(getCardImage(c, c.cardType))}" draggable="false" style="${c.artFilter ? `filter:${c.artFilter}` : ''}" alt="${esc(c.name)}" />
                             <div class="slot-top-badge">
                               ${
                                 c.cardType === 'enemy'
@@ -931,11 +1001,8 @@ function renderPlayerDock() {
                           <div class="hand-card-body">
                             <div class="hand-card-title" title="${esc(c.name)}">${esc(c.name)}</div>
                             <div class="hand-card-actions">
-                              ${
-                                isMyPlacement
-                                  ? `<button class="btn btn-xs ${sel ? 'btn-primary' : ''}" data-action="select-path-card" data-uid="${esc(c.uid)}">${sel ? 'Selected' : 'Select'}</button>`
-                                  : `<button class="btn btn-xs" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">Inspect</button>`
-                              }
+                              <button class="btn btn-xs" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">Inspect</button>
+                              ${isMyPlacement ? `<span class="drag-hint-pill" title="Click and drag to an open Path slot">✥ Drag</span>` : ''}
                             </div>
                           </div>
                         </div>
@@ -1672,11 +1739,20 @@ function render() {
       }
     };
   }
+
+  if (ui.dragState?.active) {
+    ui.dragState.hoveredSlot = null;
+    ensureDefaultSelection();
+    if (ui.dragState?.active) {
+      setHoveredDropSlot(findDropSlotAt(ui.dragState.lastX, ui.dragState.lastY));
+    }
+  }
 }
 
 // ---------- INTERACTION HANDLER ----------
 
 appEl.addEventListener('click', e => {
+  if (Date.now() < ui.suppressClickUntil) return;
   const target = e.target.closest('[data-action]');
   if (!target) return;
   const action = target.dataset.action;
@@ -1840,24 +1916,6 @@ appEl.addEventListener('click', e => {
       ui.inspectedCard = null;
       render();
       break;
-
-    case 'select-path-card':
-      ui.selectedPathCardUid = target.dataset.uid;
-      render();
-      break;
-
-    case 'place-slot': {
-      const pathKey = target.dataset.path;
-      const slotIdx = Number(target.dataset.slot);
-      if (ui.selectedPathCardUid) {
-        dispatchAction('place-path-card', {
-          uid: ui.selectedPathCardUid,
-          pathKey,
-          slotIdx,
-        });
-      }
-      break;
-    }
 
     case 'vote':
       dispatchAction('cast-vote', { pathKey: target.dataset.path });
@@ -2123,6 +2181,105 @@ appEl.addEventListener('click', e => {
   }
 });
 
+// Pointer-based click-and-drag placement for Path cards (supports mouse & touch)
+const DRAG_THRESHOLD_PX = 6;
+
+appEl.addEventListener('dragstart', e => {
+  if (e.target.closest('.draggable-path-card')) {
+    e.preventDefault();
+  }
+});
+
+appEl.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (e.target.closest('button')) return;
+  const cardEl = e.target.closest('.draggable-path-card[data-drag-path-uid]');
+  if (!cardEl || !isMyPlacementTurn()) return;
+
+  const uid = cardEl.dataset.dragPathUid;
+  const me = ui.state.players[ui.mySeatIndex];
+  const card = me?.pathHand.find(c => c.uid === uid);
+  if (!card) return;
+
+  if (ui.dragState) cancelPathDrag();
+
+  const rect = cardEl.getBoundingClientRect();
+  ui.dragState = {
+    uid,
+    card,
+    pointerId: e.pointerId,
+    startX: e.clientX,
+    startY: e.clientY,
+    lastX: e.clientX,
+    lastY: e.clientY,
+    offsetX: Math.max(16, Math.min(rect.width - 16, e.clientX - rect.left)),
+    offsetY: Math.max(16, Math.min(rect.height - 16, e.clientY - rect.top)),
+    active: false,
+    ghostEl: null,
+    hoveredSlot: null,
+  };
+});
+
+window.addEventListener('pointermove', e => {
+  const d = ui.dragState;
+  if (!d || e.pointerId !== d.pointerId) return;
+  d.lastX = e.clientX;
+  d.lastY = e.clientY;
+
+  if (!d.active) {
+    if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < DRAG_THRESHOLD_PX) return;
+    if (!isMyPlacementTurn()) {
+      cancelPathDrag();
+      return;
+    }
+    d.active = true;
+    d.ghostEl = createDragGhost(d.card);
+    document.body.appendChild(d.ghostEl);
+    document.body.classList.add('is-dragging-path-card');
+    const src = Array.from(appEl.querySelectorAll('.draggable-path-card[data-drag-path-uid]')).find(
+      el => el.dataset.dragPathUid === d.uid
+    );
+    if (src) src.classList.add('dragging-source');
+    window.getSelection?.()?.removeAllRanges?.();
+  }
+
+  e.preventDefault();
+  positionDragGhost(d.ghostEl, e.clientX, e.clientY, d.offsetX, d.offsetY);
+  setHoveredDropSlot(findDropSlotAt(e.clientX, e.clientY));
+});
+
+window.addEventListener('pointerup', e => {
+  const d = ui.dragState;
+  if (!d || e.pointerId !== d.pointerId) return;
+
+  if (!d.active) {
+    ui.dragState = null;
+    return;
+  }
+
+  const dropSlot = findDropSlotAt(e.clientX, e.clientY);
+  const uid = d.uid;
+  const pathKey = dropSlot?.dataset.dropPath || null;
+  const slotIdx = dropSlot ? Number(dropSlot.dataset.dropSlot) : null;
+
+  ui.suppressClickUntil = Date.now() + 250;
+  cancelPathDrag();
+
+  if (pathKey && Number.isInteger(slotIdx)) {
+    dispatchAction('place-path-card', { uid, pathKey, slotIdx });
+  }
+});
+
+window.addEventListener('pointercancel', e => {
+  if (ui.dragState && e.pointerId === ui.dragState.pointerId) {
+    cancelPathDrag();
+  }
+});
+
+window.addEventListener('blur', () => {
+  if (ui.dragState) cancelPathDrag();
+});
+
 // Keyboard shortcuts: [G] toggles Godmode, [Space] steps bot in Step mode, [Esc] closes inspector/modals
 window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
@@ -2139,7 +2296,9 @@ window.addEventListener('keydown', e => {
       render();
     }
   } else if (e.key === 'Escape') {
-    if (ui.inspectedCard) {
+    if (ui.dragState) {
+      cancelPathDrag();
+    } else if (ui.inspectedCard) {
       ui.inspectedCard = null;
       render();
     } else if (ui.activeModal && ui.activeModal !== 'setup') {
