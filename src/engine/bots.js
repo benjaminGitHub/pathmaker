@@ -710,7 +710,7 @@ function handleBotPrompt(state, botIdx) {
         return resolvePendingPrompt(state, 'purge_maiden', `Purging Witch (${bot.maidenHand[0].name}) safely with zero penalty!`);
       }
       if (!bot.classId) {
-        const star = ['white_mage', 'paladin', 'priest'].find(cid => !isClassPairTaken(state, cid, botIdx));
+        const star = ['white_mage', 'priest'].find(cid => !isClassPairTaken(state, cid, botIdx));
         const opt = star ? opts.find(o => o.id === `class_${star}`) : null;
         if (opt) return resolvePendingPrompt(state, opt.id, `No class yet — upgrading to unclaimed ${star}.`);
       }

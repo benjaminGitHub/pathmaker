@@ -154,7 +154,7 @@ export const CLASS_PAIRS = [
     back: {
       id: 'paladin',
       name: 'Paladin',
-      category: 'Star',
+      category: 'None',
       img: 'assets/classes/paladin.webp',
       dice: { yellow: 2 },
       injuryMod: 1,

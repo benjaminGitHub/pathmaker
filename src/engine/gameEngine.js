@@ -1823,7 +1823,7 @@ function promptNextGroupEventPlayer(state, card, queue) {
   } else if (card.id === 'chapel') {
     if (payable.length > 0) {
       options.push({ id: 'align', label: 'Spend 1 Treasure → +1 Favor', desc: `Favor ${p.alignment} → ${Math.min(5, p.alignment + 1)}` });
-      for (const cid of ['white_mage', 'priest', 'paladin']) {
+      for (const cid of ['white_mage', 'priest']) {
         const c = CLASS_BY_ID[cid];
         options.push({ id: `class_${cid}`, label: `Spend 1 Treasure → ${c.name} (Star)`, desc: `${c.effect1} ${c.effect2}` });
       }
