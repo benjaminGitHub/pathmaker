@@ -240,6 +240,11 @@ button:disabled {
   box-shadow: 0 0 12px rgba(217, 155, 38, 0.35);
 }
 
+.btn-audio-off {
+  opacity: 0.62;
+  color: var(--text-dim);
+}
+
 .speed-select {
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);

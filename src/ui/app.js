@@ -21,6 +21,7 @@ import {
   executePlayerAction,
 } from '../net/multiplayer.js';
 import { sfx } from './sfx.js';
+import { music } from './music.js';
 
 const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const initialJoinCode = (urlParams.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -657,6 +658,23 @@ function syncAudioFromState() {
   }
 }
 
+function computeMusicPhase() {
+  const s = ui.state;
+  if (ui.activeModal === 'setup') return 'lobby';
+  if (s.status !== 'playing') return 'silent';
+  if (s.phase === 'battle') {
+    return s.battle?.enemy?.isBoss ? 'boss_battle' : 'battle';
+  }
+  if (s.phase === 'placement' || s.phase === 'voting' || s.phase === 'pathing') {
+    return s.phase;
+  }
+  return 'lobby';
+}
+
+function syncMusicPhase() {
+  music.setPhase(computeMusicPhase());
+}
+
 function categoryIcon(cat) {
   const map = { Star: '★', Crescent: '☾', Shield: '🛡', Wand: '✦', None: '●' };
   return map[cat] || '●';
@@ -864,7 +882,8 @@ function renderTopBar() {
               </select>`
             : ''
         }
-        <button id="btn-sfx-toggle" class="btn btn-sm" data-action="toggle-sfx" title="Sound Effects: ${sfx.isMuted() ? 'OFF' : 'ON'} [M]">${sfx.isMuted() ? '🔇' : '🔊'}</button>
+        <button id="btn-music-toggle" class="btn btn-sm ${music.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-music" title="Music: ${music.isMuted() ? 'OFF' : `ON (${computeMusicPhase().replace('_', ' ')})`} [N]">${music.isMuted() ? '🎵✕' : '🎵'}</button>
+        <button id="btn-sfx-toggle" class="btn btn-sm ${sfx.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-sfx" title="Sound Effects: ${sfx.isMuted() ? 'OFF' : 'ON'} [M]">${sfx.isMuted() ? '🔇' : '🔊'}</button>
         <button id="btn-codex" class="btn btn-sm" data-action="open-codex">Classes</button>
         <button id="btn-rules" class="btn btn-sm" data-action="open-rules">Rules</button>
         <button id="btn-new-game" class="btn btn-sm" data-action="open-setup">${mp.mode !== 'solo' ? 'Lobby' : 'New Game'}</button>
@@ -2226,6 +2245,7 @@ function renderModals() {
 function render() {
   syncDiceAnimationsBeforeRender();
   syncAudioFromState();
+  syncMusicPhase();
   const s = ui.state;
   const centerContent =
     s.phase === 'battle' && s.battle
@@ -2337,6 +2357,7 @@ function render() {
 appEl.addEventListener('click', e => {
   if (Date.now() < ui.suppressClickUntil) return;
   sfx.unlock();
+  music.unlock();
   const target = e.target.closest('[data-action]');
   if (!target) return;
   const action = target.dataset.action;
@@ -2345,6 +2366,11 @@ appEl.addEventListener('click', e => {
   const me = s.players[myIdx];
 
   switch (action) {
+    case 'toggle-music':
+      music.toggleMute();
+      render();
+      break;
+
     case 'toggle-sfx':
       sfx.toggleMute();
       render();
@@ -2836,6 +2862,7 @@ window.addEventListener('pointermove', e => {
     }
     d.active = true;
     sfx.unlock();
+    music.unlock();
     sfx.cardPickup();
     d.ghostEl = createDragGhost(d.card);
     document.body.appendChild(d.ghostEl);
@@ -2884,10 +2911,13 @@ window.addEventListener('blur', () => {
   if (ui.dragState) cancelPathDrag();
 });
 
-// Keyboard shortcuts: [G] toggles Godmode, [M] toggles SFX, [Space] steps bot in Step mode, [Esc] closes inspector/modals
+// Keyboard shortcuts: [G] toggles Godmode, [M] toggles SFX, [N] toggles Music, [Space] steps bot in Step mode, [Esc] closes inspector/modals
 window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
-  if (e.key === 'm' || e.key === 'M') {
+  if (e.key === 'n' || e.key === 'N') {
+    music.toggleMute();
+    render();
+  } else if (e.key === 'm' || e.key === 'M') {
     sfx.toggleMute();
     render();
   } else if (e.key === 'g' || e.key === 'G') {
@@ -2898,6 +2928,7 @@ window.addEventListener('keydown', e => {
     if (getNextBotActor(ui.state)) {
       e.preventDefault();
       sfx.unlock();
+      music.unlock();
       stepBotAI(ui.state);
       ensureDefaultSelection();
       if (mp.mode === 'host') mp.broadcastGameState(ui.state);
