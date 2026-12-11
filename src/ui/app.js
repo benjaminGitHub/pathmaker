@@ -1751,17 +1751,21 @@ function renderPathTrack(pathKey) {
 
   const votesForPath = s.phase === 'voting' ? s.players.filter((_, i) => s.votes[i] === pathKey).map(p => p.name) : [];
 
+  const otherPathKey = pathKey === 'A' ? 'B' : 'A';
+
   return `
-    <div class="path-track ${isChosen ? 'chosen-path' : ''} ${isDiscarded ? 'discarded-path' : ''}">
+    <div class="path-track ${isChosen ? 'chosen-path pathing-expanded' : ''} ${isDiscarded ? 'discarded-path' : ''}">
       <div class="path-track-header">
         <div class="path-track-title">
           PATH ${pathKey}
           <span style="font-family:Inter,sans-serif;font-size:10.5px;font-weight:500;color:var(--text-muted)">
-            ${pathKey === 'A' ? '(Slot 1 Face-Up)' : '(Slot 4 Face-Up)'}
+            ${isChosen ? `Active Path · Path ${otherPathKey} Discarded` : pathKey === 'A' ? '(Slot 1 Face-Up)' : '(Slot 4 Face-Up)'}
           </span>
         </div>
         ${
-          votesForPath.length > 0
+          isChosen
+            ? `<span class="tag tag-leader">Step ${Math.min(4, s.pathProgress + 1)} / 4</span>`
+            : votesForPath.length > 0
             ? `<span class="tag tag-leader">Votes (${votesForPath.length}): ${esc(votesForPath.join(', '))}</span>`
             : ''
         }
@@ -1808,7 +1812,7 @@ function renderPathTrack(pathKey) {
                       </div>
                       ${isGodPeek ? `<div class="god-peek-ribbon">GODMODE PEEK</div>` : ''}
                       ${isSelfPeek ? `<div class="god-peek-ribbon" style="background:rgba(44,95,158,0.88);color:#eef6ff">YOUR FACE-DOWN</div>` : ''}
-                      <div class="slot-card-overlay">${esc(card.name)}</div>
+                      <div class="slot-card-overlay is-face-up-card">${esc(card.name)}</div>
                     `
                     : `
                       <img class="slot-card-img" src="${artUrl(BACKS.path)}" alt="Face-down Path card" />
@@ -2825,14 +2829,18 @@ function render() {
   syncAudioFromState();
   syncMusicPhase();
   const s = ui.state;
+  const isPathingSingle = s.phase === 'pathing' && Boolean(s.chosenPath);
   const centerContent =
     s.phase === 'battle' && s.battle
       ? renderBattleArena()
       : `
-        <div class="paths-layout">
-          <div class="paths-column">
-            ${renderPathTrack('A')}
-            ${renderPathTrack('B')}
+        <div class="paths-layout ${isPathingSingle ? 'is-pathing' : ''}">
+          <div class="paths-column ${isPathingSingle ? 'is-pathing' : ''}">
+            ${
+              isPathingSingle
+                ? renderPathTrack(s.chosenPath)
+                : `${renderPathTrack('A')}${renderPathTrack('B')}`
+            }
           </div>
           ${renderSideZones()}
         </div>
