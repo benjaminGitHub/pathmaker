@@ -51,6 +51,7 @@ const ui = {
     seenModSeqs: new Set(),
     recentModSeqs: new Map(),
     active: {},
+    injuryAnim: null,
     rafId: null,
     eventToast: null,
     eventToastTimer: null,
@@ -155,8 +156,21 @@ function getDistinctFacesForColor(color) {
   return uniq.length > 0 ? uniq : ['blank'];
 }
 
+function cancelInjuryAnim() {
+  const ia = ui.diceAnim.injuryAnim;
+  if (!ia) return;
+  for (const st of ia.steps) {
+    if (st.tokenEl && st.tokenEl.parentNode) {
+      st.tokenEl.parentNode.removeChild(st.tokenEl);
+    }
+    st.tokenEl = null;
+  }
+  ui.diceAnim.injuryAnim = null;
+}
+
 function resetDiceAnim() {
   const da = ui.diceAnim;
+  cancelInjuryAnim();
   if (da.rafId) {
     cancelAnimationFrame(da.rafId);
     da.rafId = null;
@@ -174,6 +188,51 @@ function resetDiceAnim() {
   da.eventToast = null;
 }
 
+function startInjuryAssignmentAnim(rollId, assignments, startMs) {
+  cancelInjuryAnim();
+  if (!assignments || assignments.length === 0) return;
+
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const staggerMs = reduced ? 45 : isFast ? 110 : 210;
+  const flightMs = reduced ? 80 : isFast ? 170 : 290;
+
+  const steps = assignments.map((a, i) => ({
+    dieIdx: a.dieIdx,
+    playerIndex: a.playerIndex,
+    launchAtMs: startMs + i * staggerMs,
+    landAtMs: startMs + i * staggerMs + flightMs,
+    launched: false,
+    landed: false,
+    tokenEl: null,
+    sx: 0,
+    sy: 0,
+    tx: 0,
+    ty: 0,
+  }));
+
+  ui.diceAnim.injuryAnim = {
+    rollId,
+    startMs,
+    staggerMs,
+    flightMs,
+    steps,
+    displayed: [0, 0, 0, 0],
+  };
+  ensureDiceAnimLoop();
+}
+
+function getDisplayedPendingInjury(playerIndex) {
+  const s = ui.state;
+  const b = s.battle;
+  if (s.phase !== 'battle' || !b) return 0;
+  const ia = ui.diceAnim.injuryAnim;
+  if (ia && ia.rollId === b.dangerRollId) {
+    return ia.displayed[playerIndex] || 0;
+  }
+  return b.pendingInjuries[playerIndex] || 0;
+}
+
 function startDiceAnimation(key, rollId, dice) {
   const reduced = prefersReducedMotion();
   const isFast = ui.botSpeed === 'fast';
@@ -181,15 +240,20 @@ function startDiceAnimation(key, rollId, dice) {
   const stagger = reduced ? 0 : isFast ? 28 : 58;
   const now = performance.now();
 
+  let maxEndMs = now;
   const meta = dice.map((d, idx) => {
     const dir = idx % 2 === 0 ? -1 : 1;
     const rotStart = dir * (175 + ((idx * 67 + rollId * 29) % 95));
     const rotMid = -Math.round(rotStart * 0.36);
     const rotHop = Math.round(rotStart * 0.16);
     const xStart = dir * (14 + ((idx * 11 + rollId * 7) % 18));
+    const delayMs = Math.min(idx * stagger, isFast ? 120 : 250);
+    const durationMs = baseDur + (reduced ? 0 : ((idx * 37 + rollId * 13) % 65));
+    const endMs = now + delayMs + durationMs;
+    if (endMs > maxEndMs) maxEndMs = endMs;
     return {
-      delayMs: Math.min(idx * stagger, isFast ? 120 : 250),
-      durationMs: baseDur + (reduced ? 0 : ((idx * 37 + rollId * 13) % 65)),
+      delayMs,
+      durationMs,
       rotStart,
       rotMid,
       rotHop,
@@ -207,6 +271,7 @@ function startDiceAnimation(key, rollId, dice) {
     meta,
   };
   ensureDiceAnimLoop();
+  return maxEndMs;
 }
 
 function getRemainingBattleDiceAnimMs() {
@@ -218,6 +283,14 @@ function getRemainingBattleDiceAnimMs() {
     for (const m of anim.meta) {
       if (m.landed) continue;
       const rem = anim.startMs + m.delayMs + m.durationMs - now;
+      if (rem > maxRem) maxRem = rem;
+    }
+  }
+  const ia = ui.diceAnim.injuryAnim;
+  if (ia) {
+    for (const st of ia.steps) {
+      if (st.landed) continue;
+      const rem = st.landAtMs - now;
       if (rem > maxRem) maxRem = rem;
     }
   }
@@ -237,11 +310,29 @@ function syncDiceAnimationsBeforeRender() {
   if (s.phase === 'battle' && b && b.dangerRollId && b.redDice.length > 0) {
     if (da.seenDangerRollId !== b.dangerRollId) {
       da.seenDangerRollId = b.dangerRollId;
-      startDiceAnimation('danger', b.dangerRollId, b.redDice);
+      const dangerEndMs = startDiceAnimation('danger', b.dangerRollId, b.redDice);
+      if (b.injuryAssignments?.length > 0 && b.substep === 'attacker_prep') {
+        const beatMs = prefersReducedMotion() ? 40 : ui.botSpeed === 'fast' ? 75 : 120;
+        startInjuryAssignmentAnim(b.dangerRollId, b.injuryAssignments, dangerEndMs + beatMs);
+      } else {
+        cancelInjuryAnim();
+      }
     }
   } else {
     delete da.active.danger;
+    cancelInjuryAnim();
     if (!b) da.seenDangerRollId = null;
+  }
+
+  // If the player moved on (rolled attack / modified injuries early / left battle), snap injury animation cleanly
+  if (da.injuryAnim) {
+    const invalidBattle = s.phase !== 'battle' || !b || b.substep !== 'attacker_prep' || b.dangerRollId !== da.injuryAnim.rollId;
+    const injuriesAltered =
+      Boolean(b?.initialInjuries) &&
+      b.pendingInjuries.some((val, i) => val !== (b.initialInjuries[i] || 0));
+    if (invalidBattle || injuriesAltered) {
+      cancelInjuryAnim();
+    }
   }
 
   if (s.phase === 'battle' && b && b.lastRoll?.rollId && b.lastRoll.dice?.length > 0) {
@@ -305,11 +396,22 @@ function getDieRenderState(trayKey, idx, die) {
   };
 }
 
+function pulseElementClass(el, cls, ms) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  setTimeout(() => {
+    el.classList.remove(cls);
+  }, ms);
+}
+
 function ensureDiceAnimLoop() {
   if (ui.diceAnim.rafId) return;
   const tick = () => {
     const activeEntries = Object.entries(ui.diceAnim.active);
-    if (activeEntries.length === 0) {
+    const ia = ui.diceAnim.injuryAnim;
+    if (activeEntries.length === 0 && !ia) {
       ui.diceAnim.rafId = null;
       return;
     }
@@ -376,7 +478,92 @@ function ensureDiceAnimLoop() {
       }
     }
 
-    if (Object.keys(ui.diceAnim.active).length > 0) {
+    // Animate Pending Injury tokens flying clockwise from rolled Red Injury dice to player chips
+    if (ui.diceAnim.injuryAnim) {
+      const inj = ui.diceAnim.injuryAnim;
+      let allInjLanded = true;
+      const dangerTray = appEl.querySelector('[data-dice-tray="danger"]');
+
+      for (const st of inj.steps) {
+        if (st.landed) continue;
+
+        if (!st.launched) {
+          allInjLanded = false;
+          if (now >= st.launchAtMs) {
+            st.launched = true;
+            const srcDie = dangerTray?.querySelector(`[data-die-idx="${st.dieIdx}"]`);
+            const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${st.playerIndex}"]`);
+            if (srcDie && dstChip) {
+              pulseElementClass(srcDie, 'injury-dispatch-pulse', 320);
+              const sr = srcDie.getBoundingClientRect();
+              const tr = dstChip.getBoundingClientRect();
+              st.sx = sr.left + sr.width / 2;
+              st.sy = sr.top + sr.height / 2;
+              st.tx = tr.left + tr.width - 18;
+              st.ty = tr.top + tr.height / 2;
+
+              const tok = document.createElement('div');
+              tok.className = 'injury-flight-token';
+              tok.textContent = '✕';
+              tok.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) scale(0.85)`;
+              document.body.appendChild(tok);
+              st.tokenEl = tok;
+            }
+          }
+        }
+
+        if (st.launched && !st.landed) {
+          const t = Math.min(1, Math.max(0, (now - st.launchAtMs) / inj.flightMs));
+          if (st.tokenEl) {
+            const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            const arcY = -Math.sin(t * Math.PI) * 32;
+            const x = st.sx + (st.tx - st.sx) * ease;
+            const y = st.sy + (st.ty - st.sy) * ease + arcY;
+            const scale = 0.85 + Math.sin(t * Math.PI) * 0.42;
+            st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+          }
+
+          if (t >= 1) {
+            st.landed = true;
+            if (st.tokenEl && st.tokenEl.parentNode) {
+              st.tokenEl.parentNode.removeChild(st.tokenEl);
+            }
+            st.tokenEl = null;
+
+            inj.displayed[st.playerIndex] = (inj.displayed[st.playerIndex] || 0) + 1;
+            const count = inj.displayed[st.playerIndex];
+
+            const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${st.playerIndex}"]`);
+            if (dstChip) {
+              dstChip.classList.add('has-injury');
+              const xEl = dstChip.querySelector('.pending-x');
+              if (xEl) xEl.textContent = `${count}✕`;
+              pulseElementClass(dstChip, 'injury-impact', 360);
+            }
+
+            const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+            if (seatCard) {
+              pulseElementClass(seatCard, 'injury-impact', 360);
+              const threatTag = seatCard.querySelector(`[data-seat-threat="${st.playerIndex}"]`);
+              if (threatTag) {
+                threatTag.style.display = '';
+                threatTag.textContent = `${count}✕ Threat`;
+              }
+            }
+          } else {
+            allInjLanded = false;
+          }
+        }
+      }
+
+      if (allInjLanded) {
+        ui.diceAnim.injuryAnim = null;
+        const statusEl = appEl.querySelector('.pending-assign-status');
+        if (statusEl) statusEl.textContent = `Clockwise from ${ui.state.players[ui.state.leaderIndex]?.name || 'Leader'}`;
+      }
+    }
+
+    if (Object.keys(ui.diceAnim.active).length > 0 || ui.diceAnim.injuryAnim) {
       ui.diceAnim.rafId = requestAnimationFrame(tick);
     } else {
       ui.diceAnim.rafId = null;
@@ -629,7 +816,7 @@ function renderCharacterMat(p, isTopRow) {
       ? `<span class="tag tag-leader">Voted ${s.votes[p.index]}</span>`
       : '';
 
-  const pendingX = s.phase === 'battle' && s.battle ? s.battle.pendingInjuries[p.index] : 0;
+  const pendingX = getDisplayedPendingInjury(p.index);
 
   const lobbySeat = mp.mode !== 'solo' ? mp.lobbySeats[p.index] : null;
   const onlineBadge =
@@ -688,7 +875,7 @@ function renderCharacterMat(p, isTopRow) {
   }
 
   return `
-    <div class="seat-card ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${p.knockedOut ? 'is-ko' : ''}">
+    <div class="seat-card ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${p.knockedOut ? 'is-ko' : ''}" data-seat-index="${p.index}">
       <div class="seat-header">
         <img class="seat-avatar" src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
         <div class="seat-identity">
@@ -702,7 +889,7 @@ function renderCharacterMat(p, isTopRow) {
             }
             ${onlineBadge}
             ${p.knockedOut ? '<span class="tag tag-ko">K.O.</span>' : ''}
-            ${pendingX > 0 ? `<span class="tag tag-ko">${pendingX}✕ Threat</span>` : ''}
+            <span class="tag tag-ko" data-seat-threat="${p.index}" style="${pendingX > 0 ? '' : 'display:none'}">${pendingX}✕ Threat</span>
             ${voteChip}
           </div>
           <div class="seat-stats-row">
@@ -1093,16 +1280,19 @@ function renderBattleArena() {
         <div class="battle-section">
           <div class="battle-section-title">
             <span>Pending Injuries &amp; Turn Order</span>
-            <span style="font-family:Inter,sans-serif;font-size:10.5px;color:var(--text-muted)">Clockwise from ${esc(leader.name)}</span>
+            <span class="pending-assign-status" style="font-family:Inter,sans-serif;font-size:10.5px;color:var(--text-muted)">
+              ${ui.diceAnim.injuryAnim ? 'Assigning clockwise...' : `Clockwise from ${esc(leader.name)}`}
+            </span>
           </div>
           <div class="pending-strip">
             ${s.players
               .map(pl => {
                 const doneThisRound = Boolean(b.resolvedThisRound?.[pl.index]);
                 const initX = b.initialInjuries?.[pl.index] || 0;
-                const curX = b.pendingInjuries[pl.index] || 0;
+                const curX = getDisplayedPendingInjury(pl.index);
                 return `
-                <div class="pending-chip ${b.substep !== 'roll_danger' && attackerIdx === pl.index ? 'is-attacker' : ''} ${curX > 0 ? 'has-injury' : ''}">
+                <div class="pending-chip ${b.substep !== 'roll_danger' && attackerIdx === pl.index ? 'is-attacker' : ''} ${curX > 0 ? 'has-injury' : ''}"
+                     data-pending-player="${pl.index}">
                   <span>${esc(pl.name)}${pl.knockedOut ? ' (KO)' : ''}</span>
                   <span class="pending-x" style="${doneThisRound ? 'color:#8ee0b1;font-weight:600' : ''}">${
                   doneThisRound ? `✓${initX > 0 ? ` (${initX}✕)` : ''}` : `${curX}✕`

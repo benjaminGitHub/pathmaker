@@ -1249,6 +1249,7 @@ body.is-dragging-path-card .path-slot.drop-ready {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  transition: border-color 0.18s, background 0.18s, box-shadow 0.2s, transform 0.18s;
 }
 
 .pending-chip.is-attacker {
@@ -1257,12 +1258,96 @@ body.is-dragging-path-card .path-slot.drop-ready {
 }
 
 .pending-chip.has-injury {
-  border-color: rgba(184, 59, 59, 0.6);
+  border-color: rgba(184, 59, 59, 0.65);
+}
+
+.pending-chip.injury-impact {
+  border-color: #ff8e8e !important;
+  background: rgba(184, 42, 42, 0.36) !important;
+  box-shadow: 0 0 14px rgba(235, 68, 68, 0.65), inset 0 0 8px rgba(255, 160, 160, 0.25);
+  animation: pending-chip-bump 340ms cubic-bezier(0.22, 1.35, 0.45, 1) both;
+}
+
+.pending-chip.injury-impact .pending-x {
+  color: #fff0f0;
+  animation: pending-x-pop 320ms cubic-bezier(0.22, 1.4, 0.45, 1) both;
+}
+
+.seat-card.injury-impact {
+  border-color: #ff7e7e !important;
+  box-shadow: 0 0 16px rgba(235, 68, 68, 0.55);
+}
+
+.die-cube.injury-dispatch-pulse {
+  animation: die-dispatch-pulse 300ms ease-out both;
+}
+
+.injury-flight-token {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff7b7b 0%, #c92a2a 68%, #7d1515 100%);
+  border: 2px solid #ffd4d4;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 9998;
+  box-shadow: 0 0 14px rgba(235, 65, 65, 0.9), 0 4px 10px rgba(0, 0, 0, 0.65);
+  will-change: transform, opacity;
+}
+
+@keyframes pending-chip-bump {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes pending-x-pop {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.42);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes die-dispatch-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 rgba(255, 110, 110, 0);
+  }
+  40% {
+    transform: scale(1.13);
+    border-color: #ffd0d0;
+    box-shadow: 0 0 18px rgba(255, 92, 92, 0.9);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .pending-x {
   font-weight: 800;
   color: #ff8e8e;
+  display: inline-block;
 }
 
 .outcome-preview {

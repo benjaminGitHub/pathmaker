@@ -2341,6 +2341,7 @@ function beginBattleState(state, enemy, alignmentMode) {
     substep: 'roll_danger', // 'roll_danger' | 'attacker_prep' | 'post_roll'
     redDice: [],
     dangerRollId: null,
+    injuryAssignments: [],
     pendingInjuries: [0, 0, 0, 0],
     attackerOrder: [],
     attackerPos: 0,
@@ -2407,6 +2408,11 @@ export function rollEnemyDangerDice(state) {
 
   // Assign Pending Injuries clockwise starting from Leader
   b.pendingInjuries = [0, 0, 0, 0];
+  const injuryDieIndices = rolls
+    .map((d, i) => (d.face === 'injury' ? i : -1))
+    .filter(i => i >= 0);
+  let dieCursor = 0;
+  const injuryAssignments = [];
   const aliveOrder = [0, 1, 2, 3]
     .map(off => (state.leaderIndex + off) % 4)
     .filter(idx => !state.players[idx].knockedOut);
@@ -2436,14 +2442,26 @@ export function rollEnemyDangerDice(state) {
     if (actual < 0) actual = 0;
     actual = Math.min(remaining, actual);
     b.pendingInjuries[idx] += actual;
+    for (let k = 0; k < actual; k++) {
+      injuryAssignments.push({
+        dieIdx: injuryDieIndices[dieCursor++] ?? injuryDieIndices[0] ?? 0,
+        playerIndex: idx,
+      });
+    }
     remaining -= actual;
     cursor++;
     // If everyone had negative mod and remaining stayed stuck, break deadlock by assigning 1 normally
     if (safety > aliveOrder.length * 2 && remaining > 0) {
       b.pendingInjuries[idx] += 1;
+      injuryAssignments.push({
+        dieIdx: injuryDieIndices[dieCursor++] ?? injuryDieIndices[0] ?? 0,
+        playerIndex: idx,
+      });
       remaining -= 1;
     }
   }
+
+  b.injuryAssignments = injuryAssignments;
 
   const assignSummary = aliveOrder
     .filter(i => b.pendingInjuries[i] > 0)
@@ -2818,6 +2836,7 @@ function advanceBattleAttacker(state) {
     b.substep = 'roll_danger';
     b.redDice = [];
     b.dangerRollId = null;
+    b.injuryAssignments = [];
     b.resolvedThisRound = [false, false, false, false];
     b.initialInjuries = [0, 0, 0, 0];
     addLog(state, 'combat', `--- Combat Round ${b.round} vs ${b.enemy.name} (${b.enemyHp}/${b.enemyMaxHp} HP) ---`);
