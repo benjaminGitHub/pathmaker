@@ -1,0 +1,331 @@
+// Pathmaker Procedural Tabletop Sound Effects (Web Audio API)
+// Zero external audio assets; all sounds are synthesized softly with a master compressor.
+
+const STORAGE_KEY = 'pathmaker_sfx_muted';
+
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.noiseBuffer = null;
+    this.muted = this._loadMuted();
+    this._lastPlayed = new Map();
+  }
+
+  _loadMuted() {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  isMuted() {
+    return this.muted;
+  }
+
+  setMuted(next) {
+    this.muted = Boolean(next);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY, this.muted ? '1' : '0');
+      }
+    } catch {}
+    if (!this.muted) {
+      this.unlock();
+      this.uiClick();
+    }
+    return this.muted;
+  }
+
+  toggleMute() {
+    return this.setMuted(!this.muted);
+  }
+
+  unlock() {
+    if (this.muted || typeof window === 'undefined') return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!this.ctx) {
+      try {
+        this.ctx = new AudioCtx();
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.knee.value = 18;
+        comp.ratio.value = 6;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.14;
+
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.42;
+        this.master.connect(comp);
+        comp.connect(this.ctx.destination);
+      } catch {
+        this.ctx = null;
+        return null;
+      }
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  _ready(tag = null, minGapMs = 0) {
+    if (this.muted) return null;
+    const ctx = this.unlock();
+    if (!ctx || ctx.state !== 'running') return null;
+    if (tag && minGapMs > 0) {
+      const now = performance.now();
+      const prev = this._lastPlayed.get(tag) || 0;
+      if (now - prev < minGapMs) return null;
+      this._lastPlayed.set(tag, now);
+    }
+    return ctx;
+  }
+
+  _getNoiseBuffer(ctx) {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const len = Math.floor(ctx.sampleRate * 0.6);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buf;
+    return buf;
+  }
+
+  _playNoise(ctx, { when = 0, duration = 0.06, filterType = 'bandpass', freq = 1200, freqEnd = null, q = 2.0, gain = 0.25 } = {}) {
+    const t0 = ctx.currentTime + when;
+    const src = ctx.createBufferSource();
+    src.buffer = this._getNoiseBuffer(ctx);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freq, t0);
+    if (freqEnd) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t0 + duration);
+    }
+    filter.Q.value = q;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.linearRampToValueAtTime(gain, t0 + Math.min(0.008, duration * 0.25));
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(this.master);
+
+    src.start(t0, Math.random() * 0.2, duration + 0.02);
+    src.stop(t0 + duration + 0.03);
+  }
+
+  _playTone(ctx, { when = 0, duration = 0.16, type = 'triangle', freq = 440, freqEnd = null, gain = 0.22, attack = 0.008, lpFreq = 4200 } = {}) {
+    const t0 = ctx.currentTime + when;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (freqEnd) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), t0 + duration);
+    }
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = lpFreq;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.linearRampToValueAtTime(gain, t0 + Math.min(attack, duration * 0.35));
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+    osc.connect(lp);
+    lp.connect(env);
+    env.connect(this.master);
+
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.03);
+  }
+
+  // ---------- UI & CARDS ----------
+
+  uiClick() {
+    const ctx = this._ready('uiClick', 35);
+    if (!ctx) return;
+    this._playTone(ctx, { duration: 0.045, type: 'triangle', freq: 520, freqEnd: 340, gain: 0.11, attack: 0.003 });
+  }
+
+  cardPickup() {
+    const ctx = this._ready('cardPickup', 45);
+    if (!ctx) return;
+    this._playNoise(ctx, { duration: 0.055, filterType: 'bandpass', freq: 1800, freqEnd: 2600, q: 1.8, gain: 0.16 });
+    this._playTone(ctx, { duration: 0.055, type: 'sine', freq: 240, freqEnd: 330, gain: 0.09, attack: 0.004 });
+  }
+
+  cardPlace() {
+    const ctx = this._ready('cardPlace', 45);
+    if (!ctx) return;
+    this._playTone(ctx, { duration: 0.095, type: 'triangle', freq: 175, freqEnd: 78, gain: 0.28, attack: 0.003, lpFreq: 800 });
+    this._playNoise(ctx, { duration: 0.048, filterType: 'bandpass', freq: 1300, freqEnd: 700, q: 1.6, gain: 0.24 });
+  }
+
+  cardReveal() {
+    const ctx = this._ready('cardReveal', 60);
+    if (!ctx) return;
+    this._playNoise(ctx, { duration: 0.11, filterType: 'bandpass', freq: 950, freqEnd: 2800, q: 1.4, gain: 0.2 });
+    this._playTone(ctx, { when: 0.04, duration: 0.14, type: 'triangle', freq: 392, freqEnd: 523, gain: 0.13, attack: 0.01 });
+  }
+
+  vote() {
+    const ctx = this._ready('vote', 45);
+    if (!ctx) return;
+    this._playTone(ctx, { duration: 0.08, type: 'triangle', freq: 290, freqEnd: 210, gain: 0.2, attack: 0.003 });
+    this._playTone(ctx, { when: 0.035, duration: 0.1, type: 'sine', freq: 440, gain: 0.12, attack: 0.005 });
+  }
+
+  equip() {
+    const ctx = this._ready('equip', 60);
+    if (!ctx) return;
+    this._playTone(ctx, { duration: 0.09, type: 'triangle', freq: 620, freqEnd: 880, gain: 0.16, attack: 0.004 });
+    this._playTone(ctx, { when: 0.06, duration: 0.16, type: 'sine', freq: 1175, gain: 0.14, attack: 0.005 });
+    this._playNoise(ctx, { duration: 0.04, filterType: 'highpass', freq: 2600, q: 1.2, gain: 0.1 });
+  }
+
+  campRescue() {
+    const ctx = this._ready('campRescue', 80);
+    if (!ctx) return;
+    const notes = [392, 493.88, 587.33];
+    notes.forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.06, duration: 0.24, type: 'triangle', freq: f, gain: 0.14, attack: 0.01 });
+    });
+  }
+
+  // ---------- DICE & PENDING INJURIES ----------
+
+  diceRoll(count = 1, fast = false) {
+    const ctx = this._ready('diceRoll', 70);
+    if (!ctx) return;
+    const taps = Math.min(9, Math.max(4, count + 3));
+    const span = fast ? 0.22 : 0.42;
+    for (let i = 0; i < taps; i++) {
+      const progress = i / taps;
+      const when = progress * span + Math.random() * 0.02;
+      const pitch = 950 + Math.random() * 1450;
+      const vol = (0.24 - progress * 0.09) * (0.85 + Math.random() * 0.3);
+      this._playNoise(ctx, { when, duration: 0.026, filterType: 'bandpass', freq: pitch, q: 5.5, gain: Math.max(0.06, vol) });
+      this._playTone(ctx, { when, duration: 0.032, type: 'triangle', freq: 220 + Math.random() * 180, freqEnd: 110, gain: Math.max(0.04, vol * 0.5), attack: 0.002, lpFreq: 900 });
+    }
+  }
+
+  dieLand(face) {
+    const ctx = this._ready(`dieLand:${face}`, 32);
+    if (!ctx) return;
+    if (face === 'hit') {
+      this._playTone(ctx, { duration: 0.14, type: 'triangle', freq: 740, freqEnd: 988, gain: 0.16, attack: 0.004 });
+      this._playTone(ctx, { when: 0.02, duration: 0.18, type: 'sine', freq: 1480, gain: 0.09, attack: 0.004 });
+    } else if (face === 'block') {
+      this._playTone(ctx, { duration: 0.12, type: 'triangle', freq: 310, freqEnd: 420, gain: 0.18, attack: 0.004, lpFreq: 1800 });
+      this._playNoise(ctx, { duration: 0.04, filterType: 'bandpass', freq: 1100, q: 3.0, gain: 0.14 });
+    } else if (face === 'injury') {
+      this._playTone(ctx, { duration: 0.15, type: 'sawtooth', freq: 165, freqEnd: 92, gain: 0.15, attack: 0.005, lpFreq: 520 });
+      this._playNoise(ctx, { duration: 0.045, filterType: 'bandpass', freq: 680, q: 2.5, gain: 0.14 });
+    } else {
+      this._playNoise(ctx, { duration: 0.028, filterType: 'bandpass', freq: 900, q: 3.5, gain: 0.11 });
+    }
+  }
+
+  loadedDieFlip() {
+    const ctx = this._ready('loadedDieFlip', 60);
+    if (!ctx) return;
+    this._playTone(ctx, { duration: 0.14, type: 'sine', freq: 587.33, freqEnd: 880, gain: 0.16, attack: 0.008 });
+    this._playTone(ctx, { when: 0.07, duration: 0.22, type: 'triangle', freq: 1174.66, gain: 0.14, attack: 0.008 });
+  }
+
+  injuryLaunch() {
+    const ctx = this._ready('injuryLaunch', 40);
+    if (!ctx) return;
+    this._playNoise(ctx, { duration: 0.09, filterType: 'bandpass', freq: 650, freqEnd: 1650, q: 2.2, gain: 0.14 });
+    this._playTone(ctx, { duration: 0.08, type: 'sine', freq: 240, freqEnd: 380, gain: 0.07, attack: 0.006 });
+  }
+
+  injuryImpact() {
+    const ctx = this._ready('injuryImpact', 35);
+    if (!ctx) return;
+    this._playTone(ctx, { duration: 0.14, type: 'triangle', freq: 155, freqEnd: 62, gain: 0.26, attack: 0.003, lpFreq: 650 });
+    this._playNoise(ctx, { duration: 0.055, filterType: 'bandpass', freq: 820, freqEnd: 360, q: 1.8, gain: 0.2 });
+  }
+
+  // ---------- COMBAT, EVENTS & OUTCOMES ----------
+
+  battleStart() {
+    const ctx = this._ready('battleStart', 200);
+    if (!ctx) return;
+    // Medieval brass fifth swell (D3 + A3)
+    this._playTone(ctx, { duration: 0.44, type: 'sawtooth', freq: 146.83, gain: 0.14, attack: 0.04, lpFreq: 720 });
+    this._playTone(ctx, { when: 0.05, duration: 0.42, type: 'sawtooth', freq: 220, gain: 0.12, attack: 0.05, lpFreq: 860 });
+    this._playTone(ctx, { duration: 0.18, type: 'triangle', freq: 98, freqEnd: 65, gain: 0.2, attack: 0.008, lpFreq: 420 });
+  }
+
+  enemyHit() {
+    const ctx = this._ready('enemyHit', 80);
+    if (!ctx) return;
+    this._playNoise(ctx, { duration: 0.09, filterType: 'bandpass', freq: 2200, freqEnd: 650, q: 1.5, gain: 0.26 });
+    this._playTone(ctx, { duration: 0.14, type: 'triangle', freq: 260, freqEnd: 88, gain: 0.24, attack: 0.003, lpFreq: 950 });
+  }
+
+  playerDamage() {
+    const ctx = this._ready('playerDamage', 90);
+    if (!ctx) return;
+    this._playTone(ctx, { duration: 0.22, type: 'sawtooth', freq: 138, freqEnd: 58, gain: 0.22, attack: 0.005, lpFreq: 480 });
+    this._playNoise(ctx, { duration: 0.09, filterType: 'lowpass', freq: 620, q: 1.0, gain: 0.22 });
+  }
+
+  enemyDefeated() {
+    const ctx = this._ready('enemyDefeated', 180);
+    if (!ctx) return;
+    const notes = [293.66, 369.99, 440, 587.33];
+    notes.forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.075, duration: 0.28, type: 'triangle', freq: f, gain: 0.18, attack: 0.01, lpFreq: 2600 });
+    });
+  }
+
+  heal() {
+    const ctx = this._ready('heal', 90);
+    if (!ctx) return;
+    const notes = [523.25, 659.25, 783.99];
+    notes.forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.065, duration: 0.24, type: 'sine', freq: f, gain: 0.15, attack: 0.01 });
+    });
+  }
+
+  witchAlert() {
+    const ctx = this._ready('witchAlert', 200);
+    if (!ctx) return;
+    // Eerie tritone sting
+    this._playTone(ctx, { duration: 0.34, type: 'sawtooth', freq: 246.94, freqEnd: 233.08, gain: 0.14, attack: 0.015, lpFreq: 1100 });
+    this._playTone(ctx, { when: 0.05, duration: 0.36, type: 'sawtooth', freq: 349.23, freqEnd: 329.63, gain: 0.12, attack: 0.015, lpFreq: 1100 });
+  }
+
+  victory() {
+    const ctx = this._ready('victory', 400);
+    if (!ctx) return;
+    const notes = [293.66, 369.99, 440, 587.33, 739.99, 880];
+    notes.forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.09, duration: 0.45, type: 'triangle', freq: f, gain: 0.18, attack: 0.012, lpFreq: 3000 });
+    });
+  }
+
+  defeat() {
+    const ctx = this._ready('defeat', 400);
+    if (!ctx) return;
+    const notes = [293.66, 261.63, 233.08, 174.61];
+    notes.forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.14, duration: 0.46, type: 'triangle', freq: f, gain: 0.18, attack: 0.02, lpFreq: 1100 });
+    });
+  }
+}
+
+export const sfx = new SoundEngine();

@@ -20,6 +20,7 @@ import {
   MultiplayerManager,
   executePlayerAction,
 } from '../net/multiplayer.js';
+import { sfx } from './sfx.js';
 
 const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const initialJoinCode = (urlParams.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -44,6 +45,7 @@ const ui = {
   allowHostGodmode: false,
   copyToast: false,
   botTimer: null,
+  audioPrev: null,
   diceAnim: {
     seenDangerRollId: null,
     seenAttackRollId: null,
@@ -186,6 +188,7 @@ function resetDiceAnim() {
   da.recentModSeqs.clear();
   da.active = {};
   da.eventToast = null;
+  ui.audioPrev = null;
 }
 
 function startInjuryAssignmentAnim(rollId, assignments, startMs) {
@@ -270,6 +273,7 @@ function startDiceAnimation(key, rollId, dice) {
     dice: dice.map(d => ({ ...d })),
     meta,
   };
+  sfx.diceRoll(dice.length, isFast);
   ensureDiceAnimLoop();
   return maxEndMs;
 }
@@ -344,6 +348,7 @@ function syncDiceAnimationsBeforeRender() {
       if (d.modSeq && !da.seenModSeqs.has(d.modSeq)) {
         da.seenModSeqs.add(d.modSeq);
         da.recentModSeqs.set(d.modSeq, now + 460);
+        sfx.loadedDieFlip();
       }
     }
   } else {
@@ -430,6 +435,7 @@ function ensureDiceAnimLoop() {
         const dieEl = tray?.querySelector(`[data-die-idx="${idx}"]`);
         if (elapsed >= meta.delayMs + meta.durationMs) {
           meta.landed = true;
+          sfx.dieLand(die.face);
           if (dieEl) {
             const iconEl = dieEl.querySelector('.die-face-icon');
             const textEl = dieEl.querySelector('.die-face-text');
@@ -494,6 +500,7 @@ function ensureDiceAnimLoop() {
             const srcDie = dangerTray?.querySelector(`[data-die-idx="${st.dieIdx}"]`);
             const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${st.playerIndex}"]`);
             if (srcDie && dstChip) {
+              sfx.injuryLaunch();
               pulseElementClass(srcDie, 'injury-dispatch-pulse', 320);
               const sr = srcDie.getBoundingClientRect();
               const tr = dstChip.getBoundingClientRect();
@@ -532,6 +539,7 @@ function ensureDiceAnimLoop() {
 
             inj.displayed[st.playerIndex] = (inj.displayed[st.playerIndex] || 0) + 1;
             const count = inj.displayed[st.playerIndex];
+            sfx.injuryImpact();
 
             const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${st.playerIndex}"]`);
             if (dstChip) {
@@ -570,6 +578,83 @@ function ensureDiceAnimLoop() {
     }
   };
   ui.diceAnim.rafId = requestAnimationFrame(tick);
+}
+
+function captureAudioSnapshot(s) {
+  return {
+    status: s.status,
+    phase: s.phase,
+    turnNumber: s.turnNumber,
+    pathPlaced: s.pathA.filter(Boolean).length + s.pathB.filter(Boolean).length,
+    votesCount: s.votes.filter(Boolean).length,
+    pathProgress: s.pathProgress,
+    pathSubstep: s.pathSubstep,
+    campCount: s.camp.length,
+    campRevealKey: s.lastCampReveal ? JSON.stringify(s.lastCampReveal) : '',
+    battleEnemyId: s.battle?.enemy?.id || null,
+    battleEnemyHp: s.battle ? s.battle.enemyHp : null,
+    hps: s.players.map(p => p.hp),
+    gearSig: s.players.map(p => `${p.classId || ''}|${p.equipment?.id || ''}|${p.companion?.id || ''}`).join(';'),
+  };
+}
+
+function syncAudioFromState() {
+  const s = ui.state;
+  const cur = captureAudioSnapshot(s);
+  const prev = ui.audioPrev;
+  ui.audioPrev = cur;
+
+  if (!prev || ui.activeModal === 'setup') return;
+
+  if (prev.status === 'playing' && cur.status === 'won') {
+    sfx.victory();
+    return;
+  }
+  if (prev.status === 'playing' && cur.status === 'lost') {
+    sfx.defeat();
+    return;
+  }
+
+  if (cur.campRevealKey && cur.campRevealKey !== prev.campRevealKey && s.lastCampReveal?.witches > 0) {
+    sfx.witchAlert();
+  }
+
+  if (prev.phase !== 'battle' && cur.phase === 'battle') {
+    sfx.battleStart();
+  } else if (prev.phase === 'battle' && cur.phase !== 'battle') {
+    sfx.enemyDefeated();
+  } else if (prev.phase === 'battle' && cur.phase === 'battle' && prev.battleEnemyHp !== null && cur.battleEnemyHp < prev.battleEnemyHp) {
+    sfx.enemyHit();
+  }
+
+  let anyDmg = false;
+  let anyHeal = false;
+  for (let i = 0; i < cur.hps.length; i++) {
+    if (cur.hps[i] < prev.hps[i]) anyDmg = true;
+    else if (cur.hps[i] > prev.hps[i]) anyHeal = true;
+  }
+  if (anyDmg) sfx.playerDamage();
+  else if (anyHeal && !(prev.phase === 'battle' && cur.phase !== 'battle')) sfx.heal();
+
+  if (cur.pathPlaced > prev.pathPlaced && cur.turnNumber === prev.turnNumber) {
+    sfx.cardPlace();
+  }
+  if (cur.votesCount > prev.votesCount) {
+    sfx.vote();
+  }
+  if (
+    cur.phase === 'pathing' &&
+    prev.phase === 'pathing' &&
+    (cur.pathProgress > prev.pathProgress || (cur.pathSubstep === 'resolving' && prev.pathSubstep === 'prep'))
+  ) {
+    sfx.cardReveal();
+  }
+  if (cur.campCount > prev.campCount) {
+    sfx.campRescue();
+  }
+  if (cur.gearSig !== prev.gearSig) {
+    sfx.equip();
+  }
 }
 
 function categoryIcon(cat) {
@@ -779,6 +864,7 @@ function renderTopBar() {
               </select>`
             : ''
         }
+        <button id="btn-sfx-toggle" class="btn btn-sm" data-action="toggle-sfx" title="Sound Effects: ${sfx.isMuted() ? 'OFF' : 'ON'} [M]">${sfx.isMuted() ? '🔇' : '🔊'}</button>
         <button id="btn-codex" class="btn btn-sm" data-action="open-codex">Classes</button>
         <button id="btn-rules" class="btn btn-sm" data-action="open-rules">Rules</button>
         <button id="btn-new-game" class="btn btn-sm" data-action="open-setup">${mp.mode !== 'solo' ? 'Lobby' : 'New Game'}</button>
@@ -2139,6 +2225,7 @@ function renderModals() {
 
 function render() {
   syncDiceAnimationsBeforeRender();
+  syncAudioFromState();
   const s = ui.state;
   const centerContent =
     s.phase === 'battle' && s.battle
@@ -2249,6 +2336,7 @@ function render() {
 
 appEl.addEventListener('click', e => {
   if (Date.now() < ui.suppressClickUntil) return;
+  sfx.unlock();
   const target = e.target.closest('[data-action]');
   if (!target) return;
   const action = target.dataset.action;
@@ -2257,6 +2345,11 @@ appEl.addEventListener('click', e => {
   const me = s.players[myIdx];
 
   switch (action) {
+    case 'toggle-sfx':
+      sfx.toggleMute();
+      render();
+      break;
+
     case 'toggle-godmode':
       if (!canUseGodmode()) break;
       ui.godmode = !ui.godmode;
@@ -2742,6 +2835,8 @@ window.addEventListener('pointermove', e => {
       return;
     }
     d.active = true;
+    sfx.unlock();
+    sfx.cardPickup();
     d.ghostEl = createDragGhost(d.card);
     document.body.appendChild(d.ghostEl);
     document.body.classList.add('is-dragging-path-card');
@@ -2789,16 +2884,20 @@ window.addEventListener('blur', () => {
   if (ui.dragState) cancelPathDrag();
 });
 
-// Keyboard shortcuts: [G] toggles Godmode, [Space] steps bot in Step mode, [Esc] closes inspector/modals
+// Keyboard shortcuts: [G] toggles Godmode, [M] toggles SFX, [Space] steps bot in Step mode, [Esc] closes inspector/modals
 window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
-  if (e.key === 'g' || e.key === 'G') {
+  if (e.key === 'm' || e.key === 'M') {
+    sfx.toggleMute();
+    render();
+  } else if (e.key === 'g' || e.key === 'G') {
     if (!canUseGodmode()) return;
     ui.godmode = !ui.godmode;
     render();
   } else if (e.key === ' ' && mp.mode !== 'guest' && ui.botSpeed === 'step' && ui.activeModal !== 'setup') {
     if (getNextBotActor(ui.state)) {
       e.preventDefault();
+      sfx.unlock();
       stepBotAI(ui.state);
       ensureDefaultSelection();
       if (mp.mode === 'host') mp.broadcastGameState(ui.state);
