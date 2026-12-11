@@ -163,6 +163,7 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     })),
     lastCampReveal: state.lastCampReveal ? JSON.parse(JSON.stringify(state.lastCampReveal)) : null,
     lastDiceEvent: state.lastDiceEvent ? JSON.parse(JSON.stringify(state.lastDiceEvent)) : null,
+    lastResolvedAttack: state.lastResolvedAttack ? JSON.parse(JSON.stringify(state.lastResolvedAttack)) : null,
   };
 }
 

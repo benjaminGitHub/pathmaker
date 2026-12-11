@@ -115,6 +115,7 @@ export function createInitialGame({
     lastCampReveal: null,
     rollCounter: 0,
     lastDiceEvent: null,
+    lastResolvedAttack: null,
   };
 
   addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, 3 Favor, 1 starting Treasure each, and 1 mystery Maiden in Camp.');
@@ -2900,8 +2901,31 @@ function finalizeAttackRoll(state, ctx) {
     else if (cls.id === 'snake_eyes' && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Black blank');
   }
 
+  // Record public attack resolution snapshot for Hit -> Enemy HP and Block -> Pending Injury animations
+  const enemyHpBefore = b.enemyHp;
+  const enemyHpAfter = Math.max(0, b.enemyHp - out.totalDamage);
+  const pendingBefore = b.pendingInjuries[playerIndex] || 0;
+  state.lastResolvedAttack = {
+    resolveId: nextRollId(state),
+    battleEnemyUid: b.enemy?.uid || b.enemy?.id || null,
+    playerIndex,
+    enemyHpBefore,
+    enemyHpAfter,
+    enemyMaxHp: b.enemyMaxHp,
+    totalDamage: out.totalDamage,
+    hitDamage: out.hitDamage,
+    effectiveBlocks: out.effectiveBlocks,
+    pendingBefore,
+    canBlock: p.alignment !== 1,
+    dice: (b.lastRoll?.dice || []).map((d, idx) => ({
+      idx,
+      color: d.color,
+      face: d.face,
+    })),
+  };
+
   // Apply damage to Enemy FIRST (Rulebook: if Enemy HP reaches 0, combat is over immediately!)
-  b.enemyHp = Math.max(0, b.enemyHp - out.totalDamage);
+  b.enemyHp = enemyHpAfter;
   if (b.enemyHp <= 0) {
     handleEnemyDefeated(state);
     return;
