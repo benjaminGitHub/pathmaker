@@ -2737,7 +2737,7 @@ export function previewRollOutcome(state) {
     }
     if (cls.id === 'blue_mage' && bb.blue >= 2) {
       classBonusDamage += 3;
-      triggers.push({ kind: 'dmg', text: 'Blue Mage: 2+ Blue blanks → +3 damage!' });
+      triggers.push({ kind: 'dmg', text: 'Blue Mage: 2+ Blue blanks → +3 damage & roll an additional Blue die!' });
     }
     if (cls.id === 'soulflayer' && bb.blue >= 3) {
       classBonusDamage += 7;
@@ -2788,6 +2788,24 @@ export function resolveActiveAttackRoll(state) {
   const b = state.battle;
   const { playerIndex, dice } = b.lastRoll;
   const p = state.players[playerIndex];
+  const cls = getClassDef(p);
+
+  // Blue Mage: When you roll 2 blue blanks, deal 3 damage and roll an additional blue die
+  const initialBlueBlanks = dice.filter(d => d.color === 'blue' && d.face === 'blank').length;
+  if (cls && cls.id === 'blue_mage' && initialBlueBlanks >= 2) {
+    const bonusBlue = { ...rollDie('blue'), bonusFromBlueMage: true };
+    dice.push(bonusBlue);
+    const totalBlueBlanks = initialBlueBlanks + (bonusBlue.face === 'blank' ? 1 : 0);
+    const bonusResult =
+      bonusBlue.face === 'hit'
+        ? 'Rolled HIT (+1 damage)!'
+        : totalBlueBlanks >= 3
+        ? `Rolled BLANK (${totalBlueBlanks} Blue Blanks → flips to Soulflayer)!`
+        : 'Rolled BLANK!';
+    addLog(state, 'combat', `Blue Mage (2+ Blue Blanks): ${p.name} rolls an additional Blue die → ${bonusBlue.face.toUpperCase()}!`);
+    recordDiceEvent(state, 'Blue Mage Bonus Die', p.name, [bonusBlue], bonusResult);
+  }
+
   const out = previewRollOutcome(state);
 
   const rollDesc = dice.map(d => `${d.color[0].toUpperCase()}:${d.face}`).join(' ');
