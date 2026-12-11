@@ -1433,11 +1433,130 @@ body.is-dragging-path-card .path-slot.drop-ready {
   }
 }
 
+.injury-damage-token {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff9a9a 0%, #dc2626 58%, #7f1010 100%);
+  border: 2px solid #ffe4e4;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 10000;
+  box-shadow: 0 0 18px rgba(240, 52, 52, 0.95), 0 0 28px rgba(185, 28, 28, 0.6), 0 4px 10px rgba(0, 0, 0, 0.7);
+  will-change: transform, opacity;
+}
+
+.seat-card.seat-damage-hit {
+  border-color: #ff6b6b !important;
+  box-shadow: 0 0 20px rgba(235, 58, 58, 0.78), inset 0 0 14px rgba(235, 58, 58, 0.28) !important;
+  animation: seat-damage-shake 360ms cubic-bezier(0.22, 1.25, 0.45, 1) both;
+}
+
+.hp-pip.hp-pip-lost {
+  background: #ff6b6b !important;
+  border-color: #fff0f0 !important;
+  box-shadow: 0 0 10px rgba(255, 86, 86, 0.95);
+  animation: hp-pip-shatter 420ms ease-out both;
+}
+
+.hp-damage-float {
+  position: fixed;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(155, 22, 22, 0.94);
+  border: 1px solid #ffb4b4;
+  color: #fff5f5;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  z-index: 10001;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.7), 0 0 12px rgba(235, 58, 58, 0.75);
+  animation: hp-damage-float-up 680ms cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.hp-damage-float.is-ko-float {
+  background: linear-gradient(135deg, #b91c1c 0%, #5c0b0b 100%);
+  border-color: #ffe08a;
+  color: #ffe8a3;
+  font-size: 12px;
+}
+
+@keyframes seat-damage-shake {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-5px, -1px, 0);
+  }
+  45% {
+    transform: translate3d(4px, 1px, 0);
+  }
+  70% {
+    transform: translate3d(-2px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes hp-pip-shatter {
+  0% {
+    transform: scale(1.65);
+    opacity: 1;
+  }
+  55% {
+    transform: scale(1.2);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes hp-damage-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -20%) scale(0.72);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -70%) scale(1.1);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -185%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -240%) scale(0.92);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .enemy-hp-bar-wrap.hp-impact-hit,
   .enemy-card-frame.enemy-card-hit,
-  .pending-chip.block-impact {
-    animation-duration: 120ms !important;
+  .pending-chip.block-impact,
+  .seat-card.seat-damage-hit,
+  .hp-pip.hp-pip-lost,
+  .hp-damage-float {
+    animation-duration: 140ms !important;
   }
 }
 

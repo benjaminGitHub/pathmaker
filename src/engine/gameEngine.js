@@ -2901,10 +2901,13 @@ function finalizeAttackRoll(state, ctx) {
     else if (cls.id === 'snake_eyes' && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Black blank');
   }
 
-  // Record public attack resolution snapshot for Hit -> Enemy HP and Block -> Pending Injury animations
+  // Record public attack resolution snapshot for Hit -> Enemy HP, Block -> Pending Injury, and Unblocked Injury -> Player HP animations
   const enemyHpBefore = b.enemyHp;
   const enemyHpAfter = Math.max(0, b.enemyHp - out.totalDamage);
   const pendingBefore = b.pendingInjuries[playerIndex] || 0;
+  const playerHpBefore = p.hp;
+  const unblockedInjuries = enemyHpAfter > 0 && !p.knockedOut ? Math.max(0, pendingBefore - out.effectiveBlocks) : 0;
+  const playerHpAfter = Math.max(0, playerHpBefore - unblockedInjuries);
   state.lastResolvedAttack = {
     resolveId: nextRollId(state),
     battleEnemyUid: b.enemy?.uid || b.enemy?.id || null,
@@ -2917,6 +2920,9 @@ function finalizeAttackRoll(state, ctx) {
     effectiveBlocks: out.effectiveBlocks,
     pendingBefore,
     canBlock: p.alignment !== 1,
+    unblockedInjuries,
+    playerHpBefore,
+    playerHpAfter,
     dice: (b.lastRoll?.dice || []).map((d, idx) => ({
       idx,
       color: d.color,
