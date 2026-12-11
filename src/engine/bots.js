@@ -86,10 +86,12 @@ function evaluateCardForParty(state, card) {
 
   // Enemy evaluation
   if (card.isBoss) {
-    // Dangerous early, winnable late when party has >= 12 dice and >= 12 HP!
-    if (diceTotal >= 12 && hpTotal >= 12) return 7.0; // Go kill the Boss to win!
+    // Require real party upgrades (Equipment + Companions) before rushing a Boss!
+    const eqCount = state.players.filter(p => p.equipment).length;
+    const compCount = state.players.filter(p => p.companion).length;
+    if (diceTotal >= 14 && eqCount + compCount >= 4 && hpTotal >= 12) return 7.0; // Geared up — go kill the Boss!
     if (state.escapedBosses.length >= 2) return 2.5; // MUST NOT let 3rd Boss escape!
-    return -5.0; // Too early to fight Boss safely
+    return -5.5; // Not geared enough yet to fight Boss safely
   }
 
   if (card.hp <= 4 && card.danger <= 4) return 4.0; // Easy loot (Rabbit, Golden Mushroom, Necrolyte)

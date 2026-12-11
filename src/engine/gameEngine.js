@@ -2478,7 +2478,7 @@ export function rollEnemyDangerDice(state) {
   let rolls = [];
   for (let i = 0; i < b.danger; i++) rolls.push(rollDie('red'));
 
-  // Infinite Purity: ALL blank dice are rerolled once!
+  // Infinite Purity: Red Blank dice are rerolled once!
   if (enemy.id === 'infinite_purity') {
     let rerolled = 0;
     rolls = rolls.map(d => {
@@ -2657,19 +2657,6 @@ export function rollActiveAttackerDice(state) {
     for (let i = 0; i < (pool[color] || 0); i++) {
       dice.push(rollDie(color));
     }
-  }
-
-  // Infinite Purity: ALL blank dice are rerolled once!
-  if (b.enemy.id === 'infinite_purity') {
-    let rerolled = 0;
-    dice = dice.map(d => {
-      if (d.face === 'blank') {
-        rerolled++;
-        return { ...rollDie(d.color), rerolled: true };
-      }
-      return d;
-    });
-    if (rerolled > 0) addLog(state, 'combat', `Infinite Purity forces ${p.name} to reroll ${rerolled} Blank attack die/dice!`);
   }
 
   b.lastRoll = {
