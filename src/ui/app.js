@@ -44,6 +44,17 @@ const ui = {
   allowHostGodmode: false,
   copyToast: false,
   botTimer: null,
+  diceAnim: {
+    seenDangerRollId: null,
+    seenAttackRollId: null,
+    seenEventRollId: null,
+    seenModSeqs: new Set(),
+    recentModSeqs: new Map(),
+    active: {},
+    rafId: null,
+    eventToast: null,
+    eventToastTimer: null,
+  },
 };
 
 const mp = new MultiplayerManager({
@@ -124,6 +135,256 @@ function diceFaceIcon(face) {
   return '·';
 }
 
+function diceFaceLabel(face) {
+  if (face === 'injury') return 'INJURY';
+  if (face === 'hit') return 'HIT';
+  if (face === 'block') return 'BLOCK';
+  return 'BLANK';
+}
+
+function prefersReducedMotion() {
+  return Boolean(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+}
+
+function getDistinctFacesForColor(color) {
+  const faces = DICE_DEFS[color]?.faces || ['blank'];
+  const uniq = [];
+  for (const f of faces) {
+    if (!uniq.includes(f)) uniq.push(f);
+  }
+  return uniq.length > 0 ? uniq : ['blank'];
+}
+
+function resetDiceAnim() {
+  const da = ui.diceAnim;
+  if (da.rafId) {
+    cancelAnimationFrame(da.rafId);
+    da.rafId = null;
+  }
+  if (da.eventToastTimer) {
+    clearTimeout(da.eventToastTimer);
+    da.eventToastTimer = null;
+  }
+  da.seenDangerRollId = null;
+  da.seenAttackRollId = null;
+  da.seenEventRollId = null;
+  da.seenModSeqs.clear();
+  da.recentModSeqs.clear();
+  da.active = {};
+  da.eventToast = null;
+}
+
+function startDiceAnimation(key, rollId, dice) {
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const baseDur = reduced ? 110 : isFast ? 280 : 540;
+  const stagger = reduced ? 0 : isFast ? 28 : 58;
+  const now = performance.now();
+
+  const meta = dice.map((d, idx) => {
+    const dir = idx % 2 === 0 ? -1 : 1;
+    const rotStart = dir * (175 + ((idx * 67 + rollId * 29) % 95));
+    const rotMid = -Math.round(rotStart * 0.36);
+    const rotHop = Math.round(rotStart * 0.16);
+    const xStart = dir * (14 + ((idx * 11 + rollId * 7) % 18));
+    return {
+      delayMs: Math.min(idx * stagger, isFast ? 120 : 250),
+      durationMs: baseDur + (reduced ? 0 : ((idx * 37 + rollId * 13) % 65)),
+      rotStart,
+      rotMid,
+      rotHop,
+      xStart,
+      distinctFaces: getDistinctFacesForColor(d.color),
+      lastStep: -1,
+      landed: false,
+    };
+  });
+
+  ui.diceAnim.active[key] = {
+    rollId,
+    startMs: now,
+    dice: dice.map(d => ({ ...d })),
+    meta,
+  };
+  ensureDiceAnimLoop();
+}
+
+function getRemainingBattleDiceAnimMs() {
+  const now = performance.now();
+  let maxRem = 0;
+  for (const key of ['danger', 'attack']) {
+    const anim = ui.diceAnim.active[key];
+    if (!anim) continue;
+    for (const m of anim.meta) {
+      if (m.landed) continue;
+      const rem = anim.startMs + m.delayMs + m.durationMs - now;
+      if (rem > maxRem) maxRem = rem;
+    }
+  }
+  return maxRem;
+}
+
+function syncDiceAnimationsBeforeRender() {
+  const s = ui.state;
+  const b = s.battle;
+  const da = ui.diceAnim;
+  const now = performance.now();
+
+  for (const [seq, exp] of da.recentModSeqs.entries()) {
+    if (exp <= now) da.recentModSeqs.delete(seq);
+  }
+
+  if (s.phase === 'battle' && b && b.dangerRollId && b.redDice.length > 0) {
+    if (da.seenDangerRollId !== b.dangerRollId) {
+      da.seenDangerRollId = b.dangerRollId;
+      startDiceAnimation('danger', b.dangerRollId, b.redDice);
+    }
+  } else {
+    delete da.active.danger;
+    if (!b) da.seenDangerRollId = null;
+  }
+
+  if (s.phase === 'battle' && b && b.lastRoll?.rollId && b.lastRoll.dice?.length > 0) {
+    if (da.seenAttackRollId !== b.lastRoll.rollId) {
+      da.seenAttackRollId = b.lastRoll.rollId;
+      startDiceAnimation('attack', b.lastRoll.rollId, b.lastRoll.dice);
+    }
+    for (const d of b.lastRoll.dice) {
+      if (d.modSeq && !da.seenModSeqs.has(d.modSeq)) {
+        da.seenModSeqs.add(d.modSeq);
+        da.recentModSeqs.set(d.modSeq, now + 460);
+      }
+    }
+  } else {
+    delete da.active.attack;
+    if (!b) da.seenAttackRollId = null;
+  }
+
+  if (!s.lastDiceEvent) {
+    da.seenEventRollId = null;
+  } else if (s.lastDiceEvent.rollId && s.lastDiceEvent.rollId !== da.seenEventRollId) {
+    da.seenEventRollId = s.lastDiceEvent.rollId;
+    da.eventToast = s.lastDiceEvent;
+    startDiceAnimation('event', s.lastDiceEvent.rollId, s.lastDiceEvent.dice || []);
+    if (da.eventToastTimer) clearTimeout(da.eventToastTimer);
+    const toastMs = ui.botSpeed === 'fast' ? 1400 : 2800;
+    const toastRollId = s.lastDiceEvent.rollId;
+    da.eventToastTimer = setTimeout(() => {
+      if (ui.diceAnim.eventToast?.rollId === toastRollId) {
+        ui.diceAnim.eventToast = null;
+        delete ui.diceAnim.active.event;
+        const el = appEl.querySelector('.dice-event-toast');
+        if (el) el.remove();
+      }
+    }, toastMs);
+  }
+}
+
+function getDieRenderState(trayKey, idx, die) {
+  const anim = ui.diceAnim.active[trayKey];
+  const meta = anim?.meta?.[idx];
+  if (anim && meta && !meta.landed) {
+    const elapsed = performance.now() - anim.startMs;
+    const remDelay = Math.round(meta.delayMs - elapsed);
+    const step = Math.max(0, Math.floor(Math.max(0, elapsed - meta.delayMs) / 55));
+    const face = meta.distinctFaces[(step + idx) % meta.distinctFaces.length];
+    return {
+      rolling: true,
+      face,
+      extraClass: 'is-rolling',
+      extraStyle: `--die-dur:${meta.durationMs}ms;--die-delay:${remDelay}ms;--die-x:${meta.xStart}px;--die-rot-start:${meta.rotStart}deg;--die-rot-mid:${meta.rotMid}deg;--die-rot-hop:${meta.rotHop}deg`,
+    };
+  }
+
+  const isModFlip = Boolean(die.modSeq && (ui.diceAnim.recentModSeqs.get(die.modSeq) || 0) > performance.now());
+  return {
+    rolling: false,
+    face: die.face,
+    extraClass: isModFlip ? 'die-mod-flip' : '',
+    extraStyle: '',
+  };
+}
+
+function ensureDiceAnimLoop() {
+  if (ui.diceAnim.rafId) return;
+  const tick = () => {
+    const activeEntries = Object.entries(ui.diceAnim.active);
+    if (activeEntries.length === 0) {
+      ui.diceAnim.rafId = null;
+      return;
+    }
+
+    const now = performance.now();
+    for (const [key, anim] of activeEntries) {
+      const elapsed = now - anim.startMs;
+      let allLanded = true;
+      const tray = appEl.querySelector(`[data-dice-tray="${key}"]`);
+
+      for (let idx = 0; idx < anim.dice.length; idx++) {
+        const die = anim.dice[idx];
+        const meta = anim.meta[idx];
+        if (meta.landed) continue;
+
+        const dieEl = tray?.querySelector(`[data-die-idx="${idx}"]`);
+        if (elapsed >= meta.delayMs + meta.durationMs) {
+          meta.landed = true;
+          if (dieEl) {
+            const iconEl = dieEl.querySelector('.die-face-icon');
+            const textEl = dieEl.querySelector('.die-face-text');
+            if (iconEl) iconEl.textContent = diceFaceIcon(die.face);
+            if (textEl) textEl.textContent = diceFaceLabel(die.face);
+            dieEl.classList.remove('is-rolling');
+            dieEl.classList.add('just-landed', `land-${die.face}`);
+            setTimeout(() => {
+              dieEl.classList.remove('just-landed');
+            }, 380);
+          }
+        } else {
+          allLanded = false;
+          if (elapsed >= meta.delayMs) {
+            const step = Math.floor((elapsed - meta.delayMs) / 55);
+            if (step !== meta.lastStep) {
+              meta.lastStep = step;
+              if (dieEl) {
+                const face = meta.distinctFaces[(step + idx) % meta.distinctFaces.length];
+                const iconEl = dieEl.querySelector('.die-face-icon');
+                const textEl = dieEl.querySelector('.die-face-text');
+                if (iconEl) iconEl.textContent = diceFaceIcon(face);
+                if (textEl) textEl.textContent = diceFaceLabel(face);
+              }
+            }
+          }
+        }
+      }
+
+      if (allLanded) {
+        delete ui.diceAnim.active[key];
+        if (key === 'attack') {
+          const preview = appEl.querySelector('.outcome-preview.is-rolling-pending');
+          if (preview) {
+            preview.classList.remove('is-rolling-pending');
+            preview.classList.add('outcome-revealed');
+          }
+        } else if (key === 'event') {
+          const toast = appEl.querySelector('.dice-event-toast.is-rolling-pending');
+          if (toast && ui.diceAnim.eventToast) {
+            toast.classList.remove('is-rolling-pending');
+            const resEl = toast.querySelector('.dice-event-toast-result');
+            if (resEl) resEl.textContent = ui.diceAnim.eventToast.resultText;
+          }
+        }
+      }
+    }
+
+    if (Object.keys(ui.diceAnim.active).length > 0) {
+      ui.diceAnim.rafId = requestAnimationFrame(tick);
+    } else {
+      ui.diceAnim.rafId = null;
+    }
+  };
+  ui.diceAnim.rafId = requestAnimationFrame(tick);
+}
+
 function categoryIcon(cat) {
   const map = { Star: '★', Crescent: '☾', Shield: '🛡', Wand: '✦', None: '●' };
   return map[cat] || '●';
@@ -172,7 +433,11 @@ function scheduleBotIfNeeded() {
   if (!actor) return;
   if (ui.botSpeed === 'step') return; // Wait for manual Step button / Spacebar
 
-  const delay = ui.botSpeed === 'fast' ? 180 : 650;
+  const baseDelay = ui.botSpeed === 'fast' ? 180 : 650;
+  const animRem = getRemainingBattleDiceAnimMs();
+  const animPad = animRem > 0 ? animRem + (ui.botSpeed === 'fast' ? 150 : 480) : 0;
+  const delay = Math.max(baseDelay, Math.round(animPad));
+
   ui.botTimer = setTimeout(() => {
     ui.botTimer = null;
     if (ui.activeModal === 'setup' || mp.mode === 'guest') return;
@@ -800,23 +1065,26 @@ function renderBattleArena() {
             <span>Enemy Danger Roll (${b.danger} Red Dice)</span>
             ${
               isMyDangerRoll
-                ? `<button id="btn-roll-danger" class="btn btn-danger btn-sm" data-action="roll-danger">Roll ${b.danger} Red Dice</button>`
+                ? `<button id="btn-roll-danger" class="btn btn-danger btn-sm" data-action="roll-danger">🎲 Roll ${b.danger} Red Dice</button>`
                 : ''
             }
           </div>
-          <div class="dice-tray">
+          <div class="dice-tray" data-dice-tray="danger">
             ${
               b.redDice.length === 0
                 ? `<span style="color:var(--text-dim);font-size:11.5px">Waiting for ${esc(leader.name)} to roll Danger dice...</span>`
                 : b.redDice
-                    .map(
-                      d => `
-                      <div class="die-cube" style="background:${DICE_DEFS.red.color};color:${DICE_DEFS.red.textColor}">
-                        <span class="die-face-icon">${diceFaceIcon(d.face)}</span>
-                        <span class="die-face-text">${d.face === 'injury' ? 'INJURY' : 'BLANK'}</span>
+                    .map((d, idx) => {
+                      const rs = getDieRenderState('danger', idx, d);
+                      return `
+                      <div class="die-cube ${rs.extraClass}" data-die-idx="${idx}"
+                           style="background:${DICE_DEFS.red.color};color:${DICE_DEFS.red.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}">
+                        ${d.rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
+                        <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
+                        <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
                       </div>
-                    `
-                    )
+                    `;
+                    })
                     .join('')
             }
           </div>
@@ -856,7 +1124,7 @@ function renderBattleArena() {
                     ${me.equipment?.id === 'lighteater' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="use-lighteater">Lighteater (-1 Favor → +1 Purple)</button>` : ''}
                     ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">Ignore 1✕ (-1 Favor)</button>` : ''}
                     ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Red Mage Heal (-1 Favor)</button>` : ''}
-                    <button id="btn-roll-attack" class="btn btn-primary btn-sm" data-action="roll-attack">Roll Your Attack Dice</button>
+                    <button id="btn-roll-attack" class="btn btn-primary btn-sm" data-action="roll-attack">🎲 Roll Your Attack Dice</button>
                   `
                   : ''
               }
@@ -874,17 +1142,20 @@ function renderBattleArena() {
           ${
             b.lastRoll
               ? `
-                <div class="dice-tray">
+                <div class="dice-tray" data-dice-tray="attack">
                   ${b.lastRoll.dice
                     .map((d, idx) => {
                       const def = DICE_DEFS[d.color];
                       const canMod = isMyPostRoll && Boolean(myLoadedDie);
+                      const rs = getDieRenderState('attack', idx, d);
                       return `
-                        <div class="die-cube ${canMod ? 'clickable' : ''} ${d.modified ? 'modified' : ''}"
-                             style="background:${def.color};color:${def.textColor}"
+                        <div class="die-cube ${canMod ? 'clickable' : ''} ${d.modified ? 'modified' : ''} ${rs.extraClass}"
+                             data-die-idx="${idx}"
+                             style="background:${def.color};color:${def.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}"
                              ${canMod ? `data-action="select-loaded-die" data-index="${idx}" title="Click to modify with Loaded Die"` : ''}>
-                          <span class="die-face-icon">${diceFaceIcon(d.face)}</span>
-                          <span class="die-face-text">${esc(d.face)}</span>
+                          ${d.rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
+                          <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
+                          <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
                         </div>
                       `;
                     })
@@ -908,15 +1179,18 @@ function renderBattleArena() {
                 ${
                   outcome
                     ? `
-                      <div class="outcome-preview">
-                        <div>
-                          <strong>Damage to ${esc(enemy.name)}:</strong> ${outcome.totalDamage}
-                          (${outcome.hitDamage} from hits${outcome.classBonusDamage ? ` + ${outcome.classBonusDamage} class special` : ''})
-                          &nbsp;|&nbsp;
-                          <strong>Defense:</strong> ${outcome.effectiveBlocks} Block${me.alignment === 1 && b.lastRoll.playerIndex === myIdx ? ' (Favor 1: Cannot Block!)' : ''} vs ${outcome.pendingInj}✕
-                          → <strong style="color:${outcome.selfDamage > 0 ? '#ff9494' : '#8ee0b1'}">${outcome.selfDamage > 0 ? `Takes ${outcome.selfDamage} HP dmg` : '0 damage taken'}</strong>
+                      <div class="outcome-preview ${ui.diceAnim.active.attack ? 'is-rolling-pending' : ''}">
+                        <div class="outcome-rolling-msg">🎲 Rolling attack dice...</div>
+                        <div class="outcome-details">
+                          <div>
+                            <strong>Damage to ${esc(enemy.name)}:</strong> ${outcome.totalDamage}
+                            (${outcome.hitDamage} from hits${outcome.classBonusDamage ? ` + ${outcome.classBonusDamage} class special` : ''})
+                            &nbsp;|&nbsp;
+                            <strong>Defense:</strong> ${outcome.effectiveBlocks} Block${me.alignment === 1 && b.lastRoll.playerIndex === myIdx ? ' (Favor 1: Cannot Block!)' : ''} vs ${outcome.pendingInj}✕
+                            → <strong style="color:${outcome.selfDamage > 0 ? '#ff9494' : '#8ee0b1'}">${outcome.selfDamage > 0 ? `Takes ${outcome.selfDamage} HP dmg` : '0 damage taken'}</strong>
+                          </div>
+                          ${outcome.triggers.map(t => `<div style="color:var(--brass-bright);font-size:11px">✦ ${esc(t.text)}</div>`).join('')}
                         </div>
-                        ${outcome.triggers.map(t => `<div style="color:var(--brass-bright);font-size:11px">✦ ${esc(t.text)}</div>`).join('')}
                       </div>
                     `
                     : ''
@@ -936,6 +1210,36 @@ function renderBattleArena() {
           }
         </div>
       </div>
+    </div>
+  `;
+}
+
+function renderDiceEventToast() {
+  const ev = ui.diceAnim.eventToast;
+  if (!ev || !ev.dice || ev.dice.length === 0) return '';
+  const isRolling = Boolean(ui.diceAnim.active.event);
+  return `
+    <div class="dice-event-toast ${isRolling ? 'is-rolling-pending' : ''}">
+      <div class="dice-tray" data-dice-tray="event">
+        ${ev.dice
+          .map((d, idx) => {
+            const def = DICE_DEFS[d.color] || DICE_DEFS.red;
+            const rs = getDieRenderState('event', idx, d);
+            return `
+              <div class="die-cube ${rs.extraClass}" data-die-idx="${idx}"
+                   style="background:${def.color};color:${def.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}">
+                <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
+                <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+      <div class="dice-event-toast-body">
+        <div class="dice-event-toast-title">🎲 ${esc(ev.title)} · ${esc(ev.actorName)}</div>
+        <div class="dice-event-toast-result">${isRolling ? 'Rolling die...' : esc(ev.resultText)}</div>
+      </div>
+      <button class="btn btn-xs" data-action="dismiss-dice-toast" title="Dismiss">✕</button>
     </div>
   `;
 }
@@ -1644,6 +1948,7 @@ function renderModals() {
 }
 
 function render() {
+  syncDiceAnimationsBeforeRender();
   const s = ui.state;
   const centerContent =
     s.phase === 'battle' && s.battle
@@ -1672,6 +1977,7 @@ function render() {
         </section>
         <section class="center-board">
           ${renderActionBanner()}
+          ${renderDiceEventToast()}
           ${centerContent}
         </section>
         ${renderPlayerDock()}
@@ -1796,6 +2102,7 @@ appEl.addEventListener('click', e => {
 
     case 'start-game':
       mp.reset();
+      resetDiceAnim();
       ui.mySeatIndex = 0;
       ui.state = createInitialGame({ humanBackgroundId: ui.setupBgId });
       ui.activeModal = null;
@@ -1853,6 +2160,7 @@ appEl.addEventListener('click', e => {
 
     case 'host-start-online': {
       if (mp.mode !== 'host') break;
+      resetDiceAnim();
       const seatModes = mp.lobbySeats.map(st => st.mode);
       const seatNames = mp.lobbySeats.map(st => st.name);
       const seatBackgroundIds = mp.lobbySeats.map(st => st.bgId);
@@ -1889,8 +2197,19 @@ appEl.addEventListener('click', e => {
 
     case 'leave-online-room':
       mp.reset();
+      resetDiceAnim();
       ui.mySeatIndex = 0;
       ui.godmode = false;
+      render();
+      break;
+
+    case 'dismiss-dice-toast':
+      if (ui.diceAnim.eventToastTimer) {
+        clearTimeout(ui.diceAnim.eventToastTimer);
+        ui.diceAnim.eventToastTimer = null;
+      }
+      ui.diceAnim.eventToast = null;
+      delete ui.diceAnim.active.event;
       render();
       break;
 

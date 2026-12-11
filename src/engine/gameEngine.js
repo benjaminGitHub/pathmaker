@@ -113,6 +113,8 @@ export function createInitialGame({
     // Chronicle Log
     log: [],
     lastCampReveal: null,
+    rollCounter: 0,
+    lastDiceEvent: null,
   };
 
   addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, 3 Favor, 1 starting Treasure each, and 1 mystery Maiden in Camp.');
@@ -135,6 +137,21 @@ export function addLog(state, kind, text, aiReason = null) {
     turn: state.turnNumber,
   });
   if (state.log.length > 160) state.log.length = 160;
+}
+
+function nextRollId(state) {
+  state.rollCounter = (state.rollCounter || 0) + 1;
+  return state.rollCounter;
+}
+
+function recordDiceEvent(state, title, actorName, dice, resultText) {
+  state.lastDiceEvent = {
+    rollId: nextRollId(state),
+    title,
+    actorName,
+    dice: dice.map(d => ({ ...d })),
+    resultText,
+  };
 }
 
 // ---------- DECK HELPERS ----------
@@ -934,6 +951,7 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     const oldFace = die.face;
     die.face = newFace;
     die.modified = true;
+    die.modSeq = nextRollId(state);
     addLog(state, 'combat', `${p.name} uses Loaded Die: ${die.color} die changed from ${oldFace} → ${newFace}!`);
     return true;
   }
@@ -1378,9 +1396,11 @@ function resolveEventCard(state, card, mode) {
         if (t && leader.treasureHand.length < 2) leader.treasureHand.push(t);
         else if (t) state.treasureDiscard.push(t);
         addLog(state, 'event', `Spooky Graveyard (Dark): ${leader.name} rolled Purple HIT → +1 Treasure!`);
+        recordDiceEvent(state, 'Spooky Graveyard (Dark)', leader.name, [r], 'Purple HIT → +1 Treasure!');
       } else {
         addLog(state, 'warn', `Spooky Graveyard (Dark): ${leader.name} rolled Purple BLANK → -2 Favor!`);
         deltaAlignment(state, leader.index, -2, 'Spooky Graveyard');
+        recordDiceEvent(state, 'Spooky Graveyard (Dark)', leader.name, [r], 'Purple BLANK → -2 Favor!');
       }
     } else {
       addLog(state, 'event', 'Spooky Graveyard (Light): The spirits stay quiet.');
@@ -1396,11 +1416,14 @@ function resolveEventCard(state, card, mode) {
           const lost = leader.treasureHand.pop();
           state.treasureDiscard.push(lost);
           addLog(state, 'warn', `Shady Dealer (Light): Red INJURY! ${leader.name} discards ${lost.name}.`);
+          recordDiceEvent(state, 'Shady Dealer (Light)', leader.name, [r], `Red INJURY → Discards ${lost.name}.`);
         } else {
           addLog(state, 'event', `Shady Dealer (Light): Red INJURY, but ${leader.name} holds no items.`);
+          recordDiceEvent(state, 'Shady Dealer (Light)', leader.name, [r], 'Red INJURY (no items held).');
         }
       } else {
         addLog(state, 'event', `Shady Dealer (Light): Red BLANK — ${leader.name} keeps all items.`);
+        recordDiceEvent(state, 'Shady Dealer (Light)', leader.name, [r], 'Red BLANK — keeps all items.');
       }
     } else {
       const r = rollDie('black');
@@ -1409,8 +1432,10 @@ function resolveEventCard(state, card, mode) {
         if (t && leader.treasureHand.length < 2) leader.treasureHand.push(t);
         else if (t) state.treasureDiscard.push(t);
         addLog(state, 'event', `Shady Dealer (Dark): Black HIT! ${leader.name} gains 1 Treasure!`);
+        recordDiceEvent(state, 'Shady Dealer (Dark)', leader.name, [r], 'Black HIT → +1 Treasure!');
       } else {
         addLog(state, 'event', `Shady Dealer (Dark): Black ${r.face.toUpperCase()} — no deal.`);
+        recordDiceEvent(state, 'Shady Dealer (Dark)', leader.name, [r], `Black ${r.face.toUpperCase()} — no deal.`);
       }
     }
     return done();
@@ -1468,6 +1493,7 @@ function resolveEventCard(state, card, mode) {
     const r = rollDie('red');
     if (r.face === 'injury') {
       addLog(state, 'warn', `Dark Forest: ${leader.name} rolled Red INJURY!`);
+      recordDiceEvent(state, 'Dark Forest', leader.name, [r], 'Red INJURY → Discard a Maiden!');
       const hasHand = leader.maidenHand.length > 0;
       const hasComp = Boolean(leader.companion && !leader.companion.permanentCompanion && !leader.companionLocked);
       if (hasHand && hasComp) {
@@ -1495,6 +1521,7 @@ function resolveEventCard(state, card, mode) {
       }
       return done();
     } else {
+      recordDiceEvent(state, 'Dark Forest', leader.name, [r], 'Red BLANK → Search Path Deck for an Event!');
       // Search Path deck for ANY event of your choice (deduplicated by card id for clean selection)
       const seen = new Set();
       const availableEvents = [];
@@ -2102,9 +2129,11 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           else if (t) state.treasureDiscard.push(t);
         }
         addLog(state, 'event', `Abandoned Cart: Purple HIT! ${p.name} gains up to 2 Treasures!`);
+        recordDiceEvent(state, 'Abandoned Cart', p.name, [r], 'Purple HIT → +2 Treasures!');
       } else {
         addLog(state, 'warn', `Abandoned Cart: Purple BLANK! ${p.name} loses 1 Favor.`);
         deltaAlignment(state, p.index, -1, 'Abandoned Cart');
+        recordDiceEvent(state, 'Abandoned Cart', p.name, [r], 'Purple BLANK → -1 Favor.');
       }
     } else if (eventId === 'trailblaze') {
       deltaAlignment(state, p.index, optionId === 'up' ? 1 : -1, 'Trailblaze');
@@ -2311,6 +2340,7 @@ function beginBattleState(state, enemy, alignmentMode) {
     round: 1,
     substep: 'roll_danger', // 'roll_danger' | 'attacker_prep' | 'post_roll'
     redDice: [],
+    dangerRollId: null,
     pendingInjuries: [0, 0, 0, 0],
     attackerOrder: [],
     attackerPos: 0,
@@ -2347,6 +2377,7 @@ export function rollEnemyDangerDice(state) {
   }
 
   b.redDice = rolls;
+  b.dangerRollId = nextRollId(state);
   const injuries = rolls.filter(d => d.face === 'injury').length;
   const blanks = rolls.filter(d => d.face === 'blank').length;
   addLog(state, 'combat', `Round ${b.round}: ${enemy.name} rolls ${b.danger} Red dice → ${injuries} ✕ Injuries, ${blanks} Blanks.`);
@@ -2510,6 +2541,7 @@ export function rollActiveAttackerDice(state) {
   }
 
   b.lastRoll = {
+    rollId: nextRollId(state),
     playerIndex: attackerIdx,
     dice,
     autoHits,
@@ -2699,17 +2731,30 @@ function continueAttackTriggers(state, triggers, ctx) {
       };
       return;
     } else if (tr.kind === 'flute') {
+      const fluteRolls = [];
+      let cancelled = 0;
       for (let k = 0; k < tr.count; k++) {
         const threatIdx = b.pendingInjuries.findIndex(v => v > 0);
         if (threatIdx >= 0) {
           const r = rollDie('red');
+          fluteRolls.push(r);
           if (r.face === 'blank') {
+            cancelled++;
             b.pendingInjuries[threatIdx]--;
             addLog(state, 'combat', `Dracip's Flute rerolled injury on ${state.players[threatIdx].name} → BLANK (Cancelled)!`);
           } else {
             addLog(state, 'combat', `Dracip's Flute rerolled injury on ${state.players[threatIdx].name} → still INJURY.`);
           }
         }
+      }
+      if (fluteRolls.length > 0) {
+        recordDiceEvent(
+          state,
+          "Dracip's Flute",
+          p.name,
+          fluteRolls,
+          cancelled > 0 ? `Cancelled ${cancelled} Pending ${cancelled === 1 ? 'Injury' : 'Injuries'}!` : 'Rerolled Red INJURY — no cancel.'
+        );
       }
     }
   }
@@ -2772,6 +2817,7 @@ function advanceBattleAttacker(state) {
     b.round++;
     b.substep = 'roll_danger';
     b.redDice = [];
+    b.dangerRollId = null;
     b.resolvedThisRound = [false, false, false, false];
     b.initialInjuries = [0, 0, 0, 0];
     addLog(state, 'combat', `--- Combat Round ${b.round} vs ${b.enemy.name} (${b.enemyHp}/${b.enemyMaxHp} HP) ---`);
