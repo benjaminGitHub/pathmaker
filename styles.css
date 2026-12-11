@@ -2364,3 +2364,398 @@ body.is-dragging-path-card * {
   border-color: var(--brass);
 }
 
+/* ---------- MOBILE & TABLET RESPONSIVE LAYOUT ---------- */
+
+.mobile-only-btn,
+.mobile-place-btn,
+.mobile-drawer-backdrop {
+  display: none;
+}
+
+.path-slot.tap-ready {
+  border: 2px solid var(--brass-bright);
+  background: rgba(207, 165, 82, 0.24);
+  box-shadow: 0 0 12px rgba(231, 194, 114, 0.35), inset 0 0 10px rgba(231, 194, 114, 0.2);
+  cursor: pointer;
+}
+
+.path-slot.tap-ready .slot-drop-hint {
+  color: #fff3c4;
+}
+
+@media (pointer: coarse) {
+  .mobile-place-btn {
+    display: inline-flex;
+  }
+  .drag-hint-pill {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  html,
+  body {
+    height: auto;
+    min-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #app {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    width: 100%;
+  }
+
+  .mobile-only-btn,
+  .mobile-place-btn {
+    display: inline-flex;
+  }
+
+  .drag-hint-pill {
+    display: none;
+  }
+
+  .top-bar {
+    flex-wrap: wrap;
+    white-space: normal;
+    padding: 6px 8px;
+    padding-top: max(6px, env(safe-area-inset-top, 6px));
+    gap: 6px;
+    position: sticky;
+    top: 0;
+  }
+
+  .brand-group {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .brand-title {
+    font-size: 14px;
+    letter-spacing: 0.08em;
+  }
+
+  .phase-badge {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+
+  .hud-controls {
+    order: 2;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .hud-counters {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .hud-counters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+    flex: 1;
+  }
+
+  .tabletop {
+    overflow: visible;
+    padding: 6px 8px calc(12px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+  }
+
+  .bots-row {
+    display: flex;
+    overflow-x: auto;
+    gap: 8px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+    scrollbar-width: thin;
+  }
+
+  .bots-row .seat-card {
+    flex: 0 0 250px;
+    min-width: 240px;
+    scroll-snap-align: start;
+  }
+
+  .center-board {
+    overflow: visible;
+    flex: 0 0 auto;
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .paths-layout,
+  .paths-layout.is-pathing {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .path-slots,
+  .path-track.pathing-expanded .path-slots {
+    container-type: normal;
+    min-height: 0;
+    gap: 6px;
+    align-items: stretch;
+    justify-items: stretch;
+  }
+
+  .path-slot,
+  .path-track.pathing-expanded .path-slot {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    aspect-ratio: 5 / 7;
+    border-radius: var(--radius-sm);
+    background: rgba(12, 9, 7, 0.72);
+  }
+
+  .path-slot .slot-card-img,
+  .path-track.pathing-expanded .slot-card-img {
+    object-fit: cover;
+    object-position: center;
+  }
+
+  .side-zones {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .battle-arena {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .enemy-stage {
+    display: grid;
+    grid-template-columns: 118px 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 6px 10px;
+    align-items: start;
+    width: 100%;
+  }
+
+  .enemy-card-frame {
+    grid-row: 1 / 3;
+    width: 118px;
+  }
+
+  .enemy-hp-bar-wrap {
+    grid-column: 2;
+  }
+
+  .enemy-rules-box {
+    grid-column: 2;
+  }
+
+  .player-dock {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .hand-groups {
+    gap: 12px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(6, 5, 4, 0.68);
+    z-index: 80;
+    backdrop-filter: blur(2px);
+  }
+
+  .log-sidebar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(88vw, 340px);
+    z-index: 90;
+    transform: translateX(105%);
+    transition: transform 0.22s ease;
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.75);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .log-sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  .dice-event-toast {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-card {
+    max-height: 92vh;
+    max-height: 92dvh;
+  }
+
+  .modal-header {
+    padding: 11px 14px;
+  }
+
+  .modal-header h2 {
+    font-size: 15px;
+  }
+
+  .modal-body {
+    padding: 12px 14px;
+  }
+
+  .modal-footer {
+    padding: 10px 14px;
+    flex-wrap: wrap;
+  }
+
+  .bg-picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .chat-input,
+  .mp-input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .pending-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .prompt-layout,
+  .inspector-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    justify-items: center;
+  }
+
+  .prompt-card-art,
+  .inspector-art {
+    width: 165px;
+  }
+
+  .prompt-options {
+    width: 100%;
+  }
+
+  .prompt-option-btn {
+    padding: 11px 12px;
+    min-height: 44px;
+  }
+
+  .codex-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mp-roster-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mp-invite-row {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .path-track.pathing-expanded .path-slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .path-track.pathing-expanded .slot-card-overlay.is-face-up-card {
+    opacity: 0;
+  }
+
+  .btn-sm {
+    min-height: 32px;
+    padding: 5px 8px;
+  }
+
+  .btn-xs {
+    min-height: 28px;
+    padding: 4px 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .side-zones {
+    grid-template-columns: 1fr;
+  }
+
+  .bg-picker-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mode-tabs {
+    gap: 5px;
+  }
+
+  .mode-tab {
+    font-size: 11px;
+    padding: 8px 5px;
+  }
+
+  .enemy-stage {
+    grid-template-columns: 98px 1fr;
+  }
+
+  .enemy-card-frame {
+    width: 98px;
+  }
+
+  .die-cube {
+    width: 42px;
+    height: 42px;
+    font-size: 10px;
+  }
+
+  .resolve-flight-die {
+    width: 42px;
+    height: 42px;
+    margin: -21px 0 0 -21px;
+    font-size: 10px;
+  }
+
+  .bots-row .seat-card {
+    flex: 0 0 232px;
+    min-width: 224px;
+  }
+
+  .action-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .action-banner-actions {
+    justify-content: flex-end;
+  }
+}
+
+

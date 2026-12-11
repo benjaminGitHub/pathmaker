@@ -32,6 +32,8 @@ const ui = {
   godmode: false,
   botSpeed: 'normal', // 'step' | 'normal' | 'fast'
   dragState: null, // { uid, card, pointerId, startX, startY, offsetX, offsetY, width, active, ghostEl, hoveredSlot }
+  mobileSelectedPathUid: null,
+  mobileLogOpen: false,
   suppressClickUntil: 0,
   loadedDieActiveUid: null,
   loadedDieSelectedIndex: null,
@@ -1384,12 +1386,15 @@ function cancelPathDrag() {
 }
 
 function ensureDefaultSelection() {
-  const d = ui.dragState;
-  if (!d) return;
   const me = ui.state.players[ui.mySeatIndex];
-  const stillValid = isMyPlacementTurn() && me?.pathHand.some(c => c.uid === d.uid);
-  if (!stillValid) {
-    cancelPathDrag();
+  const d = ui.dragState;
+  if (d) {
+    const stillValid = isMyPlacementTurn() && me?.pathHand.some(c => c.uid === d.uid);
+    if (!stillValid) cancelPathDrag();
+  }
+  if (ui.mobileSelectedPathUid) {
+    const stillValid = isMyPlacementTurn() && me?.pathHand.some(c => c.uid === ui.mobileSelectedPathUid);
+    if (!stillValid) ui.mobileSelectedPathUid = null;
   }
 }
 
@@ -1451,6 +1456,7 @@ function renderTopBar() {
               </select>`
             : ''
         }
+        <button id="btn-mobile-log" class="btn btn-sm mobile-only-btn ${ui.mobileLogOpen ? 'btn-primary' : ''}" data-action="toggle-mobile-log" title="Toggle Chronicle & Table Chat">📜 Log</button>
         <button id="btn-music-toggle" class="btn btn-sm ${music.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-music" title="Music: ${music.isMuted() ? 'OFF' : `ON (${computeMusicPhase().replace('_', ' ')})`} [N]">${music.isMuted() ? '🎵✕' : '🎵'}</button>
         <button id="btn-sfx-toggle" class="btn btn-sm ${sfx.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-sfx" title="Sound Effects: ${sfx.isMuted() ? 'OFF' : 'ON'} [M]">${sfx.isMuted() ? '🔇' : '🔊'}</button>
         <button id="btn-codex" class="btn btn-sm" data-action="open-codex">Classes</button>
@@ -1778,13 +1784,15 @@ function renderPathTrack(pathKey) {
             const isResolved = slot && slot.resolved;
 
             if (!slot) {
+              const isTapPlaceReady = canDropHere && Boolean(ui.mobileSelectedPathUid);
               return `
-                <div class="path-slot ${isFaceUpRule ? 'face-up-slot' : ''} ${canDropHere ? 'drop-ready' : ''}"
-                     ${canDropHere ? `data-drop-path="${pathKey}" data-drop-slot="${idx}"` : ''}>
+                <div class="path-slot ${isFaceUpRule ? 'face-up-slot' : ''} ${canDropHere ? 'drop-ready' : ''} ${isTapPlaceReady ? 'tap-ready' : ''}"
+                     ${canDropHere ? `data-drop-path="${pathKey}" data-drop-slot="${idx}"` : ''}
+                     ${isTapPlaceReady ? `data-action="tap-place-slot" data-path="${pathKey}" data-slot="${idx}"` : ''}>
                   <div class="slot-placeholder">
                     <strong>Slot ${idx + 1}</strong>
                     ${isFaceUpRule ? 'FACE-UP' : 'Face-Down'}
-                    ${canDropHere ? '<div class="slot-drop-hint">Drop Card</div>' : ''}
+                    ${canDropHere ? `<div class="slot-drop-hint">${isTapPlaceReady ? 'Tap to Place' : 'Drop Card'}</div>` : ''}
                   </div>
                 </div>
               `;
@@ -2165,8 +2173,9 @@ function renderPlayerDock() {
                 : me.pathHand
                     .map(c => {
                       const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === c.uid);
+                      const isMobileSelected = Boolean(isMyPlacement && ui.mobileSelectedPathUid === c.uid);
                       return `
-                        <div class="hand-card ${isMyPlacement ? 'draggable-path-card' : ''} ${isDraggingThis ? 'dragging-source' : ''}"
+                        <div class="hand-card ${isMyPlacement ? 'draggable-path-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isMobileSelected ? 'selected' : ''}"
                              ${isMyPlacement ? `data-drag-path-uid="${esc(c.uid)}"` : ''}>
                           <div class="hand-card-thumb" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">
                             <img src="${esc(getCardImage(c, c.cardType))}" draggable="false" style="${c.artFilter ? `filter:${c.artFilter}` : ''}" alt="${esc(c.name)}" />
@@ -2182,7 +2191,11 @@ function renderPlayerDock() {
                             <div class="hand-card-title" title="${esc(c.name)}">${esc(c.name)}</div>
                             <div class="hand-card-actions">
                               <button class="btn btn-xs" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">Inspect</button>
-                              ${isMyPlacement ? `<span class="drag-hint-pill" title="Click and drag to an open Path slot">✥ Drag</span>` : ''}
+                              ${
+                                isMyPlacement
+                                  ? `<button class="btn btn-xs ${isMobileSelected ? 'btn-primary' : 'btn-emerald'} mobile-place-btn" data-action="select-mobile-path" data-uid="${esc(c.uid)}">${isMobileSelected ? 'Picked ✓' : 'Place'}</button><span class="drag-hint-pill" title="Click and drag to an open Path slot">✥ Drag</span>`
+                                  : ''
+                              }
                             </div>
                           </div>
                         </div>
@@ -2273,12 +2286,16 @@ function renderPlayerDock() {
 function renderLogSidebar() {
   const s = ui.state;
   return `
-    <aside class="log-sidebar">
+    ${ui.mobileLogOpen ? `<div class="mobile-drawer-backdrop" data-action="close-mobile-log"></div>` : ''}
+    <aside class="log-sidebar ${ui.mobileLogOpen ? 'mobile-open' : ''}">
       <div class="log-header">
         <h2>CHRONICLE</h2>
-        <span style="font-size:10.5px;color:${isGodmodeOn() ? 'var(--amber-god)' : 'var(--text-dim)'}">
-          ${isGodmodeOn() ? 'AI Trace ON' : mp.mode !== 'solo' ? `Room ${esc(mp.roomCode)}` : 'Tabletop View'}
-        </span>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span style="font-size:10.5px;color:${isGodmodeOn() ? 'var(--amber-god)' : 'var(--text-dim)'}">
+            ${isGodmodeOn() ? 'AI Trace ON' : mp.mode !== 'solo' ? `Room ${esc(mp.roomCode)}` : 'Tabletop View'}
+          </span>
+          <button class="btn btn-xs mobile-only-btn" data-action="close-mobile-log" aria-label="Close Chronicle">✕</button>
+        </div>
       </div>
       <div class="log-list">
         ${s.log
@@ -2952,6 +2969,45 @@ appEl.addEventListener('click', e => {
   const me = s.players[myIdx];
 
   switch (action) {
+    case 'toggle-mobile-log':
+      ui.mobileLogOpen = !ui.mobileLogOpen;
+      render();
+      break;
+
+    case 'close-mobile-log':
+      if (ui.mobileLogOpen) {
+        ui.mobileLogOpen = false;
+        render();
+      }
+      break;
+
+    case 'select-mobile-path': {
+      if (!isMyPlacementTurn()) break;
+      const uid = target.dataset.uid;
+      ui.mobileSelectedPathUid = ui.mobileSelectedPathUid === uid ? null : uid;
+      sfx.uiClick();
+      render();
+      if (ui.mobileSelectedPathUid) {
+        const board = appEl.querySelector('.center-board');
+        if (board && window.innerWidth <= 900) {
+          board.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+      break;
+    }
+
+    case 'tap-place-slot': {
+      if (!isMyPlacementTurn() || !ui.mobileSelectedPathUid) break;
+      const uid = ui.mobileSelectedPathUid;
+      const pathKey = target.dataset.path;
+      const slotIdx = Number(target.dataset.slot);
+      ui.mobileSelectedPathUid = null;
+      if (pathKey && Number.isInteger(slotIdx)) {
+        dispatchAction('place-path-card', { uid, pathKey, slotIdx });
+      }
+      break;
+    }
+
     case 'toggle-music':
       music.toggleMute();
       render();
@@ -3418,6 +3474,7 @@ appEl.addEventListener('pointerdown', e => {
   if (ui.dragState) cancelPathDrag();
 
   const rect = cardEl.getBoundingClientRect();
+  const isTouch = e.pointerType === 'touch';
   ui.dragState = {
     uid,
     card,
@@ -3426,8 +3483,8 @@ appEl.addEventListener('pointerdown', e => {
     startY: e.clientY,
     lastX: e.clientX,
     lastY: e.clientY,
-    offsetX: Math.max(16, Math.min(rect.width - 16, e.clientX - rect.left)),
-    offsetY: Math.max(16, Math.min(rect.height - 16, e.clientY - rect.top)),
+    offsetX: isTouch ? Math.round(rect.width / 2) : Math.max(16, Math.min(rect.width - 16, e.clientX - rect.left)),
+    offsetY: isTouch ? Math.round(rect.height + 12) : Math.max(16, Math.min(rect.height - 16, e.clientY - rect.top)),
     active: false,
     ghostEl: null,
     hoveredSlot: null,
@@ -3447,6 +3504,7 @@ window.addEventListener('pointermove', e => {
       return;
     }
     d.active = true;
+    ui.mobileSelectedPathUid = null;
     sfx.unlock();
     music.unlock();
     sfx.cardPickup();
@@ -3523,6 +3581,9 @@ window.addEventListener('keydown', e => {
   } else if (e.key === 'Escape') {
     if (ui.dragState) {
       cancelPathDrag();
+    } else if (ui.mobileLogOpen) {
+      ui.mobileLogOpen = false;
+      render();
     } else if (ui.inspectedCard) {
       ui.inspectedCard = null;
       render();
