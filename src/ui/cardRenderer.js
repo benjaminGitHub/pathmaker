@@ -90,31 +90,34 @@ export function renderDieSvg(color, opts = {}) {
 function renderHeartSvg() {
   return `
     <svg class="pm-crest-svg" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 21.2C11.4 20.7 3 14.9 3 8.8 3 5.5 5.5 3 8.5 3c1.8 0 3 .9 3.5 2 .5-1.1 1.7-2 3.5-2C18.5 3 21 5.5 21 8.8c0 6.1-8.4 11.9-9 12.4z"
-            fill="#c92b2b" stroke="#f6c78c" stroke-width="1.6"/>
-      <path d="M7.3 6.2c-1.2.4-2 1.5-2.1 2.8" stroke="#ffbdbd" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.75"/>
+      <defs>
+        <radialGradient id="pmRubyHeart" cx="35%" cy="30%" r="72%">
+          <stop offset="0%" stop-color="#ff6b6b"/>
+          <stop offset="42%" stop-color="#c82127"/>
+          <stop offset="100%" stop-color="#6e0b11"/>
+        </radialGradient>
+      </defs>
+      <path d="M12 21.4C11.4 20.9 2.8 15 2.8 8.7 2.8 5.3 5.4 2.8 8.5 2.8c1.8 0 3 .9 3.5 2 .5-1.1 1.7-2 3.5-2 3.1 0 5.7 2.5 5.7 5.9 0 6.3-8.6 12.2-9.2 12.7z"
+            fill="url(#pmRubyHeart)" stroke="#f0c774" stroke-width="1.65"/>
+      <path d="M12 19.3C9.6 17.5 4.8 13.4 4.8 8.9c0-2.1 1.6-3.9 3.7-3.9 1.4 0 2.5.8 3.5 2.1 1-1.3 2.1-2.1 3.5-2.1 2.1 0 3.7 1.8 3.7 3.9 0 4.5-4.8 8.6-7.2 10.4z"
+            fill="none" stroke="rgba(255,212,212,0.28)" stroke-width="0.9"/>
+      <path d="M7.1 6.1c-1.2.4-2 1.5-2.1 2.9" stroke="#ffd2d2" stroke-width="1.5" stroke-linecap="round" fill="none" opacity="0.82"/>
     </svg>
   `;
 }
 
-function renderChestSvg() {
+function renderLootMedallion(type, count) {
+  const isTreasure = type === 'treasure';
+  const iconPath = isTreasure ? 'assets/icons/loot_treasure.webp' : 'assets/icons/loot_maiden.webp';
+  const src = ART_BUNDLE[iconPath] || iconPath;
+  const label = `${count} ${isTreasure ? 'Treasure' : 'Maiden'}${count === 1 ? '' : 's'}`;
   return `
-    <svg class="pm-loot-svg" viewBox="0 0 20 20" aria-hidden="true">
-      <rect x="2" y="6" width="16" height="11" rx="2" fill="#8b5522" stroke="#f0c774" stroke-width="1.3"/>
-      <path d="M2 9.5h16" stroke="#f0c774" stroke-width="1.3"/>
-      <rect x="8.3" y="8" width="3.4" height="3.8" rx="0.8" fill="#f7d786" stroke="#3c220c" stroke-width="0.7"/>
-      <path d="M3.5 6C4.2 3.8 6.8 3 10 3s5.8.8 6.5 3" fill="#a8682c" stroke="#f0c774" stroke-width="1.2"/>
-    </svg>
-  `;
-}
-
-function renderMaidenLootSvg() {
-  return `
-    <svg class="pm-loot-svg" viewBox="0 0 20 20" aria-hidden="true">
-      <circle cx="10" cy="6.6" r="3.1" fill="#f5dfb6" stroke="#e4b764" stroke-width="1.1"/>
-      <path d="M4.5 16.8c.7-3.4 2.8-5.1 5.5-5.1s4.8 1.7 5.5 5.1z" fill="#d9a86c" stroke="#f5dfb6" stroke-width="1.1"/>
-      <path d="M6.8 5.2c.6-2 2-2.8 3.2-2.8s2.6.8 3.2 2.8" fill="none" stroke="#f6d58b" stroke-width="1.2" stroke-linecap="round"/>
-    </svg>
+    <div class="pm-loot-medallion pm-loot-${type}" title="${esc(label)}">
+      <div class="pm-loot-frame">
+        <img class="pm-loot-img" src="${esc(src)}" alt="" draggable="false" />
+      </div>
+      <span class="pm-loot-count">×${count}</span>
+    </div>
   `;
 }
 
@@ -490,10 +493,10 @@ export function renderGameCard(card, kind, opts = {}) {
     } else {
       const lootItems = [];
       if (card.treasures > 0) {
-        lootItems.push(`<div class="pm-loot-medallion" title="${card.treasures} Treasure">${renderChestSvg()}<span>×${card.treasures}</span></div>`);
+        lootItems.push(renderLootMedallion('treasure', card.treasures));
       }
       if (card.maidens > 0) {
-        lootItems.push(`<div class="pm-loot-medallion" title="${card.maidens} Maiden">${renderMaidenLootSvg()}<span>×${card.maidens}</span></div>`);
+        lootItems.push(renderLootMedallion('maiden', card.maidens));
       }
       leftCrests = lootItems.length
         ? `<div class="pm-loot-stack">${lootItems.join('')}</div>`
