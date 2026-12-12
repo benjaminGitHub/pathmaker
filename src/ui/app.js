@@ -22,6 +22,7 @@ import {
 } from '../net/multiplayer.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
+import { renderGameCard, formatCardRulesHtml, cleanArtUrl } from './cardRenderer.js';
 
 const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const initialJoinCode = (urlParams.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -133,7 +134,7 @@ function esc(str) {
 
 function getCardImage(card, kind) {
   if (!card || card.hidden) return artUrl(BACKS[kind] || BACKS.path);
-  if (card.img) return artUrl(card.img);
+  if (card.img) return cleanArtUrl(card.img);
   return artUrl(BACKS[kind] || BACKS.path);
 }
 
@@ -1321,15 +1322,8 @@ function createDragGhost(card) {
   const ghost = document.createElement('div');
   ghost.className = 'path-drag-ghost';
   ghost.innerHTML = `
-    <div class="hand-card-thumb">
-      <img src="${esc(getCardImage(card, card.cardType))}" draggable="false" style="${card.artFilter ? `filter:${card.artFilter}` : ''}" alt="${esc(card.name)}" />
-      <div class="slot-top-badge">
-        ${
-          card.cardType === 'enemy'
-            ? `<span class="stat-pill hp">♥${card.hp}</span><span class="stat-pill ${card.isBoss ? 'boss' : 'danger'}">${card.isBoss ? 'BOSS' : `✕${card.danger}`}</span>`
-            : `<span class="stat-pill">EVENT</span>`
-        }
-      </div>
+    <div class="hand-card-thumb has-live-card">
+      ${renderGameCard(card, card.cardType, { mode: 'compact' })}
     </div>
     <div class="hand-card-body">
       <div class="hand-card-title">${esc(card.name)}</div>
@@ -1808,20 +1802,12 @@ function renderPathTrack(pathKey) {
               <div class="path-slot ${isCurrentStep ? 'current-step' : ''} ${isResolved ? 'resolved-step' : ''}">
                 ${
                   canSee
-                    ? `
-                      <img class="slot-card-img" src="${esc(getCardImage(card, card.cardType))}" style="${card.artFilter ? `filter:${card.artFilter}` : ''}"
-                           alt="${esc(card.name)}" data-action="inspect-board-card" data-path="${pathKey}" data-slot="${idx}" />
-                      <div class="slot-top-badge">
-                        ${
-                          card.cardType === 'enemy'
-                            ? `<span class="stat-pill hp">♥${card.hp}</span><span class="stat-pill ${card.isBoss ? 'boss' : 'danger'}">${card.isBoss ? 'BOSS' : `✕${card.danger}`}</span>`
-                            : `<span class="stat-pill">EVENT</span>`
-                        }
-                      </div>
-                      ${isGodPeek ? `<div class="god-peek-ribbon">GODMODE PEEK</div>` : ''}
-                      ${isSelfPeek ? `<div class="god-peek-ribbon" style="background:rgba(44,95,158,0.88);color:#eef6ff">YOUR FACE-DOWN</div>` : ''}
-                      <div class="slot-card-overlay is-face-up-card">${esc(card.name)}</div>
-                    `
+                    ? renderGameCard(card, card.cardType, {
+                        mode: 'full',
+                        attrs: `data-action="inspect-board-card" data-path="${pathKey}" data-slot="${idx}" title="Click to inspect ${esc(card.name)}"`,
+                        ribbonText: isGodPeek ? 'GODMODE PEEK' : isSelfPeek ? 'YOUR FACE-DOWN' : '',
+                        ribbonTone: isGodPeek ? 'god' : 'self',
+                      })
                     : `
                       <img class="slot-card-img" src="${artUrl(BACKS.path)}" alt="Face-down Path card" />
                       <div class="slot-card-overlay">Face-Down (${esc(s.players[slot.placedBy].name)})</div>
@@ -1855,9 +1841,12 @@ function renderSideZones() {
                 const borderCol = m.isWitch ? '#d95353' : m.faceUpInCamp ? '#6cc291' : 'var(--amber-god)';
                 return `
                   <div class="camp-slot" style="border-style:solid;border-color:${borderCol}">
-                    <img class="slot-card-img" src="${artUrl(m.img)}" alt="${esc(m.name)}" data-action="inspect-camp" data-index="${i}" />
-                    ${!m.faceUpInCamp && isGodmodeOn() ? `<div class="god-peek-ribbon">GOD PEEK</div>` : ''}
-                    <div class="slot-card-overlay">${m.isWitch ? '⚠ WITCH' : esc(m.name)}</div>
+                    ${renderGameCard(m, 'maiden', {
+                      mode: 'mini',
+                      attrs: `data-action="inspect-camp" data-index="${i}" title="Inspect ${esc(m.name)}"`,
+                      ribbonText: !m.faceUpInCamp && isGodmodeOn() ? 'GOD PEEK' : '',
+                      ribbonTone: 'god',
+                    })}
                   </div>
                 `;
               }
@@ -1885,8 +1874,10 @@ function renderSideZones() {
               if (!b) return `<div class="boss-slot">${i + 1}</div>`;
               return `
                 <div class="boss-slot" style="border-style:solid;border-color:var(--crimson)">
-                  <img class="slot-card-img" src="${artUrl(b.img)}" alt="${esc(b.name)}" data-action="inspect-boss" data-index="${i}" />
-                  <div class="slot-card-overlay">${esc(b.name)}</div>
+                  ${renderGameCard(b, 'enemy', {
+                    mode: 'mini',
+                    attrs: `data-action="inspect-boss" data-index="${i}" title="Inspect ${esc(b.name)}"`,
+                  })}
                 </div>
               `;
             })
@@ -1918,13 +1909,14 @@ function renderBattleArena() {
   return `
     <div class="battle-arena">
       <div class="enemy-stage">
-        <div class="enemy-card-frame" data-action="inspect-battle-enemy" title="Click to inspect full Enemy rules">
-          <img src="${artUrl(enemy.img)}" alt="${esc(enemy.name)}" />
-          <div class="slot-top-badge">
-            <span class="stat-pill hp">♥ ${shownEnemyHp}/${b.enemyMaxHp}</span>
-            <span class="stat-pill ${enemy.isBoss ? 'boss' : 'danger'}">${enemy.isBoss ? 'BOSS · ' : ''}✕${b.danger}</span>
-          </div>
-          <div class="slot-card-overlay">${esc(enemy.name)}</div>
+        <div class="enemy-card-frame has-live-card" data-action="inspect-battle-enemy" title="Click to inspect full Enemy rules">
+          ${renderGameCard(enemy, 'enemy', {
+            mode: 'full',
+            liveHp: shownEnemyHp,
+            maxHp: b.enemyMaxHp,
+            liveDanger: b.danger,
+            activeAlignmentMode: b.alignmentMode,
+          })}
         </div>
         <div class="enemy-hp-bar-wrap">
           <div class="enemy-hp-fill" style="width:${hpPct}%"></div>
@@ -2177,15 +2169,8 @@ function renderPlayerDock() {
                       return `
                         <div class="hand-card ${isMyPlacement ? 'draggable-path-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isMobileSelected ? 'selected' : ''}"
                              ${isMyPlacement ? `data-drag-path-uid="${esc(c.uid)}"` : ''}>
-                          <div class="hand-card-thumb" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">
-                            <img src="${esc(getCardImage(c, c.cardType))}" draggable="false" style="${c.artFilter ? `filter:${c.artFilter}` : ''}" alt="${esc(c.name)}" />
-                            <div class="slot-top-badge">
-                              ${
-                                c.cardType === 'enemy'
-                                  ? `<span class="stat-pill hp">♥${c.hp}</span><span class="stat-pill ${c.isBoss ? 'boss' : 'danger'}">${c.isBoss ? 'BOSS' : `✕${c.danger}`}</span>`
-                                  : `<span class="stat-pill">EVENT</span>`
-                              }
-                            </div>
+                          <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">
+                            ${renderGameCard(c, c.cardType, { mode: 'compact' })}
                           </div>
                           <div class="hand-card-body">
                             <div class="hand-card-title" title="${esc(c.name)}">${esc(c.name)}</div>
@@ -2218,9 +2203,8 @@ function renderPlayerDock() {
                         s.status === 'playing' && m.canPlay && (m.id === 'selfless_heroine' ? isBattle : true);
                       return `
                         <div class="hand-card ${m.isWitch ? 'witch-card' : ''}">
-                          <div class="hand-card-thumb" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}">
-                            <img src="${artUrl(m.img)}" alt="${esc(m.name)}" />
-                            ${m.isWitch ? `<div class="slot-top-badge"><span class="stat-pill boss">WITCH</span></div>` : ''}
+                          <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}">
+                            ${renderGameCard(m, 'maiden', { mode: 'compact' })}
                           </div>
                           <div class="hand-card-body">
                             <div class="hand-card-title" title="${esc(m.name)}">${esc(m.name)}</div>
@@ -2259,9 +2243,8 @@ function renderPlayerDock() {
                           (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb', 'muleta'].includes(t.id)));
                       return `
                         <div class="hand-card">
-                          <div class="hand-card-thumb" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}">
-                            <img src="${artUrl(t.img)}" style="${t.artFilter ? `filter:${t.artFilter}` : ''}" alt="${esc(t.name)}" />
-                            <div class="slot-top-badge"><span class="stat-pill">${t.type === 'Equipment' ? 'EQUIP' : 'ITEM'}</span></div>
+                          <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}">
+                            ${renderGameCard(t, 'treasure', { mode: 'compact' })}
                           </div>
                           <div class="hand-card-body">
                             <div class="hand-card-title" title="${esc(t.name)}">${esc(t.name)}</div>
@@ -2324,7 +2307,7 @@ function renderBgPickerGrid() {
       ${BACKGROUNDS.map(
         bg => `
         <button class="bg-option ${ui.setupBgId === bg.id ? 'selected' : ''}" data-action="pick-setup-bg" data-id="${bg.id}">
-          <img src="${artUrl(bg.img)}" alt="${esc(bg.name)}" />
+          <div class="bg-option-card">${renderGameCard(bg, 'background', { mode: 'mini' })}</div>
           <div>
             <h4>${esc(bg.name)}</h4>
             <p>${esc(bg.ability)}</p>
@@ -2533,7 +2516,9 @@ function renderModals() {
           </div>
           <div class="modal-body">
             <div class="prompt-layout">
-              <img class="prompt-card-art" src="${esc(getCardImage(pr.card, pr.card?.cardType))}" style="${pr.card?.artFilter ? `filter:${pr.card.artFilter}` : ''}" alt="" />
+              <div class="prompt-card-live">
+                ${renderGameCard(pr.card, pr.card?.cardType, { mode: 'full' })}
+              </div>
               <div>
                 <p style="color:var(--text-muted);margin-bottom:10px">${esc(pr.subtitle)}</p>
                 <div class="prompt-options">
@@ -2723,14 +2708,16 @@ function renderModals() {
 
     return `
       <div class="modal-backdrop" data-action="close-inspector">
-        <div class="modal-card" style="max-width:640px">
+        <div class="modal-card" style="max-width:680px">
           <div class="modal-header">
             <h2>${esc(card.name)}</h2>
             <button class="btn btn-sm" data-action="close-inspector">Close ✕</button>
           </div>
           <div class="modal-body">
             <div class="inspector-grid">
-              <img class="inspector-art" src="${esc(getCardImage(card, kind))}" style="${card.artFilter ? `filter:${card.artFilter}` : ''}" alt="${esc(card.name)}" />
+              <div class="inspector-card-live">
+                ${renderGameCard(card, kind, { mode: 'full' })}
+              </div>
               <div>
                 <div style="font-size:11px;color:var(--brass);margin-bottom:8px;font-weight:600">
                   Authoritative Rules (Master Spreadsheet)
@@ -2740,7 +2727,7 @@ function renderModals() {
                     ([label, val]) => `
                     <div class="rule-block">
                       <div class="rule-block-label">${esc(label)}</div>
-                      <div>${esc(val)}</div>
+                      <div class="pm-band-dark" style="background:transparent;border:none;padding:0;color:var(--text-main)">${formatCardRulesHtml(val)}</div>
                     </div>
                   `
                   )
@@ -2757,7 +2744,7 @@ function renderModals() {
   if (ui.activeModal === 'codex') {
     return `
       <div class="modal-backdrop" data-action="close-modal">
-        <div class="modal-card" style="max-width:900px">
+        <div class="modal-card" style="max-width:940px">
           <div class="modal-header">
             <h2>Class Codex (12 Unique Double-Sided Cards)</h2>
             <button class="btn btn-sm" data-action="close-modal">Close ✕</button>
@@ -2773,10 +2760,8 @@ function renderModals() {
                       .map(
                         face => `
                         <div class="codex-face" data-action="inspect-class-id" data-id="${face.id}">
-                          <img src="${artUrl(face.img)}" style="${face.artFilter ? `filter:${face.artFilter}` : ''}" alt="${esc(face.name)}" />
+                          <div class="codex-face-card">${renderGameCard(face, 'class', { mode: 'full' })}</div>
                           <strong>${categoryIcon(face.category)} ${esc(face.name)} ${owner && owner.classId === face.id ? `<span class="tag tag-leader">${esc(owner.name)}</span>` : ''}</strong>
-                          <p>${esc(face.effect1)} ${esc(face.effect2)}</p>
-                          ${face.condition ? `<p style="color:var(--brass)">Flip: ${esc(face.condition)}</p>` : ''}
                         </div>
                       `
                       )

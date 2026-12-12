@@ -2758,4 +2758,983 @@ body.is-dragging-path-card * {
   }
 }
 
+/* ================================================================
+   LIVE DATA-DRIVEN GRIMOIRE-TAROT CARD SYSTEM (.pm-card)
+   Direction A (Dark Illuminated Grimoire) + Direction C (Ornate Tarot)
+   ================================================================ */
+
+.pm-card {
+  --pm-accent: #cfa552;
+  --pm-accent-soft: rgba(207, 165, 82, 0.35);
+  --pm-header-bg: linear-gradient(180deg, rgba(22, 16, 12, 0.96) 0%, rgba(15, 11, 8, 0.9) 100%);
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 5 / 7;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #120e0b;
+  border: 1.5px solid var(--pm-accent);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 232, 178, 0.22),
+    0 6px 18px rgba(0, 0, 0, 0.65);
+  container-type: inline-size;
+  user-select: none;
+  -webkit-user-select: none;
+  display: block;
+  text-align: left;
+  color: #f4ead6;
+}
+
+/* Deck Accent Themes */
+.pm-card.pm-deck-enemy {
+  --pm-accent: #c44a42;
+  --pm-accent-soft: rgba(196, 74, 66, 0.45);
+  --pm-header-bg: linear-gradient(180deg, rgba(38, 13, 12, 0.96) 0%, rgba(19, 9, 9, 0.9) 100%);
+}
+
+.pm-card.pm-deck-boss {
+  --pm-accent: #f0be58;
+  --pm-accent-soft: rgba(240, 190, 88, 0.55);
+  --pm-header-bg: linear-gradient(180deg, rgba(58, 12, 14, 0.98) 0%, rgba(26, 8, 10, 0.92) 100%);
+  border-width: 2px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 224, 138, 0.45),
+    0 0 16px rgba(214, 60, 52, 0.35),
+    0 8px 20px rgba(0, 0, 0, 0.72);
+}
+
+.pm-card.pm-deck-event {
+  --pm-accent: #3d9a6d;
+  --pm-accent-soft: rgba(61, 154, 109, 0.4);
+  --pm-header-bg: linear-gradient(180deg, rgba(13, 33, 24, 0.96) 0%, rgba(9, 20, 16, 0.9) 100%);
+}
+
+.pm-card.pm-deck-maiden {
+  --pm-accent: #e0bd75;
+  --pm-accent-soft: rgba(224, 189, 117, 0.42);
+  --pm-header-bg: linear-gradient(180deg, rgba(38, 28, 18, 0.95) 0%, rgba(22, 16, 12, 0.9) 100%);
+}
+
+.pm-card.pm-deck-witch {
+  --pm-accent: #c9466a;
+  --pm-accent-soft: rgba(201, 70, 106, 0.52);
+  --pm-header-bg: linear-gradient(180deg, rgba(48, 12, 26, 0.97) 0%, rgba(24, 8, 16, 0.92) 100%);
+}
+
+.pm-card.pm-deck-class {
+  --pm-accent: #cfa552;
+  --pm-accent-soft: rgba(207, 165, 82, 0.4);
+  --pm-header-bg: linear-gradient(180deg, rgba(22, 20, 26, 0.96) 0%, rgba(14, 12, 17, 0.9) 100%);
+}
+
+.pm-card.pm-deck-treasure {
+  --pm-accent: #d9943e;
+  --pm-accent-soft: rgba(217, 148, 62, 0.42);
+  --pm-header-bg: linear-gradient(180deg, rgba(38, 24, 12, 0.96) 0%, rgba(22, 15, 9, 0.9) 100%);
+}
+
+.pm-card.pm-deck-background {
+  --pm-accent: #4c86c9;
+  --pm-accent-soft: rgba(76, 134, 201, 0.44);
+  --pm-header-bg: linear-gradient(180deg, rgba(14, 25, 42, 0.96) 0%, rgba(10, 16, 28, 0.9) 100%);
+}
+
+.pm-card.is-used {
+  filter: grayscale(0.75) brightness(0.76);
+}
+
+.pm-card.pm-card-back .pm-back-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Artwork Stage */
+.pm-art-stage {
+  position: absolute;
+  top: 10.5%;
+  left: 0;
+  right: 0;
+  height: 59%;
+  overflow: hidden;
+  background: #0d0a08;
+}
+
+.pm-card.pm-mode-compact .pm-art-stage,
+.pm-card.pm-mode-mini .pm-art-stage {
+  top: 0;
+  height: 100%;
+}
+
+.pm-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+
+.pm-art-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(12, 9, 7, 0.42) 0%, rgba(12, 9, 7, 0) 18%, rgba(12, 9, 7, 0) 68%, rgba(14, 10, 8, 0.92) 100%),
+    radial-gradient(ellipse at center 42%, transparent 56%, rgba(10, 7, 5, 0.42) 100%);
+  pointer-events: none;
+}
+
+.pm-card.pm-mode-compact .pm-art-vignette {
+  background:
+    linear-gradient(180deg, rgba(12, 9, 7, 0.58) 0%, rgba(12, 9, 7, 0.04) 28%, rgba(12, 9, 7, 0.05) 66%, rgba(12, 9, 7, 0.88) 100%);
+}
+
+/* Ornate Tarot Inner Filigree Hairline + Corner Ticks */
+.pm-frame-filigree {
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(235, 198, 122, 0.36);
+  border-radius: 5px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.pm-card.pm-deck-boss .pm-frame-filigree {
+  border-color: rgba(246, 206, 110, 0.62);
+}
+
+.pm-corner {
+  position: absolute;
+  width: 7cqw;
+  height: 7cqw;
+  min-width: 6px;
+  min-height: 6px;
+  max-width: 16px;
+  max-height: 16px;
+  border-color: rgba(243, 211, 138, 0.78);
+  border-style: solid;
+  border-width: 0;
+}
+
+.pm-corner.tl { top: -1px; left: -1px; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 4px; }
+.pm-corner.tr { top: -1px; right: -1px; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 4px; }
+.pm-corner.bl { bottom: -1px; left: -1px; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 4px; }
+.pm-corner.br { bottom: -1px; right: -1px; border-bottom-width: 1.5px; border-right-width: 1.5px; border-bottom-right-radius: 4px; }
+
+/* Smoked-Obsidian Top Header Plaque (Direction A) */
+.pm-header-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12.2%;
+  min-height: 16px;
+  background: var(--pm-header-bg);
+  border-bottom: 1px solid rgba(235, 198, 122, 0.52);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5cqw;
+  z-index: 5;
+}
+
+.pm-card.pm-mode-compact .pm-header-bar {
+  height: 17%;
+  padding: 0 4cqw;
+}
+
+.pm-title {
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(7.5px, 7.2cqw, 17px);
+  line-height: 1.08;
+  letter-spacing: 0.03em;
+  color: #f9eccb;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.pm-title.is-long {
+  font-size: clamp(7px, 6.2cqw, 14.5px);
+}
+
+.pm-title.is-xlong {
+  font-size: clamp(6.5px, 5.2cqw, 12.5px);
+  letter-spacing: 0.01em;
+}
+
+/* Floating Metallic Tarot Corner Crests (Direction C) */
+.pm-crest-col {
+  position: absolute;
+  top: 14.2%;
+  display: flex;
+  flex-direction: column;
+  gap: 2.4cqw;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.pm-card.pm-mode-compact .pm-crest-col {
+  top: 19.5%;
+}
+
+.pm-crest-left {
+  left: 3.6%;
+  align-items: flex-start;
+}
+
+.pm-crest-right {
+  right: 3.6%;
+  align-items: flex-end;
+}
+
+.pm-stat-stack,
+.pm-loot-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2.2cqw;
+}
+
+/* Metallic Crest (HP Gem + Red Danger Die + Class/Equip Dice) */
+.pm-crest {
+  position: relative;
+  width: clamp(18px, 16.2cqw, 38px);
+  height: clamp(18px, 16.2cqw, 38px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+}
+
+.pm-card.pm-mode-compact .pm-crest {
+  width: clamp(19px, 20cqw, 32px);
+  height: clamp(19px, 20cqw, 32px);
+}
+
+.pm-crest-svg,
+.pm-die-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pm-crest-hp .pm-crest-num {
+  position: absolute;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(8.5px, 7.6cqw, 17px);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(40, 4, 4, 0.95);
+  transform: translateY(-0.5px);
+  line-height: 1;
+}
+
+.pm-crest-hp.is-hurt {
+  animation: pmHeartPulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes pmHeartPulse {
+  from { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85)); }
+  to { filter: drop-shadow(0 0 8px rgba(255, 86, 86, 0.9)); }
+}
+
+.pm-crest-badge {
+  position: absolute;
+  right: -2.2cqw;
+  bottom: -2cqw;
+  padding: 0.6cqw 2.4cqw;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #241812 0%, #0f0a08 100%);
+  border: 1px solid #f2ca74;
+  color: #fff3d2;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(7.5px, 6.2cqw, 13px);
+  line-height: 1.05;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.pm-crest-danger .pm-crest-badge {
+  background: linear-gradient(180deg, #5c1212 0%, #2a0707 100%);
+  border-color: #f7c37c;
+  color: #fff4df;
+}
+
+/* Loot Medallions (Treasure Chest + Maiden Silhouette) */
+.pm-loot-medallion {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.8cqw;
+  padding: 1.5cqw 3.2cqw 1.5cqw 2cqw;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(28, 21, 16, 0.94) 0%, rgba(14, 10, 8, 0.94) 100%);
+  border: 1px solid rgba(233, 194, 114, 0.72);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72);
+}
+
+.pm-loot-svg {
+  width: clamp(11px, 9.2cqw, 20px);
+  height: clamp(11px, 9.2cqw, 20px);
+  flex-shrink: 0;
+}
+
+.pm-loot-medallion span {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(7.5px, 6.2cqw, 13px);
+  color: #fae6bc;
+  line-height: 1;
+}
+
+/* Deck Type Seals */
+.pm-seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.2cqw;
+  padding: 1.6cqw 3.4cqw;
+  border-radius: 999px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(6.5px, 5cqw, 11px);
+  letter-spacing: 0.06em;
+  line-height: 1;
+  border: 1px solid rgba(238, 203, 128, 0.72);
+  background: rgba(18, 13, 10, 0.92);
+  color: #f7e6c0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+}
+
+.pm-seal-boss {
+  background: linear-gradient(180deg, #981d1d 0%, #550d0d 100%);
+  border-color: #f8d47a;
+  color: #fff5d6;
+}
+
+.pm-seal-event {
+  background: linear-gradient(180deg, #1b4d36 0%, #102e20 100%);
+  border-color: #79d4a6;
+  color: #defcec;
+}
+
+.pm-seal-maiden {
+  background: linear-gradient(180deg, #4b3822 0%, #2b1e12 100%);
+  border-color: #f0cf88;
+  color: #fdf0d2;
+}
+
+.pm-seal-witch {
+  background: linear-gradient(180deg, #7d1a3b 0%, #440b1f 100%);
+  border-color: #f78ca9;
+  color: #ffe2ea;
+}
+
+.pm-seal-equip {
+  background: linear-gradient(180deg, #5b3a17 0%, #34200c 100%);
+  border-color: #f0bd6a;
+  color: #fff0d0;
+}
+
+.pm-seal-item {
+  background: linear-gradient(180deg, #2b3c4d 0%, #17222d 100%);
+  border-color: #9ec8ed;
+  color: #e4f2ff;
+}
+
+.pm-seal-darklock {
+  background: linear-gradient(180deg, #3e1431 0%, #220a1b 100%);
+  border-color: #d984c7;
+  color: #fae0f5;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+.pm-seal-bg {
+  background: linear-gradient(180deg, #1b385e 0%, #102138 100%);
+  border-color: #8cc0f4;
+  color: #e2f0ff;
+}
+
+.pm-align-duo {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5cqw;
+  padding: 1.4cqw 2.4cqw;
+  border-radius: 999px;
+  background: rgba(16, 12, 10, 0.9);
+  border: 1px solid rgba(232, 194, 114, 0.65);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72);
+}
+
+.pm-align-duo .pm-align-svg {
+  width: clamp(10px, 8cqw, 16px);
+  height: clamp(10px, 8cqw, 16px);
+}
+
+/* Class Category Medallion */
+.pm-cat-medallion {
+  width: clamp(18px, 14cqw, 30px);
+  height: clamp(18px, 14cqw, 30px);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(9.5px, 7.6cqw, 16px);
+  background: radial-gradient(circle at 35% 30%, #3d3124 0%, #17120e 100%);
+  border: 1.5px solid #e7c272;
+  color: #f8de99;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+.pm-cat-medallion.cat-star { border-color: #f4d378; color: #ffe799; }
+.pm-cat-medallion.cat-crescent { border-color: #cf82e6; color: #ebb6fa; }
+.pm-cat-medallion.cat-shield { border-color: #77d19f; color: #adf0c9; }
+.pm-cat-medallion.cat-wand { border-color: #7bb6f2; color: #badcff; }
+.pm-cat-medallion.cat-none { border-color: #c8bfb2; color: #ece5d8; }
+
+/* Status Ribbons (Godmode Peek / Your Face-Down) */
+.pm-status-ribbon {
+  position: absolute;
+  top: 44%;
+  left: 0;
+  right: 0;
+  transform: translateY(-50%);
+  text-align: center;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: clamp(7.5px, 5.4cqw, 10.5px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 1.6cqw 2cqw;
+  z-index: 8;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+.pm-status-ribbon.tone-god {
+  background: rgba(217, 155, 38, 0.92);
+  color: #161005;
+}
+
+.pm-status-ribbon.tone-self {
+  background: rgba(44, 95, 158, 0.92);
+  color: #eef6ff;
+}
+
+/* ================================================================
+   DIRECTION C SIGNATURE: TAPERED PARCHMENT SCROLL BANNER
+   ================================================================ */
+
+.pm-scroll-wrap {
+  position: absolute;
+  left: 3.4%;
+  right: 3.4%;
+  bottom: 2.8%;
+  max-height: 44%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  z-index: 7;
+  filter: drop-shadow(0 -3px 8px rgba(0, 0, 0, 0.72)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+}
+
+/* Ornate brass finial bars crowning top & bottom of parchment scroll */
+.pm-scroll-cap {
+  height: 3px;
+  margin: 0 6%;
+  background: linear-gradient(90deg, transparent 0%, #a57a33 14%, #f2cf7e 50%, #a57a33 86%, transparent 100%);
+  position: relative;
+  z-index: 2;
+}
+
+.pm-scroll-cap-top {
+  margin-bottom: -1.5px;
+}
+
+.pm-scroll-cap-bot {
+  margin-top: -1.5px;
+}
+
+/* Tapered parchment ribbon body */
+.pm-scroll-body {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 250, 236, 0.65) 0%, transparent 72%),
+    linear-gradient(180deg, #f5e9cf 0%, #e7d3aa 54%, #d9be8b 100%);
+  border: 1.25px solid #9e7430;
+  border-radius: 6px / 11px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 246, 224, 0.55),
+    inset 0 0 12px rgba(112, 74, 24, 0.24);
+  padding: 3.4cqw 4.6cqw;
+  color: #1f140b;
+  overflow: hidden;
+}
+
+/* Subtle tapered ribbon notches on left & right */
+.pm-scroll-body::before,
+.pm-scroll-body::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 3.2cqw;
+  height: 56%;
+  transform: translateY(-50%);
+  border: 1px solid rgba(138, 97, 36, 0.42);
+  pointer-events: none;
+}
+
+.pm-scroll-body::before {
+  left: -1.8cqw;
+  border-radius: 0 999px 999px 0;
+  background: rgba(94, 62, 22, 0.14);
+}
+
+.pm-scroll-body::after {
+  right: -1.8cqw;
+  border-radius: 999px 0 0 999px;
+  background: rgba(94, 62, 22, 0.14);
+}
+
+.pm-scroll-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 2cqw;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-size: clamp(7.5px, 5.1cqw, 12px);
+  line-height: 1.26;
+  color: #1e130a;
+}
+
+.pm-scroll-wrap.is-med .pm-scroll-rules {
+  font-size: clamp(7px, 4.65cqw, 11px);
+  line-height: 1.22;
+}
+
+.pm-scroll-wrap.is-dense .pm-scroll-rules {
+  font-size: clamp(6.5px, 4.15cqw, 10px);
+  line-height: 1.18;
+  gap: 1.4cqw;
+}
+
+.pm-rule-line {
+  font-weight: 500;
+}
+
+.pm-rule-line strong {
+  font-weight: 700;
+  color: #140c05;
+}
+
+.pm-rule-line.pm-rule-center {
+  text-align: center;
+}
+
+.pm-rule-line.pm-rule-divider {
+  padding-top: 1.8cqw;
+  border-top: 1px solid rgba(122, 85, 34, 0.3);
+}
+
+.pm-rule-line.is-boss-rule {
+  color: #3a0d0d;
+  font-weight: 600;
+}
+
+/* Light (☀) / Dark (☾) / Flip / Companion Inlaid Bands inside Parchment Scroll */
+.pm-band {
+  display: flex;
+  align-items: flex-start;
+  gap: 2.2cqw;
+  padding: 1.8cqw 2.8cqw;
+  border-radius: 4px;
+  line-height: 1.22;
+}
+
+.pm-band-ico {
+  width: clamp(10px, 7cqw, 15px);
+  height: clamp(10px, 7cqw, 15px);
+  flex-shrink: 0;
+  margin-top: 0.4cqw;
+}
+
+.pm-band-ico .pm-align-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pm-band-tag {
+  font-weight: 800;
+  flex-shrink: 0;
+  line-height: 1.15;
+}
+
+.pm-band-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pm-band-light {
+  background: linear-gradient(90deg, rgba(255, 249, 229, 0.94) 0%, rgba(247, 232, 187, 0.88) 100%);
+  border: 1px solid rgba(196, 147, 46, 0.58);
+  border-left: 2.5px solid #d59d29;
+  color: #241707;
+}
+
+.pm-band-light.is-active-align {
+  box-shadow: 0 0 0 1.5px #f5c84c, 0 0 10px rgba(245, 200, 76, 0.55);
+}
+
+.pm-band-dark {
+  background: linear-gradient(90deg, #3b1322 0%, #240b15 100%);
+  border: 1px solid rgba(207, 88, 120, 0.52);
+  border-left: 2.5px solid #d94b6e;
+  color: #faeaee;
+}
+
+.pm-band-dark strong {
+  color: #fff6f8;
+}
+
+.pm-band-dark.is-active-align {
+  box-shadow: 0 0 0 1.5px #f26c8e, 0 0 10px rgba(242, 108, 142, 0.55);
+}
+
+.pm-band-flip {
+  background: linear-gradient(90deg, #271d14 0%, #1a130d 100%);
+  border: 1px solid rgba(217, 174, 92, 0.55);
+  color: #f6dfaa;
+  font-weight: 500;
+}
+
+.pm-band-flip .pm-band-tag {
+  color: #f3c868;
+}
+
+.pm-band-flip strong {
+  color: #fff2cf;
+}
+
+.pm-band-companion {
+  background: linear-gradient(90deg, #2f2014 0%, #1e140c 100%);
+  border: 1px solid rgba(212, 162, 92, 0.52);
+  color: #f8e9cb;
+}
+
+.pm-band-companion .pm-band-tag {
+  color: #f08d8d;
+}
+
+.pm-band-companion strong {
+  color: #fff5df;
+}
+
+.pm-band-witch {
+  background: linear-gradient(90deg, #521322 0%, #310a14 100%);
+  border: 1px solid rgba(235, 92, 122, 0.62);
+  color: #ffdce4;
+}
+
+.pm-band-witch .pm-band-tag,
+.pm-band-witch strong {
+  color: #ff9cb2;
+}
+
+/* Inline 3D Die SVG Tokens inside Rules Text */
+.pm-inline-die-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+.pm-die-inline {
+  width: 1.12em;
+  height: 1.12em;
+  display: inline-block;
+  vertical-align: -0.18em;
+  flex-shrink: 0;
+}
+
+.pm-inline-die-token.die-red { color: #9c1d1d; }
+.pm-inline-die-token.die-blue { color: #194c8a; }
+.pm-inline-die-token.die-yellow { color: #8c5f08; }
+.pm-inline-die-token.die-green { color: #175c38; }
+.pm-inline-die-token.die-purple { color: #5c2282; }
+.pm-inline-die-token.die-black { color: #1f1b1f; }
+
+/* Lighter inline die colors when placed inside Dark / Flip / Companion bands */
+.pm-band-dark .pm-inline-die-token.die-red,
+.pm-band-flip .pm-inline-die-token.die-red,
+.pm-band-companion .pm-inline-die-token.die-red { color: #ff9c9c; }
+.pm-band-dark .pm-inline-die-token.die-blue,
+.pm-band-flip .pm-inline-die-token.die-blue,
+.pm-band-companion .pm-inline-die-token.die-blue { color: #9bcaff; }
+.pm-band-dark .pm-inline-die-token.die-yellow,
+.pm-band-flip .pm-inline-die-token.die-yellow,
+.pm-band-companion .pm-inline-die-token.die-yellow { color: #ffe082; }
+.pm-band-dark .pm-inline-die-token.die-green,
+.pm-band-flip .pm-inline-die-token.die-green,
+.pm-band-companion .pm-inline-die-token.die-green { color: #92ebb8; }
+.pm-band-dark .pm-inline-die-token.die-purple,
+.pm-band-flip .pm-inline-die-token.die-purple,
+.pm-band-companion .pm-inline-die-token.die-purple { color: #dfb2ff; }
+.pm-band-dark .pm-inline-die-token.die-black,
+.pm-band-flip .pm-inline-die-token.die-black,
+.pm-band-companion .pm-inline-die-token.die-black { color: #ede5d8; }
+
+/* Compact Fallback Line inside Scroll Banner (shown only when container is very narrow) */
+.pm-scroll-compact-line {
+  display: none;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: clamp(7.5px, 7.6cqw, 10.5px);
+  font-weight: 700;
+  color: #21150b;
+  text-align: center;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container (max-width: 118px), (max-height: 175px) {
+  .pm-card.pm-mode-full .pm-scroll-rules {
+    display: none;
+  }
+  .pm-card.pm-mode-full .pm-scroll-compact-line {
+    display: block;
+    font-size: clamp(8.5px, 6.2cqw, 11px);
+  }
+  .pm-card.pm-mode-full .pm-scroll-body {
+    padding: 3px 8px;
+  }
+  .pm-card.pm-mode-full .pm-art-stage {
+    top: 0;
+    height: 100%;
+  }
+  .pm-card.pm-mode-full .pm-header-bar {
+    height: 20px;
+  }
+  .pm-card.pm-mode-full .pm-title {
+    font-size: clamp(8.5px, 6.6cqw, 12px);
+  }
+  .pm-card.pm-mode-full .pm-crest-col {
+    top: 23px;
+  }
+  .pm-card.pm-mode-full .pm-stat-stack,
+  .pm-card.pm-mode-full .pm-loot-stack {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
+  .pm-card.pm-mode-full .pm-crest {
+    width: 22px;
+    height: 22px;
+  }
+  .pm-card.pm-mode-full .pm-crest-hp .pm-crest-num {
+    font-size: 9.5px;
+  }
+  .pm-card.pm-mode-full .pm-crest-badge {
+    font-size: 8px;
+    padding: 1px 3.5px;
+    right: -3px;
+    bottom: -3px;
+  }
+}
+
+/* Compact Mode Tapered Parchment Ribbon (for Hand Thumbnails & Mini Slots) */
+.pm-compact-ribbon {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 4%;
+  padding: 2.8cqw 5cqw;
+  border-radius: 4px / 8px;
+  background: linear-gradient(180deg, #f3e6cb 0%, #dfc492 100%);
+  border: 1px solid #9c722e;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(255, 246, 224, 0.5);
+  z-index: 7;
+}
+
+.pm-compact-ribbon-text {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: clamp(7.5px, 8.2cqw, 10.5px);
+  font-weight: 700;
+  color: #22160c;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.15;
+}
+
+/* Mini Mode (Background Picker, Camp & Boss tiny slots) */
+.pm-card.pm-mode-mini .pm-header-bar {
+  height: 16px;
+  padding: 0 4px;
+}
+
+.pm-card.pm-mode-mini .pm-title {
+  font-size: 7.5px;
+  letter-spacing: 0.01em;
+}
+
+.pm-card.pm-mode-mini .pm-crest-col {
+  top: 19px;
+}
+
+.pm-card.pm-mode-mini .pm-seal-bg {
+  display: none;
+}
+
+.pm-card.pm-mode-mini .pm-crest {
+  width: 18px;
+  height: 18px;
+}
+
+.pm-card.pm-mode-mini .pm-crest-badge {
+  font-size: 7.5px;
+  padding: 0.5px 3px;
+  right: -2px;
+  bottom: -2px;
+}
+
+.bg-option-card .pm-card.pm-mode-mini .pm-header-bar {
+  display: none;
+}
+
+.bg-option-card .pm-card.pm-mode-mini .pm-crest-col {
+  top: 5px;
+}
+
+/* ================================================================
+   HOST CONTAINER INTEGRATION OVERRIDES FOR LIVE .pm-card
+   ================================================================ */
+
+.path-slot > .pm-card {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  container-type: size;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.hand-card-thumb.has-live-card {
+  height: 108px;
+  background: #100c0a;
+}
+
+.hand-card-thumb.has-live-card > .pm-card {
+  aspect-ratio: auto;
+  height: 100%;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.path-drag-ghost .hand-card-thumb.has-live-card {
+  height: 108px;
+}
+
+.enemy-card-frame.has-live-card {
+  width: 196px;
+  border: none;
+  background: transparent;
+  overflow: visible;
+}
+
+.enemy-card-frame.has-live-card > .pm-card {
+  width: 100%;
+  height: auto;
+}
+
+.battle-arena {
+  grid-template-columns: 228px 1fr;
+}
+
+.prompt-card-live {
+  width: 210px;
+  flex-shrink: 0;
+}
+
+.prompt-layout {
+  grid-template-columns: 210px 1fr;
+}
+
+.inspector-card-live {
+  width: 268px;
+  flex-shrink: 0;
+}
+
+.inspector-grid {
+  grid-template-columns: 268px 1fr;
+}
+
+.codex-face-card {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+}
+
+.camp-slot > .pm-card,
+.boss-slot > .pm-card {
+  aspect-ratio: auto;
+  height: 100%;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.bg-option-card {
+  width: 60px;
+  height: 84px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .battle-arena {
+    grid-template-columns: 1fr;
+  }
+
+  .enemy-stage {
+    grid-template-columns: 132px 1fr;
+  }
+
+  .enemy-card-frame.has-live-card {
+    width: 132px;
+  }
+}
+
+@media (max-width: 640px) {
+  .prompt-layout,
+  .inspector-grid {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .prompt-card-live {
+    width: 205px;
+  }
+
+  .inspector-card-live {
+    width: 236px;
+  }
+}
+
+@media (max-width: 480px) {
+  .enemy-stage {
+    grid-template-columns: 112px 1fr;
+  }
+
+  .enemy-card-frame.has-live-card {
+    width: 112px;
+  }
+}
+
+
 

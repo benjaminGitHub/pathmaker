@@ -1,0 +1,582 @@
+// Pathmaker — Live Data-Driven Grimoire-Tarot Card Renderer
+// Renders all 6 deck types directly from src/data/cards.js over clean borderless artwork.
+// Visual style: Direction A (Dark Illuminated Grimoire frame & brass/obsidian header)
+//             + Direction C (Ornate Tarot corner filigree, 3D colored dice crests, tapered parchment scroll banner).
+
+import { ART_BUNDLE } from '../data/artBundle.js';
+import { BACKS } from '../data/cards.js';
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Resolve clean borderless artwork path from a card's original img path.
+ * e.g. 'assets/enemies/goblin.webp' -> ART_BUNDLE['assets/art/enemies/goblin.webp']
+ */
+export function cleanArtUrl(path) {
+  if (!path) return ART_BUNDLE[BACKS.path] || BACKS.path;
+  if (path.startsWith('assets/') && !path.startsWith('assets/art/') && !path.startsWith('assets/backs/') && !path.startsWith('assets/players/') && !path.startsWith('assets/icons/')) {
+    const cleanPath = 'assets/art/' + path.slice('assets/'.length);
+    if (ART_BUNDLE[cleanPath]) return ART_BUNDLE[cleanPath];
+  }
+  return ART_BUNDLE[path] || path;
+}
+
+const DIE_PALETTE = {
+  red: { top: '#e24c4c', mid: '#b92626', dark: '#781313', rim: '#f8a5a5', ink: '#fff7f7', pip: '✕' },
+  black: { top: '#4b464d', mid: '#262328', dark: '#110f12', rim: '#a89f96', ink: '#f6efe2', pip: '⚔' },
+  blue: { top: '#4a8cd4', mid: '#265c9b', dark: '#15345c', rim: '#a9d0fb', ink: '#f0f7ff', pip: '✦' },
+  yellow: { top: '#f0c44b', mid: '#c8951e', dark: '#7f5b0c', rim: '#ffe69a', ink: '#241705', pip: '☀' },
+  green: { top: '#45a874', mid: '#26724b', dark: '#13422a', rim: '#9fe4be', ink: '#effdf5', pip: '🛡' },
+  purple: { top: '#9c5ac7', mid: '#68328c', dark: '#3c1854', rim: '#ddb5f7', ink: '#faf2ff', pip: '✦' },
+};
+
+/**
+ * Render a beveled 3D Tarot-style colored die SVG (Direction C signature icon).
+ * @param {'red'|'black'|'blue'|'yellow'|'green'|'purple'} color
+ * @param {object} [opts]
+ * @param {boolean} [opts.blank] - renders blank/hollow die face
+ * @param {boolean} [opts.inline] - smaller inline icon for rules text
+ * @param {boolean} [opts.danger] - red danger skull/cross icon styling
+ */
+export function renderDieSvg(color, opts = {}) {
+  const c = DIE_PALETTE[color] || DIE_PALETTE.black;
+  const cls = opts.inline ? 'pm-die-svg pm-die-inline' : 'pm-die-svg';
+  const blank = Boolean(opts.blank);
+
+  // Inner symbol on the beveled die face
+  let inner = '';
+  if (blank) {
+    // Hollow dashed diamond / empty ring for "Blank"
+    inner = `<rect x="7.5" y="7.5" width="9" height="9" rx="2.2" fill="none" stroke="${c.ink}" stroke-opacity="0.72" stroke-width="1.4" stroke-dasharray="2.2 1.6"/>`;
+  } else if (color === 'red' || opts.danger) {
+    // Bold crisp danger cross / blades on the Red Danger die
+    inner = `
+      <path d="M7.6 7.6L16.4 16.4M16.4 7.6L7.6 16.4" stroke="${c.ink}" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="12" cy="12" r="1.5" fill="${c.rim}"/>
+    `;
+  } else if (color === 'green') {
+    // Shield emblem
+    inner = `<path d="M12 6.6L16.4 8.4v3.4c0 2.7-1.8 4.6-4.4 5.6-2.6-1-4.4-2.9-4.4-5.6V8.4L12 6.6z" fill="${c.ink}" fill-opacity="0.92"/>`;
+  } else if (color === 'yellow') {
+    // Sunburst star
+    inner = `<path d="M12 6.2l1.4 3.4 3.6.4-2.7 2.4.8 3.6-3.1-1.9-3.1 1.9.8-3.6-2.7-2.4 3.6-.4z" fill="${c.ink}"/>`;
+  } else if (color === 'purple') {
+    // Arcana diamond spark
+    inner = `<path d="M12 6.2L15.8 12 12 17.8 8.2 12z" fill="${c.ink}" fill-opacity="0.95"/>`;
+  } else if (color === 'blue') {
+    // Four-point arcane star
+    inner = `<path d="M12 6.2l1.5 4.3 4.3 1.5-4.3 1.5L12 17.8l-1.5-4.3L6.2 12l4.3-1.5z" fill="${c.ink}" fill-opacity="0.95"/>`;
+  } else {
+    // Black die sword/cross-pip
+    inner = `<path d="M12 6.5l1.6 4.4L17 12l-3.4 1.1L12 17.5l-1.6-4.4L7 12l3.4-1.1z" fill="${c.ink}" fill-opacity="0.92"/>`;
+  }
+
+  return `
+    <svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="21" height="21" rx="5.2" fill="${c.dark}" stroke="${c.rim}" stroke-width="1.35"/>
+      <rect x="2.5" y="2.2" width="19" height="18.2" rx="4.2" fill="${c.mid}"/>
+      <path d="M5.5 3.4h13c1.2 0 2.1.9 2.1 2.1v2.2c-4.2-1.4-13-1.4-17.2 0V5.5c0-1.2.9-2.1 2.1-2.1z" fill="${c.top}" fill-opacity="0.72"/>
+      ${inner}
+    </svg>
+  `;
+}
+
+function renderHeartSvg() {
+  return `
+    <svg class="pm-crest-svg" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 21.2C11.4 20.7 3 14.9 3 8.8 3 5.5 5.5 3 8.5 3c1.8 0 3 .9 3.5 2 .5-1.1 1.7-2 3.5-2C18.5 3 21 5.5 21 8.8c0 6.1-8.4 11.9-9 12.4z"
+            fill="#c92b2b" stroke="#f6c78c" stroke-width="1.6"/>
+      <path d="M7.3 6.2c-1.2.4-2 1.5-2.1 2.8" stroke="#ffbdbd" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.75"/>
+    </svg>
+  `;
+}
+
+function renderChestSvg() {
+  return `
+    <svg class="pm-loot-svg" viewBox="0 0 20 20" aria-hidden="true">
+      <rect x="2" y="6" width="16" height="11" rx="2" fill="#8b5522" stroke="#f0c774" stroke-width="1.3"/>
+      <path d="M2 9.5h16" stroke="#f0c774" stroke-width="1.3"/>
+      <rect x="8.3" y="8" width="3.4" height="3.8" rx="0.8" fill="#f7d786" stroke="#3c220c" stroke-width="0.7"/>
+      <path d="M3.5 6C4.2 3.8 6.8 3 10 3s5.8.8 6.5 3" fill="#a8682c" stroke="#f0c774" stroke-width="1.2"/>
+    </svg>
+  `;
+}
+
+function renderMaidenLootSvg() {
+  return `
+    <svg class="pm-loot-svg" viewBox="0 0 20 20" aria-hidden="true">
+      <circle cx="10" cy="6.6" r="3.1" fill="#f5dfb6" stroke="#e4b764" stroke-width="1.1"/>
+      <path d="M4.5 16.8c.7-3.4 2.8-5.1 5.5-5.1s4.8 1.7 5.5 5.1z" fill="#d9a86c" stroke="#f5dfb6" stroke-width="1.1"/>
+      <path d="M6.8 5.2c.6-2 2-2.8 3.2-2.8s2.6.8 3.2 2.8" fill="none" stroke="#f6d58b" stroke-width="1.2" stroke-linecap="round"/>
+    </svg>
+  `;
+}
+
+function renderSunSvg() {
+  return `
+    <svg class="pm-align-svg" viewBox="0 0 20 20" aria-hidden="true">
+      <circle cx="10" cy="10" r="4.2" fill="#f3c64c" stroke="#7a4e0c" stroke-width="1.1"/>
+      <path d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M15.8 4.2l-1.7 1.7M5.9 14.1l-1.7 1.7"
+            stroke="#c58a1c" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+  `;
+}
+
+function renderMoonSvg() {
+  return `
+    <svg class="pm-align-svg" viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M14.6 13.4A6.2 6.2 0 0 1 7.2 3.7a6.6 6.6 0 1 0 9.1 9.1c-.5.3-1.1.5-1.7.6z"
+            fill="#f2c4cf" stroke="#f497ad" stroke-width="1.1"/>
+    </svg>
+  `;
+}
+
+function renderCategoryGlyph(category) {
+  if (category === 'Star') return { glyph: '★', label: 'Star', cls: 'cat-star' };
+  if (category === 'Crescent') return { glyph: '☾', label: 'Crescent', cls: 'cat-crescent' };
+  if (category === 'Shield') return { glyph: '🛡', label: 'Shield', cls: 'cat-shield' };
+  if (category === 'Wand') return { glyph: '✦', label: 'Wand', cls: 'cat-wand' };
+  return { glyph: '◆', label: 'Evolved', cls: 'cat-none' };
+}
+
+/**
+ * Format card rules text with inline colored die SVGs and bold keyword highlights.
+ */
+export function formatCardRulesHtml(rawText) {
+  if (!rawText) return '';
+  let html = esc(rawText);
+
+  // Replace colored die blank phrases first (e.g. "2 blue blanks", "a Yellow Blank", "Red Blank dice", "black blank")
+  html = html.replace(
+    /\b(red|black|blue|yellow|green|purple)\s+(blanks?)\b/gi,
+    (_, col, word) => {
+      const c = col.toLowerCase();
+      return `<span class="pm-inline-die-token die-${c}">${renderDieSvg(c, { inline: true, blank: true })}${col} ${word}</span>`;
+    }
+  );
+
+  // Replace colored die hit phrases (e.g. "blue hits", "black hits", "purple hits")
+  html = html.replace(
+    /\b(red|black|blue|yellow|green|purple)\s+(hits?)\b/gi,
+    (_, col, word) => {
+      const c = col.toLowerCase();
+      return `<span class="pm-inline-die-token die-${c}">${renderDieSvg(c, { inline: true })}${col} ${word}</span>`;
+    }
+  );
+
+  // Replace colored die / dice mentions (e.g. "Yellow die", "Purple dice", "red die")
+  html = html.replace(
+    /\b(red|black|blue|yellow|green|purple)\s+(die|dice)\b/gi,
+    (_, col, word) => {
+      const c = col.toLowerCase();
+      return `<span class="pm-inline-die-token die-${c}">${renderDieSvg(c, { inline: true })}${col} ${word}</span>`;
+    }
+  );
+
+  // Bold key Pathmaker game terms (only outside HTML tags)
+  const keywords = [
+    'Reward',
+    'Pending Injuries',
+    'Pending Injury',
+    'Escaped Bosses',
+    'Companion',
+    'Equipment',
+    'Camp',
+    'K\\.O\\.d',
+    'Once per game',
+  ];
+  const kwRe = new RegExp(`(?![^<]*>)\\b(${keywords.join('|')})\\b`, 'g');
+  html = html.replace(kwRe, '<strong>$1</strong>');
+
+  return html;
+}
+
+/**
+ * Render top-right dice crests from a dice map like { yellow: 2 } or { black: 1, blue: 1 }.
+ */
+function renderDicePoolCrests(diceMap) {
+  if (!diceMap) return '';
+  const entries = Object.entries(diceMap).filter(([, n]) => n > 0);
+  if (entries.length === 0) return '';
+  return entries
+    .map(
+      ([col, count]) => `
+      <div class="pm-crest pm-crest-die die-${col}" title="+${count} ${col} die">
+        ${renderDieSvg(col)}
+        <span class="pm-crest-badge">${count > 1 ? `×${count}` : '+1'}</span>
+      </div>
+    `
+    )
+    .join('');
+}
+
+/**
+ * Short 1-line summary for compact hand thumbnails so tiny cards stay super readable.
+ */
+function getCompactFooterText(card, kind) {
+  if (kind === 'enemy') {
+    if (card.isBoss) return 'BOSS · Defeat to Win';
+    const parts = [];
+    if (card.maidens) parts.push(`${card.maidens} Maiden${card.maidens > 1 ? 's' : ''}`);
+    if (card.treasures) parts.push(`${card.treasures} Treasure${card.treasures > 1 ? 's' : ''}`);
+    if (parts.length) return parts.join(' · ');
+    if (card.lightEffect || card.darkEffect) return 'Light / Dark Encounter';
+    return 'Special Encounter';
+  }
+  if (kind === 'event') {
+    if (card.lightEffect && card.darkEffect) return '☀ Light / ☾ Dark';
+    if (card.darkEffect && !card.effect) return '☾ Dark Event';
+    if (card.lightEffect && !card.effect) return '☀ Light Event';
+    const first = (card.effect || '').split('.')[0];
+    return first.length > 26 ? 'Special Event' : first || 'Event';
+  }
+  if (kind === 'maiden') {
+    if (card.isWitch) return '⚠ WITCH · Hazard';
+    const diceEntries = Object.entries(card.companionDice || {}).filter(([, n]) => n > 0);
+    if (diceEntries.length) {
+      const dTxt = diceEntries.map(([c, n]) => `+${n} ${c[0].toUpperCase() + c.slice(1)}`).join(', ');
+      return `Comp: ${dTxt} Die`;
+    }
+    return 'Safe Maiden';
+  }
+  if (kind === 'treasure') {
+    if (card.requiresDark) return 'Favor ≤ 2 · +1 Purple';
+    const diceEntries = Object.entries(card.dice || {}).filter(([, n]) => n > 0);
+    if (diceEntries.length) {
+      const dTxt = diceEntries.map(([c, n]) => `+${n} ${c[0].toUpperCase() + c.slice(1)}`).join(', ');
+      return `${dTxt} Die`;
+    }
+    const shortLabels = {
+      potion: 'Full Heal 1 Player',
+      forgiving_tablet: 'Set Favor to 3',
+      smoke_bomb: 'Escape + 1 Reward',
+      loaded_die: 'Set Any Rolled Die',
+      bottled_favor: '+2 Favor',
+      rage_potion: '+1 Black (Battle)',
+      trick_room: 'Clear All Injuries',
+      muleta: 'Taunt All Injuries',
+      wedding_ring: 'Lock Companion',
+      twin_blades: '+1 Dmg / Color',
+      gun: 'Black Hits = 2 Dmg',
+      lighteater: 'Favor → +1 Purple',
+      phantom_kings_crooked_steel: 'Purple Hits = 2 Dmg',
+    };
+    return shortLabels[card.id] || card.type || 'Treasure';
+  }
+  if (kind === 'class') {
+    return card.condition ? `Flip → ${card.flipTo?.replace(/_/g, ' ') || ''}` : 'Evolved Class';
+  }
+  if (kind === 'background') {
+    return '+1 Black Die · 1×/Game';
+  }
+  return '';
+}
+
+/**
+ * Determine effective card kind when caller doesn't explicitly pass one.
+ */
+function inferKind(card, kind) {
+  if (kind) return kind;
+  if (card?.cardType) return card.cardType;
+  if (card?.hp != null) return 'enemy';
+  if (card?.ability) return 'background';
+  if (card?.effect1) return 'class';
+  if (card?.companionEffect != null || card?.isWitch != null) return 'maiden';
+  if (card?.type === 'Equipment' || card?.type === 'Consumable') return 'treasure';
+  return 'event';
+}
+
+/**
+ * Render the ornate tapered parchment scroll rules banner (Direction C signature banner)
+ * customized cleanly for each deck type.
+ */
+function renderParchmentScrollBanner(card, kind, opts = {}) {
+  const activeMode = opts.activeAlignmentMode || null; // 'light' | 'dark' | null
+  let innerHtml = '';
+  let totalChars = 0;
+
+  if (kind === 'enemy') {
+    const blocks = [];
+    if (card.lightEffect) {
+      totalChars += card.lightEffect.length;
+      blocks.push(`
+        <div class="pm-band pm-band-light ${activeMode === 'light' ? 'is-active-align' : ''}">
+          <span class="pm-band-ico">${renderSunSvg()}</span>
+          <span class="pm-band-text">${formatCardRulesHtml(card.lightEffect)}</span>
+        </div>
+      `);
+    }
+    if (card.darkEffect) {
+      totalChars += card.darkEffect.length;
+      blocks.push(`
+        <div class="pm-band pm-band-dark ${activeMode === 'dark' ? 'is-active-align' : ''}">
+          <span class="pm-band-ico">${renderMoonSvg()}</span>
+          <span class="pm-band-text">${formatCardRulesHtml(card.darkEffect)}</span>
+        </div>
+      `);
+    }
+    if (card.special) {
+      totalChars += card.special.length;
+      blocks.push(`
+        <div class="pm-rule-line ${card.isBoss ? 'is-boss-rule' : ''}">${formatCardRulesHtml(card.special)}</div>
+      `);
+    }
+    if (blocks.length === 0) {
+      // Clean loot flavor line for enemies with no special text (e.g. Murder, Inescapable Tower, Golden Mushroom)
+      const lootBits = [];
+      if (card.maidens) lootBits.push(`<strong>${card.maidens}</strong> Maiden${card.maidens > 1 ? 's' : ''}`);
+      if (card.treasures) lootBits.push(`<strong>${card.treasures}</strong> Treasure${card.treasures > 1 ? 's' : ''}`);
+      blocks.push(
+        `<div class="pm-rule-line pm-rule-center">Defeat to <strong>Reward</strong> ${lootBits.join(' &amp; ') || 'Victory'}.</div>`
+      );
+      totalChars = 32;
+    }
+    innerHtml = blocks.join('');
+  } else if (kind === 'event') {
+    const blocks = [];
+    if (card.effect) {
+      totalChars += card.effect.length;
+      blocks.push(`<div class="pm-rule-line">${formatCardRulesHtml(card.effect)}</div>`);
+    }
+    if (card.lightEffect) {
+      totalChars += card.lightEffect.length;
+      blocks.push(`
+        <div class="pm-band pm-band-light">
+          <span class="pm-band-ico">${renderSunSvg()}</span>
+          <span class="pm-band-text">${formatCardRulesHtml(card.lightEffect)}</span>
+        </div>
+      `);
+    }
+    if (card.darkEffect) {
+      totalChars += card.darkEffect.length;
+      blocks.push(`
+        <div class="pm-band pm-band-dark">
+          <span class="pm-band-ico">${renderMoonSvg()}</span>
+          <span class="pm-band-text">${formatCardRulesHtml(card.darkEffect)}</span>
+        </div>
+      `);
+    }
+    innerHtml = blocks.join('');
+  } else if (kind === 'maiden') {
+    const blocks = [];
+    if (card.playEffect) {
+      totalChars += card.playEffect.length;
+      blocks.push(`<div class="pm-rule-line">${formatCardRulesHtml(card.playEffect)}</div>`);
+    }
+    if (card.companionEffect && card.companionEffect !== 'No benefit.') {
+      totalChars += card.companionEffect.length;
+      blocks.push(`
+        <div class="pm-band pm-band-companion">
+          <span class="pm-band-tag">♥</span>
+          <span class="pm-band-text">${formatCardRulesHtml(card.companionEffect.replace(/^Companion:\s*/i, ''))}</span>
+        </div>
+      `);
+    } else if (card.isWitch) {
+      blocks.push(`
+        <div class="pm-band pm-band-witch">
+          <span class="pm-band-tag">⚠</span>
+          <span class="pm-band-text"><strong>WITCH</strong> — Counts toward Camp failure.</span>
+        </div>
+      `);
+      totalChars += 40;
+    }
+    innerHtml = blocks.join('');
+  } else if (kind === 'treasure') {
+    totalChars = (card.effect || '').length;
+    innerHtml = `<div class="pm-rule-line">${formatCardRulesHtml(card.effect)}</div>`;
+  } else if (kind === 'class') {
+    const blocks = [];
+    if (card.condition) {
+      totalChars += card.condition.length;
+      blocks.push(`
+        <div class="pm-band pm-band-flip">
+          <span class="pm-band-tag">↻</span>
+          <span class="pm-band-text">${formatCardRulesHtml(card.condition)}</span>
+        </div>
+      `);
+    }
+    if (card.effect1) {
+      totalChars += card.effect1.length;
+      blocks.push(`<div class="pm-rule-line">${formatCardRulesHtml(card.effect1)}</div>`);
+    }
+    if (card.effect2) {
+      totalChars += card.effect2.length;
+      blocks.push(`<div class="pm-rule-line pm-rule-divider">${formatCardRulesHtml(card.effect2)}</div>`);
+    }
+    innerHtml = blocks.join('');
+  } else if (kind === 'background') {
+    totalChars = (card.ability || '').length + 30;
+    innerHtml = `
+      <div class="pm-rule-line">Add 1 ${renderDieSvg('black', { inline: true })}<strong>Black die</strong> to attack rolls.</div>
+      <div class="pm-rule-line pm-rule-divider">${formatCardRulesHtml(card.ability)}</div>
+    `;
+  }
+
+  const densityCls = totalChars > 145 ? 'is-dense' : totalChars > 95 ? 'is-med' : '';
+  const compactSummary = getCompactFooterText(card, kind);
+
+  return `
+    <div class="pm-scroll-wrap ${densityCls}">
+      <div class="pm-scroll-cap pm-scroll-cap-top" aria-hidden="true"></div>
+      <div class="pm-scroll-body">
+        <div class="pm-scroll-rules">${innerHtml}</div>
+        <div class="pm-scroll-compact-line">${esc(compactSummary)}</div>
+      </div>
+      <div class="pm-scroll-cap pm-scroll-cap-bot" aria-hidden="true"></div>
+    </div>
+  `;
+}
+
+/**
+ * Render the complete live Grimoire-Tarot HTML/CSS/SVG card!
+ *
+ * @param {object} card - Card data object from src/data/cards.js (or state instance)
+ * @param {string} [kind] - 'enemy'|'event'|'maiden'|'treasure'|'class'|'background'
+ * @param {object} [opts]
+ * @param {'full'|'compact'|'mini'} [opts.mode='full']
+ * @param {string} [opts.extraClass='']
+ * @param {string} [opts.attrs=''] - Extra HTML attributes for the outer card element (e.g. data-action="...")
+ * @param {number} [opts.liveHp] - Optional live current HP during Battle
+ * @param {number} [opts.maxHp] - Optional max HP during Battle
+ * @param {number} [opts.liveDanger] - Optional live Danger during Battle
+ * @param {'light'|'dark'|null} [opts.activeAlignmentMode] - Highlight active Light/Dark band in Battle
+ * @param {string} [opts.ribbonText] - Optional status ribbon (e.g. 'GODMODE PEEK', 'YOUR FACE-DOWN')
+ * @param {string} [opts.ribbonTone] - 'god' | 'self' | 'used'
+ */
+export function renderGameCard(card, kind, opts = {}) {
+  const mode = opts.mode || 'full';
+  const extraClass = opts.extraClass || '';
+  const attrs = opts.attrs || '';
+
+  if (!card || card.hidden) {
+    const backSrc = ART_BUNDLE[BACKS[kind] || BACKS.path] || BACKS.path;
+    return `
+      <div class="pm-card pm-card-back pm-mode-${mode} ${extraClass}" ${attrs}>
+        <img class="pm-back-img" src="${esc(backSrc)}" alt="Face-down card" draggable="false" />
+      </div>
+    `;
+  }
+
+  const k = inferKind(card, kind);
+  const deckClass =
+    k === 'enemy' && card.isBoss
+      ? 'pm-deck-boss'
+      : k === 'maiden' && card.isWitch
+        ? 'pm-deck-witch'
+        : `pm-deck-${k}`;
+
+  const artSrc = cleanArtUrl(card.img);
+  const nameStr = card.name || '';
+  const titleLenCls = nameStr.length > 20 ? 'is-xlong' : nameStr.length > 14 ? 'is-long' : '';
+
+  // Top-Left & Top-Right Metallic Tarot Crests
+  let leftCrests = '';
+  let rightCrests = '';
+
+  if (k === 'enemy') {
+    const hpVal = opts.liveHp != null ? opts.liveHp : card.hp;
+    const maxHpVal = opts.maxHp != null ? opts.maxHp : card.hp;
+    const isHurt = opts.liveHp != null && opts.liveHp < maxHpVal;
+    const dangerVal = opts.liveDanger != null ? opts.liveDanger : card.danger;
+
+    if (card.isBoss) {
+      leftCrests = `<div class="pm-seal pm-seal-boss" title="Boss Encounter">♛ BOSS</div>`;
+    } else {
+      const lootItems = [];
+      if (card.treasures > 0) {
+        lootItems.push(`<div class="pm-loot-medallion" title="${card.treasures} Treasure">${renderChestSvg()}<span>×${card.treasures}</span></div>`);
+      }
+      if (card.maidens > 0) {
+        lootItems.push(`<div class="pm-loot-medallion" title="${card.maidens} Maiden">${renderMaidenLootSvg()}<span>×${card.maidens}</span></div>`);
+      }
+      leftCrests = lootItems.length
+        ? `<div class="pm-loot-stack">${lootItems.join('')}</div>`
+        : `<div class="pm-seal pm-seal-enemy">FOE</div>`;
+    }
+
+    rightCrests = `
+      <div class="pm-stat-stack">
+        <div class="pm-crest pm-crest-hp ${isHurt ? 'is-hurt' : ''}" title="HP: ${hpVal}${opts.liveHp != null ? '/' + maxHpVal : ''}">
+          ${renderHeartSvg()}
+          <span class="pm-crest-num">${hpVal}</span>
+        </div>
+        <div class="pm-crest pm-crest-danger" title="Danger: ${dangerVal} Red Dice">
+          ${renderDieSvg('red', { danger: true })}
+          <span class="pm-crest-badge">×${dangerVal}</span>
+        </div>
+      </div>
+    `;
+  } else if (k === 'event') {
+    leftCrests = `<div class="pm-seal pm-seal-event">✦ EVENT</div>`;
+    if (card.lightEffect && card.darkEffect) {
+      rightCrests = `<div class="pm-align-duo" title="Light / Dark Event">${renderSunSvg()}${renderMoonSvg()}</div>`;
+    }
+  } else if (k === 'maiden') {
+    leftCrests = card.isWitch
+      ? `<div class="pm-seal pm-seal-witch">⚠ WITCH</div>`
+      : `<div class="pm-seal pm-seal-maiden">♥ MAIDEN</div>`;
+    rightCrests = renderDicePoolCrests(card.companionDice);
+  } else if (k === 'treasure') {
+    const isEquip = card.type === 'Equipment';
+    leftCrests = `<div class="pm-seal ${isEquip ? 'pm-seal-equip' : 'pm-seal-item'}">${isEquip ? '⚔ EQUIP' : '✦ ITEM'}</div>`;
+    const dieCrests = renderDicePoolCrests(card.dice);
+    const darkLock = card.requiresDark ? `<div class="pm-seal pm-seal-darklock" title="Requires Favor ≤ 2">☾ ≤2</div>` : '';
+    rightCrests = dieCrests || darkLock ? `<div class="pm-stat-stack">${dieCrests}${darkLock}</div>` : '';
+  } else if (k === 'class') {
+    const cat = renderCategoryGlyph(card.category);
+    leftCrests = `<div class="pm-cat-medallion ${cat.cls}" title="Category: ${cat.label}">${cat.glyph}</div>`;
+    rightCrests = `<div class="pm-stat-stack">${renderDicePoolCrests(card.dice)}</div>`;
+  } else if (k === 'background') {
+    leftCrests = `<div class="pm-seal pm-seal-bg">✦ ORIGIN</div>`;
+    rightCrests = `<div class="pm-stat-stack">${renderDicePoolCrests({ black: 1 })}</div>`;
+  }
+
+  const artFilterStyle = card.artFilter ? `style="filter:${esc(card.artFilter)}"` : '';
+  const ribbonHtml = opts.ribbonText
+    ? `<div class="pm-status-ribbon tone-${opts.ribbonTone || 'god'}">${esc(opts.ribbonText)}</div>`
+    : '';
+
+  // Compact mode renders a streamlined parchment title/summary ribbon; full mode renders the full tapered scroll banner
+  const bottomHtml =
+    mode === 'mini'
+      ? ''
+      : mode === 'compact'
+        ? `
+          <div class="pm-compact-ribbon">
+            <div class="pm-compact-ribbon-text">${esc(getCompactFooterText(card, k))}</div>
+          </div>
+        `
+        : renderParchmentScrollBanner(card, k, opts);
+
+  return `
+    <div class="pm-card ${deckClass} pm-mode-${mode} ${card.used ? 'is-used' : ''} ${extraClass}" ${attrs}>
+      <div class="pm-art-stage">
+        <img class="pm-art-img" src="${esc(artSrc)}" ${artFilterStyle} alt="${esc(nameStr)}" draggable="false" />
+        <div class="pm-art-vignette" aria-hidden="true"></div>
+      </div>
+
+      <div class="pm-frame-filigree" aria-hidden="true">
+        <span class="pm-corner tl"></span>
+        <span class="pm-corner tr"></span>
+        <span class="pm-corner bl"></span>
+        <span class="pm-corner br"></span>
+      </div>
+
+      <div class="pm-header-bar">
+        <div class="pm-title ${titleLenCls}">${esc(nameStr)}</div>
+      </div>
+
+      ${leftCrests ? `<div class="pm-crest-col pm-crest-left">${leftCrests}</div>` : ''}
+      ${rightCrests ? `<div class="pm-crest-col pm-crest-right">${rightCrests}</div>` : ''}
+
+      ${ribbonHtml}
+      ${bottomHtml}
+    </div>
+  `;
+}
