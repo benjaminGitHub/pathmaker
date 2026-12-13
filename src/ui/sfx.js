@@ -403,111 +403,122 @@ class SoundEngine {
   }
 
   playerDamage(damageAmount = 1, { isKo = false, totalDamage = null } = {}) {
-    const ctx = this._ready('playerDamage', 55);
+    const ctx = this._ready('playerDamage', 50);
     if (!ctx) return;
     const rawDmg = Math.max(1, Number(damageAmount) || 1);
     const total = Math.max(rawDmg, Number(totalDamage) || rawDmg);
     // Blend hit severity with overall burst severity, plus an extra crunch bump on K.O.
-    const tier = Math.min(5, rawDmg + (total > rawDmg ? 0.45 : 0) + (isKo ? 1.1 : 0));
-    const drive = 1.8 + (tier - 1) * 2.65; // ~1.8 (1 dmg) -> ~4.5 (2 dmg) -> ~7.1 (3 dmg) -> ~12+ (4 dmg / KO)
+    const tier = Math.min(5, rawDmg + (total > rawDmg ? 0.5 : 0) + (isKo ? 1.15 : 0));
+    const drive = 3.2 + (tier - 1) * 3.4; // ~3.2 (1 dmg) -> ~6.6 (2 dmg) -> ~10.0 (3 dmg) -> ~16+ (4 dmg / KO)
 
-    // 1. Sub-body impact punch (deeper & heavier at higher damage)
-    const bodyStart = Math.max(82, 152 - (tier - 1) * 16);
-    const bodyEnd = Math.max(28, 56 - (tier - 1) * 7);
-    const bodyDur = 0.17 + Math.min(0.22, (tier - 1) * 0.055);
-    const bodyGain = Math.min(0.4, 0.24 + (tier - 1) * 0.045);
+    // 1. Heavy chest-thump sub-kick slam (instant transient + deep drop)
+    const kickStart = Math.max(115, 205 - (tier - 1) * 18);
+    const kickEnd = Math.max(28, 52 - (tier - 1) * 6);
+    const kickDur = 0.21 + Math.min(0.24, (tier - 1) * 0.055);
     this._playTone(ctx, {
-      duration: bodyDur,
-      type: tier >= 2 ? 'sawtooth' : 'triangle',
-      freq: bodyStart,
-      freqEnd: bodyEnd,
-      gain: bodyGain,
-      attack: 0.003,
-      lpFreq: 420 + tier * 240,
+      duration: kickDur,
+      type: 'triangle',
+      freq: kickStart,
+      freqEnd: kickEnd,
+      gain: Math.min(0.82, 0.56 + (tier - 1) * 0.07),
+      attack: 0.002,
+      lpFreq: 850 + tier * 260,
     });
 
-    // 2. Primary crunchy claw/armor crack (WaveShaper-saturated transient)
+    // 2. Gritty descending "ouch / rend" sawtooth bite (cuts clearly over music)
+    this._playTone(ctx, {
+      when: 0.006,
+      duration: 0.19 + Math.min(0.2, (tier - 1) * 0.048),
+      type: 'sawtooth',
+      freq: Math.max(150, 245 - (tier - 1) * 20),
+      freqEnd: Math.max(42, 86 - (tier - 1) * 10),
+      gain: Math.min(0.44, 0.24 + (tier - 1) * 0.055),
+      attack: 0.003,
+      lpFreq: 1150 + tier * 320,
+    });
+
+    // 3. Broadband crunchy claw/armor crack (WaveShaper-saturated, wide Q so it punches through)
     this._playCrunchBurst(ctx, {
       when: 0,
-      duration: 0.07 + Math.min(0.09, (tier - 1) * 0.022),
+      duration: 0.11 + Math.min(0.12, (tier - 1) * 0.028),
       drive,
       filterType: 'bandpass',
-      freq: 1350 + tier * 280,
-      freqEnd: Math.max(240, 560 - tier * 65),
-      q: 1.5,
-      gain: Math.min(0.36, 0.2 + (tier - 1) * 0.042),
+      freq: 1550 + tier * 260,
+      freqEnd: Math.max(240, 520 - tier * 55),
+      q: 0.85,
+      gain: Math.min(0.72, 0.44 + (tier - 1) * 0.075),
     });
 
-    // 3. Sharp high-frequency slash / bone-snap transient
+    // 4. Crisp high-presence flesh/claw rip transient
     this._playNoise(ctx, {
-      when: 0.004,
-      duration: 0.045 + Math.min(0.06, (tier - 1) * 0.014),
+      when: 0.003,
+      duration: 0.065 + Math.min(0.075, (tier - 1) * 0.018),
       filterType: 'highpass',
-      freq: Math.max(1600, 2800 - tier * 240),
-      freqEnd: 850,
-      q: 1.6,
-      gain: Math.min(0.26, 0.12 + (tier - 1) * 0.036),
+      freq: Math.max(1500, 2500 - tier * 220),
+      freqEnd: 780,
+      q: 1.2,
+      gain: Math.min(0.48, 0.26 + (tier - 1) * 0.055),
     });
 
-    // 4. Escalating secondary bone/armor splinter crunch layers for 2+ damage
+    // 5. Secondary bone/armor splinter crunch for 2+ damage
     if (tier >= 1.8) {
       this._playCrunchBurst(ctx, {
-        when: 0.032,
-        duration: 0.085 + (tier - 1.8) * 0.02,
-        drive: drive * 1.25,
+        when: 0.036,
+        duration: 0.12 + (tier - 1.8) * 0.024,
+        drive: drive * 1.3,
         filterType: 'bandpass',
-        freq: 2100 + tier * 220,
-        freqEnd: 420,
-        q: 1.8,
-        gain: Math.min(0.32, 0.16 + (tier - 1.8) * 0.05),
+        freq: 2200 + tier * 220,
+        freqEnd: 380,
+        q: 1.0,
+        gain: Math.min(0.64, 0.36 + (tier - 1.8) * 0.085),
       });
     }
 
-    // 5. Heavy splinter tail + low grit growl for 3+ damage or K.O.
+    // 6. Heavy splinter cascade + distorted square sub-crunch for 3+ damage or K.O.
     if (tier >= 2.8) {
       this._playCrunchBurst(ctx, {
-        when: 0.068,
-        duration: 0.12,
-        drive: drive * 1.4,
+        when: 0.076,
+        duration: 0.15,
+        drive: drive * 1.45,
         filterType: 'bandpass',
-        freq: 1650,
-        freqEnd: 260,
-        q: 1.3,
-        gain: Math.min(0.34, 0.2 + (tier - 2.8) * 0.06),
+        freq: 1750,
+        freqEnd: 220,
+        q: 0.9,
+        gain: Math.min(0.68, 0.42 + (tier - 2.8) * 0.09),
       });
       this._playTone(ctx, {
-        when: 0.02,
-        duration: 0.26,
+        when: 0.018,
+        duration: 0.3,
         type: 'square',
-        freq: 92,
-        freqEnd: 34,
-        gain: Math.min(0.22, 0.11 + (tier - 2.8) * 0.04),
-        attack: 0.004,
-        lpFreq: 380,
+        freq: 98,
+        freqEnd: 32,
+        gain: Math.min(0.4, 0.24 + (tier - 2.8) * 0.06),
+        attack: 0.003,
+        lpFreq: 520,
       });
     }
 
-    // 6. K.O. shattering slam accent
+    // 7. K.O. bone-shattering slam + death thud
     if (isKo) {
       this._playCrunchBurst(ctx, {
-        when: 0.095,
-        duration: 0.16,
-        drive: 14,
+        when: 0.11,
+        duration: 0.21,
+        drive: 18,
         filterType: 'lowpass',
-        freq: 2400,
-        freqEnd: 180,
-        q: 1.1,
-        gain: 0.34,
+        freq: 2800,
+        freqEnd: 170,
+        q: 0.9,
+        gain: 0.66,
       });
       this._playTone(ctx, {
-        when: 0.04,
-        duration: 0.38,
+        when: 0.045,
+        duration: 0.44,
         type: 'sawtooth',
-        freq: 110,
-        freqEnd: 36,
-        gain: 0.22,
-        attack: 0.006,
-        lpFreq: 340,
+        freq: 118,
+        freqEnd: 32,
+        gain: 0.42,
+        attack: 0.005,
+        lpFreq: 460,
       });
     }
   }
