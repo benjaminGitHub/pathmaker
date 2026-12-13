@@ -1728,32 +1728,25 @@ function resolveEventCard(state, card, mode) {
       return done();
     }
     const peeked = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       const t = drawFromTreasureDeck(state);
       if (t) peeked.push(t);
     }
-    if (peeked.length === 0 || getPayableTreasures(leader).length === 0) {
-      for (const t of peeked) state.treasureDiscard.push(t);
-      addLog(state, 'event', `Traveling Merchant (Light): ${leader.name} browses ${peeked.length} wares but cannot trade.`);
+    if (peeked.length === 0) {
+      addLog(state, 'event', 'Traveling Merchant (Light): Treasure deck is empty.');
       return done();
     }
-    state.pendingPrompt = {
-      type: 'event_choice',
-      eventId: 'traveling_merchant_light',
-      card,
-      playerIndex: leader.index,
-      extra: { peeked },
-      title: 'Traveling Merchant (Light): Trade a Treasure',
-      subtitle: 'Discard 1 Treasure from hand to take one of these 5 peeked Treasures (others discarded).',
-      options: [
-        ...peeked.map((t, idx) => ({
-          id: `buy_${idx}`,
-          label: `Buy ${t.name} (${t.type})`,
-          desc: t.effect,
-        })),
-        { id: 'skip', label: 'Buy Nothing', desc: 'Discard all 5 peeked cards.' },
-      ],
-    };
+    addLog(
+      state,
+      'event',
+      `Traveling Merchant (Light): Reveals ${peeked.length} wares — ${peeked.map(t => t.name).join(', ')}.`
+    );
+    const queue = [0, 1, 2, 3].map(off => (leader.index + off) % 4);
+    if (!promptNextTravelingMerchantShopper(state, card, peeked, queue, [])) {
+      for (const t of peeked) state.treasureDiscard.push(t);
+      addLog(state, 'event', `Traveling Merchant (Light): No players have a Treasure to trade — wares discarded.`);
+      return done();
+    }
     return;
   }
 
@@ -1819,6 +1812,40 @@ function resolveEventCard(state, card, mode) {
   }
 
   return done();
+}
+
+function promptNextTravelingMerchantShopper(state, card, peeked, queue, boughtList = []) {
+  if (!peeked || peeked.length === 0) return false;
+  const remaining = [...queue];
+  while (remaining.length > 0) {
+    const idx = remaining.shift();
+    const pl = state.players[idx];
+    if (!pl || getPayableTreasures(pl).length === 0) continue;
+    const moreTeammates = remaining.some(rIdx => getPayableTreasures(state.players[rIdx]).length > 0);
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: 'traveling_merchant_light',
+      card,
+      playerIndex: idx,
+      extra: { peeked, queue: remaining, boughtList },
+      title: `Traveling Merchant (Light) — ${pl.name}'s Turn to Shop`,
+      subtitle: `Discard 1 Treasure from hand to take one of these ${peeked.length} revealed wares (repeatable).${moreTeammates ? ' Remaining wares pass clockwise to teammates.' : ''}`,
+      options: [
+        ...peeked.map((t, tIdx) => ({
+          id: `buy_${tIdx}`,
+          label: `Buy ${t.name} (${t.type})`,
+          desc: t.effect,
+        })),
+        {
+          id: 'skip',
+          label: moreTeammates ? 'Buy Nothing (Pass Clockwise)' : 'Buy Nothing',
+          desc: moreTeammates ? 'Pass remaining wares to the next teammate.' : 'Discard all remaining wares.',
+        },
+      ],
+    };
+    return true;
+  }
+  return false;
 }
 
 function promptNextGroupEventPlayer(state, card, queue) {
@@ -2304,36 +2331,47 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       }
     } else if (eventId === 'traveling_merchant_light') {
       const peeked = extra.peeked || [];
+      const queue = extra.queue || [];
       const boughtList = extra.boughtList || [];
       if (optionId.startsWith('buy_')) {
         const buyIdx = Number(optionId.split('_')[1]);
-        spendOneTreasure(state, p.index);
-        const [bought] = peeked.splice(buyIdx, 1);
-        boughtList.push(bought);
-        addLog(state, 'event', `Traveling Merchant (Light): ${p.name} trades 1 Treasure for ${bought.name}!`);
-        // Allow buying additional peeked items while player still has payable Treasures!
-        if (peeked.length > 0 && getPayableTreasures(p).length > 0) {
-          state.pendingPrompt = {
-            type: 'event_choice',
-            eventId: 'traveling_merchant_light',
-            card,
-            playerIndex: p.index,
-            extra: { peeked, boughtList },
-            title: 'Traveling Merchant (Light): Trade Another Treasure?',
-            subtitle: 'Discard another Treasure to obtain another peeked item, or finish shopping.',
-            options: [
-              ...peeked.map((t, idx) => ({
-                id: `buy_${idx}`,
-                label: `Buy ${t.name} (${t.type})`,
-                desc: t.effect,
-              })),
-              { id: 'skip', label: 'Done Shopping', desc: 'Keep obtained items and discard the rest.' },
-            ],
-          };
-          return true;
+        if (buyIdx >= 0 && buyIdx < peeked.length && getPayableTreasures(p).length > 0) {
+          spendOneTreasure(state, p.index);
+          const [bought] = peeked.splice(buyIdx, 1);
+          boughtList.push(bought);
+          addLog(state, 'event', `Traveling Merchant (Light): ${p.name} trades 1 Treasure for ${bought.name}!`);
+          // Allow buying another revealed ware while this player still has payable Treasures
+          if (peeked.length > 0 && getPayableTreasures(p).length > 0) {
+            state.pendingPrompt = {
+              type: 'event_choice',
+              eventId: 'traveling_merchant_light',
+              card,
+              playerIndex: p.index,
+              extra: { peeked, queue, boughtList },
+              title: `Traveling Merchant (Light) — ${p.name}: Trade Another Treasure?`,
+              subtitle: `Discard another Treasure to obtain one of the remaining ${peeked.length} wares, or pass clockwise.`,
+              options: [
+                ...peeked.map((t, idx) => ({
+                  id: `buy_${idx}`,
+                  label: `Buy ${t.name} (${t.type})`,
+                  desc: t.effect,
+                })),
+                {
+                  id: 'skip',
+                  label: queue.length > 0 ? 'Done Shopping (Pass Clockwise)' : 'Done Shopping',
+                  desc: queue.length > 0 ? 'Keep obtained items and pass remaining wares to teammates.' : 'Keep obtained items and discard the rest.',
+                },
+              ],
+            };
+            return true;
+          }
         }
       }
+      // Deliver this player's purchased items to hand, then advance clockwise to the next eligible shopper
       for (const bItem of boughtList) p.treasureHand.push(bItem);
+      if (promptNextTravelingMerchantShopper(state, card, peeked, queue, [])) {
+        return true;
+      }
       for (const rem of peeked) state.treasureDiscard.push(rem);
     } else if (eventId === 'premonition_light' && optionId.startsWith('slot_')) {
       const slotIdx = Number(optionId.split('_')[1]);

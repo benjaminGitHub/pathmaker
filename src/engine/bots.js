@@ -601,6 +601,32 @@ function handleBotPrompt(state, botIdx) {
           : 'Conscription (Dark): Already has a Class — taking -1 Favor instead of replacing it.'
       );
     }
+    if (card.id === 'traveling_merchant') {
+      // Fair public knowledge: everyone sees how many Treasures each player holds
+      const someoneCanTrade = state.players.some(pl => pl.treasureHand.length > 0);
+      const someoneNeedsEquip = state.players.some(pl => !pl.equipment);
+      if (!someoneCanTrade && bot.treasureHand.length < 2) {
+        return resolvePendingPrompt(
+          state,
+          'dark',
+          'Traveling Merchant (Dark): Nobody holds Treasures to trade — taking +1 Treasure for -1 Favor.'
+        );
+      }
+      if (someoneCanTrade && (someoneNeedsEquip || bot.treasureHand.length >= 2)) {
+        return resolvePendingPrompt(
+          state,
+          'light',
+          'Traveling Merchant (Light): Revealing top 4 wares so the party can trade for upgrades.'
+        );
+      }
+      return resolvePendingPrompt(
+        state,
+        bot.treasureHand.length < 2 ? 'dark' : 'light',
+        bot.treasureHand.length < 2
+          ? 'Traveling Merchant (Dark): Everyone has Equipment — drawing a free Treasure for -1 Favor.'
+          : 'Traveling Merchant (Light): Hand is full — letting party browse top 4 wares.'
+      );
+    }
     // Smart Light vs Dark choice
     const preferDark = new Set(['sirens_song', 'shady_dealer', 'spooky_graveyard', 'orc']);
     const preferLight = new Set(['angel', 'warrior_princess', 'black_dragon', 'brief_respite', 'conscription', 'goblin', 'bandit', 'bandit_gang', 'traveling_merchant']);
@@ -848,11 +874,50 @@ function handleBotPrompt(state, botIdx) {
     }
     if (id === 'traveling_merchant_light') {
       const peeked = prompt.extra?.peeked || [];
-      const bestEqIdx = peeked.findIndex(t => t.type === 'Equipment');
-      if (bestEqIdx >= 0 && !bot.equipment) {
-        return resolvePendingPrompt(state, `buy_${bestEqIdx}`, `Trading for Equipment (${peeked[bestEqIdx].name}).`);
+      const boughtList = prompt.extra?.boughtList || [];
+      const alreadyBoughtEquip = boughtList.some(b => b.type === 'Equipment');
+      const scoreWare = t => {
+        if (!t) return -10;
+        if (t.requiresDark && bot.alignment > 2) return -5;
+        if (t.type === 'Equipment') {
+          if (!bot.equipment && !alreadyBoughtEquip) {
+            if (['rapier', 'gun', 'shield', 'dracips_flute', 'invisibility_cloak', 'twin_blades', 'ring_of_protection'].includes(t.id)) return 10;
+            return 8;
+          }
+          // Upgrade check if already holding Equipment
+          const curWeak = bot.equipment && ['great_axe', 'cursed_twinaxes', 'mahagins_staff', 'lighteater'].includes(bot.equipment.id);
+          if (curWeak && !alreadyBoughtEquip && ['rapier', 'gun', 'shield', 'dracips_flute', 'invisibility_cloak', 'twin_blades'].includes(t.id)) {
+            return 6.5;
+          }
+          return 2.5;
+        }
+        // Consumable tiers
+        if (t.id === 'loaded_die' || t.id === 'potion') return 6;
+        if (t.id === 'smoke_bomb' || t.id === 'trick_room' || t.id === 'rage_potion') return 5;
+        if (t.id === 'wedding_ring') return bot.companion && !bot.companionLocked ? 4 : 1;
+        if (t.id === 'bottled_favor') return bot.alignment < 5 ? 3.5 : 1;
+        if (t.id === 'forgiving_tablet') return bot.alignment <= 2 ? 3 : 1;
+        return 2;
+      };
+      const payable = getPayableTreasures(bot);
+      const worstHeldScore = payable.length > 0 ? Math.min(...payable.map(scoreWare)) : 99;
+      let bestIdx = -1;
+      let bestScore = -99;
+      peeked.forEach((t, idx) => {
+        const sc = scoreWare(t);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestIdx = idx;
+        }
+      });
+      if (bestIdx >= 0 && bestScore >= worstHeldScore + 2) {
+        return resolvePendingPrompt(
+          state,
+          `buy_${bestIdx}`,
+          `Trading weaker Treasure (score ${worstHeldScore}) for ${peeked[bestIdx].name} (score ${bestScore}).`
+        );
       }
-      return resolvePendingPrompt(state, 'skip', 'Done shopping — keeping current Treasure.');
+      return resolvePendingPrompt(state, 'skip', 'Done shopping — passing remaining wares clockwise.');
     }
     if (id === 'brief_respite') {
       return resolvePendingPrompt(state, 'skip', 'Cooperative play — not stealing from teammates.');
