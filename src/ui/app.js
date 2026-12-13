@@ -14,6 +14,7 @@ import { getNextBotActor, stepBotAI } from '../engine/bots.js';
 import {
   createInitialGame,
   getClassDef,
+  getForcedExtraRollInfo,
   getPlayerAttackDicePool,
   previewRollOutcome,
 } from '../engine/gameEngine.js';
@@ -904,7 +905,7 @@ function clampNum(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
-function generateDiceBoxTrajectories(count, w, h) {
+function generateDiceBoxTrajectories(count, w, h, existingPositions = []) {
   const D = DICE_BOX_DIE_SIZE;
   const pad = DICE_BOX_PAD;
   const minX = pad;
@@ -921,7 +922,9 @@ function generateDiceBoxTrajectories(count, w, h) {
       for (let tries = 0; tries < 75; tries++) {
         const fx = minX + Math.random() * (scatterMaxX - minX);
         const fy = minY + Math.random() * (maxY - minY);
-        const ok = finals.every(p => Math.hypot(p.fx - fx, p.fy - fy) >= minDist);
+        const ok =
+          existingPositions.every(p => Math.hypot(p.fx - fx, p.fy - fy) >= minDist) &&
+          finals.every(p => Math.hypot(p.fx - fx, p.fy - fy) >= minDist);
         if (ok) {
           chosen = { fx, fy };
           break;
@@ -1197,6 +1200,78 @@ function startDiceAnimation(key, rollId, dice) {
   return maxEndMs;
 }
 
+function appendBonusDiceAnimation(key, rollId, dice, startIdx) {
+  const newCount = Math.max(0, dice.length - startIdx);
+  if (newCount === 0) return;
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const now = performance.now();
+  const dims = measureDiceBoxDims();
+  const layoutKey = `${key}:${rollId}`;
+  const prevLayout = ui.diceAnim.settledLayouts[layoutKey];
+  const existingPositions = prevLayout ? prevLayout.positions.slice(0, startIdx) : [];
+  const scaledExisting = existingPositions.map(p => {
+    const sc = scaleBoxCoord(p.fx, p.fy, prevLayout?.refW || dims.w, prevLayout?.refH || dims.h, dims.w, dims.h);
+    return { fx: sc.x, fy: sc.y, finalRot: p.finalRot, bounces: p.bounces };
+  });
+  const newTrajs = generateDiceBoxTrajectories(newCount, dims.w, dims.h, scaledExisting);
+
+  ui.diceAnim.settledLayouts[layoutKey] = {
+    refW: dims.w,
+    refH: dims.h,
+    positions: [
+      ...scaledExisting,
+      ...newTrajs.map(t => ({ fx: t.fx, fy: t.fy, finalRot: t.finalRot, bounces: t.bounces })),
+    ],
+  };
+
+  const baseDur = reduced ? 110 : isFast ? 330 : 630;
+  const stagger = reduced ? 0 : isFast ? 28 : 56;
+  const meta = dice.map((d, idx) => {
+    if (idx < startIdx) {
+      const pos = scaledExisting[idx];
+      return {
+        delayMs: 0,
+        durationMs: 0,
+        rotStart: 0,
+        rotMid: 0,
+        rotHop: 0,
+        xStart: 0,
+        box: pos ? { fx: pos.fx, fy: pos.fy, finalRot: pos.finalRot, bounces: 0, refW: dims.w, refH: dims.h } : null,
+        distinctFaces: getDistinctFacesForColor(d.color),
+        lastStep: 99,
+        landed: true,
+      };
+    }
+    const localIdx = idx - startIdx;
+    const box = newTrajs[localIdx] || null;
+    const bounceExtra = !reduced && box ? box.bounces * (isFast ? 58 : 102) : 0;
+    const durationMs = baseDur + bounceExtra;
+    return {
+      delayMs: localIdx * stagger,
+      durationMs,
+      rotStart: 180,
+      rotMid: -60,
+      rotHop: 25,
+      xStart: 14,
+      box,
+      distinctFaces: getDistinctFacesForColor(d.color),
+      lastStep: -1,
+      landed: false,
+    };
+  });
+
+  ui.diceAnim.active[key] = {
+    rollId,
+    isDiceBox: true,
+    startMs: now,
+    dice: dice.map(d => ({ ...d })),
+    meta,
+  };
+  sfx.diceRoll(newCount, isFast);
+  ensureDiceAnimLoop();
+}
+
 function getRemainingBattleDiceAnimMs() {
   const now = performance.now();
   let maxRem = 0;
@@ -1269,7 +1344,16 @@ function syncDiceAnimationsBeforeRender() {
   if (s.phase === 'battle' && b && b.lastRoll?.rollId && b.lastRoll.dice?.length > 0) {
     if (da.seenAttackRollId !== b.lastRoll.rollId) {
       da.seenAttackRollId = b.lastRoll.rollId;
+      da.seenExtraRollId = b.lastRoll.extraRollId || null;
       startDiceAnimation('attack', b.lastRoll.rollId, b.lastRoll.dice);
+    } else if (b.lastRoll.extraRollId && da.seenExtraRollId !== b.lastRoll.extraRollId) {
+      da.seenExtraRollId = b.lastRoll.extraRollId;
+      appendBonusDiceAnimation(
+        'attack',
+        b.lastRoll.rollId,
+        b.lastRoll.dice,
+        typeof b.lastRoll.extraRollStartIdx === 'number' ? b.lastRoll.extraRollStartIdx : b.lastRoll.dice.length - 1
+      );
     }
     for (const d of b.lastRoll.dice) {
       if (d.modSeq && !da.seenModSeqs.has(d.modSeq)) {
@@ -1280,7 +1364,10 @@ function syncDiceAnimationsBeforeRender() {
     }
   } else {
     delete da.active.attack;
-    if (!b) da.seenAttackRollId = null;
+    if (!b) {
+      da.seenAttackRollId = null;
+      da.seenExtraRollId = null;
+    }
   }
 
   if (!s.lastResolvedAttack) {
@@ -2856,7 +2943,10 @@ function renderActionBanner() {
     } else if (b.substep === 'attacker_prep') {
       msg = `<strong>${esc(activeAttacker?.name)}'s Attack:</strong> Use combat abilities or roll attack dice!`;
     } else if (b.substep === 'post_roll') {
-      msg = `<strong>${esc(s.players[b.lastRoll.playerIndex].name)} Rolled!</strong> Review dice, use Loaded Die/Barmaid if desired, then resolve.`;
+      const forcedExtra = getForcedExtraRollInfo(s);
+      msg = forcedExtra
+        ? `<strong>${esc(s.players[b.lastRoll.playerIndex].name)} Rolled!</strong> ${esc(forcedExtra.bannerText)}`
+        : `<strong>${esc(s.players[b.lastRoll.playerIndex].name)} Rolled!</strong> Review dice, use Loaded Die/Barmaid if desired, then resolve.`;
     }
     return `
       <div class="action-banner">
@@ -3260,14 +3350,19 @@ function renderBattleArena() {
                       `
                       : ''
                   }
-                  ${
-                    isMyPostRoll
-                      ? `
-                        ${myBarmaid ? `<button class="btn btn-sm" data-action="play-maiden-barmaid" data-uid="${esc(myBarmaid.uid)}">Play Barmaid (+2 Hits)</button>` : ''}
-                        <button id="btn-resolve-attack" class="btn btn-emerald btn-sm" data-action="resolve-attack">Confirm &amp; Resolve Roll ✓</button>
-                      `
-                      : ''
-                  }
+                  ${(() => {
+                    if (!isMyPostRoll) return '';
+                    const forcedExtra = getForcedExtraRollInfo(s);
+                    return `
+                      ${myBarmaid ? `<button class="btn btn-sm" data-action="play-maiden-barmaid" data-uid="${esc(myBarmaid.uid)}">Play Barmaid (+2 Hits)</button>` : ''}
+                      <button id="btn-resolve-attack"
+                              class="btn ${forcedExtra ? forcedExtra.buttonClass || 'btn-arcane' : 'btn-emerald'} btn-sm"
+                              data-action="resolve-attack"
+                              title="${esc(forcedExtra ? forcedExtra.buttonTitle : 'Confirm and resolve this attack roll')}">
+                        ${forcedExtra ? esc(forcedExtra.buttonLabel) : 'Confirm &amp; Resolve Roll ✓'}
+                      </button>
+                    `;
+                  })()}
                 </div>
               </div>
 
@@ -3309,6 +3404,7 @@ function renderBattleArena() {
                                    style="background:${def.color};color:${def.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}"
                                    ${canMod ? `data-action="select-loaded-die" data-index="${idx}" title="Click to modify with Loaded Die"` : ''}>
                                 ${d.rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
+                                ${d.bonusFromBlueMage ? `<span class="die-bonus-badge" title="Additional Blue die from Blue Mage">✦</span>` : ''}
                                 <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
                                 <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
                               </div>

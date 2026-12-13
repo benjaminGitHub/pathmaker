@@ -8,6 +8,7 @@ import {
   castPathVote,
   equipTreasureFromHand,
   getClassDef,
+  getForcedExtraRollInfo,
   getPayableTreasures,
   getPlayerAttackDicePool,
   placePathCard,
@@ -549,6 +550,10 @@ function handleBotBattlePrepAndRoll(state, botIdx) {
 function handleBotBattlePostRoll(state, botIdx) {
   const bot = state.players[botIdx];
   const b = state.battle;
+  const forcedExtra = getForcedExtraRollInfo(state);
+  if (forcedExtra) {
+    return resolveActiveAttackRoll(state);
+  }
   const out = previewRollOutcome(state);
 
   // Use Loaded Die if it finishes the enemy OR saves bot from KO!
@@ -698,29 +703,12 @@ function handleBotPrompt(state, botIdx) {
   }
 
   if (prompt.type === 'bandit_light_choice') {
-    if (prompt.step === 'align') {
-      const wantsDark = bot.classId === 'dark_knight' || (bot.classId === 'black_mage' && bot.alignment === 4) || (bot.classId === 'oathbreaker' && bot.alignment === 4);
-      const pick = wantsDark ? 'skip_align' : 'gain_align';
-      const reason = wantsDark
-        ? `Declining +1 Favor so ${getClassDef(bot)?.name} keeps dark bonuses / avoids unwanted flip.`
-        : `Accepting +1 Favor (${bot.alignment} → ${bot.alignment + 1}).`;
-      return resolvePendingPrompt(state, pick, reason);
-    }
-    if (prompt.step === 'discard') {
-      // Discard a bad non-Boss card (score < 0), NEVER discard a Boss!
-      const worst = bot.pathHand
-        .filter(c => !c.isBoss)
-        .map(c => ({ c, score: evaluateCardForParty(state, c) }))
-        .sort((a, b) => a.score - b.score)[0];
-      if (worst && worst.score < 0) {
-        return resolvePendingPrompt(
-          state,
-          `discard_${worst.c.uid}`,
-          `Discarding weak/risky Path card ${worst.c.name} (score ${worst.score.toFixed(1)}).`
-        );
-      }
-      return resolvePendingPrompt(state, 'keep_all', 'All held Path cards are useful (or Bosses we must not discard).');
-    }
+    const wantsDark = bot.classId === 'dark_knight' || (bot.classId === 'black_mage' && bot.alignment === 4) || (bot.classId === 'oathbreaker' && bot.alignment === 4);
+    const pick = wantsDark ? 'skip_align' : 'gain_align';
+    const reason = wantsDark
+      ? `Declining +1 Favor so ${getClassDef(bot)?.name} keeps dark bonuses / avoids unwanted flip.`
+      : `Accepting +1 Favor (${bot.alignment} → ${bot.alignment + 1}).`;
+    return resolvePendingPrompt(state, pick, reason);
   }
 
   if (prompt.type === 'battle_reward_choice') {

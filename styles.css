@@ -5884,6 +5884,56 @@ button.prompt-card-action-tag:active {
   }
 }
 
+/* Contextual Forced Additional Roll Button (e.g. Blue Mage Bonus Blue Die) */
+.btn-arcane {
+  color: #eef6ff;
+  background: linear-gradient(180deg, #3b7be8 0%, #214ea8 58%, #163578 100%);
+  border: 1px solid #9cc8ff;
+  box-shadow: 0 0 14px rgba(72, 148, 255, 0.55), inset 0 1px 0 rgba(214, 236, 255, 0.48);
+  animation: arcaneBtnPulse 1.5s ease-in-out infinite;
+}
+
+.btn-arcane:hover {
+  background: linear-gradient(180deg, #5090fa 0%, #2a5ec4 58%, #1c4290 100%);
+  border-color: #cde3ff;
+  box-shadow: 0 0 18px rgba(96, 172, 255, 0.78), inset 0 1px 0 rgba(235, 246, 255, 0.6);
+}
+
+@keyframes arcaneBtnPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(72, 148, 255, 0.5), inset 0 1px 0 rgba(214, 236, 255, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 20px rgba(108, 182, 255, 0.85), inset 0 1px 0 rgba(235, 246, 255, 0.65);
+  }
+}
+
+.die-bonus-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #eef7ff;
+  background: linear-gradient(180deg, #4b8ff8 0%, #1d499e 100%);
+  border: 1px solid #cde4ff;
+  box-shadow: 0 2px 6px rgba(32, 92, 210, 0.75);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-arcane {
+    animation: none !important;
+  }
+}
+
+
 
 
 

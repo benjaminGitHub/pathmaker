@@ -2107,32 +2107,12 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
   }
 
   if (prompt.type === 'bandit_light_choice') {
-    const { enemy, step, queue } = prompt;
+    const { enemy, queue } = prompt;
     state.pendingPrompt = null;
-    if (step === 'align') {
-      if (optionId === 'gain_align') {
-        deltaAlignment(state, p.index, 1, `${enemy.name} (Light)`);
-      } else {
-        addLog(state, 'event', `${enemy.name} (Light): ${p.name} declines +1 Favor.`);
-      }
-      // Next: ask this same player if they may discard 1 path card
-      if (p.pathHand.length > 0) {
-        promptBanditLightDiscard(state, enemy, p.index, queue);
-        return true;
-      }
-    } else if (step === 'discard') {
-      if (optionId.startsWith('discard_')) {
-        const uid = optionId.replace('discard_', '');
-        const idx = p.pathHand.findIndex(c => c.uid === uid);
-        if (idx >= 0) {
-          const [disc] = p.pathHand.splice(idx, 1);
-          addLog(state, 'event', `${enemy.name} (Light): ${p.name} chooses to discard Path card (${disc.name}).`);
-          discardPathCard(state, disc, `${enemy.name} Light discard`);
-          if (state.status !== 'playing') return true;
-        }
-      } else {
-        addLog(state, 'event', `${enemy.name} (Light): ${p.name} keeps all Path cards.`);
-      }
+    if (optionId === 'gain_align') {
+      deltaAlignment(state, p.index, 1, `${enemy.name} (Light)`);
+    } else {
+      addLog(state, 'event', `${enemy.name} (Light): ${p.name} declines +1 Favor.`);
     }
     promptNextBanditLightPlayer(state, enemy, queue);
     return true;
@@ -2869,9 +2849,14 @@ export function previewRollOutcome(state) {
     if (cls.id === 'mage' && bb.blue >= 1) {
       triggers.push({ kind: 'mage_align', amount: bb.blue, text: `Mage: ${bb.blue} Blue blank(s) → +${bb.blue} Favor!` });
     }
-    if (cls.id === 'blue_mage' && bb.blue >= 2) {
+    if (cls.id === 'blue_mage' && (bb.blue >= 2 || b.lastRoll?.blueMageBonusRolled)) {
       classBonusDamage += 3;
-      triggers.push({ kind: 'dmg', text: 'Blue Mage: 2+ Blue blanks → +3 damage & roll an additional Blue die!' });
+      triggers.push({
+        kind: 'dmg',
+        text: b.lastRoll?.blueMageBonusRolled
+          ? 'Blue Mage: 2+ Blue blanks → +3 damage (bonus Blue die rolled)!'
+          : 'Blue Mage: 2+ Blue blanks → +3 damage & roll an additional Blue die!',
+      });
     }
     if (cls.id === 'soulflayer' && bb.blue >= 3) {
       classBonusDamage += 7;
@@ -2917,27 +2902,64 @@ export function previewRollOutcome(state) {
   };
 }
 
-export function resolveActiveAttackRoll(state) {
-  if (state.phase !== 'battle' || !state.battle || state.battle.substep !== 'post_roll') return false;
+export function getForcedExtraRollInfo(state) {
+  if (state.phase !== 'battle' || !state.battle || state.battle.substep !== 'post_roll' || !state.battle.lastRoll) {
+    return null;
+  }
   const b = state.battle;
   const { playerIndex, dice } = b.lastRoll;
   const p = state.players[playerIndex];
   const cls = getClassDef(p);
 
   // Blue Mage: When you roll 2 blue blanks, deal 3 damage and roll an additional blue die
-  const initialBlueBlanks = dice.filter(d => d.color === 'blue' && d.face === 'blank').length;
-  if (cls && cls.id === 'blue_mage' && initialBlueBlanks >= 2) {
-    const bonusBlue = { ...rollDie('blue'), bonusFromBlueMage: true };
-    dice.push(bonusBlue);
-    const totalBlueBlanks = initialBlueBlanks + (bonusBlue.face === 'blank' ? 1 : 0);
-    const bonusResult =
-      bonusBlue.face === 'hit'
-        ? 'Rolled HIT (+1 damage)!'
-        : totalBlueBlanks >= 3
-        ? `Rolled BLANK (${totalBlueBlanks} Blue Blanks → flips to Soulflayer)!`
-        : 'Rolled BLANK!';
-    addLog(state, 'combat', `Blue Mage (2+ Blue Blanks): ${p.name} rolls an additional Blue die → ${bonusBlue.face.toUpperCase()}!`);
-    recordDiceEvent(state, 'Blue Mage Bonus Die', p.name, [bonusBlue], bonusResult);
+  if (cls && cls.id === 'blue_mage' && !b.lastRoll.blueMageBonusRolled) {
+    const blueBlanks = dice.filter(d => d.color === 'blue' && d.face === 'blank').length;
+    if (blueBlanks >= 2) {
+      return {
+        kind: 'blue_mage_bonus_blue',
+        source: 'Blue Mage',
+        dieColor: 'blue',
+        buttonLabel: '✦ Blue Mage: Roll Additional Blue Die',
+        buttonClass: 'btn-arcane',
+        buttonTitle: '2+ Blue Blanks triggered! Roll 1 additional Blue die before resolving (+3 bonus damage).',
+        bannerText: 'Blue Mage triggered (2+ Blue Blanks)! Roll your additional Blue die before resolving.',
+      };
+    }
+  }
+
+  return null;
+}
+
+export function resolveActiveAttackRoll(state) {
+  if (state.phase !== 'battle' || !state.battle || state.battle.substep !== 'post_roll') return false;
+  const b = state.battle;
+  const { playerIndex, dice } = b.lastRoll;
+  const p = state.players[playerIndex];
+
+  // If a forced additional roll is pending (e.g. Blue Mage 2+ Blue Blanks), perform it right into the tray and stay in post_roll!
+  const forcedExtra = getForcedExtraRollInfo(state);
+  if (forcedExtra) {
+    if (forcedExtra.kind === 'blue_mage_bonus_blue') {
+      const startIdx = dice.length;
+      const bonusBlue = { ...rollDie('blue'), bonusFromBlueMage: true };
+      dice.push(bonusBlue);
+      b.lastRoll.blueMageBonusRolled = true;
+      b.lastRoll.extraRollId = nextRollId(state);
+      b.lastRoll.extraRollStartIdx = startIdx;
+      const totalBlueBlanks = dice.filter(d => d.color === 'blue' && d.face === 'blank').length;
+      const outcomeHint =
+        bonusBlue.face === 'hit'
+          ? ' (+1 damage!)'
+          : totalBlueBlanks >= 3
+          ? ` (${totalBlueBlanks} Blue Blanks → will flip to Soulflayer on resolve!)`
+          : '';
+      addLog(
+        state,
+        'combat',
+        `Blue Mage (2+ Blue Blanks): ${p.name} rolls an additional Blue die → ${bonusBlue.face.toUpperCase()}!${outcomeHint}`
+      );
+      return true;
+    }
   }
 
   const out = previewRollOutcome(state);
@@ -3237,40 +3259,15 @@ function promptNextBanditLightPlayer(state, enemy, queue) {
       playerIndex: idx,
       queue: rest,
       title: `${enemy.name} (Light) — ${titleOwner} Favor Choice`,
-      subtitle: 'When defeated, all players MAY gain 1 alignment and MAY discard 1 path card.',
+      subtitle: 'When defeated, all players may gain 1 alignment.',
       options: [
         { id: 'gain_align', label: 'Gain +1 Favor', desc: `Raise Favor ${p.alignment} → ${p.alignment + 1}` },
         { id: 'skip_align', label: 'Decline (+0 Favor)', desc: `Stay at Favor ${p.alignment}` },
       ],
     };
-  } else if (p.pathHand.length > 0) {
-    promptBanditLightDiscard(state, enemy, idx, rest);
   } else {
     promptNextBanditLightPlayer(state, enemy, rest);
   }
-}
-
-function promptBanditLightDiscard(state, enemy, playerIndex, queue) {
-  const p = state.players[playerIndex];
-  const titleOwner = p.name === 'You' ? 'Your' : `${p.name}'s`;
-  state.pendingPrompt = {
-    type: 'bandit_light_choice',
-    step: 'discard',
-    enemy,
-    card: enemy,
-    playerIndex,
-    queue,
-    title: `${enemy.name} (Light) — ${titleOwner} Discard Choice`,
-    subtitle: 'You MAY discard 1 Path card from your hand (discarded Bosses escape!).',
-    options: [
-      ...p.pathHand.map(c => ({
-        id: `discard_${c.uid}`,
-        label: `Discard ${c.name}${c.isBoss ? ' [BOSS — WILL ESCAPE!]' : ''}`,
-        desc: c.cardType === 'enemy' ? `Enemy · HP ${c.hp}, Danger ${c.danger}` : `Event · ${c.effect || c.lightEffect || c.darkEffect}`,
-      })),
-      { id: 'keep_all', label: 'Keep All Path Cards', desc: 'Do not discard any Path card.' },
-    ],
-  };
 }
 
 function handleEnemyDefeated(state) {
@@ -3401,7 +3398,7 @@ function handleEnemyDefeated(state) {
 
   state.pathDiscard.push(enemy);
 
-  // Goblin / Bandit / Bandit Gang (Light): each player MAY gain 1 alignment and MAY discard 1 path card
+  // Goblin / Bandit / Bandit Gang (Light): each player MAY gain 1 alignment
   if (isBanditLight) {
     const queue = [0, 1, 2, 3].map(off => (leaderIdx + off) % 4);
     promptNextBanditLightPlayer(state, enemy, queue);
