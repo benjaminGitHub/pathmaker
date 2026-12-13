@@ -5093,7 +5093,13 @@ body {
 /* ---------- 2D PHYSICS DICE BOX (RIGHT-ENTRY + WALL BOUNCES) ---------- */
 
 .wooden-felt-tray {
-  min-height: 156px;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 620px;
+  height: 156px;
+  min-height: 148px;
+  max-height: 164px;
+  margin: 2px auto;
   padding: 10px 12px;
   overflow: hidden;
   transition: background-image 0.35s ease, border-color 0.35s ease, box-shadow 0.16s ease;
@@ -5103,8 +5109,8 @@ body {
   position: relative;
   display: block;
   width: 100%;
-  height: 100%;
-  min-height: 144px;
+  height: 132px;
+  min-height: 132px;
   padding: 0;
   overflow: hidden;
 }
@@ -5194,6 +5200,89 @@ body {
 .wooden-felt-tray.wall-bump-left {
   border-left-color: #b47746;
 }
+
+/* ---------- CAMP END-GAME REVEAL MODAL ---------- */
+
+.modal-card.modal-camp-win {
+  border-color: #7ee8b2;
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.82), 0 0 30px rgba(72, 198, 134, 0.28);
+}
+
+.modal-card.modal-camp-lose {
+  border-color: #e46565;
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.82), 0 0 30px rgba(212, 58, 58, 0.32);
+}
+
+.modal-header.modal-header-win {
+  background: linear-gradient(90deg, rgba(46, 138, 92, 0.34), rgba(20, 46, 32, 0.2));
+  border-bottom-color: rgba(126, 232, 178, 0.35);
+}
+
+.modal-header.modal-header-win h2 {
+  color: #a9f4cc;
+}
+
+.camp-end-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding: 6px 2px;
+}
+
+.camp-end-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 7px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(32, 56, 42, 0.6) 0%, rgba(16, 28, 22, 0.9) 100%);
+  border: 1.5px solid rgba(114, 214, 158, 0.55);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.52);
+}
+
+.camp-end-card.is-witch {
+  background: linear-gradient(180deg, rgba(96, 24, 24, 0.72) 0%, rgba(44, 12, 12, 0.94) 100%);
+  border-color: rgba(235, 96, 96, 0.85);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6), 0 0 18px rgba(220, 62, 62, 0.32);
+}
+
+.camp-end-card-inner {
+  width: 100%;
+}
+
+.camp-end-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.camp-end-badge.is-safe {
+  color: #d6ffea;
+  background: rgba(42, 134, 86, 0.45);
+  border: 1px solid rgba(126, 232, 178, 0.55);
+}
+
+.camp-end-badge.is-witch {
+  color: #ffe2e2;
+  background: linear-gradient(180deg, #cf3c3c 0%, #8f1d1d 100%);
+  border: 1px solid #ff9c9c;
+}
+
+@media (max-width: 780px) {
+  .camp-end-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
 
 
 

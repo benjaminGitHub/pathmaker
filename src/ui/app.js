@@ -47,6 +47,7 @@ const ui = {
   evasiveSelected: [],
   seenRevealId: null,
   revealedCardNotice: null,
+  campEndDismissed: false,
   setupTab: initialJoinCode ? 'join' : 'solo', // 'solo' | 'host' | 'join'
   setupBgId: BACKGROUNDS[0].id,
   playerName: 'Adventurer',
@@ -294,6 +295,7 @@ function resetDiceAnim() {
   ui.audioPrev = null;
   ui.seenRevealId = null;
   ui.revealedCardNotice = null;
+  ui.campEndDismissed = false;
   ui.pendingClassStealConfirm = null;
   ui.flipTracker = { initialized: false, pathFaceUp: new Set(), campFaceUp: new Set(), classes: [null, null, null, null] };
   ui.recentFlips = { pathSlots: new Set(), campSlots: new Set(), classes: new Set() };
@@ -591,7 +593,7 @@ function spawnHpDamageFloat(x, y, label, isKo = false, popupList = null) {
 }
 
 const DICE_BOX_DIE_SIZE = 48;
-const DICE_BOX_PAD = 8;
+const DICE_BOX_PAD = 6;
 
 function measureDiceBoxDims() {
   const tray = appEl.querySelector('.wooden-felt-tray .dice-tray');
@@ -601,13 +603,13 @@ function measureDiceBoxDims() {
   const outer = appEl.querySelector('.wooden-felt-tray');
   if (outer && outer.clientWidth >= 200) {
     return {
-      w: Math.max(220, outer.clientWidth - 28),
-      h: Math.max(146, outer.clientHeight - 24),
+      w: Math.max(220, outer.clientWidth - 24),
+      h: Math.max(128, outer.clientHeight - 20),
     };
   }
   const board = appEl.querySelector('.center-board');
-  const estW = board ? Math.max(280, Math.min(680, board.clientWidth - 290)) : 540;
-  return { w: estW, h: 152 };
+  const estW = board ? Math.max(280, Math.min(590, board.clientWidth - 290)) : 540;
+  return { w: estW, h: 132 };
 }
 
 function clampNum(v, lo, hi) {
@@ -2353,10 +2355,12 @@ function renderActionBanner() {
   const botActor = mp.mode !== 'guest' ? getNextBotActor(s) : null;
 
   if (s.status !== 'playing') {
+    const endedByCamp = Boolean(s.lastCampReveal?.endedGame && s.lastCampReveal?.cards?.length > 0);
     return `
       <div class="action-banner">
         <div class="action-banner-text"><strong>${s.status === 'won' ? 'VICTORY!' : 'DEFEAT!'}</strong> ${esc(s.endReason)}</div>
         <div class="action-banner-actions">
+          ${endedByCamp ? `<button class="btn btn-sm" data-action="reopen-camp-end">Show Camp Cards</button>` : ''}
           <button class="btn btn-primary btn-sm" data-action="open-setup">Play Again</button>
         </div>
       </div>
@@ -2840,7 +2844,7 @@ function renderBattleArena() {
               : '';
 
           return `
-            <div class="battle-section unified-dice-tray-section ${showDangerInTray ? 'is-danger-mode' : 'is-attack-mode'}" style="flex:1">
+            <div class="battle-section unified-dice-tray-section ${showDangerInTray ? 'is-danger-mode' : 'is-attack-mode'}">
               <div class="battle-section-title">
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                   <span>${trayTitle}</span>
@@ -3452,6 +3456,57 @@ function renderModals() {
           </div>
           <div class="modal-footer" style="display:flex;justify-content:flex-end">
             <button class="btn btn-primary" data-action="dismiss-reveal">Continue ✓</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 1c. Camp End-Game Reveal Modal (shows all 4 Camp cards when game ends via Camp!)
+  if (
+    s.status !== 'playing' &&
+    s.lastCampReveal?.endedGame &&
+    s.lastCampReveal?.cards?.length > 0 &&
+    !ui.campEndDismissed &&
+    !ui.activeModal
+  ) {
+    const rev = s.lastCampReveal;
+    const isWin = s.status === 'won';
+    const title = isWin
+      ? '🏆 Camp Revealed — VICTORY! (0 Witches)'
+      : `💀 Camp Revealed — DEFEAT! (${rev.witchCount} Witches)`;
+    const subtitle = isWin
+      ? 'All 4 rescued Maidens in Camp are safe! Peace returns to the Realm.'
+      : `${rev.witchCount} Witches infiltrated your Camp of 4 Maidens!`;
+    return `
+      <div class="modal-backdrop" data-action="dismiss-camp-end">
+        <div class="modal-card modal-card-wide ${isWin ? 'modal-camp-win' : 'modal-camp-lose'}">
+          <div class="modal-header ${isWin ? 'modal-header-win' : 'modal-header-warn'}">
+            <h2>${esc(title)}</h2>
+            <button type="button" class="btn btn-sm" data-action="dismiss-camp-end">View Board ✕</button>
+          </div>
+          <div class="modal-body">
+            <p class="prompt-subtitle" style="margin-bottom:8px">${esc(subtitle)}</p>
+            <div class="camp-end-grid">
+              ${rev.cards
+                .map(
+                  (m, idx) => `
+                  <div class="camp-end-card ${m.isWitch ? 'is-witch' : 'is-safe'} card-just-flipped" style="animation-delay:${idx * 90}ms">
+                    <div class="camp-end-card-inner">
+                      ${renderGameCard(m, 'maiden', { mode: 'full' })}
+                    </div>
+                    <span class="camp-end-badge ${m.isWitch ? 'is-witch' : 'is-safe'}">
+                      ${m.isWitch ? '⚠ WITCH!' : '♥ Safe Maiden'}
+                    </span>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
+          </div>
+          <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" class="btn btn-sm" data-action="dismiss-camp-end">View Final Board</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="open-setup">Play Again</button>
           </div>
         </div>
       </div>
@@ -4399,6 +4454,17 @@ appEl.addEventListener('click', e => {
       ui.revealedCardNotice = null;
       render();
       scheduleBotIfNeeded();
+      break;
+
+    case 'dismiss-camp-end':
+      if (target.classList.contains('modal-backdrop') && e.target !== target) break;
+      ui.campEndDismissed = true;
+      render();
+      break;
+
+    case 'reopen-camp-end':
+      ui.campEndDismissed = false;
+      render();
       break;
 
     case 'open-codex':

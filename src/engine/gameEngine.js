@@ -478,9 +478,16 @@ export function addMaidenToCamp(state, maiden, sourceText = '') {
 
 export function revealCamp(state) {
   const revealed = [...state.camp];
+  for (const m of revealed) m.faceUpInCamp = true;
   const witches = revealed.filter(m => m.isWitch);
   const names = revealed.map(m => `${m.name}${m.isWitch ? ' [WITCH!]' : ''}`).join(', ');
-  state.lastCampReveal = { cards: revealed, witchCount: witches.length };
+  const endedGame = witches.length === 0 || witches.length >= 2;
+  state.lastCampReveal = {
+    cards: revealed.map(m => ({ ...m })),
+    witchCount: witches.length,
+    endedGame,
+    outcome: witches.length === 0 ? 'won' : witches.length >= 2 ? 'lost' : 'wiped',
+  };
 
   if (witches.length === 0) {
     state.status = 'won';
