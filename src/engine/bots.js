@@ -639,6 +639,27 @@ function handleBotPrompt(state, botIdx) {
       const dir = wantsDark ? (bot.alignment > 2 ? 'down' : 'up') : bot.alignment < 5 ? 'up' : 'down';
       return resolvePendingPrompt(state, dir, wantsDark ? 'Dark class prefers lower Favor.' : 'Pushing Favor toward 5 (+1 Yellow die).');
     }
+    if (prompt.triggerKind === 'flute') {
+      const b = state.battle;
+      const blocks = prompt.ctx?.out?.effectiveBlocks || 0;
+      const scored = prompt.options.map(opt => {
+        const tIdx = Number(opt.id.split('_')[1]);
+        const pl = state.players[tIdx];
+        const pending = b?.pendingInjuries?.[tIdx] || 0;
+        const threat = tIdx === bot.index ? Math.max(0, pending - blocks) : pending;
+        const lethal = pl && threat >= pl.hp ? 100 : 0;
+        const cantBlock = pl && pl.alignment === 1 ? 12 : 0;
+        const marginScore = pl ? (5 - (pl.hp - threat)) * 6 : 0;
+        return { opt, pl, pending, threat, score: lethal + cantBlock + marginScore + pending * 2 };
+      });
+      scored.sort((a, b2) => b2.score - a.score);
+      const best = scored[0];
+      return resolvePendingPrompt(
+        state,
+        best.opt.id,
+        `Dracip's Flute targeting ${best.pl?.name || 'teammate'} (${best.pending} Pending Injuries, ${best.pl?.hp}/${best.pl?.maxHp} HP).`
+      );
+    }
   }
 
   if (prompt.type === 'bandit_light_choice') {

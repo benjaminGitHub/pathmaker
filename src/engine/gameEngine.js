@@ -1993,6 +1993,21 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       deltaAlignment(state, tIdx, 1, `${p.name}'s Priest Yellow Blank`);
     } else if (triggerKind === 'staff') {
       deltaAlignment(state, p.index, optionId === 'up' ? 1 : -1, "Mahagin's Staff (2 Blue Blanks)");
+    } else if (triggerKind === 'flute' && optionId.startsWith('target_')) {
+      const b = state.battle;
+      const tIdx = Number(optionId.split('_')[1]);
+      const target = state.players[tIdx];
+      if (b && target && !target.knockedOut && !b.resolvedThisRound?.[tIdx] && (b.pendingInjuries[tIdx] || 0) > 0) {
+        const r = rollDie('red');
+        if (r.face === 'blank') {
+          b.pendingInjuries[tIdx]--;
+          addLog(state, 'combat', `Dracip's Flute rerolled injury on ${target.name} → BLANK (Cancelled! ${b.pendingInjuries[tIdx]} remaining).`);
+          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Cancelled 1 Pending Injury on ${target.name}!`);
+        } else {
+          addLog(state, 'combat', `Dracip's Flute rerolled injury on ${target.name} → still INJURY (not reassigned).`);
+          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Rerolled Red INJURY on ${target.name} — stays.`);
+        }
+      }
     }
     continueAttackTriggers(state, remainingTriggers, ctx);
     return true;
@@ -2827,7 +2842,7 @@ function continueAttackTriggers(state, triggers, ctx) {
 
   while (triggers.length > 0) {
     const tr = triggers.shift();
-    addLog(state, 'event', tr.text);
+    if (tr.text) addLog(state, 'event', tr.text);
 
     if (tr.kind === 'heal_all') {
       for (let i = 0; i < 4; i++) healPlayer(state, i, tr.amount, 'White Mage');
@@ -2869,31 +2884,62 @@ function continueAttackTriggers(state, triggers, ctx) {
       };
       return;
     } else if (tr.kind === 'flute') {
-      const fluteRolls = [];
-      let cancelled = 0;
-      for (let k = 0; k < tr.count; k++) {
-        const threatIdx = b.pendingInjuries.findIndex(v => v > 0);
-        if (threatIdx >= 0) {
-          const r = rollDie('red');
-          fluteRolls.push(r);
-          if (r.face === 'blank') {
-            cancelled++;
-            b.pendingInjuries[threatIdx]--;
-            addLog(state, 'combat', `Dracip's Flute rerolled injury on ${state.players[threatIdx].name} → BLANK (Cancelled)!`);
-          } else {
-            addLog(state, 'combat', `Dracip's Flute rerolled injury on ${state.players[threatIdx].name} → still INJURY.`);
-          }
-        }
+      // If this attack already defeats the Enemy, combat ends immediately before injuries apply
+      if (b.enemyHp - (ctx.out?.totalDamage || 0) <= 0) continue;
+
+      const blocks = ctx.out?.effectiveBlocks || 0;
+      const eligible = state.players.filter(pl => {
+        if (pl.knockedOut || b.resolvedThisRound?.[pl.index]) return false;
+        const pending = b.pendingInjuries[pl.index] || 0;
+        if (pending <= 0) return false;
+        if (pl.index === playerIndex && pending <= blocks) return false;
+        return true;
+      });
+
+      if (eligible.length === 0) {
+        addLog(state, 'combat', "Dracip's Flute: No eligible threatened party members remain to reroll.");
+        continue;
       }
-      if (fluteRolls.length > 0) {
-        recordDiceEvent(
-          state,
-          "Dracip's Flute",
-          p.name,
-          fluteRolls,
-          cancelled > 0 ? `Cancelled ${cancelled} Pending ${cancelled === 1 ? 'Injury' : 'Injuries'}!` : 'Rerolled Red INJURY — no cancel.'
-        );
+
+      const totalCount = tr.totalCount || tr.count || 1;
+      const step = tr.step || 1;
+      if ((tr.count || 1) > 1) {
+        triggers.unshift({
+          kind: 'flute',
+          count: tr.count - 1,
+          totalCount,
+          step: step + 1,
+          text: '',
+        });
       }
+
+      const stepLabel = totalCount > 1 ? ` (${step}/${totalCount})` : '';
+      state.pendingPrompt = {
+        type: 'combat_trigger_choice',
+        triggerKind: 'flute',
+        playerIndex,
+        card: p.equipment,
+        remainingTriggers: triggers,
+        ctx,
+        title: `Dracip's Flute — Reroll a Pending Injury${stepLabel}`,
+        subtitle:
+          'Choose an eligible party member (not yet resolved this round) to reroll 1 Red Danger die. On Blank, 1 Pending Injury is cancelled; on Injury, it stays (not reassigned).',
+        options: eligible.map(pl => {
+          const pending = b.pendingInjuries[pl.index] || 0;
+          const isSelf = pl.index === playerIndex;
+          const unblocked = isSelf ? Math.max(0, pending - blocks) : pending;
+          const lethal = unblocked >= pl.hp;
+          const detail = isSelf
+            ? `${unblocked} unblocked (${blocks} blocked by your roll)${lethal ? ' · ⚠ Lethal threat!' : ''}`
+            : `${lethal ? '⚠ Lethal threat! · ' : ''}Favor ${pl.alignment}${pl.alignment === 1 ? ' (cannot block!)' : ''} · 50% chance to cancel 1 injury`;
+          return {
+            id: `target_${pl.index}`,
+            label: `${pl.name}${isSelf ? ' (You)' : ''} — ${pending} Pending ${pending === 1 ? 'Injury' : 'Injuries'} · ${pl.hp}/${pl.maxHp} HP`,
+            desc: detail,
+          };
+        }),
+      };
+      return;
     }
   }
 
