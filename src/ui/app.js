@@ -39,7 +39,8 @@ const ui = {
   loadedDieActiveUid: null,
   loadedDieSelectedIndex: null,
   inspectedCard: null, // { card, kind }
-  activeModal: 'setup', // 'setup' | 'codex' | 'rules' | 'heal_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | null
+  activeModal: 'setup', // 'setup' | 'codex' | 'rules' | 'heal_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
+  discardViewerKind: null, // 'path' | 'maiden' | 'treasure' | null
   pendingItemAction: null,
   evasiveSelected: [],
   seenRevealId: null,
@@ -66,6 +67,8 @@ const ui = {
     rafId: null,
     eventToast: null,
     eventToastTimer: null,
+    dangerClearTimer: null,
+    dangerHoldUntilMs: 0,
   },
 };
 
@@ -252,6 +255,11 @@ function resetDiceAnim() {
     clearTimeout(da.eventToastTimer);
     da.eventToastTimer = null;
   }
+  if (da.dangerClearTimer) {
+    clearTimeout(da.dangerClearTimer);
+    da.dangerClearTimer = null;
+  }
+  da.dangerHoldUntilMs = 0;
   da.seenDangerRollId = null;
   da.seenAttackRollId = null;
   da.seenEventRollId = null;
@@ -803,7 +811,19 @@ function ensureDiceAnimLoop() {
 
       if (allLanded) {
         delete ui.diceAnim.active[key];
-        if (key === 'attack') {
+        if (key === 'danger' && !ui.diceAnim.injuryAnim) {
+          // Zero injuries rolled: hold landed blanks briefly so player can see them, then switch tray to attacker
+          const holdMs = prefersReducedMotion() ? 120 : ui.botSpeed === 'fast' ? 220 : 480;
+          ui.diceAnim.dangerHoldUntilMs = performance.now() + holdMs;
+          if (ui.diceAnim.dangerClearTimer) clearTimeout(ui.diceAnim.dangerClearTimer);
+          ui.diceAnim.dangerClearTimer = setTimeout(() => {
+            ui.diceAnim.dangerClearTimer = null;
+            ui.diceAnim.dangerHoldUntilMs = 0;
+            if (ui.state.phase === 'battle' && ui.state.battle?.substep === 'attacker_prep') {
+              render();
+            }
+          }, holdMs);
+        } else if (key === 'attack') {
           const preview = appEl.querySelector('.outcome-preview.is-rolling-pending');
           if (preview) {
             preview.classList.remove('is-rolling-pending');
@@ -904,6 +924,17 @@ function ensureDiceAnimLoop() {
         ui.diceAnim.injuryAnim = null;
         const statusEl = appEl.querySelector('.pending-assign-status');
         if (statusEl) statusEl.textContent = `Clockwise from ${ui.state.players[ui.state.leaderIndex]?.name || 'Leader'}`;
+        // Clear spent Red Danger dice out of the shared felt tray once all injuries have landed!
+        const holdMs = prefersReducedMotion() ? 60 : ui.botSpeed === 'fast' ? 120 : 260;
+        ui.diceAnim.dangerHoldUntilMs = performance.now() + holdMs;
+        if (ui.diceAnim.dangerClearTimer) clearTimeout(ui.diceAnim.dangerClearTimer);
+        ui.diceAnim.dangerClearTimer = setTimeout(() => {
+          ui.diceAnim.dangerClearTimer = null;
+          ui.diceAnim.dangerHoldUntilMs = 0;
+          if (ui.state.phase === 'battle' && ui.state.battle?.substep === 'attacker_prep') {
+            render();
+          }
+        }, holdMs);
       }
     }
 
@@ -1286,7 +1317,7 @@ function dispatchAction(action, payload = {}) {
   return changed;
 }
 
-const PAUSE_BOT_MODALS = new Set(['setup', 'astrologist', 'evasive', 'heal_target', 'smoke_bomb', 'camp_viewer']);
+const PAUSE_BOT_MODALS = new Set(['setup', 'astrologist', 'evasive', 'heal_target', 'smoke_bomb', 'camp_viewer', 'discard_viewer']);
 
 function isBotPausedByUI() {
   return Boolean(PAUSE_BOT_MODALS.has(ui.activeModal) || ui.revealedCardNotice);
@@ -1431,7 +1462,7 @@ function renderTopBar() {
   const hasAnyBots = s.players.some(p => p.isBot);
 
   return `
-    <header class="top-bar">
+    <header class="top-bar" data-phase="${s.phase}">
       <div class="brand-group">
         <h1 class="brand-title">TREASURES AND MAIDENS</h1>
         <span class="phase-badge ${s.phase === 'battle' ? 'phase-battle' : ''}">${esc(phaseLabel)}</span>
@@ -1445,9 +1476,9 @@ function renderTopBar() {
       </div>
 
       <div class="hud-counters">
-        <span class="counter-chip" title="Remaining Path Deck">Path <strong>${s.pathDeck.length}</strong></span>
-        <span class="counter-chip" title="Remaining Maiden Deck">Maidens <strong>${s.maidenDeck.length}</strong></span>
-        <span class="counter-chip" title="Remaining Treasure Deck">Treasures <strong>${s.treasureDeck.length}</strong></span>
+        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="path" title="Path Deck (${s.pathDeck.length} left · ${s.pathDiscard.length} discarded) — click to browse discard">Path <strong>${s.pathDeck.length}</strong></button>
+        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="maiden" title="Maiden Deck (${s.maidenDeck.length} left · ${s.maidenDiscard.length} discarded) — click to browse discard">Maidens <strong>${s.maidenDeck.length}</strong></button>
+        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="treasure" title="Treasure Deck (${s.treasureDeck.length} left · ${s.treasureDiscard.length} discarded) — click to browse discard">Treasures <strong>${s.treasureDeck.length}</strong></button>
         <button type="button" class="counter-chip camp-chip" data-action="open-camp" style="cursor:pointer" title="View Camp (${s.camp.length}/4 Maidens — click to inspect anytime, even in Battle)">Camp <strong>${s.camp.length}/4</strong>${s.camp.some(m => m.faceUpInCamp) ? ' 👁' : ''}</button>
         <span class="counter-chip danger-chip" title="Escaped Bosses (3 to Lose)">Escaped Bosses <strong>${s.escapedBosses.length}/3</strong></span>
       </div>
@@ -1474,7 +1505,7 @@ function renderTopBar() {
               </select>`
             : ''
         }
-        <button id="btn-mobile-log" class="btn btn-sm mobile-only-btn ${ui.mobileLogOpen ? 'btn-primary' : ''}" data-action="toggle-mobile-log" title="Toggle Chronicle & Table Chat">📜 Log</button>
+        <button id="btn-mobile-log" class="btn btn-sm ${ui.mobileLogOpen ? 'btn-primary' : ''}" data-action="toggle-mobile-log" title="Toggle Leather Chronicle Journal & Table Chat">📜 Log</button>
         <button id="btn-music-toggle" class="btn btn-sm ${music.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-music" title="Music: ${music.isMuted() ? 'OFF' : `ON (${computeMusicPhase().replace('_', ' ')})`} [N]">${music.isMuted() ? '🎵✕' : '🎵'}</button>
         <button id="btn-sfx-toggle" class="btn btn-sm ${sfx.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-sfx" title="Sound Effects: ${sfx.isMuted() ? 'OFF' : 'ON'} [M]">${sfx.isMuted() ? '🔇' : '🔊'}</button>
         <button id="btn-codex" class="btn btn-sm" data-action="open-codex">Classes</button>
@@ -1846,11 +1877,105 @@ function renderPathTrack(pathKey) {
   `;
 }
 
+function buildDeckStackShadow(count, maxCount) {
+  if (count <= 0) return 'inset 0 2px 6px rgba(0,0,0,0.45)';
+  const layers = Math.max(1, Math.min(7, Math.ceil((count / maxCount) * 7)));
+  const shadows = [];
+  for (let i = 1; i <= layers; i++) {
+    const col = i % 2 === 0 ? '#a9977a' : '#74634c';
+    shadows.push(`0 ${(i * 1.35).toFixed(1)}px 0 ${col}`);
+  }
+  shadows.push(`0 ${(layers * 1.35 + 6).toFixed(1)}px 14px rgba(0,0,0,0.62)`);
+  return shadows.join(', ');
+}
+
+function renderDeckPiles() {
+  const s = ui.state;
+  const specs = [
+    {
+      key: 'path',
+      label: 'Path',
+      deck: s.pathDeck,
+      discard: s.pathDiscard,
+      max: 48,
+      back: BACKS.path,
+      kind: null,
+      tilt: '2.5deg',
+    },
+    {
+      key: 'maiden',
+      label: 'Maidens',
+      deck: s.maidenDeck,
+      discard: s.maidenDiscard,
+      max: 15,
+      back: BACKS.maiden,
+      kind: 'maiden',
+      tilt: '-2.5deg',
+    },
+    {
+      key: 'treasure',
+      label: 'Treasures',
+      deck: s.treasureDeck,
+      discard: s.treasureDiscard,
+      max: 26,
+      back: BACKS.treasure,
+      kind: 'treasure',
+      tilt: '2deg',
+    },
+  ];
+
+  return `
+    <div class="deck-rail">
+      <div class="mat-rail-title">DECKS &amp; DISCARDS</div>
+      ${specs
+        .map(sp => {
+          const count = sp.deck.length;
+          const layers = count <= 0 ? 0 : Math.max(1, Math.min(7, Math.ceil((count / sp.max) * 7)));
+          const liftY = (-layers * 0.65).toFixed(1);
+          const shadow = buildDeckStackShadow(count, sp.max);
+          const topDisc = sp.discard.length > 0 ? sp.discard[sp.discard.length - 1] : null;
+          const discKind = sp.kind || topDisc?.cardType || 'event';
+          return `
+            <div class="deck-station">
+              <div class="deck-stack-wrap" title="${sp.label} Deck: ${count} remaining">
+                <div class="physical-deck-card ${count === 0 ? 'is-empty' : ''}"
+                     style="box-shadow:${shadow};transform:translateY(${liftY}px)">
+                  ${
+                    count > 0
+                      ? `<img src="${artUrl(sp.back)}" alt="${sp.label} Deck" draggable="false" />`
+                      : `<span class="deck-empty-lbl">Empty</span>`
+                  }
+                  <span class="deck-count-pill">${count}</span>
+                </div>
+                <span class="deck-pile-lbl">${sp.label}</span>
+              </div>
+              <button type="button" class="discard-stack-wrap" data-action="open-discard" data-deck="${sp.key}"
+                      title="${sp.label} Discard (${sp.discard.length} cards) — click to browse">
+                <div class="physical-discard-slot">
+                  ${
+                    topDisc
+                      ? `<div class="discard-top-card" style="transform:rotate(${sp.tilt})">
+                           ${renderGameCard(topDisc, discKind, { mode: 'mini' })}
+                           <span class="discard-count-pill">${sp.discard.length}</span>
+                         </div>`
+                      : `<span class="deck-empty-lbl">0</span>`
+                  }
+                </div>
+                <span class="deck-pile-lbl">Discard</span>
+              </button>
+            </div>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
 function renderSideZones() {
   const s = ui.state;
   return `
     <div class="side-zones">
-      <div class="zone-box">
+      <div class="zone-box camp-zone-box">
         <div class="zone-title">
           <span>CAMP</span>
           <span>${s.camp.length} / 4</span>
@@ -1885,19 +2010,19 @@ function renderSideZones() {
         </div>
       </div>
 
-      <div class="zone-box">
+      <div class="zone-box boss-zone-box">
         <div class="zone-title">
           <span>ESCAPED BOSSES</span>
-          <span style="color:#f18c8c">${s.escapedBosses.length} / 3</span>
+          <span style="color:#f4a2a2">${s.escapedBosses.length} / 3</span>
         </div>
         <div class="zone-hint">If 3 Bosses are discarded, you lose.</div>
         <div class="boss-grid">
           ${[0, 1, 2]
             .map(i => {
               const b = s.escapedBosses[i];
-              if (!b) return `<div class="boss-slot">${i + 1}</div>`;
+              if (!b) return `<div class="boss-slot"><span class="wax-seal-empty">${['I', 'II', 'III'][i]}</span></div>`;
               return `
-                <div class="boss-slot" style="border-style:solid;border-color:var(--crimson)">
+                <div class="boss-slot is-escaped" style="border-style:solid;border-color:#d95b5b">
                   ${renderGameCard(b, 'enemy', {
                     mode: 'mini',
                     attrs: `data-action="inspect-boss" data-index="${i}" title="Inspect ${esc(b.name)}"`,
@@ -1976,36 +2101,6 @@ function renderBattleArena() {
       <div class="battle-controls-col">
         <div class="battle-section">
           <div class="battle-section-title">
-            <span>Enemy Danger Roll (${b.danger} Red Dice)</span>
-            ${
-              isMyDangerRoll
-                ? `<button id="btn-roll-danger" class="btn btn-danger btn-sm" data-action="roll-danger">🎲 Roll ${b.danger} Red Dice</button>`
-                : ''
-            }
-          </div>
-          <div class="dice-tray" data-dice-tray="danger">
-            ${
-              b.redDice.length === 0
-                ? `<span style="color:var(--text-dim);font-size:11.5px">Waiting for ${esc(leader.name)} to roll Danger dice...</span>`
-                : b.redDice
-                    .map((d, idx) => {
-                      const rs = getDieRenderState('danger', idx, d);
-                      return `
-                      <div class="die-cube ${rs.extraClass}" data-die-idx="${idx}"
-                           style="background:${DICE_DEFS.red.color};color:${DICE_DEFS.red.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}">
-                        ${d.rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
-                        <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
-                        <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
-                      </div>
-                    `;
-                    })
-                    .join('')
-            }
-          </div>
-        </div>
-
-        <div class="battle-section">
-          <div class="battle-section-title">
             <span>Pending Injuries &amp; Turn Order</span>
             <span class="pending-assign-status" style="font-family:Inter,sans-serif;font-size:10.5px;color:var(--text-muted)">
               ${ui.diceAnim.injuryAnim ? 'Assigning clockwise...' : `Clockwise from ${esc(leader.name)}`}
@@ -2033,101 +2128,162 @@ function renderBattleArena() {
           </div>
         </div>
 
-        <div class="battle-section" style="flex:1">
-          <div class="battle-section-title">
-            <span>Attack Roll Tray</span>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${(() => {
+          const showDangerInTray =
+            b.substep === 'roll_danger' ||
+            (b.substep === 'attacker_prep' &&
+              !b.lastRoll &&
+              (Boolean(ui.diceAnim.active.danger) ||
+                Boolean(ui.diceAnim.injuryAnim) ||
+                performance.now() < (ui.diceAnim.dangerHoldUntilMs || 0)));
+          const redInj = b.redDice.filter(d => d.face === 'injury').length;
+          const redBlk = b.redDice.filter(d => d.face === 'blank').length;
+          const activeAttacker = s.players[attackerIdx];
+          const trayTitle = showDangerInTray
+            ? `Enemy Danger Roll (${b.danger} Red Dice)`
+            : b.substep === 'post_roll' && b.lastRoll
+            ? `${b.lastRoll.playerIndex === myIdx ? 'Your' : `${esc(s.players[b.lastRoll.playerIndex]?.name || 'Party')}'s`} Attack Roll`
+            : activeAttacker
+            ? `${activeAttacker.index === myIdx ? 'Your' : `${esc(activeAttacker.name)}'s`} Attack Turn`
+            : 'Battle Dice Tray';
+          const dangerSummaryBadge =
+            !showDangerInTray && b.redDice.length > 0
+              ? `<span class="danger-summary-pill" title="Enemy Danger Roll this round">Danger: ${redInj}✕ · ${redBlk} Blank${redBlk === 1 ? '' : 's'}</span>`
+              : '';
+
+          return `
+            <div class="battle-section unified-dice-tray-section ${showDangerInTray ? 'is-danger-mode' : 'is-attack-mode'}" style="flex:1">
+              <div class="battle-section-title">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <span>${trayTitle}</span>
+                  ${dangerSummaryBadge}
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  ${
+                    isMyDangerRoll
+                      ? `<button id="btn-roll-danger" class="btn btn-danger btn-sm" data-action="roll-danger">🎲 Roll ${b.danger} Red Dice</button>`
+                      : ''
+                  }
+                  ${
+                    isMyAttackPrep
+                      ? `
+                        ${me.equipment?.id === 'lighteater' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="use-lighteater">Lighteater (-1 Favor → +1 Purple)</button>` : ''}
+                        ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">Ignore 1✕ (-1 Favor)</button>` : ''}
+                        ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Red Mage Heal (-1 Favor)</button>` : ''}
+                        <button id="btn-roll-attack" class="btn btn-primary btn-sm" data-action="roll-attack">🎲 Roll Your Attack Dice</button>
+                      `
+                      : ''
+                  }
+                  ${
+                    isMyPostRoll
+                      ? `
+                        ${myBarmaid ? `<button class="btn btn-sm" data-action="play-maiden-barmaid" data-uid="${esc(myBarmaid.uid)}">Play Barmaid (+2 Hits)</button>` : ''}
+                        <button id="btn-resolve-attack" class="btn btn-emerald btn-sm" data-action="resolve-attack">Confirm &amp; Resolve Roll ✓</button>
+                      `
+                      : ''
+                  }
+                </div>
+              </div>
+
+              <div class="wooden-felt-tray">
+                ${
+                  showDangerInTray
+                    ? `
+                      <div class="dice-tray" data-dice-tray="danger">
+                        ${
+                          b.redDice.length === 0
+                            ? `<span class="tray-empty-hint">Waiting for ${esc(leader.name)} to roll ${b.danger} Red Danger dice...</span>`
+                            : b.redDice
+                                .map((d, idx) => {
+                                  const rs = getDieRenderState('danger', idx, d);
+                                  return `
+                                    <div class="die-cube ${rs.extraClass}" data-die-idx="${idx}"
+                                         style="background:${DICE_DEFS.red.color};color:${DICE_DEFS.red.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}">
+                                      ${d.rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
+                                      <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
+                                      <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
+                                    </div>
+                                  `;
+                                })
+                                .join('')
+                        }
+                      </div>
+                    `
+                    : b.lastRoll
+                    ? `
+                      <div class="dice-tray" data-dice-tray="attack">
+                        ${b.lastRoll.dice
+                          .map((d, idx) => {
+                            const def = DICE_DEFS[d.color];
+                            const canMod = isMyPostRoll && Boolean(myLoadedDie);
+                            const rs = getDieRenderState('attack', idx, d);
+                            return `
+                              <div class="die-cube ${canMod ? 'clickable' : ''} ${d.modified ? 'modified' : ''} ${rs.extraClass}"
+                                   data-die-idx="${idx}"
+                                   style="background:${def.color};color:${def.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}"
+                                   ${canMod ? `data-action="select-loaded-die" data-index="${idx}" title="Click to modify with Loaded Die"` : ''}>
+                                ${d.rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
+                                <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
+                                <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
+                              </div>
+                            `;
+                          })
+                          .join('')}
+                      </div>
+                    `
+                    : `
+                      <div class="dice-tray tray-prep-state" data-dice-tray="attack">
+                        <div class="tray-pool-ready">
+                          ${
+                            isMyAttackPrep
+                              ? `<span>Ready to roll:</span> ${renderDicePoolChips(getPlayerAttackDicePool(s, myIdx))}`
+                              : activeAttacker
+                              ? `<span>${esc(activeAttacker.name)}'s dice pool:</span> ${renderDicePoolChips(getPlayerAttackDicePool(s, activeAttacker.index))}`
+                              : `<span class="tray-empty-hint">Waiting for party...</span>`
+                          }
+                        </div>
+                      </div>
+                    `
+                }
+              </div>
+
               ${
-                isMyAttackPrep
+                !showDangerInTray && b.lastRoll && isMyPostRoll && myLoadedDie && ui.loadedDieSelectedIndex !== null
                   ? `
-                    ${me.equipment?.id === 'lighteater' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="use-lighteater">Lighteater (-1 Favor → +1 Purple)</button>` : ''}
-                    ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">Ignore 1✕ (-1 Favor)</button>` : ''}
-                    ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Red Mage Heal (-1 Favor)</button>` : ''}
-                    <button id="btn-roll-attack" class="btn btn-primary btn-sm" data-action="roll-attack">🎲 Roll Your Attack Dice</button>
+                    <div style="margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                      <span style="font-size:11px;color:var(--brass-bright)">Use Loaded Die on die #${ui.loadedDieSelectedIndex + 1}:</span>
+                      <button class="btn btn-xs btn-primary" data-action="apply-loaded-die" data-face="hit">Set to HIT ⚔</button>
+                      <button class="btn btn-xs btn-emerald" data-action="apply-loaded-die" data-face="block">Set to BLOCK 🛡</button>
+                      <button class="btn btn-xs" data-action="apply-loaded-die" data-face="blank">Set to BLANK ·</button>
+                      <button class="btn btn-xs" data-action="cancel-loaded-die">Cancel</button>
+                    </div>
                   `
+                  : !showDangerInTray && b.lastRoll && isMyPostRoll && myLoadedDie
+                  ? `<div style="margin-top:6px;font-size:11px;color:var(--brass)">Tip: You hold Loaded Die — click any rolled die above to change its face!</div>`
                   : ''
               }
               ${
-                isMyPostRoll
+                !showDangerInTray && b.lastRoll && outcome
                   ? `
-                    ${myBarmaid ? `<button class="btn btn-sm" data-action="play-maiden-barmaid" data-uid="${esc(myBarmaid.uid)}">Play Barmaid (+2 Hits)</button>` : ''}
-                    <button id="btn-resolve-attack" class="btn btn-emerald btn-sm" data-action="resolve-attack">Confirm &amp; Resolve Roll ✓</button>
+                    <div class="outcome-preview ${ui.diceAnim.active.attack ? 'is-rolling-pending' : ''}">
+                      <div class="outcome-rolling-msg">🎲 Rolling attack dice...</div>
+                      <div class="outcome-details">
+                        <div>
+                          <strong>Damage to ${esc(enemy.name)}:</strong> ${outcome.totalDamage}
+                          (${outcome.hitDamage} from hits${outcome.classBonusDamage ? ` + ${outcome.classBonusDamage} class special` : ''})
+                          &nbsp;|&nbsp;
+                          <strong>Defense:</strong> ${outcome.effectiveBlocks} Block${me.alignment === 1 && b.lastRoll.playerIndex === myIdx ? ' (Favor 1: Cannot Block!)' : ''} vs ${outcome.pendingInj}✕
+                          → <strong style="color:${outcome.selfDamage > 0 ? '#ff9494' : '#8ee0b1'}">${outcome.selfDamage > 0 ? `Takes ${outcome.selfDamage} HP dmg` : '0 damage taken'}</strong>
+                        </div>
+                        ${outcome.triggers.map(t => `<div style="color:var(--brass-bright);font-size:11px">✦ ${esc(t.text)}</div>`).join('')}
+                      </div>
+                    </div>
                   `
                   : ''
               }
             </div>
-          </div>
-
-          ${
-            b.lastRoll
-              ? `
-                <div class="dice-tray" data-dice-tray="attack">
-                  ${b.lastRoll.dice
-                    .map((d, idx) => {
-                      const def = DICE_DEFS[d.color];
-                      const canMod = isMyPostRoll && Boolean(myLoadedDie);
-                      const rs = getDieRenderState('attack', idx, d);
-                      return `
-                        <div class="die-cube ${canMod ? 'clickable' : ''} ${d.modified ? 'modified' : ''} ${rs.extraClass}"
-                             data-die-idx="${idx}"
-                             style="background:${def.color};color:${def.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}"
-                             ${canMod ? `data-action="select-loaded-die" data-index="${idx}" title="Click to modify with Loaded Die"` : ''}>
-                          ${d.rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
-                          <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
-                          <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
-                        </div>
-                      `;
-                    })
-                    .join('')}
-                </div>
-                ${
-                  isMyPostRoll && myLoadedDie && ui.loadedDieSelectedIndex !== null
-                    ? `
-                      <div style="margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                        <span style="font-size:11px;color:var(--brass-bright)">Use Loaded Die on die #${ui.loadedDieSelectedIndex + 1}:</span>
-                        <button class="btn btn-xs btn-primary" data-action="apply-loaded-die" data-face="hit">Set to HIT ⚔</button>
-                        <button class="btn btn-xs btn-emerald" data-action="apply-loaded-die" data-face="block">Set to BLOCK 🛡</button>
-                        <button class="btn btn-xs" data-action="apply-loaded-die" data-face="blank">Set to BLANK ·</button>
-                        <button class="btn btn-xs" data-action="cancel-loaded-die">Cancel</button>
-                      </div>
-                    `
-                    : isMyPostRoll && myLoadedDie
-                    ? `<div style="margin-top:6px;font-size:11px;color:var(--brass)">Tip: You hold Loaded Die — click any rolled die above to change its face!</div>`
-                    : ''
-                }
-                ${
-                  outcome
-                    ? `
-                      <div class="outcome-preview ${ui.diceAnim.active.attack ? 'is-rolling-pending' : ''}">
-                        <div class="outcome-rolling-msg">🎲 Rolling attack dice...</div>
-                        <div class="outcome-details">
-                          <div>
-                            <strong>Damage to ${esc(enemy.name)}:</strong> ${outcome.totalDamage}
-                            (${outcome.hitDamage} from hits${outcome.classBonusDamage ? ` + ${outcome.classBonusDamage} class special` : ''})
-                            &nbsp;|&nbsp;
-                            <strong>Defense:</strong> ${outcome.effectiveBlocks} Block${me.alignment === 1 && b.lastRoll.playerIndex === myIdx ? ' (Favor 1: Cannot Block!)' : ''} vs ${outcome.pendingInj}✕
-                            → <strong style="color:${outcome.selfDamage > 0 ? '#ff9494' : '#8ee0b1'}">${outcome.selfDamage > 0 ? `Takes ${outcome.selfDamage} HP dmg` : '0 damage taken'}</strong>
-                          </div>
-                          ${outcome.triggers.map(t => `<div style="color:var(--brass-bright);font-size:11px">✦ ${esc(t.text)}</div>`).join('')}
-                        </div>
-                      </div>
-                    `
-                    : ''
-                }
-              `
-              : `
-                <div style="font-size:11.5px;color:var(--text-muted)">
-                  ${
-                    isMyAttackPrep
-                      ? `Your attack dice pool: ${renderDicePoolChips(getPlayerAttackDicePool(s, myIdx))}`
-                      : b.substep === 'roll_danger'
-                      ? 'Roll Enemy Red Dice first to assign Pending Injuries.'
-                      : `Waiting for ${esc(s.players[attackerIdx]?.name || 'party')}...`
-                  }
-                </div>
-              `
-          }
-        </div>
+          `;
+        })()}
       </div>
     </div>
   `;
@@ -2311,16 +2467,20 @@ function renderPlayerDock() {
 
 function renderLogSidebar() {
   const s = ui.state;
+  const latest = s.log[0];
   return `
     ${ui.mobileLogOpen ? `<div class="mobile-drawer-backdrop" data-action="close-mobile-log"></div>` : ''}
+    <button type="button" class="journal-edge-tab ${ui.mobileLogOpen ? 'is-open' : ''}" data-action="toggle-mobile-log" title="${latest ? esc(latest.text) : 'Open Chronicle Journal & Table Chat'}">
+      📜 CHRONICLE
+    </button>
     <aside class="log-sidebar ${ui.mobileLogOpen ? 'mobile-open' : ''}">
       <div class="log-header">
-        <h2>CHRONICLE</h2>
+        <h2>📜 CHRONICLE</h2>
         <div style="display:flex;align-items:center;gap:6px">
           <span style="font-size:10.5px;color:${isGodmodeOn() ? 'var(--amber-god)' : 'var(--text-dim)'}">
-            ${isGodmodeOn() ? 'AI Trace ON' : mp.mode !== 'solo' ? `Room ${esc(mp.roomCode)}` : 'Tabletop View'}
+            ${isGodmodeOn() ? 'AI Trace ON' : mp.mode !== 'solo' ? `Room ${esc(mp.roomCode)}` : 'Expedition Journal'}
           </span>
-          <button class="btn btn-xs mobile-only-btn" data-action="close-mobile-log" aria-label="Close Chronicle">✕</button>
+          <button class="btn btn-xs" data-action="close-mobile-log" aria-label="Close Chronicle">✕</button>
         </div>
       </div>
       <div class="log-list">
@@ -2959,6 +3119,49 @@ function renderModals() {
     `;
   }
 
+  if (ui.activeModal === 'discard_viewer') {
+    const kind = ui.discardViewerKind || 'path';
+    const pileMap = {
+      path: { title: 'Path Discard Pile', cards: s.pathDiscard, deckCount: s.pathDeck.length, cardKind: null },
+      maiden: { title: 'Maiden Discard Pile', cards: s.maidenDiscard, deckCount: s.maidenDeck.length, cardKind: 'maiden' },
+      treasure: { title: 'Treasure Discard Pile', cards: s.treasureDiscard, deckCount: s.treasureDeck.length, cardKind: 'treasure' },
+    };
+    const info = pileMap[kind] || pileMap.path;
+    const newestFirst = [...info.cards].reverse();
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card" style="max-width:840px">
+          <div class="modal-header">
+            <h2>${info.title} (${info.cards.length} discarded · ${info.deckCount} left in deck)</h2>
+            <button class="btn btn-sm" data-action="close-modal">Close ✕</button>
+          </div>
+          <div class="modal-body">
+            ${
+              newestFirst.length === 0
+                ? `<p style="color:var(--text-muted);text-align:center;padding:24px 0">No cards have been discarded from this deck yet.</p>`
+                : `<div class="discard-viewer-grid">
+                    ${newestFirst
+                      .map((c, revIdx) => {
+                        const origIdx = info.cards.length - 1 - revIdx;
+                        const ck = info.cardKind || c.cardType || 'event';
+                        return `
+                          <div class="discard-viewer-item">
+                            ${renderGameCard(c, ck, {
+                              mode: 'full',
+                              attrs: `data-action="inspect-discard-card" data-deck="${kind}" data-index="${origIdx}" title="Inspect ${esc(c.name)}"`,
+                            })}
+                          </div>
+                        `;
+                      })
+                      .join('')}
+                  </div>`
+            }
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   return '';
 }
 
@@ -2975,6 +3178,7 @@ function render() {
       ? renderBattleArena()
       : `
         <div class="paths-layout ${isPathingSingle ? 'is-pathing' : ''}">
+          ${renderDeckPiles()}
           <div class="paths-column ${isPathingSingle ? 'is-pathing' : ''}">
             ${
               isPathingSingle
@@ -2993,12 +3197,12 @@ function render() {
 
   appEl.innerHTML = `
     ${renderTopBar()}
-    <main class="workspace">
+    <main class="workspace" data-phase="${s.phase}">
       <div class="tabletop">
         <section class="bots-row">
           ${topSeatsHtml}
         </section>
-        <section class="center-board">
+        <section class="center-board playmat-felt">
           ${renderActionBanner()}
           ${renderDiceEventToast()}
           ${centerContent}
@@ -3292,6 +3496,25 @@ appEl.addEventListener('click', e => {
       ui.activeModal = 'camp_viewer';
       render();
       break;
+
+    case 'open-discard':
+      pauseBotTimer();
+      ui.discardViewerKind = target.dataset.deck || 'path';
+      ui.activeModal = 'discard_viewer';
+      render();
+      break;
+
+    case 'inspect-discard-card': {
+      const deck = target.dataset.deck;
+      const idx = Number(target.dataset.index);
+      const pile = deck === 'maiden' ? s.maidenDiscard : deck === 'treasure' ? s.treasureDiscard : s.pathDiscard;
+      const c = pile?.[idx];
+      if (c) {
+        ui.inspectedCard = { card: c, kind: deck === 'maiden' ? 'maiden' : deck === 'treasure' ? 'treasure' : c.cardType || 'event' };
+        render();
+      }
+      break;
+    }
 
     case 'dismiss-reveal':
       if (target.classList.contains('modal-backdrop') && e.target !== target) break;
