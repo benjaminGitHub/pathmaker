@@ -1338,7 +1338,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/council.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: "Each player places one of their cards in another player's hand. You may not bypass hand limits this way.",
+    effect: "Each player places one of their cards in another player's hand. You may bypass hand limits this way.",
   },
   {
     id: 'inquisition',

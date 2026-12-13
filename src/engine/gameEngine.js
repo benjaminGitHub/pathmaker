@@ -1919,36 +1919,36 @@ function promptNextGroupEventPlayer(state, card, queue) {
   } else if (card.id === 'council') {
     const others = state.players.filter(o => o.index !== p.index);
     for (const o of others) {
-      if (p.treasureHand.length > 0 && o.treasureHand.length < 2) {
+      if (p.treasureHand.length > 0) {
         for (const t of p.treasureHand) {
           options.push({
             id: `pass_treasure_${t.uid}_${o.index}`,
             label: `Give ${t.name} (Treasure) → ${o.name}`,
-            desc: `${o.name} has ${o.treasureHand.length}/2 Treasures.`,
+            desc: `${o.name} has ${o.treasureHand.length}/2 Treasures${o.treasureHand.length >= 2 ? ' (bypasses limit)' : ''}.`,
           });
         }
       }
-      if (p.maidenHand.length > 0 && o.maidenHand.length < 1) {
+      if (p.maidenHand.length > 0) {
         for (const m of p.maidenHand) {
           options.push({
             id: `pass_maiden_${m.uid}_${o.index}`,
             label: `Give ${m.name} (Maiden) → ${o.name}`,
-            desc: `${o.name} has ${o.maidenHand.length}/1 Maiden.`,
+            desc: `${o.name} has ${o.maidenHand.length}/1 Maiden${o.maidenHand.length >= 1 ? ' (bypasses limit)' : ''}.`,
           });
         }
       }
-      if (p.pathHand.length > 0 && o.pathHand.length < 3) {
+      if (p.pathHand.length > 0) {
         for (const pc of p.pathHand) {
           options.push({
             id: `pass_path_${pc.uid}_${o.index}`,
             label: `Give ${pc.name} (Path) → ${o.name}`,
-            desc: `${o.name} has ${o.pathHand.length}/3 Path cards.`,
+            desc: `${o.name} has ${o.pathHand.length}/3 Path cards${o.pathHand.length >= 3 ? ' (bypasses limit)' : ''}.`,
           });
         }
       }
     }
     if (options.length === 0) {
-      options.push({ id: 'skip', label: 'No Eligible Pass', desc: 'All teammates are at hand limit for your cards.' });
+      options.push({ id: 'skip', label: 'No Cards to Pass', desc: 'Your hand is empty.' });
     }
   } else if (card.id === 'inn') {
     const freeViaBarmaid = p.companion && p.companion.id === 'barmaid';
@@ -2196,26 +2196,28 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       const targetIdx = Number(parts[parts.length - 1]);
       const uid = parts.slice(2, -1).join('_');
       const recipient = state.players[targetIdx];
-      if (kind === 'treasure') {
-        const i = p.treasureHand.findIndex(c => c.uid === uid);
-        if (i >= 0 && recipient.treasureHand.length < 2) {
-          const [moved] = p.treasureHand.splice(i, 1);
-          recipient.treasureHand.push(moved);
-          addLog(state, 'event', `Council: ${p.name} passes a Treasure card to ${recipient.name}.`);
-        }
-      } else if (kind === 'maiden') {
-        const i = p.maidenHand.findIndex(c => c.uid === uid);
-        if (i >= 0 && recipient.maidenHand.length < 1) {
-          const [moved] = p.maidenHand.splice(i, 1);
-          recipient.maidenHand.push(moved);
-          addLog(state, 'event', `Council: ${p.name} passes a Maiden card to ${recipient.name}.`);
-        }
-      } else if (kind === 'path') {
-        const i = p.pathHand.findIndex(c => c.uid === uid);
-        if (i >= 0 && recipient.pathHand.length < 3) {
-          const [moved] = p.pathHand.splice(i, 1);
-          recipient.pathHand.push(moved);
-          addLog(state, 'event', `Council: ${p.name} passes a Path card to ${recipient.name}.`);
+      if (recipient && recipient.index !== p.index) {
+        if (kind === 'treasure') {
+          const i = p.treasureHand.findIndex(c => c.uid === uid);
+          if (i >= 0) {
+            const [moved] = p.treasureHand.splice(i, 1);
+            recipient.treasureHand.push(moved);
+            addLog(state, 'event', `Council: ${p.name} passes a Treasure card to ${recipient.name}.`);
+          }
+        } else if (kind === 'maiden') {
+          const i = p.maidenHand.findIndex(c => c.uid === uid);
+          if (i >= 0) {
+            const [moved] = p.maidenHand.splice(i, 1);
+            recipient.maidenHand.push(moved);
+            addLog(state, 'event', `Council: ${p.name} passes a Maiden card to ${recipient.name}.`);
+          }
+        } else if (kind === 'path') {
+          const i = p.pathHand.findIndex(c => c.uid === uid);
+          if (i >= 0) {
+            const [moved] = p.pathHand.splice(i, 1);
+            recipient.pathHand.push(moved);
+            addLog(state, 'event', `Council: ${p.name} passes a Path card to ${recipient.name}.`);
+          }
         }
       }
     } else if (card.id === 'inn' && optionId === 'heal') {

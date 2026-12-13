@@ -748,11 +748,31 @@ function handleBotPrompt(state, botIdx) {
       return resolvePendingPrompt(state, 'skip', 'Declining Tropical Paradise to avoid unwanted Companion side effect.');
     }
     if (id === 'council') {
-      // Prefer passing a spare Treasure or non-Witch Maiden to a teammate with room; avoid passing Witches or Bosses
+      // 1. Prefer passing spare Equipment to an unequipped teammate
+      const spareEquip = opts.find(o => {
+        if (!o.id.startsWith('pass_treasure_')) return false;
+        const parts = o.id.split('_');
+        const targetIdx = Number(parts[parts.length - 1]);
+        const uid = parts.slice(2, -1).join('_');
+        const card = bot.treasureHand.find(t => t.uid === uid);
+        const rec = state.players[targetIdx];
+        return card?.type === 'Equipment' && bot.equipment && rec && !rec.equipment;
+      });
+      if (spareEquip) return resolvePendingPrompt(state, spareEquip.id, `Sharing spare Equipment via Council (${spareEquip.label}).`);
+
+      // 2. Otherwise prefer passing a non-Boss Path card (keeps hands flexible) or a spare Treasure
+      const safePath = opts.find(o => {
+        if (!o.id.startsWith('pass_path_')) return false;
+        const parts = o.id.split('_');
+        const uid = parts.slice(2, -1).join('_');
+        const card = bot.pathHand.find(c => c.uid === uid);
+        return card && !card.isBoss;
+      });
+      if (safePath) return resolvePendingPrompt(state, safePath.id, `Sharing a non-Boss Path card via Council (${safePath.label}).`);
+
       const safeTreasure = opts.find(o => o.id.startsWith('pass_treasure_'));
-      if (safeTreasure) return resolvePendingPrompt(state, safeTreasure.id, 'Sharing a Treasure with a teammate.');
-      const safePath = opts.find(o => o.id.startsWith('pass_path_'));
-      if (safePath) return resolvePendingPrompt(state, safePath.id, 'Sharing a Path card with a teammate.');
+      if (safeTreasure) return resolvePendingPrompt(state, safeTreasure.id, `Sharing a Treasure via Council (${safeTreasure.label}).`);
+
       return resolvePendingPrompt(state, opts[0].id, `Passing card via Council (${opts[0].label}).`);
     }
     if (id === 'inn') {
