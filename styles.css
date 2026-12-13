@@ -4326,6 +4326,523 @@ body {
   }
 }
 
+/* ============================================================
+   TACTILE BOARD-GAME UPGRADES (#2, #3, #4)
+   Physical Tokens, Fanned Hand, Universal Drag, 3D Flips, Card Prompts
+   ============================================================ */
+
+/* ---------- #3 PHYSICAL TOKENS & CHARACTER DASHBOARDS ---------- */
+
+.seat-stats-row {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hp-stat-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.hp-pips {
+  gap: 3px;
+  align-items: center;
+}
+
+.hp-pip.heart-gem {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  line-height: 1;
+  color: rgba(255, 220, 220, 0.2);
+  background: radial-gradient(circle at 40% 35%, #3b2321 0%, #1d100f 100%);
+  border: 1px solid rgba(196, 130, 118, 0.25);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.hp-pip.heart-gem.filled {
+  color: #fff2f2;
+  background: radial-gradient(circle at 32% 28%, #ff9b9b 0%, #d82b33 52%, #7c1118 100%);
+  border-color: #f8a2a2;
+  box-shadow:
+    0 1px 5px rgba(216, 43, 51, 0.55),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.45);
+  text-shadow: 0 1px 1px rgba(80, 5, 10, 0.8);
+}
+
+/* Sliding Brass Favor Track (1 Moon <-> 5 Sun) */
+.favor-stat-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.favor-slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: rgba(18, 8, 6, 0.65);
+  border: 1px solid rgba(224, 185, 112, 0.26);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+.favor-end {
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.72;
+  user-select: none;
+}
+
+.favor-moon {
+  color: #b79ce8;
+}
+
+.favor-sun {
+  color: #f6d175;
+}
+
+.favor-slider.is-dark .favor-moon {
+  color: #f08e9a;
+  opacity: 1;
+  text-shadow: 0 0 6px rgba(224, 92, 116, 0.65);
+}
+
+.favor-slider.is-light .favor-sun {
+  color: #ffe38f;
+  opacity: 1;
+  text-shadow: 0 0 6px rgba(255, 214, 102, 0.75);
+}
+
+.favor-groove {
+  position: relative;
+  width: 68px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.favor-groove::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(168, 68, 88, 0.65) 0%, rgba(164, 134, 86, 0.5) 50%, rgba(242, 200, 102, 0.72) 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.favor-notch {
+  position: relative;
+  z-index: 1;
+  width: 11px;
+  text-align: center;
+  font-size: 8px;
+  font-weight: 700;
+  color: rgba(228, 210, 178, 0.42);
+  user-select: none;
+}
+
+.favor-notch.is-here {
+  opacity: 0;
+}
+
+.favor-puck {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 800;
+  color: #1f1307;
+  background: radial-gradient(circle at 32% 28%, #fff1be 0%, #d8a748 58%, #8f621b 100%);
+  border: 1px solid #fae2a0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.72), inset 0 1px 1px rgba(255, 255, 255, 0.55);
+  transition: left 0.32s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease;
+  pointer-events: none;
+}
+
+.favor-slider.is-dark .favor-puck {
+  color: #fff0f2;
+  background: radial-gradient(circle at 32% 28%, #e47888 0%, #9b2638 60%, #56101c 100%);
+  border-color: #f4a4b0;
+}
+
+.favor-slider.is-light .favor-puck {
+  color: #241604;
+  background: radial-gradient(circle at 32% 28%, #fff8d4 0%, #f0c24e 56%, #a87618 100%);
+  border-color: #fff2be;
+  box-shadow: 0 0 7px rgba(246, 206, 104, 0.65), 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+/* Brass Leader Crown Medallion */
+.leader-medallion {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #261605;
+  background: linear-gradient(180deg, #ffe7a6 0%, #d7a343 58%, #ab7922 100%);
+  border: 1px solid #fff0bf;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  white-space: nowrap;
+}
+
+/* Physical Crimson Threat / Wound Token */
+.wound-token-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff1f1;
+  background: radial-gradient(circle at 30% 25%, #e64949 0%, #9e1b22 65%, #650e13 100%);
+  border: 1px solid #f99696;
+  box-shadow: 0 2px 6px rgba(168, 22, 30, 0.55), inset 0 1px 0 rgba(255, 210, 210, 0.35);
+  white-space: nowrap;
+}
+
+/* Wooden A / B Vote Chits */
+.vote-chits-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.wooden-vote-chit {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #fff5dc;
+  background: linear-gradient(180deg, #8b5c34 0%, #5c391d 100%);
+  border: 1px solid #e2bc78;
+  box-shadow: 0 2px 0 #341e0d, 0 3px 6px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 232, 184, 0.32);
+  white-space: nowrap;
+}
+
+.wooden-vote-chit.chit-B {
+  background: linear-gradient(180deg, #35675a 0%, #204239 100%);
+  border-color: #96d8be;
+  box-shadow: 0 2px 0 #112620, 0 3px 6px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(210, 255, 236, 0.25);
+}
+
+/* Party Lantern Caravan Pawn on Active Path Slot */
+.path-slot.current-step {
+  overflow: visible;
+}
+
+.party-lantern-pawn {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #241404;
+  background: linear-gradient(180deg, #ffedb8 0%, #e0ab43 58%, #b27e1f 100%);
+  border: 1.5px solid #fff5d2;
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.62),
+    0 0 14px rgba(248, 200, 96, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: lanternBob 2.2s ease-in-out infinite;
+}
+
+@keyframes lanternBob {
+  0%,
+  100% {
+    transform: translateX(-50%) translateY(0);
+  }
+  50% {
+    transform: translateX(-50%) translateY(-3px);
+  }
+}
+
+/* Recessed Mahogany Sockets */
+.socket-pill {
+  background: linear-gradient(180deg, rgba(31, 15, 11, 0.92) 0%, rgba(22, 10, 8, 0.96) 100%);
+  border: 1px solid rgba(224, 185, 112, 0.34);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.socket-pill.empty {
+  border-style: dashed;
+  border-color: rgba(224, 185, 112, 0.24);
+  background: rgba(16, 7, 5, 0.55);
+}
+
+/* ---------- #2 FANNED HAND + UNIVERSAL DRAG-TO-ZONE + 3D CARD FLIPS ---------- */
+
+.hand-groups {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-top: 6px;
+  padding-bottom: 4px;
+  margin-top: -4px;
+}
+
+.hand-cards-row.fanned-row {
+  padding-top: 2px;
+  padding-bottom: 3px;
+  align-items: flex-end;
+}
+
+.hand-card.fanned-card {
+  transform-origin: center bottom;
+  transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.18s ease;
+  will-change: transform;
+}
+
+.hand-card.fanned-card:hover {
+  transform: translateY(-5px) rotate(0deg) scale(1.025);
+  z-index: 6;
+  border-color: var(--brass-bright);
+  box-shadow: 0 10px 22px rgba(8, 2, 1, 0.65), 0 0 0 1px rgba(235, 200, 126, 0.4);
+}
+
+.hand-card.draggable-hand-card {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.hand-card.draggable-hand-card:active {
+  cursor: grabbing;
+}
+
+/* Universal Drop-Zone Highlights (Camp, Equip Socket, Companion Socket, Potion Heal Mats) */
+.drag-target-ready {
+  position: relative;
+  border-color: #f3cd76 !important;
+  box-shadow:
+    0 0 0 2px rgba(243, 205, 118, 0.42),
+    0 0 18px rgba(243, 205, 118, 0.34),
+    inset 0 0 14px rgba(243, 205, 118, 0.18) !important;
+  animation: dropTargetPulse 1.15s ease-in-out infinite;
+}
+
+.drag-target-ready.drag-over {
+  border-color: #7ee8b2 !important;
+  background: rgba(54, 152, 102, 0.3) !important;
+  box-shadow:
+    0 0 0 2.5px rgba(126, 232, 178, 0.72),
+    0 0 24px rgba(126, 232, 178, 0.55),
+    inset 0 0 18px rgba(126, 232, 178, 0.28) !important;
+  transform: scale(1.03);
+  animation: none;
+}
+
+.socket-pill.drag-target-ready {
+  border-style: solid;
+  color: #fff2c6;
+  background: rgba(214, 168, 72, 0.24) !important;
+}
+
+.socket-pill.drag-target-ready.drag-over {
+  color: #e4fff0;
+  background: rgba(54, 152, 102, 0.45) !important;
+}
+
+@keyframes dropTargetPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1.5px rgba(243, 205, 118, 0.35),
+      0 0 12px rgba(243, 205, 118, 0.25),
+      inset 0 0 10px rgba(243, 205, 118, 0.12);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2.5px rgba(248, 218, 140, 0.7),
+      0 0 22px rgba(243, 205, 118, 0.46),
+      inset 0 0 16px rgba(243, 205, 118, 0.24);
+  }
+}
+
+/* 3D Card Flip Animation on Newly Revealed Path, Camp, and Flipped Class Cards */
+.card-just-flipped {
+  transform-style: preserve-3d;
+  animation: cardFlip3d 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes cardFlip3d {
+  0% {
+    transform: perspective(900px) rotateY(-92deg) scale(0.94);
+    filter: brightness(0.7);
+  }
+  58% {
+    transform: perspective(900px) rotateY(9deg) scale(1.03);
+    filter: brightness(1.16);
+  }
+  100% {
+    transform: perspective(900px) rotateY(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+/* ---------- #4 CARD-CENTRIC TABLETOP PROMPTS ---------- */
+
+.modal-card.modal-card-wide {
+  max-width: 920px;
+}
+
+.prompt-subtitle {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  margin: 0 0 12px;
+  line-height: 1.45;
+}
+
+.prompt-layout.prompt-layout-stacked {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.prompt-card-mini-header {
+  width: 92px;
+  flex-shrink: 0;
+  display: none;
+}
+
+.prompt-choice-col {
+  min-width: 0;
+  width: 100%;
+}
+
+.prompt-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(156px, 184px));
+  justify-content: center;
+  gap: 14px;
+  padding: 4px 2px 6px;
+}
+
+.prompt-card-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 6px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(48, 25, 18, 0.85) 0%, rgba(25, 13, 10, 0.92) 100%);
+  border: 1.5px solid rgba(226, 188, 114, 0.38);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.18s ease;
+}
+
+.prompt-card-choice:hover {
+  transform: translateY(-6px) scale(1.025);
+  border-color: #f6d586;
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.65),
+    0 0 18px rgba(235, 194, 104, 0.36);
+}
+
+.prompt-card-choice.is-marked-discard {
+  border-color: #e65858;
+  background: linear-gradient(180deg, rgba(112, 26, 26, 0.72) 0%, rgba(56, 14, 14, 0.9) 100%);
+  box-shadow: 0 0 0 2px rgba(230, 88, 88, 0.45), 0 8px 20px rgba(0, 0, 0, 0.55);
+}
+
+.prompt-card-choice-inner {
+  width: 100%;
+  pointer-events: none;
+}
+
+.prompt-card-action-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #261605;
+  background: linear-gradient(180deg, #f7dd9c 0%, #cfa042 100%);
+  border: 1px solid #ffefc2;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.prompt-card-choice:hover .prompt-card-action-tag {
+  background: linear-gradient(180deg, #ffebb8 0%, #e1b252 100%);
+}
+
+.prompt-card-action-tag.is-danger {
+  color: #fff2f2;
+  background: linear-gradient(180deg, #db4949 0%, #992121 100%);
+  border-color: #f8a2a2;
+}
+
+.prompt-options.prompt-options-secondary {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(226, 188, 114, 0.2);
+}
+
+@media (max-width: 900px) {
+  .hand-card.fanned-card,
+  .hand-card.fanned-card:hover {
+    transform: none;
+  }
+
+  .prompt-card-grid {
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-just-flipped,
+  .party-lantern-pawn,
+  .drag-target-ready {
+    animation: none !important;
+  }
+}
+
+
 
 
 

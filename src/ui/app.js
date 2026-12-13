@@ -70,6 +70,17 @@ const ui = {
     dangerClearTimer: null,
     dangerHoldUntilMs: 0,
   },
+  flipTracker: {
+    initialized: false,
+    pathFaceUp: new Set(),
+    campFaceUp: new Set(),
+    classes: [null, null, null, null],
+  },
+  recentFlips: {
+    pathSlots: new Set(),
+    campSlots: new Set(),
+    classes: new Set(),
+  },
 };
 
 const mp = new MultiplayerManager({
@@ -272,6 +283,8 @@ function resetDiceAnim() {
   ui.audioPrev = null;
   ui.seenRevealId = null;
   ui.revealedCardNotice = null;
+  ui.flipTracker = { initialized: false, pathFaceUp: new Set(), campFaceUp: new Set(), classes: [null, null, null, null] };
+  ui.recentFlips = { pathSlots: new Set(), campSlots: new Set(), classes: new Set() };
 }
 
 function startInjuryAssignmentAnim(rollId, assignments, startMs) {
@@ -1340,6 +1353,54 @@ function syncRevealedCardBeforeRender() {
   }
 }
 
+function syncCardFlipsBeforeRender() {
+  const s = ui.state;
+  const ft = ui.flipTracker;
+  const curPath = new Set();
+  const curCamp = new Set();
+  const curClasses = s.players.map(p => p.classId || null);
+
+  for (const [pk, arr] of [
+    ['A', s.phase === 'pathing' && s.chosenPath === 'A' ? s.activePath : s.pathA],
+    ['B', s.phase === 'pathing' && s.chosenPath === 'B' ? s.activePath : s.pathB],
+  ]) {
+    arr.forEach((sl, idx) => {
+      if (sl && sl.faceUp && sl.card && !sl.card.hidden) {
+        curPath.add(`${pk}:${idx}:${sl.card.uid || ''}`);
+      }
+    });
+  }
+  s.camp.forEach((m, idx) => {
+    if (m && m.faceUpInCamp && !m.hidden) {
+      curCamp.add(`${idx}:${m.uid || m.name}`);
+    }
+  });
+
+  const recentPath = new Set();
+  const recentCamp = new Set();
+  const recentClasses = new Set();
+
+  if (ft.initialized && ui.activeModal !== 'setup') {
+    for (const k of curPath) {
+      if (!ft.pathFaceUp.has(k)) recentPath.add(k);
+    }
+    for (const k of curCamp) {
+      if (!ft.campFaceUp.has(k)) recentCamp.add(k);
+    }
+    curClasses.forEach((cid, idx) => {
+      if (cid && ft.classes[idx] && cid !== ft.classes[idx]) {
+        recentClasses.add(idx);
+      }
+    });
+  }
+
+  ft.initialized = true;
+  ft.pathFaceUp = curPath;
+  ft.campFaceUp = curCamp;
+  ft.classes = curClasses;
+  ui.recentFlips = { pathSlots: recentPath, campSlots: recentCamp, classes: recentClasses };
+}
+
 function scheduleBotIfNeeded() {
   pauseBotTimer();
   if (mp.mode === 'guest') return; // Host runs all bots authoritatively!
@@ -1373,12 +1434,12 @@ function isMyPlacementTurn() {
   return Boolean(s.phase === 'placement' && s.activePlayerIndex === myIdx && me && !me.isBot);
 }
 
-function createDragGhost(card) {
+function createDragGhost(card, renderKind) {
   const ghost = document.createElement('div');
   ghost.className = 'path-drag-ghost';
   ghost.innerHTML = `
     <div class="hand-card-thumb has-live-card">
-      ${renderGameCard(card, card.cardType, { mode: 'compact' })}
+      ${renderGameCard(card, renderKind || card.cardType, { mode: 'compact' })}
     </div>
     <div class="hand-card-body">
       <div class="hand-card-title">${esc(card.name)}</div>
@@ -1393,12 +1454,45 @@ function positionDragGhost(ghostEl, clientX, clientY, offsetX, offsetY) {
   ghostEl.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(-2deg) scale(1.04)`;
 }
 
+function getValidDropTargets(dragKind, card) {
+  if (dragKind === 'path') {
+    return Array.from(appEl.querySelectorAll('.path-slot.drop-ready[data-drop-path][data-drop-slot]'));
+  }
+  const s = ui.state;
+  const me = s.players[ui.mySeatIndex];
+  const targets = [];
+  if (dragKind === 'maiden') {
+    const campEl = appEl.querySelector('[data-drop-zone="camp"]');
+    if (campEl) targets.push(campEl);
+    if (card?.canCompanion && me && !me.companion) {
+      const compEl = appEl.querySelector('[data-drop-zone="companion"]');
+      if (compEl) targets.push(compEl);
+    }
+  } else if (dragKind === 'equip') {
+    const eqEl = appEl.querySelector('[data-drop-zone="equip"]');
+    if (eqEl) targets.push(eqEl);
+  } else if (dragKind === 'potion') {
+    appEl.querySelectorAll('[data-drop-zone^="heal-"]').forEach(el => targets.push(el));
+  }
+  return targets;
+}
+
+function setDragTargetHighlights(dragKind, card, enabled) {
+  appEl.querySelectorAll('.drag-target-ready').forEach(el => el.classList.remove('drag-target-ready'));
+  if (!enabled) return;
+  for (const el of getValidDropTargets(dragKind, card)) {
+    el.classList.add('drag-target-ready');
+  }
+}
+
 function findDropSlotAt(clientX, clientY) {
-  const slots = appEl.querySelectorAll('.path-slot.drop-ready[data-drop-path][data-drop-slot]');
-  for (const slot of slots) {
-    const rect = slot.getBoundingClientRect();
+  const d = ui.dragState;
+  const kind = d?.dragKind || 'path';
+  const targets = getValidDropTargets(kind, d?.card);
+  for (const el of targets) {
+    const rect = el.getBoundingClientRect();
     if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-      return slot;
+      return el;
     }
   }
   return null;
@@ -1425,6 +1519,7 @@ function cancelPathDrag() {
   const d = ui.dragState;
   if (!d) return;
   setHoveredDropSlot(null);
+  setDragTargetHighlights(null, null, false);
   if (d.ghostEl && d.ghostEl.parentNode) {
     d.ghostEl.parentNode.removeChild(d.ghostEl);
   }
@@ -1438,7 +1533,17 @@ function ensureDefaultSelection() {
   const me = ui.state.players[ui.mySeatIndex];
   const d = ui.dragState;
   if (d) {
-    const stillValid = isMyPlacementTurn() && me?.pathHand.some(c => c.uid === d.uid);
+    const outsideBattle = ui.state.status === 'playing' && ui.state.phase !== 'battle';
+    let stillValid = false;
+    if (d.dragKind === 'path') {
+      stillValid = isMyPlacementTurn() && Boolean(me?.pathHand.some(c => c.uid === d.uid));
+    } else if (d.dragKind === 'maiden') {
+      stillValid = outsideBattle && Boolean(me?.maidenHand.some(c => c.uid === d.uid));
+    } else if (d.dragKind === 'equip') {
+      stillValid = outsideBattle && Boolean(me?.treasureHand.some(c => c.uid === d.uid));
+    } else if (d.dragKind === 'potion') {
+      stillValid = ui.state.status === 'playing' && Boolean(me?.treasureHand.some(c => c.uid === d.uid));
+    }
     if (!stillValid) cancelPathDrag();
   }
   if (ui.mobileSelectedPathUid) {
@@ -1534,23 +1639,35 @@ function renderCharacterMat(p, isTopRow) {
   const shownKo = Boolean(p.knockedOut && shownHp <= 0);
   const hpPips = Array.from(
     { length: p.maxHp },
-    (_, i) => `<span class="hp-pip ${i < shownHp ? 'filled' : ''}" data-hp-idx="${i}"></span>`
+    (_, i) => `<span class="hp-pip heart-gem ${i < shownHp ? 'filled' : ''}" data-hp-idx="${i}">♥</span>`
   ).join('');
-  const alignPips = [1, 2, 3, 4, 5]
-    .map(
-      v =>
-        `<span class="align-pip ${p.alignment === v ? 'active' : ''} ${v <= 2 ? 'dark' : ''}" title="${esc(
-          ALIGNMENT_RULES[v].desc
-        )}">${v}</span>`
-    )
-    .join('');
+  const alignPct = ((p.alignment - 1) / 4) * 100;
+  const alignModeCls = p.alignment <= 2 ? 'is-dark' : p.alignment >= 4 ? 'is-light' : 'is-neutral';
+  const alignPips = `
+    <span class="favor-slider ${alignModeCls}" title="${esc(ALIGNMENT_RULES[p.alignment].desc)}">
+      <span class="favor-end favor-moon" title="Dark (1–2)">☾</span>
+      <span class="favor-groove">
+        ${[1, 2, 3, 4, 5]
+          .map(
+            v =>
+              `<span class="favor-notch ${p.alignment === v ? 'is-here' : ''}" title="${esc(ALIGNMENT_RULES[v].desc)}">${v}</span>`
+          )
+          .join('')}
+        <span class="favor-puck" style="left:${alignPct}%">${p.alignment}</span>
+      </span>
+      <span class="favor-end favor-sun" title="Light (4–5)">☀</span>
+    </span>
+  `;
 
   const voteChip =
     s.phase === 'voting' && s.votes[p.index]
-      ? `<span class="tag tag-leader">Voted ${s.votes[p.index]}</span>`
+      ? `<span class="wooden-vote-chit chit-${s.votes[p.index]}" title="Voted Path ${s.votes[p.index]}">Path ${s.votes[p.index]}</span>`
       : '';
 
   const pendingX = getDisplayedPendingInjury(p.index);
+  const isMe = p.index === ui.mySeatIndex;
+  const outsideBattle = s.status === 'playing' && s.phase !== 'battle';
+  const classJustFlipped = ui.recentFlips?.classes?.has(p.index);
 
   const lobbySeat = mp.mode !== 'solo' ? mp.lobbySeats[p.index] : null;
   const onlineBadge =
@@ -1609,13 +1726,15 @@ function renderCharacterMat(p, isTopRow) {
   }
 
   return `
-    <div class="seat-card ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${shownKo ? 'is-ko' : ''}" data-seat-index="${p.index}">
+    <div class="seat-card ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${shownKo ? 'is-ko' : ''}"
+         data-seat-index="${p.index}"
+         data-drop-zone="heal-${p.index}">
       <div class="seat-header">
         <img class="seat-avatar" src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
         <div class="seat-identity">
           <div class="seat-name-row">
-            <span class="seat-name">${esc(p.name)}${p.index === ui.mySeatIndex ? ' (You)' : ''}</span>
-            ${isLeader ? '<span class="tag tag-leader">Leader</span>' : ''}
+            <span class="seat-name">${esc(p.name)}${isMe ? ' (You)' : ''}</span>
+            ${isLeader ? '<span class="leader-medallion" title="Round Leader — rolls Danger, takes 1st Injury, attacks &amp; loots first">👑 Leader</span>' : ''}
             ${
               (s.phase === 'placement' || s.phase === 'pathing') && s.activePlayerIndex === p.index && !isLeader
                 ? `<span class="tag" style="background:#2c5f9e;color:#eef6ff">${s.phase === 'placement' ? 'Placing' : 'Revealing'}</span>`
@@ -1623,34 +1742,34 @@ function renderCharacterMat(p, isTopRow) {
             }
             ${onlineBadge}
             <span class="tag tag-ko" data-seat-ko="${p.index}" style="${shownKo ? '' : 'display:none'}">K.O.</span>
-            <span class="tag tag-ko" data-seat-threat="${p.index}" style="${pendingX > 0 ? '' : 'display:none'}">${pendingX}✕ Threat</span>
+            <span class="wound-token-badge" data-seat-threat="${p.index}" style="${pendingX > 0 ? '' : 'display:none'}">${pendingX}✕ Threat</span>
             ${voteChip}
           </div>
           <div class="seat-stats-row">
-            <span title="Hit Points (${shownHp}/${p.maxHp})">HP <span class="hp-pips" data-hp-pips="${p.index}">${hpPips}</span></span>
-            <span title="Favor / Alignment (1–5)">Favor <span class="align-pips">${alignPips}</span></span>
+            <span class="hp-stat-wrap" title="Hit Points (${shownHp}/${p.maxHp})"><span class="hp-pips" data-hp-pips="${p.index}">${hpPips}</span></span>
+            <span class="favor-stat-wrap" title="Favor / Alignment (1–5)">${alignPips}</span>
           </div>
         </div>
       </div>
 
       <div class="seat-gear-row">
-        <button class="gear-pill ${p.background.used ? 'used' : ''}" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="background" title="Background: ${esc(p.background.ability)}">
-          BG: ${esc(p.background.name)}
+        <button class="gear-pill socket-pill ${p.background.used ? 'used' : ''}" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="background" title="Background: ${esc(p.background.ability)}">
+          ✦ ${esc(p.background.name)}
         </button>
         ${
           cls
-            ? `<button class="gear-pill" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="class" title="${esc(cls.effect1)} ${esc(cls.effect2)}">${categoryIcon(cls.category)} ${esc(cls.name)}</button>`
-            : `<span class="gear-pill empty">Class: None</span>`
+            ? `<button class="gear-pill socket-pill ${classJustFlipped ? 'card-just-flipped' : ''}" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="class" title="${esc(cls.effect1)} ${esc(cls.effect2)}">${categoryIcon(cls.category)} ${esc(cls.name)}</button>`
+            : `<span class="gear-pill socket-pill empty">Class: Empty</span>`
         }
         ${
           p.equipment
-            ? `<button class="gear-pill" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="equipment" title="${esc(p.equipment.effect)}">⚔ ${esc(p.equipment.name)}</button>`
-            : `<span class="gear-pill empty">Equip: None</span>`
+            ? `<button class="gear-pill socket-pill" ${isMe && outsideBattle ? 'data-drop-zone="equip"' : ''} data-action="inspect-seat-slot" data-player="${p.index}" data-slot="equipment" title="${esc(p.equipment.effect)}">⚔ ${esc(p.equipment.name)}</button>`
+            : `<span class="gear-pill socket-pill empty" ${isMe && outsideBattle ? 'data-drop-zone="equip"' : ''}>⚔ Equip</span>`
         }
         ${
           p.companion
-            ? `<button class="gear-pill" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="companion" title="${esc(p.companion.companionEffect)}">${p.companionLocked ? '💍' : '♥'} ${esc(p.companion.name)}</button>`
-            : `<span class="gear-pill empty">Comp: None</span>`
+            ? `<button class="gear-pill socket-pill" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="companion" title="${esc(p.companion.companionEffect)}">${p.companionLocked ? '💍' : '♥'} ${esc(p.companion.name)}</button>`
+            : `<span class="gear-pill socket-pill empty" ${isMe && outsideBattle ? 'data-drop-zone="companion"' : ''}>♥ Companion</span>`
         }
       </div>
 
@@ -1819,9 +1938,11 @@ function renderPathTrack(pathKey) {
         </div>
         ${
           isChosen
-            ? `<span class="tag tag-leader">Step ${Math.min(4, s.pathProgress + 1)} / 4</span>`
+            ? `<span class="tag tag-leader">🏮 Step ${Math.min(4, s.pathProgress + 1)} / 4</span>`
             : votesForPath.length > 0
-            ? `<span class="tag tag-leader">Votes (${votesForPath.length}): ${esc(votesForPath.join(', '))}</span>`
+            ? `<div class="vote-chits-group">${votesForPath
+                .map(name => `<span class="wooden-vote-chit chit-${pathKey}">✓ ${esc(name)}</span>`)
+                .join('')}</div>`
             : ''
         }
       </div>
@@ -1852,9 +1973,11 @@ function renderPathTrack(pathKey) {
             const canSee = (slot.faceUp || humanPlaced || isGodmodeOn()) && !card?.hidden;
             const isGodPeek = !slot.faceUp && !humanPlaced && isGodmodeOn();
             const isSelfPeek = !slot.faceUp && humanPlaced;
+            const justFlipped = ui.recentFlips?.pathSlots?.has(`${pathKey}:${idx}:${card?.uid || ''}`);
 
             return `
-              <div class="path-slot ${isCurrentStep ? 'current-step' : ''} ${isResolved ? 'resolved-step' : ''}">
+              <div class="path-slot ${isCurrentStep ? 'current-step' : ''} ${isResolved ? 'resolved-step' : ''} ${justFlipped ? 'card-just-flipped' : ''}">
+                ${isCurrentStep ? `<div class="party-lantern-pawn" title="Party Caravan is currently here">🏮 PARTY</div>` : ''}
                 ${
                   canSee
                     ? renderGameCard(card, card.cardType, {
@@ -1973,9 +2096,10 @@ function renderDeckPiles() {
 
 function renderSideZones() {
   const s = ui.state;
+  const outsideBattle = s.status === 'playing' && s.phase !== 'battle';
   return `
     <div class="side-zones">
-      <div class="zone-box camp-zone-box">
+      <div class="zone-box camp-zone-box" ${outsideBattle ? 'data-drop-zone="camp"' : ''}>
         <div class="zone-title">
           <span>CAMP</span>
           <span>${s.camp.length} / 4</span>
@@ -1988,8 +2112,9 @@ function renderSideZones() {
               if (!m) return `<div class="camp-slot">Slot ${i + 1}</div>`;
               if ((m.faceUpInCamp || isGodmodeOn()) && !m.hidden) {
                 const borderCol = m.isWitch ? '#d95353' : m.faceUpInCamp ? '#6cc291' : 'var(--amber-god)';
+                const justFlipped = ui.recentFlips?.campSlots?.has(`${i}:${m.uid || m.name}`);
                 return `
-                  <div class="camp-slot" style="border-style:solid;border-color:${borderCol}">
+                  <div class="camp-slot ${justFlipped ? 'card-just-flipped' : ''}" style="border-style:solid;border-color:${borderCol}">
                     ${renderGameCard(m, 'maiden', {
                       mode: 'mini',
                       attrs: `data-action="inspect-camp" data-index="${i}" title="Inspect ${esc(m.name)}"`,
@@ -2357,17 +2482,21 @@ function renderPlayerDock() {
       <div class="hand-groups">
         <div class="hand-group">
           <div class="hand-group-label">Path Hand (${me.pathHand.length}/3)</div>
-          <div class="hand-cards-row">
+          <div class="hand-cards-row fanned-row">
             ${
               me.pathHand.length === 0
                 ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Path cards</div>`
                 : me.pathHand
-                    .map(c => {
+                    .map((c, idx) => {
+                      const mid = (me.pathHand.length - 1) / 2;
+                      const fanRot = ((idx - mid) * 2.4).toFixed(1);
+                      const fanY = (Math.abs(idx - mid) * 2.5).toFixed(1);
                       const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === c.uid);
                       const isMobileSelected = Boolean(isMyPlacement && ui.mobileSelectedPathUid === c.uid);
                       return `
-                        <div class="hand-card ${isMyPlacement ? 'draggable-path-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isMobileSelected ? 'selected' : ''}"
-                             ${isMyPlacement ? `data-drag-path-uid="${esc(c.uid)}"` : ''}>
+                        <div class="hand-card fanned-card ${isMyPlacement ? 'draggable-path-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isMobileSelected ? 'selected' : ''}"
+                             style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
+                             ${isMyPlacement ? `data-drag-kind="path" data-drag-uid="${esc(c.uid)}" data-drag-path-uid="${esc(c.uid)}"` : ''}>
                           <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">
                             ${renderGameCard(c, c.cardType, { mode: 'compact' })}
                           </div>
@@ -2392,24 +2521,30 @@ function renderPlayerDock() {
 
         <div class="hand-group">
           <div class="hand-group-label">Maiden (${me.maidenHand.length}/1)</div>
-          <div class="hand-cards-row">
+          <div class="hand-cards-row fanned-row">
             ${
               me.maidenHand.length === 0
                 ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Maiden</div>`
                 : me.maidenHand
-                    .map(m => {
+                    .map((m, idx) => {
+                      const mid = (me.maidenHand.length - 1) / 2;
+                      const fanRot = ((idx - mid) * 2.5).toFixed(1);
+                      const fanY = (Math.abs(idx - mid) * 2).toFixed(1);
                       const canInstantPlay =
                         s.status === 'playing' && m.canPlay && (m.id === 'selfless_heroine' ? isBattle : true);
+                      const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === m.uid);
                       return `
-                        <div class="hand-card ${m.isWitch ? 'witch-card' : ''}">
+                        <div class="hand-card fanned-card ${m.isWitch ? 'witch-card' : ''} ${outsideBattle ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''}"
+                             style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
+                             ${outsideBattle ? `data-drag-kind="maiden" data-drag-uid="${esc(m.uid)}" title="Drag to Camp or Companion socket"` : ''}>
                           <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}">
                             ${renderGameCard(m, 'maiden', { mode: 'compact' })}
                           </div>
                           <div class="hand-card-body">
                             <div class="hand-card-title" title="${esc(m.name)}">${esc(m.name)}</div>
                             <div class="hand-card-actions">
-                              ${outsideBattle ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (anytime outside Battle)">Camp</button>` : ''}
-                              ${outsideBattle && m.canCompanion && !me.companion ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (anytime outside Battle)">Comp</button>` : ''}
+                              ${outsideBattle ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (or drag to Camp)">Camp</button>` : ''}
+                              ${outsideBattle && m.canCompanion && !me.companion ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (or drag to Companion socket)">Comp</button>` : ''}
                               ${canInstantPlay ? `<button class="btn btn-xs btn-primary" data-action="maiden-play" data-uid="${esc(m.uid)}">Play</button>` : ''}
                             </div>
                           </div>
@@ -2423,14 +2558,20 @@ function renderPlayerDock() {
 
         <div class="hand-group">
           <div class="hand-group-label">Treasures (${me.treasureHand.length}/2)</div>
-          <div class="hand-cards-row">
+          <div class="hand-cards-row fanned-row">
             ${
               me.treasureHand.length === 0
                 ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Treasures</div>`
                 : me.treasureHand
-                    .map(t => {
+                    .map((t, idx) => {
+                      const mid = (me.treasureHand.length - 1) / 2;
+                      const fanRot = ((idx - mid) * 2.4).toFixed(1);
+                      const fanY = (Math.abs(idx - mid) * 2).toFixed(1);
                       const darkLocked = Boolean(t.requiresDark && me.alignment > 2);
                       const canEquip = t.type === 'Equipment' && outsideBattle && !darkLocked;
+                      const canDragPotion = s.status === 'playing' && t.id === 'potion';
+                      const dragKind = canEquip ? 'equip' : canDragPotion ? 'potion' : null;
+                      const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === t.uid);
                       const canUse =
                         s.status === 'playing' &&
                         t.type === 'Consumable' &&
@@ -2441,7 +2582,9 @@ function renderPlayerDock() {
                           (t.id === 'wedding_ring' && Boolean(me.companion) && !me.companionLocked) ||
                           (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb', 'muleta'].includes(t.id)));
                       return `
-                        <div class="hand-card">
+                        <div class="hand-card fanned-card ${dragKind ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''}"
+                             style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
+                             ${dragKind ? `data-drag-kind="${dragKind}" data-drag-uid="${esc(t.uid)}" title="${dragKind === 'equip' ? 'Drag to your Equip socket' : 'Drag onto any player to heal'}"` : ''}>
                           <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}">
                             ${renderGameCard(t, 'treasure', { mode: 'compact' })}
                           </div>
@@ -2752,31 +2895,133 @@ function renderModals() {
   // 2. Human Pending Prompt (Event / Alignment / Reward choice — ONLY for the seat being prompted!)
   if (s.pendingPrompt && s.pendingPrompt.playerIndex === myIdx && !s.players[myIdx].isBot && s.pendingPrompt.options?.length > 0) {
     const pr = s.pendingPrompt;
+    const me = s.players[myIdx];
+
+    const resolvePromptCard = opt => {
+      if (!opt || !opt.id) return null;
+      // Traveling Merchant wares
+      if (pr.eventId === 'traveling_merchant_light' && opt.id.startsWith('buy_')) {
+        const idx = Number(opt.id.slice(4));
+        const card = pr.extra?.peeked?.[idx];
+        if (card && !card.hidden) {
+          return { card, kind: 'treasure', badge: 'Buy · 1 Treasure' };
+        }
+      }
+      // Class Trainer choices (Barracks, Chapel, Magic Tower, Dark Shrine, Back Alley)
+      if (opt.id.startsWith('class_')) {
+        const [base, suffix] = opt.id.split('__');
+        const cid = base.slice('class_'.length);
+        const clsCard = CLASS_BY_ID[cid];
+        if (clsCard) {
+          let badge = 'Equip Class';
+          if (pr.eventId === 'barracks' || pr.eventId === 'back_alley') badge = 'Equip · Free';
+          else if (pr.eventId === 'chapel' || pr.eventId === 'magic_tower') badge = '1 Treasure';
+          else if (pr.eventId === 'dark_shrine') {
+            badge = suffix === 'comp' ? 'Sacrifice Comp · -1 Favor' : 'Sacrifice Maiden · -1 Favor';
+          }
+          return { card: clsCard, kind: 'class', badge };
+        }
+      }
+      // Chapel purge held Maiden or revealed Camp Maiden
+      if (pr.eventId === 'chapel' && opt.id === 'purge_maiden' && me.maidenHand[0] && !me.maidenHand[0].hidden) {
+        return { card: me.maidenHand[0], kind: 'maiden', badge: 'Purge Hand · 1 Treasure' };
+      }
+      if (pr.eventId === 'chapel' && opt.id.startsWith('purge_camp_')) {
+        const idx = Number(opt.id.slice('purge_camp_'.length));
+        const m = s.camp[idx];
+        if (m && m.faceUpInCamp && !m.hidden) {
+          return { card: m, kind: 'maiden', badge: `Purge Camp #${idx + 1} · 1 Tr` };
+        }
+      }
+      // Gift item pick
+      if (pr.eventId === 'gift_pick_item' || pr.eventId === 'gift_direct') {
+        if (opt.id === 'equip' && me.equipment && !me.equipment.hidden) {
+          return { card: me.equipment, kind: 'treasure', badge: 'Give Equipped' };
+        }
+        if (opt.id.startsWith('hand_')) {
+          const uid = opt.id.slice('hand_'.length);
+          const item = me.treasureHand.find(t => t.uid === uid);
+          if (item && !item.hidden) {
+            return { card: item, kind: 'treasure', badge: 'Give from Hand' };
+          }
+        }
+      }
+      // Tropical Paradise Companion Play Effect
+      if (pr.eventId === 'tropical_paradise' && opt.id === 'activate_comp' && me.companion && !me.companion.hidden) {
+        return { card: me.companion, kind: 'maiden', badge: 'Activate Play Effect' };
+      }
+      // Dark Forest event search (when cards are visible)
+      if (pr.eventId === 'dark_forest_search') {
+        const ev = s.pathDeck.find(c => c.uid === opt.id);
+        if (ev && !ev.hidden) {
+          return { card: ev, kind: ev.cardType || 'event', badge: 'Resolve Event' };
+        }
+      }
+      return null;
+    };
+
+    const cardChoices = [];
+    const textChoices = [];
+    for (const o of pr.options) {
+      const resolved = resolvePromptCard(o);
+      if (resolved) cardChoices.push({ opt: o, ...resolved });
+      else textChoices.push(o);
+    }
+
+    const hasCardChoices = cardChoices.length > 0;
+    const isWideCardPicker = cardChoices.length >= 3;
+
     return `
       <div class="modal-backdrop">
-        <div class="modal-card">
+        <div class="modal-card ${hasCardChoices ? 'modal-card-wide' : ''}">
           <div class="modal-header">
             <h2>${esc(pr.title)}</h2>
           </div>
           <div class="modal-body">
-            <div class="prompt-layout">
-              <div class="prompt-card-live">
-                ${renderGameCard(pr.card, pr.card?.cardType, { mode: 'full' })}
-              </div>
-              <div>
-                <p style="color:var(--text-muted);margin-bottom:10px">${esc(pr.subtitle)}</p>
-                <div class="prompt-options">
-                  ${pr.options
-                    .map(
-                      o => `
-                      <button class="prompt-option-btn" data-action="resolve-prompt" data-option="${esc(o.id)}">
-                        <strong>${esc(o.label)}</strong>
-                        <span>${esc(o.desc)}</span>
-                      </button>
-                    `
-                    )
-                    .join('')}
-                </div>
+            <div class="prompt-layout ${isWideCardPicker ? 'prompt-layout-stacked' : ''}">
+              ${
+                pr.card
+                  ? `<div class="prompt-card-live ${isWideCardPicker ? 'prompt-card-mini-header' : ''}">
+                      ${renderGameCard(pr.card, pr.card?.cardType, { mode: isWideCardPicker ? 'compact' : 'full' })}
+                    </div>`
+                  : ''
+              }
+              <div class="prompt-choice-col">
+                <p class="prompt-subtitle">${esc(pr.subtitle)}</p>
+                ${
+                  hasCardChoices
+                    ? `<div class="prompt-card-grid">
+                        ${cardChoices
+                          .map(
+                            ({ opt, card, kind, badge }) => `
+                              <button type="button" class="prompt-card-choice" data-action="resolve-prompt" data-option="${esc(opt.id)}" title="${esc(opt.label)} — ${esc(opt.desc)}">
+                                <div class="prompt-card-choice-inner">
+                                  ${renderGameCard(card, kind, { mode: 'full' })}
+                                </div>
+                                <span class="prompt-card-action-tag">${esc(badge)}</span>
+                              </button>
+                            `
+                          )
+                          .join('')}
+                      </div>`
+                    : ''
+                }
+                ${
+                  textChoices.length > 0
+                    ? `<div class="prompt-options ${hasCardChoices ? 'prompt-options-secondary' : ''}">
+                        ${textChoices
+                          .map(
+                            o => `
+                            <button class="prompt-option-btn" data-action="resolve-prompt" data-option="${esc(o.id)}">
+                              <strong>${esc(o.label)}</strong>
+                              <span>${esc(o.desc)}</span>
+                            </button>
+                          `
+                          )
+                          .join('')}
+                      </div>`
+                    : ''
+                }
               </div>
             </div>
           </div>
@@ -2839,36 +3084,39 @@ function renderModals() {
   if (ui.activeModal === 'astrologist') {
     const me = s.players[myIdx];
     const items = [
-      ...me.maidenHand.map(c => ({ handType: 'maiden', uid: c.uid, label: `Maiden: ${c.name}` })),
-      ...me.treasureHand.map(c => ({ handType: 'treasure', uid: c.uid, label: `Treasure: ${c.name}` })),
-      ...me.pathHand.map(c => ({ handType: 'path', uid: c.uid, label: `Path: ${c.name}` })),
+      ...me.maidenHand.map(c => ({ handType: 'maiden', kind: 'maiden', card: c, uid: c.uid, tag: 'Maiden' })),
+      ...me.treasureHand.map(c => ({ handType: 'treasure', kind: 'treasure', card: c, uid: c.uid, tag: 'Treasure' })),
+      ...me.pathHand.map(c => ({ handType: 'path', kind: c.cardType || 'event', card: c, uid: c.uid, tag: 'Path' })),
     ];
     return `
       <div class="modal-backdrop" data-action="close-modal">
-        <div class="modal-card" style="max-width:480px">
+        <div class="modal-card ${items.length > 0 ? 'modal-card-wide' : ''}" style="${items.length === 0 ? 'max-width:480px' : ''}">
           <div class="modal-header"><h2>Astrologist — Discard 1 Card &amp; Reveal 1</h2></div>
           <div class="modal-body">
-            <p style="font-size:12px;color:var(--text-muted);margin:0 0 10px">Discard 1 card (ignoring penalties), then turn 1 face-down card on the Path or in Camp face up.</p>
-            <div class="prompt-options">
-              ${items
-                .map(
-                  it => `
-                  <button class="prompt-option-btn" data-action="confirm-astrologist" data-handtype="${it.handType}" data-uid="${esc(it.uid)}">
-                    <strong>${esc(it.label)}</strong>
-                    <span>Discard ignoring penalties, then reveal 1 face-down card.</span>
-                  </button>
-                `
-                )
-                .join('')}
-              ${
-                items.length === 0
-                  ? `<button class="prompt-option-btn" data-action="confirm-astrologist" data-handtype="none" data-uid="">
+            <p class="prompt-subtitle">Click a card from your hand to discard (ignoring all penalties), then turn 1 face-down card on the Path or in Camp face up.</p>
+            ${
+              items.length > 0
+                ? `<div class="prompt-card-grid">
+                    ${items
+                      .map(
+                        it => `
+                        <button type="button" class="prompt-card-choice" data-action="confirm-astrologist" data-handtype="${it.handType}" data-uid="${esc(it.uid)}" title="Discard ${esc(it.card.name)} ignoring penalties">
+                          <div class="prompt-card-choice-inner">
+                            ${renderGameCard(it.card, it.kind, { mode: 'full' })}
+                          </div>
+                          <span class="prompt-card-action-tag">Discard ${esc(it.tag)}</span>
+                        </button>
+                      `
+                      )
+                      .join('')}
+                  </div>`
+                : `<div class="prompt-options">
+                    <button class="prompt-option-btn" data-action="confirm-astrologist" data-handtype="none" data-uid="">
                       <strong>Skip Discard (Hand Empty) → Reveal 1 Card</strong>
                       <span>Turn 1 face-down card on the Path or in Camp face up.</span>
-                    </button>`
-                  : ''
-              }
-            </div>
+                    </button>
+                  </div>`
+            }
           </div>
           <div class="modal-footer"><button class="btn btn-sm" data-action="close-modal">Cancel</button></div>
         </div>
@@ -2881,31 +3129,38 @@ function renderModals() {
     const pending = s.phase === 'battle' && s.battle ? s.battle.pendingInjuries[myIdx] || 0 : 0;
     const selected = ui.evasiveSelected || [];
     const items = [
-      ...me.maidenHand.map(c => ({ key: `maiden:${c.uid}`, handType: 'maiden', uid: c.uid, label: `Maiden: ${c.name}` })),
-      ...me.treasureHand.map(c => ({ key: `treasure:${c.uid}`, handType: 'treasure', uid: c.uid, label: `Treasure: ${c.name}` })),
-      ...me.pathHand.map(c => ({ key: `path:${c.uid}`, handType: 'path', uid: c.uid, label: `Path: ${c.name}` })),
+      ...me.maidenHand.map(c => ({ key: `maiden:${c.uid}`, kind: 'maiden', card: c, tag: 'Maiden' })),
+      ...me.treasureHand.map(c => ({ key: `treasure:${c.uid}`, kind: 'treasure', card: c, tag: 'Treasure' })),
+      ...me.pathHand.map(c => ({ key: `path:${c.uid}`, kind: c.cardType || 'event', card: c, tag: 'Path' })),
     ];
     return `
       <div class="modal-backdrop" data-action="close-modal">
-        <div class="modal-card" style="max-width:480px">
+        <div class="modal-card ${items.length > 0 ? 'modal-card-wide' : ''}" style="${items.length === 0 ? 'max-width:480px' : ''}">
           <div class="modal-header"><h2>Evasive Background</h2></div>
           <div class="modal-body">
-            <p style="font-size:12px;color:var(--text-muted);margin:0 0 10px">
+            <p class="prompt-subtitle">
               ${pending > 0 ? `Ignores all <strong>${pending} Pending Injur${pending === 1 ? 'y' : 'ies'}</strong> assigned to you this round!` : 'No Pending Injuries right now.'}
-              Optionally click any cards below to discard them as well:
+              Optionally click any cards below to mark them for discard:
             </p>
-            <div class="prompt-options">
-              ${items
-                .map(it => {
-                  const isOn = selected.includes(it.key);
-                  return `
-                    <button class="prompt-option-btn ${isOn ? 'selected' : ''}" style="${isOn ? 'border-color:var(--crimson);background:var(--crimson-soft)' : ''}" data-action="toggle-evasive-card" data-key="${esc(it.key)}">
-                      <strong>${isOn ? '☑ Discard: ' : '☐ Keep: '}${esc(it.label)}</strong>
-                    </button>
-                  `;
-                })
-                .join('')}
-            </div>
+            ${
+              items.length > 0
+                ? `<div class="prompt-card-grid">
+                    ${items
+                      .map(it => {
+                        const isOn = selected.includes(it.key);
+                        return `
+                          <button type="button" class="prompt-card-choice ${isOn ? 'is-marked-discard' : ''}" data-action="toggle-evasive-card" data-key="${esc(it.key)}">
+                            <div class="prompt-card-choice-inner">
+                              ${renderGameCard(it.card, it.kind, { mode: 'full' })}
+                            </div>
+                            <span class="prompt-card-action-tag ${isOn ? 'is-danger' : ''}">${isOn ? '✕ Discard' : `Keep ${it.tag}`}</span>
+                          </button>
+                        `;
+                      })
+                      .join('')}
+                  </div>`
+                : `<p style="font-size:12px;color:var(--text-dim)">No cards in hand to discard.</p>`
+            }
           </div>
           <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end">
             <button class="btn btn-sm" data-action="close-modal">Cancel</button>
@@ -3169,6 +3424,7 @@ function render() {
   captureBattleAnimRects();
   syncDiceAnimationsBeforeRender();
   syncRevealedCardBeforeRender();
+  syncCardFlipsBeforeRender();
   syncAudioFromState();
   syncMusicPhase();
   const s = ui.state;
@@ -3817,11 +4073,11 @@ appEl.addEventListener('click', e => {
   }
 });
 
-// Pointer-based click-and-drag placement for Path cards (supports mouse & touch)
+// Pointer-based click-and-drag for Path placement, Maiden Camp/Companion, Equipment, and Potion heal
 const DRAG_THRESHOLD_PX = 6;
 
 appEl.addEventListener('dragstart', e => {
-  if (e.target.closest('.draggable-path-card')) {
+  if (e.target.closest('[data-drag-kind]')) {
     e.preventDefault();
   }
 });
@@ -3829,12 +4085,34 @@ appEl.addEventListener('dragstart', e => {
 appEl.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   if (e.target.closest('button')) return;
-  const cardEl = e.target.closest('.draggable-path-card[data-drag-path-uid]');
-  if (!cardEl || !isMyPlacementTurn()) return;
+  const cardEl = e.target.closest('[data-drag-kind][data-drag-uid]');
+  if (!cardEl) return;
 
-  const uid = cardEl.dataset.dragPathUid;
-  const me = ui.state.players[ui.mySeatIndex];
-  const card = me?.pathHand.find(c => c.uid === uid);
+  const dragKind = cardEl.dataset.dragKind;
+  const uid = cardEl.dataset.dragUid;
+  const s = ui.state;
+  const me = s.players[ui.mySeatIndex];
+  if (!me || s.status !== 'playing') return;
+
+  let card = null;
+  let renderKind = null;
+  if (dragKind === 'path') {
+    if (!isMyPlacementTurn()) return;
+    card = me.pathHand.find(c => c.uid === uid);
+    renderKind = card?.cardType;
+  } else if (dragKind === 'maiden') {
+    if (s.phase === 'battle') return;
+    card = me.maidenHand.find(c => c.uid === uid);
+    renderKind = 'maiden';
+  } else if (dragKind === 'equip') {
+    if (s.phase === 'battle') return;
+    card = me.treasureHand.find(c => c.uid === uid && c.type === 'Equipment');
+    if (card?.requiresDark && me.alignment > 2) return;
+    renderKind = 'treasure';
+  } else if (dragKind === 'potion') {
+    card = me.treasureHand.find(c => c.uid === uid && c.id === 'potion');
+    renderKind = 'treasure';
+  }
   if (!card) return;
 
   if (ui.dragState) cancelPathDrag();
@@ -3842,6 +4120,8 @@ appEl.addEventListener('pointerdown', e => {
   const rect = cardEl.getBoundingClientRect();
   const isTouch = e.pointerType === 'touch';
   ui.dragState = {
+    dragKind,
+    renderKind,
     uid,
     card,
     pointerId: e.pointerId,
@@ -3865,7 +4145,7 @@ window.addEventListener('pointermove', e => {
 
   if (!d.active) {
     if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < DRAG_THRESHOLD_PX) return;
-    if (!isMyPlacementTurn()) {
+    if (d.dragKind === 'path' && !isMyPlacementTurn()) {
       cancelPathDrag();
       return;
     }
@@ -3874,13 +4154,14 @@ window.addEventListener('pointermove', e => {
     sfx.unlock();
     music.unlock();
     sfx.cardPickup();
-    d.ghostEl = createDragGhost(d.card);
+    d.ghostEl = createDragGhost(d.card, d.renderKind);
     document.body.appendChild(d.ghostEl);
     document.body.classList.add('is-dragging-path-card');
-    const src = Array.from(appEl.querySelectorAll('.draggable-path-card[data-drag-path-uid]')).find(
-      el => el.dataset.dragPathUid === d.uid
+    const src = Array.from(appEl.querySelectorAll('[data-drag-uid]')).find(
+      el => el.dataset.dragUid === d.uid && el.dataset.dragKind === d.dragKind
     );
     if (src) src.classList.add('dragging-source');
+    setDragTargetHighlights(d.dragKind, d.card, true);
     window.getSelection?.()?.removeAllRanges?.();
   }
 
@@ -3899,15 +4180,27 @@ window.addEventListener('pointerup', e => {
   }
 
   const dropSlot = findDropSlotAt(e.clientX, e.clientY);
-  const uid = d.uid;
+  const { dragKind, uid } = d;
   const pathKey = dropSlot?.dataset.dropPath || null;
-  const slotIdx = dropSlot ? Number(dropSlot.dataset.dropSlot) : null;
+  const slotIdx = dropSlot && dropSlot.dataset.dropSlot != null ? Number(dropSlot.dataset.dropSlot) : null;
+  const dropZone = dropSlot?.dataset.dropZone || null;
 
   ui.suppressClickUntil = Date.now() + 250;
   cancelPathDrag();
 
-  if (pathKey && Number.isInteger(slotIdx)) {
+  if (dragKind === 'path' && pathKey && Number.isInteger(slotIdx)) {
     dispatchAction('place-path-card', { uid, pathKey, slotIdx });
+  } else if (dragKind === 'maiden' && dropZone === 'camp') {
+    dispatchAction('rescue-maiden', { uid });
+  } else if (dragKind === 'maiden' && dropZone === 'companion') {
+    dispatchAction('set-companion', { uid });
+  } else if (dragKind === 'equip' && dropZone === 'equip') {
+    dispatchAction('equip-treasure', { uid });
+  } else if (dragKind === 'potion' && dropZone?.startsWith('heal-')) {
+    const tIdx = Number(dropZone.split('-')[1]);
+    if (Number.isInteger(tIdx)) {
+      dispatchAction('use-treasure', { uid, targetArg: tIdx });
+    }
   }
 });
 
