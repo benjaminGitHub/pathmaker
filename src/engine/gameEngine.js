@@ -404,10 +404,7 @@ export function handleKnockOut(state, playerIndex) {
   if (p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
     const comp = p.companion;
     p.companion = null;
-    if (comp.id !== 'warrior_princess_comp') {
-      state.maidenDiscard.push(comp);
-      if (comp.id === 'young_witch') flipPlayerClass(state, playerIndex, 'Young Witch discarded');
-    }
+    discardCompanionCard(state, playerIndex, comp, false);
   }
 
   // Discard entire hand
@@ -419,7 +416,7 @@ export function handleKnockOut(state, playerIndex) {
     discardMaidenCard(state, playerIndex, m, true);
   }
   while (p.treasureHand.length > 0) {
-    state.treasureDiscard.push(p.treasureHand.pop());
+    discardTreasureCard(state, p.treasureHand.pop());
   }
 
   if (state.phase === 'battle') {
@@ -430,6 +427,24 @@ export function handleKnockOut(state, playerIndex) {
     p.knockedOut = false;
     addLog(state, 'system', `${p.name} recovers to ${p.hp}/${p.maxHp} HP outside of battle.`);
   }
+}
+
+function discardTreasureCard(state, card) {
+  if (!card) return;
+  if (card.id === 'living_weapon_equip') {
+    if (card.sourceEnemyCard) state.pathDiscard.push(card.sourceEnemyCard);
+    return;
+  }
+  state.treasureDiscard.push(card);
+}
+
+function discardCompanionCard(state, playerIndex, comp, ignorePenalty = false) {
+  if (!comp) return;
+  if (comp.id === 'warrior_princess_comp') {
+    if (comp.sourceEnemyCard) state.pathDiscard.push(comp.sourceEnemyCard);
+    return;
+  }
+  discardMaidenCard(state, playerIndex, comp, ignorePenalty);
 }
 
 export function discardMaidenCard(state, playerIndex, maiden, ignorePenalty = false) {
@@ -501,7 +516,7 @@ export function spendOneTreasure(state, playerIndex, treasureUid = null) {
     : p.treasureHand.findIndex(t => isTreasurePayableBy(p, t));
   if (idx < 0) return null;
   const [spent] = p.treasureHand.splice(idx, 1);
-  state.treasureDiscard.push(spent);
+  discardTreasureCard(state, spent);
   return spent;
 }
 
@@ -638,7 +653,7 @@ export function equipTreasureFromHand(state, playerIndex, treasureUid) {
   const [eq] = p.treasureHand.splice(idx, 1);
   if (p.equipment) {
     const old = p.equipment;
-    if (old.id !== 'living_weapon_equip') state.treasureDiscard.push(old);
+    discardTreasureCard(state, old);
     addLog(state, 'event', `${p.name} replaces ${old.name} with ${eq.name}.`);
   } else {
     addLog(state, 'event', `${p.name} equips ${eq.name}.`);
@@ -1053,7 +1068,7 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
       while (p.treasureHand.length > 0) {
         const t = p.treasureHand.pop();
         discardedNames.push(t.name);
-        state.treasureDiscard.push(t);
+        discardTreasureCard(state, t);
       }
     } else if (Array.isArray(targetArg?.discardList)) {
       for (const item of targetArg.discardList) {
@@ -1069,7 +1084,7 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
           if (idx >= 0) {
             const [t] = p.treasureHand.splice(idx, 1);
             discardedNames.push(t.name);
-            state.treasureDiscard.push(t);
+            discardTreasureCard(state, t);
           }
         } else if (item.handType === 'path') {
           const idx = p.pathHand.findIndex(c => c.uid === item.uid);
@@ -1104,7 +1119,7 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
       const idx = p.treasureHand.findIndex(c => c.uid === uid);
       if (idx < 0) return false;
       const [t] = p.treasureHand.splice(idx, 1);
-      state.treasureDiscard.push(t);
+      discardTreasureCard(state, t);
       discardedLabel = t.name;
     } else if (handType === 'path') {
       const idx = p.pathHand.findIndex(c => c.uid === uid);
@@ -1368,7 +1383,7 @@ function resolveEventCard(state, card, mode) {
       deltaAlignment(state, leader.index, -1, "Siren's Song (Light)");
       while (leader.pathHand.length > 0) discardPathCard(state, leader.pathHand.pop(), "Siren's Song");
       while (leader.maidenHand.length > 0) discardMaidenCard(state, leader.index, leader.maidenHand.pop(), false);
-      while (leader.treasureHand.length > 0) state.treasureDiscard.push(leader.treasureHand.pop());
+      while (leader.treasureHand.length > 0) discardTreasureCard(state, leader.treasureHand.pop());
       addLog(state, 'warn', `${leader.name} discarded their entire hand to Siren's Song!`);
     } else {
       const m = drawFromMaidenDeck(state);
@@ -1456,7 +1471,7 @@ function resolveEventCard(state, card, mode) {
       if (r.face === 'injury') {
         if (leader.treasureHand.length > 0) {
           const lost = leader.treasureHand.pop();
-          state.treasureDiscard.push(lost);
+          discardTreasureCard(state, lost);
           addLog(state, 'warn', `Shady Dealer (Light): Red INJURY! ${leader.name} discards ${lost.name}.`);
           recordDiceEvent(state, 'Shady Dealer (Light)', leader.name, [r], `Red INJURY → Discards ${lost.name}.`);
         } else {
@@ -1496,7 +1511,7 @@ function resolveEventCard(state, card, mode) {
     if (leader.companion && !leader.companion.permanentCompanion && !leader.companionLocked) {
       const comp = leader.companion;
       leader.companion = null;
-      if (comp.id !== 'warrior_princess_comp') discardMaidenCard(state, leader.index, comp, false);
+      discardCompanionCard(state, leader.index, comp, false);
       addLog(state, 'warn', `Separation: ${leader.name} discards Companion ${comp.name}.`);
     } else if (leader.companion) {
       addLog(state, 'event', `Separation: ${leader.companion.name} cannot be removed!`);
@@ -1514,7 +1529,7 @@ function resolveEventCard(state, card, mode) {
     if (leader.companion) {
       const old = leader.companion;
       leader.companion = null;
-      if (old.id !== 'warrior_princess_comp') discardMaidenCard(state, leader.index, old, false);
+      discardCompanionCard(state, leader.index, old, false);
     }
     const nm = drawFromMaidenDeck(state);
     if (nm) {
@@ -1557,7 +1572,7 @@ function resolveEventCard(state, card, mode) {
       } else if (hasComp) {
         const comp = leader.companion;
         leader.companion = null;
-        if (comp.id !== 'warrior_princess_comp') discardMaidenCard(state, leader.index, comp, false);
+        discardCompanionCard(state, leader.index, comp, false);
       } else {
         addLog(state, 'event', `${leader.name} had no Maiden to lose.`);
       }
@@ -1612,7 +1627,7 @@ function resolveEventCard(state, card, mode) {
   if (id === 'trailblaze') {
     while (leader.pathHand.length > 0) discardPathCard(state, leader.pathHand.pop(), 'Trailblaze');
     while (leader.maidenHand.length > 0) discardMaidenCard(state, leader.index, leader.maidenHand.pop(), false);
-    while (leader.treasureHand.length > 0) state.treasureDiscard.push(leader.treasureHand.pop());
+    while (leader.treasureHand.length > 0) discardTreasureCard(state, leader.treasureHand.pop());
     addLog(state, 'event', `Trailblaze: ${leader.name} discards their entire hand.`);
     state.pendingPrompt = {
       type: 'event_choice',
@@ -2115,20 +2130,40 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
 
   if (prompt.type === 'battle_reward_choice') {
     state.pendingPrompt = null;
-    if (prompt.rewardKind === 'living_weapon' && optionId.startsWith('equip_')) {
-      const idx = Number(optionId.split('_')[1]);
-      const target = state.players[idx];
-      if (target.equipment && target.equipment.id !== 'living_weapon_equip') {
-        state.treasureDiscard.push(target.equipment);
+    if (prompt.rewardKind === 'living_weapon') {
+      if (optionId.startsWith('equip_')) {
+        const idx = Number(optionId.split('_')[1]);
+        const target = state.players[idx];
+        if (target.equipment) {
+          discardTreasureCard(state, target.equipment);
+        }
+        target.equipment = {
+          ...SPECIAL_LIVING_WEAPON_EQUIP,
+          uid: `lw_${Date.now()}`,
+          sourceEnemyCard: prompt.card,
+        };
+        addLog(state, 'event', `${target.name} equips Living Weapon (+1 Black, +1 Blue)!`);
+      } else {
+        if (prompt.card) state.pathDiscard.push(prompt.card);
+        addLog(state, 'event', 'Living Weapon is left behind and discarded.');
       }
-      target.equipment = { ...SPECIAL_LIVING_WEAPON_EQUIP, uid: `lw_${Date.now()}` };
-      addLog(state, 'event', `${target.name} equips Living Weapon (+1 Black, +1 Blue)!`);
-    } else if (prompt.rewardKind === 'warrior_princess' && optionId.startsWith('comp_')) {
-      const idx = Number(optionId.split('_')[1]);
-      const target = state.players[idx];
-      if (!target.companion) {
-        target.companion = { ...SPECIAL_WARRIOR_PRINCESS_COMP, uid: `wp_${Date.now()}` };
-        addLog(state, 'event', `Warrior Princess joins ${target.name} as Companion (+1 Black, +1 Blue)!`);
+    } else if (prompt.rewardKind === 'warrior_princess') {
+      if (optionId.startsWith('comp_')) {
+        const idx = Number(optionId.split('_')[1]);
+        const target = state.players[idx];
+        if (target && !target.companion) {
+          target.companion = {
+            ...SPECIAL_WARRIOR_PRINCESS_COMP,
+            uid: `wp_${Date.now()}`,
+            sourceEnemyCard: prompt.card,
+          };
+          addLog(state, 'event', `Warrior Princess joins ${target.name} as Companion (+1 Black, +1 Blue)!`);
+        } else if (prompt.card) {
+          state.pathDiscard.push(prompt.card);
+        }
+      } else {
+        if (prompt.card) state.pathDiscard.push(prompt.card);
+        addLog(state, 'event', 'Warrior Princess is left behind and discarded.');
       }
     } else if (prompt.rewardKind === 'orc_equipment' && optionId.startsWith('pick_')) {
       const uid = optionId.replace('pick_', '');
@@ -2216,7 +2251,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       } else if (srcKey === 'comp' && p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
         const comp = p.companion;
         p.companion = null;
-        if (comp.id !== 'warrior_princess_comp') discardMaidenCard(state, p.index, comp, false);
+        discardCompanionCard(state, p.index, comp, false);
       }
       deltaAlignment(state, p.index, -1, 'Dark Shrine');
       if (effectPart === 'heal') healPlayer(state, p.index, 4, 'Dark Shrine');
@@ -2408,7 +2443,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       } else if (optionId === 'comp' && p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
         const comp = p.companion;
         p.companion = null;
-        if (comp.id !== 'warrior_princess_comp') discardMaidenCard(state, p.index, comp, false);
+        discardCompanionCard(state, p.index, comp, false);
       }
     } else if (eventId === 'shore' && optionId.startsWith('pick_')) {
       grantPlayerClass(state, Number(optionId.split('_')[1]), 'corsair');
@@ -2599,7 +2634,7 @@ export function rollEnemyDangerDice(state) {
   if (enemy.id === 'unjust_despot' && blanks >= 4) {
     addLog(state, 'warn', `Unjust Despot rolled ${blanks} Red Blanks! Everyone discards their held Treasure cards!`);
     for (const pl of state.players) {
-      while (pl.treasureHand.length > 0) state.treasureDiscard.push(pl.treasureHand.pop());
+      while (pl.treasureHand.length > 0) discardTreasureCard(state, pl.treasureHand.pop());
     }
   }
   if (enemy.id === 'red_dragon' && blanks >= 4) {
@@ -3268,40 +3303,8 @@ function handleEnemyDefeated(state) {
   }
 
   state.battle = null;
-  state.pathDiscard.push(enemy);
 
-  // Goblin / Bandit / Bandit Gang (Light): each player MAY gain 1 alignment and MAY discard 1 path card
-  if (isBanditLight) {
-    const queue = [0, 1, 2, 3].map(off => (leaderIdx + off) % 4);
-    promptNextBanditLightPlayer(state, enemy, queue);
-    return;
-  }
-
-  // Orc (Dark): Leader searches Treasure Deck for an Equipment of their choice
-  if (isOrcDark) {
-    const equips = state.treasureDeck.filter(t => t.type === 'Equipment');
-    if (equips.length > 0) {
-      state.pendingPrompt = {
-        type: 'battle_reward_choice',
-        rewardKind: 'orc_equipment',
-        playerIndex: leaderIdx,
-        card: enemy,
-        title: 'Orc (Dark): Search Treasure Deck for an Equipment',
-        subtitle: 'Choose an Equipment card from the Treasure Deck (deck will shuffle afterwards).',
-        options: [
-          ...equips.map(eq => ({
-            id: `pick_${eq.uid}`,
-            label: eq.name,
-            desc: eq.effect,
-          })),
-          { id: 'skip', label: 'Take None', desc: 'Leave Treasure Deck unchanged.' },
-        ],
-      };
-      return;
-    }
-  }
-
-  // Special Enemy-as-Reward Prompts
+  // Special Enemy-as-Reward Prompts: keep physical enemy card out of pathDiscard while recruitment is offered!
   if (enemy.id === 'living_weapon') {
     state.pendingPrompt = {
       type: 'battle_reward_choice',
@@ -3339,6 +3342,39 @@ function handleEnemyDefeated(state) {
             desc: '+1 Black die and +1 Blue die to attack rolls.',
           })),
           { id: 'skip', label: 'No One', desc: 'Leave her behind.' },
+        ],
+      };
+      return;
+    }
+  }
+
+  state.pathDiscard.push(enemy);
+
+  // Goblin / Bandit / Bandit Gang (Light): each player MAY gain 1 alignment and MAY discard 1 path card
+  if (isBanditLight) {
+    const queue = [0, 1, 2, 3].map(off => (leaderIdx + off) % 4);
+    promptNextBanditLightPlayer(state, enemy, queue);
+    return;
+  }
+
+  // Orc (Dark): Leader searches Treasure Deck for an Equipment of their choice
+  if (isOrcDark) {
+    const equips = state.treasureDeck.filter(t => t.type === 'Equipment');
+    if (equips.length > 0) {
+      state.pendingPrompt = {
+        type: 'battle_reward_choice',
+        rewardKind: 'orc_equipment',
+        playerIndex: leaderIdx,
+        card: enemy,
+        title: 'Orc (Dark): Search Treasure Deck for an Equipment',
+        subtitle: 'Choose an Equipment card from the Treasure Deck (deck will shuffle afterwards).',
+        options: [
+          ...equips.map(eq => ({
+            id: `pick_${eq.uid}`,
+            label: eq.name,
+            desc: eq.effect,
+          })),
+          { id: 'skip', label: 'Take None', desc: 'Leave Treasure Deck unchanged.' },
         ],
       };
       return;
