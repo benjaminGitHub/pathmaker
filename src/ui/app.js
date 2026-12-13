@@ -577,6 +577,7 @@ function startAttackResolveAnim(resolved) {
     pendingBefore: resolved.pendingBefore || 0,
     displayedPending: resolved.pendingBefore || 0,
     canBlock: Boolean(resolved.canBlock),
+    isPartialBlock: Boolean(resolved.canBlock && blockDice.length > 0 && (resolved.pendingBefore || 0) > 0 && unblockedCount > 0),
     totalUnblocked: unblockedCount,
     unblockedLaunched: 0,
     unblockedLanded: 0,
@@ -1744,7 +1745,11 @@ function ensureDiceAnimLoop() {
               if (ra.displayedPlayerHp < prevHp) {
                 const dmgSoFar = Math.max(1, ra.playerHpBefore - ra.displayedPlayerHp);
                 const totalDmg = Math.max(1, ra.playerHpBefore - ra.playerHpAfter);
-                sfx.playerDamage(dmgSoFar, { isKo: isFatalHit, totalDamage: totalDmg });
+                if (ra.isPartialBlock && ra.unblockedLaunched === 1) {
+                  sfx.shieldBreakClash(dmgSoFar, { isKo: isFatalHit, totalDamage: totalDmg });
+                } else {
+                  sfx.playerDamage(dmgSoFar, { isKo: isFatalHit, totalDamage: totalDmg });
+                }
               }
 
               const chipEl = sameBattle
@@ -1960,7 +1965,7 @@ function ensureDiceAnimLoop() {
               const didParry = Boolean(ra.canBlock && ra.displayedPending > 0);
               if (didParry) {
                 ra.displayedPending = Math.max(0, ra.displayedPending - 1);
-                sfx.shieldParry();
+                sfx.shieldParry({ strained: ra.isPartialBlock && ra.blocksLanded >= ra.totalBlockDice });
                 const knockDir = st.tx >= st.sx ? 1 : -1;
                 if (st.tx || st.ty) {
                   spawnClawParryKnockback(st.tx, st.ty, knockDir, ra.popups);

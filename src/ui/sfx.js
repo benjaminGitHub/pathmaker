@@ -311,28 +311,30 @@ class SoundEngine {
     this._playNoise(ctx, { duration: 0.055, filterType: 'bandpass', freq: 820, freqEnd: 360, q: 1.8, gain: 0.2 });
   }
 
-  shieldParry() {
+  shieldParry({ strained = false } = {}) {
     const ctx = this._ready('shieldParry', 50);
     if (!ctx) return;
     // 1. Solid shield boss thump on collision
-    this._playTone(ctx, { duration: 0.11, type: 'triangle', freq: 270, freqEnd: 125, gain: 0.26, attack: 0.002, lpFreq: 1400 });
+    this._playTone(ctx, { duration: strained ? 0.085 : 0.11, type: 'triangle', freq: strained ? 245 : 270, freqEnd: 120, gain: 0.25, attack: 0.002, lpFreq: 1400 });
     // 2. Crisp steel-on-claw spark scrape
-    this._playNoise(ctx, { duration: 0.075, filterType: 'highpass', freq: 2800, freqEnd: 6200, q: 2.2, gain: 0.24 });
-    // 3. Inharmonic metallic parry clang + bright deflection ring
+    this._playNoise(ctx, { duration: strained ? 0.055 : 0.075, filterType: 'highpass', freq: 2800, freqEnd: strained ? 4800 : 6200, q: 2.2, gain: 0.22 });
+    // 3. Inharmonic metallic parry clang + bright deflection ring (tighter when strained before a partial breakthrough)
+    const decayScale = strained ? 0.52 : 1;
+    const pitchScale = strained ? 0.92 : 1;
     const partials = [
-      { freq: 1180, freqEnd: 1150, dur: 0.22, gain: 0.14, type: 'triangle' },
-      { freq: 1840, freqEnd: 1890, dur: 0.28, gain: 0.11, type: 'sine' },
-      { freq: 2760, freqEnd: 2690, dur: 0.24, gain: 0.09, type: 'sine' },
-      { freq: 3680, freqEnd: 3560, dur: 0.16, gain: 0.06, type: 'sine' },
+      { freq: 1180, freqEnd: strained ? 980 : 1150, dur: 0.22, gain: 0.14, type: 'triangle' },
+      { freq: 1840, freqEnd: strained ? 1560 : 1890, dur: 0.28, gain: 0.11, type: 'sine' },
+      { freq: 2760, freqEnd: strained ? 2350 : 2690, dur: 0.24, gain: 0.09, type: 'sine' },
+      { freq: 3680, freqEnd: strained ? 3100 : 3560, dur: 0.16, gain: 0.06, type: 'sine' },
     ];
     partials.forEach((p, idx) => {
       this._playTone(ctx, {
         when: idx * 0.006,
-        duration: p.dur,
+        duration: p.dur * decayScale,
         type: p.type,
-        freq: p.freq,
-        freqEnd: p.freqEnd,
-        gain: p.gain,
+        freq: p.freq * pitchScale,
+        freqEnd: p.freqEnd * pitchScale,
+        gain: p.gain * (strained ? 0.85 : 1),
         attack: 0.002,
         lpFreq: 6800,
       });
@@ -402,125 +404,159 @@ class SoundEngine {
     this._playTone(ctx, { duration: 0.14, type: 'triangle', freq: 260, freqEnd: 88, gain: 0.24, attack: 0.003, lpFreq: 950 });
   }
 
-  playerDamage(damageAmount = 1, { isKo = false, totalDamage = null } = {}) {
-    const ctx = this._ready('playerDamage', 50);
-    if (!ctx) return;
+  _synthDamageCrunch(ctx, damageAmount = 1, { isKo = false, totalDamage = null, whenOffset = 0, volScale = 1 } = {}) {
     const rawDmg = Math.max(1, Number(damageAmount) || 1);
     const total = Math.max(rawDmg, Number(totalDamage) || rawDmg);
-    // Blend hit severity with overall burst severity, plus an extra crunch bump on K.O.
     const tier = Math.min(5, rawDmg + (total > rawDmg ? 0.5 : 0) + (isKo ? 1.15 : 0));
-    const drive = 3.2 + (tier - 1) * 3.4; // ~3.2 (1 dmg) -> ~6.6 (2 dmg) -> ~10.0 (3 dmg) -> ~16+ (4 dmg / KO)
+    const drive = 3.0 + (tier - 1) * 3.3;
+    const v = volScale;
 
-    // 1. Heavy chest-thump sub-kick slam (instant transient + deep drop)
-    const kickStart = Math.max(115, 205 - (tier - 1) * 18);
+    // 1. Balanced chest-thump sub-kick slam
+    const kickStart = Math.max(115, 200 - (tier - 1) * 18);
     const kickEnd = Math.max(28, 52 - (tier - 1) * 6);
-    const kickDur = 0.21 + Math.min(0.24, (tier - 1) * 0.055);
+    const kickDur = 0.2 + Math.min(0.22, (tier - 1) * 0.052);
     this._playTone(ctx, {
+      when: whenOffset,
       duration: kickDur,
       type: 'triangle',
       freq: kickStart,
       freqEnd: kickEnd,
-      gain: Math.min(0.82, 0.56 + (tier - 1) * 0.07),
+      gain: Math.min(0.54, 0.37 + (tier - 1) * 0.048) * v,
       attack: 0.002,
-      lpFreq: 850 + tier * 260,
+      lpFreq: 840 + tier * 240,
     });
 
-    // 2. Gritty descending "ouch / rend" sawtooth bite (cuts clearly over music)
+    // 2. Gritty descending "ouch / rend" sawtooth bite
     this._playTone(ctx, {
-      when: 0.006,
-      duration: 0.19 + Math.min(0.2, (tier - 1) * 0.048),
+      when: whenOffset + 0.006,
+      duration: 0.18 + Math.min(0.18, (tier - 1) * 0.044),
       type: 'sawtooth',
-      freq: Math.max(150, 245 - (tier - 1) * 20),
+      freq: Math.max(150, 240 - (tier - 1) * 20),
       freqEnd: Math.max(42, 86 - (tier - 1) * 10),
-      gain: Math.min(0.44, 0.24 + (tier - 1) * 0.055),
+      gain: Math.min(0.29, 0.16 + (tier - 1) * 0.036) * v,
       attack: 0.003,
-      lpFreq: 1150 + tier * 320,
+      lpFreq: 1120 + tier * 300,
     });
 
-    // 3. Broadband crunchy claw/armor crack (WaveShaper-saturated, wide Q so it punches through)
+    // 3. Broadband crunchy claw/armor crack (WaveShaper-saturated)
     this._playCrunchBurst(ctx, {
-      when: 0,
-      duration: 0.11 + Math.min(0.12, (tier - 1) * 0.028),
+      when: whenOffset,
+      duration: 0.1 + Math.min(0.11, (tier - 1) * 0.025),
       drive,
       filterType: 'bandpass',
-      freq: 1550 + tier * 260,
+      freq: 1520 + tier * 250,
       freqEnd: Math.max(240, 520 - tier * 55),
-      q: 0.85,
-      gain: Math.min(0.72, 0.44 + (tier - 1) * 0.075),
+      q: 0.9,
+      gain: Math.min(0.46, 0.29 + (tier - 1) * 0.048) * v,
     });
 
-    // 4. Crisp high-presence flesh/claw rip transient
+    // 4. Crisp high-presence claw rip transient
     this._playNoise(ctx, {
-      when: 0.003,
-      duration: 0.065 + Math.min(0.075, (tier - 1) * 0.018),
+      when: whenOffset + 0.003,
+      duration: 0.06 + Math.min(0.065, (tier - 1) * 0.016),
       filterType: 'highpass',
-      freq: Math.max(1500, 2500 - tier * 220),
+      freq: Math.max(1500, 2450 - tier * 210),
       freqEnd: 780,
-      q: 1.2,
-      gain: Math.min(0.48, 0.26 + (tier - 1) * 0.055),
+      q: 1.25,
+      gain: Math.min(0.32, 0.17 + (tier - 1) * 0.038) * v,
     });
 
     // 5. Secondary bone/armor splinter crunch for 2+ damage
     if (tier >= 1.8) {
       this._playCrunchBurst(ctx, {
-        when: 0.036,
-        duration: 0.12 + (tier - 1.8) * 0.024,
-        drive: drive * 1.3,
+        when: whenOffset + 0.036,
+        duration: 0.11 + (tier - 1.8) * 0.022,
+        drive: drive * 1.28,
         filterType: 'bandpass',
-        freq: 2200 + tier * 220,
+        freq: 2150 + tier * 210,
         freqEnd: 380,
-        q: 1.0,
-        gain: Math.min(0.64, 0.36 + (tier - 1.8) * 0.085),
+        q: 1.05,
+        gain: Math.min(0.42, 0.24 + (tier - 1.8) * 0.055) * v,
       });
     }
 
-    // 6. Heavy splinter cascade + distorted square sub-crunch for 3+ damage or K.O.
+    // 6. Heavy splinter cascade + low square sub-crunch for 3+ damage or K.O.
     if (tier >= 2.8) {
       this._playCrunchBurst(ctx, {
-        when: 0.076,
-        duration: 0.15,
-        drive: drive * 1.45,
+        when: whenOffset + 0.074,
+        duration: 0.14,
+        drive: drive * 1.4,
         filterType: 'bandpass',
-        freq: 1750,
+        freq: 1700,
         freqEnd: 220,
-        q: 0.9,
-        gain: Math.min(0.68, 0.42 + (tier - 2.8) * 0.09),
+        q: 0.95,
+        gain: Math.min(0.44, 0.28 + (tier - 2.8) * 0.058) * v,
       });
       this._playTone(ctx, {
-        when: 0.018,
-        duration: 0.3,
+        when: whenOffset + 0.018,
+        duration: 0.28,
         type: 'square',
-        freq: 98,
+        freq: 96,
         freqEnd: 32,
-        gain: Math.min(0.4, 0.24 + (tier - 2.8) * 0.06),
+        gain: Math.min(0.26, 0.16 + (tier - 2.8) * 0.038) * v,
         attack: 0.003,
-        lpFreq: 520,
+        lpFreq: 500,
       });
     }
 
-    // 7. K.O. bone-shattering slam + death thud
+    // 7. K.O. shattering slam + death thud
     if (isKo) {
       this._playCrunchBurst(ctx, {
-        when: 0.11,
-        duration: 0.21,
-        drive: 18,
+        when: whenOffset + 0.105,
+        duration: 0.2,
+        drive: 17,
         filterType: 'lowpass',
-        freq: 2800,
+        freq: 2600,
         freqEnd: 170,
-        q: 0.9,
-        gain: 0.66,
+        q: 0.95,
+        gain: 0.44 * v,
       });
       this._playTone(ctx, {
-        when: 0.045,
-        duration: 0.44,
+        when: whenOffset + 0.042,
+        duration: 0.42,
         type: 'sawtooth',
-        freq: 118,
+        freq: 114,
         freqEnd: 32,
-        gain: 0.42,
+        gain: 0.28 * v,
         attack: 0.005,
-        lpFreq: 460,
+        lpFreq: 440,
       });
     }
+  }
+
+  playerDamage(damageAmount = 1, { isKo = false, totalDamage = null } = {}) {
+    const ctx = this._ready('playerDamage', 50);
+    if (!ctx) return;
+    this._synthDamageCrunch(ctx, damageAmount, { isKo, totalDamage, whenOffset: 0, volScale: 1 });
+  }
+
+  // Cohesive guard-break clash when a Shield die blocks part of the attack but unblocked damage still breaks through
+  shieldBreakClash(damageAmount = 1, { isKo = false, totalDamage = null } = {}) {
+    const ctx = this._ready('shieldBreakClash', 50);
+    if (!ctx) return;
+    // 1. Strained metallic shield-clash scrape & downward buckling clang (steel giving way!)
+    this._playNoise(ctx, { when: 0, duration: 0.095, filterType: 'bandpass', freq: 3400, freqEnd: 1150, q: 2.0, gain: 0.24 });
+    this._playCrunchBurst(ctx, { when: 0, duration: 0.08, drive: 5.5, filterType: 'highpass', freq: 1900, freqEnd: 680, q: 1.5, gain: 0.24 });
+    const clashPartials = [
+      { freq: 940, freqEnd: 540, dur: 0.18, gain: 0.15, type: 'sawtooth', lp: 2800 },
+      { freq: 1490, freqEnd: 920, dur: 0.19, gain: 0.12, type: 'triangle', lp: 4200 },
+      { freq: 2380, freqEnd: 1580, dur: 0.15, gain: 0.08, type: 'sine', lp: 5200 },
+    ];
+    clashPartials.forEach((p, idx) => {
+      this._playTone(ctx, {
+        when: idx * 0.007,
+        duration: p.dur,
+        type: p.type,
+        freq: p.freq,
+        freqEnd: p.freqEnd,
+        gain: p.gain,
+        attack: 0.002,
+        lpFreq: p.lp,
+      });
+    });
+
+    // 2. Breakthrough damage crunch seamlessly ripping past the buckled shield (+26ms)
+    this._synthDamageCrunch(ctx, damageAmount, { isKo, totalDamage, whenOffset: 0.026, volScale: 0.94 });
   }
 
   enemyDefeated() {
