@@ -3271,7 +3271,7 @@ body.is-dragging-path-card * {
 }
 
 /* ================================================================
-   DIRECTION C SIGNATURE: TAPERED PARCHMENT SCROLL BANNER
+   DIRECTION A + C HYBRID: TAPERED SMOKED OBSIDIAN SCROLL BANNER
    ================================================================ */
 
 .pm-scroll-wrap {
@@ -3284,10 +3284,10 @@ body.is-dragging-path-card * {
   flex-direction: column;
   align-items: stretch;
   z-index: 7;
-  filter: drop-shadow(0 -3px 8px rgba(0, 0, 0, 0.72)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+  filter: drop-shadow(0 -3px 10px rgba(0, 0, 0, 0.78)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.72));
 }
 
-/* Ornate brass finial bars crowning top & bottom of parchment scroll */
+/* Ornate brass finial bars crowning top & bottom of obsidian scroll */
 .pm-scroll-cap {
   height: 3px;
   margin: 0 6%;
@@ -3304,19 +3304,19 @@ body.is-dragging-path-card * {
   margin-top: -1.5px;
 }
 
-/* Tapered parchment ribbon body */
+/* Tapered smoked obsidian ribbon body */
 .pm-scroll-body {
   position: relative;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 250, 236, 0.65) 0%, transparent 72%),
-    linear-gradient(180deg, #f5e9cf 0%, #e7d3aa 54%, #d9be8b 100%);
-  border: 1.25px solid #9e7430;
+    radial-gradient(ellipse at 50% 0%, rgba(235, 198, 122, 0.1) 0%, transparent 68%),
+    linear-gradient(180deg, rgba(25, 19, 16, 0.94) 0%, rgba(13, 10, 9, 0.97) 100%);
+  border: 1.25px solid rgba(217, 174, 92, 0.72);
   border-radius: 6px / 11px;
   box-shadow:
-    inset 0 0 0 1px rgba(255, 246, 224, 0.55),
-    inset 0 0 12px rgba(112, 74, 24, 0.24);
+    inset 0 0 0 1px rgba(255, 232, 178, 0.14),
+    inset 0 0 14px rgba(0, 0, 0, 0.45);
   padding: 3.4cqw 4.6cqw;
-  color: #1f140b;
+  color: #f3ead8;
   overflow: hidden;
 }
 
@@ -3329,20 +3329,20 @@ body.is-dragging-path-card * {
   width: 3.2cqw;
   height: 56%;
   transform: translateY(-50%);
-  border: 1px solid rgba(138, 97, 36, 0.42);
+  border: 1px solid rgba(217, 174, 92, 0.32);
   pointer-events: none;
 }
 
 .pm-scroll-body::before {
   left: -1.8cqw;
   border-radius: 0 999px 999px 0;
-  background: rgba(94, 62, 22, 0.14);
+  background: rgba(207, 165, 82, 0.08);
 }
 
 .pm-scroll-body::after {
   right: -1.8cqw;
   border-radius: 999px 0 0 999px;
-  background: rgba(94, 62, 22, 0.14);
+  background: rgba(207, 165, 82, 0.08);
 }
 
 .pm-scroll-rules {
@@ -3352,7 +3352,7 @@ body.is-dragging-path-card * {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   font-size: clamp(7.5px, 5.1cqw, 12px);
   line-height: 1.26;
-  color: #1e130a;
+  color: #f2e8d6;
 }
 
 .pm-scroll-wrap.is-med .pm-scroll-rules {
@@ -3372,7 +3372,7 @@ body.is-dragging-path-card * {
 
 .pm-rule-line strong {
   font-weight: 700;
-  color: #140c05;
+  color: #fff6e2;
 }
 
 .pm-rule-line.pm-rule-center {
@@ -3381,20 +3381,20 @@ body.is-dragging-path-card * {
 
 .pm-rule-line.pm-rule-divider {
   padding-top: 1.8cqw;
-  border-top: 1px solid rgba(122, 85, 34, 0.3);
+  border-top: 1px solid rgba(217, 174, 92, 0.28);
 }
 
 .pm-rule-line.is-boss-rule {
-  color: #3a0d0d;
+  color: #ffded4;
   font-weight: 600;
 }
 
-/* Light (☀) / Dark (☾) / Flip / Companion Inlaid Bands inside Parchment Scroll */
+/* Light (☀) / Dark (☾) / Flip / Companion Inlaid Bands inside Smoked Obsidian Scroll */
 .pm-band {
   display: flex;
   align-items: flex-start;
   gap: 2.2cqw;
-  padding: 1.8cqw 2.8cqw;
+  padding: 1.9cqw 2.8cqw;
   border-radius: 4px;
   line-height: 1.22;
 }
@@ -3424,72 +3424,81 @@ body.is-dragging-path-card * {
 }
 
 .pm-band-light {
-  background: linear-gradient(90deg, rgba(255, 249, 229, 0.94) 0%, rgba(247, 232, 187, 0.88) 100%);
-  border: 1px solid rgba(196, 147, 46, 0.58);
-  border-left: 2.5px solid #d59d29;
-  color: #241707;
+  background: linear-gradient(90deg, rgba(235, 192, 86, 0.15) 0%, rgba(235, 192, 86, 0.06) 100%);
+  border: 1px solid rgba(230, 184, 76, 0.28);
+  border-left: 2.5px solid #e6b84c;
+  color: #faeed4;
+}
+
+.pm-band-light strong {
+  color: #fff7e3;
 }
 
 .pm-band-light.is-active-align {
-  box-shadow: 0 0 0 1.5px #f5c84c, 0 0 10px rgba(245, 200, 76, 0.55);
+  background: linear-gradient(90deg, rgba(240, 196, 86, 0.26) 0%, rgba(240, 196, 86, 0.1) 100%);
+  box-shadow: 0 0 0 1.5px #f5c84c, 0 0 10px rgba(245, 200, 76, 0.48);
 }
 
 .pm-band-dark {
-  background: linear-gradient(90deg, #3b1322 0%, #240b15 100%);
-  border: 1px solid rgba(207, 88, 120, 0.52);
-  border-left: 2.5px solid #d94b6e;
-  color: #faeaee;
+  background: linear-gradient(90deg, rgba(196, 48, 92, 0.24) 0%, rgba(138, 28, 66, 0.12) 100%);
+  border: 1px solid rgba(217, 76, 115, 0.32);
+  border-left: 2.5px solid #de4e76;
+  color: #fae6ec;
 }
 
 .pm-band-dark strong {
-  color: #fff6f8;
+  color: #fff5f8;
 }
 
 .pm-band-dark.is-active-align {
-  box-shadow: 0 0 0 1.5px #f26c8e, 0 0 10px rgba(242, 108, 142, 0.55);
+  background: linear-gradient(90deg, rgba(212, 54, 102, 0.34) 0%, rgba(148, 30, 72, 0.18) 100%);
+  box-shadow: 0 0 0 1.5px #f26c8e, 0 0 10px rgba(242, 108, 142, 0.5);
 }
 
 .pm-band-flip {
-  background: linear-gradient(90deg, #271d14 0%, #1a130d 100%);
-  border: 1px solid rgba(217, 174, 92, 0.55);
-  color: #f6dfaa;
+  background: linear-gradient(90deg, rgba(217, 174, 92, 0.18) 0%, rgba(217, 174, 92, 0.07) 100%);
+  border: 1px solid rgba(217, 174, 92, 0.4);
+  border-left: 2.5px solid #e0b458;
+  color: #f8e2b2;
   font-weight: 500;
 }
 
 .pm-band-flip .pm-band-tag {
-  color: #f3c868;
+  color: #f5cd70;
 }
 
 .pm-band-flip strong {
-  color: #fff2cf;
+  color: #fff4d6;
 }
 
 .pm-band-companion {
-  background: linear-gradient(90deg, #2f2014 0%, #1e140c 100%);
-  border: 1px solid rgba(212, 162, 92, 0.52);
-  color: #f8e9cb;
+  background: linear-gradient(90deg, rgba(214, 154, 86, 0.18) 0%, rgba(168, 108, 52, 0.08) 100%);
+  border: 1px solid rgba(214, 162, 92, 0.36);
+  border-left: 2.5px solid #d99b56;
+  color: #f9ebd0;
 }
 
 .pm-band-companion .pm-band-tag {
-  color: #f08d8d;
+  color: #f28e8e;
 }
 
 .pm-band-companion strong {
-  color: #fff5df;
+  color: #fff6e2;
 }
 
 .pm-band-witch {
-  background: linear-gradient(90deg, #521322 0%, #310a14 100%);
-  border: 1px solid rgba(235, 92, 122, 0.62);
-  color: #ffdce4;
+  background: linear-gradient(90deg, rgba(186, 36, 68, 0.3) 0%, rgba(112, 18, 42, 0.18) 100%);
+  border: 1px solid rgba(235, 92, 122, 0.52);
+  border-left: 2.5px solid #eb5c7a;
+  color: #ffe0e8;
 }
 
 .pm-band-witch .pm-band-tag,
 .pm-band-witch strong {
-  color: #ff9cb2;
+  color: #ffa6ba;
 }
 
-/* Inline 3D Die SVG Tokens inside Rules Text */
+/* Inline 3D Die SVG Tokens inside Smoked Obsidian Rules Text */
 .pm-inline-die-token {
   display: inline-flex;
   align-items: center;
@@ -3507,32 +3516,12 @@ body.is-dragging-path-card * {
   flex-shrink: 0;
 }
 
-.pm-inline-die-token.die-red { color: #9c1d1d; }
-.pm-inline-die-token.die-blue { color: #194c8a; }
-.pm-inline-die-token.die-yellow { color: #8c5f08; }
-.pm-inline-die-token.die-green { color: #175c38; }
-.pm-inline-die-token.die-purple { color: #5c2282; }
-.pm-inline-die-token.die-black { color: #1f1b1f; }
-
-/* Lighter inline die colors when placed inside Dark / Flip / Companion bands */
-.pm-band-dark .pm-inline-die-token.die-red,
-.pm-band-flip .pm-inline-die-token.die-red,
-.pm-band-companion .pm-inline-die-token.die-red { color: #ff9c9c; }
-.pm-band-dark .pm-inline-die-token.die-blue,
-.pm-band-flip .pm-inline-die-token.die-blue,
-.pm-band-companion .pm-inline-die-token.die-blue { color: #9bcaff; }
-.pm-band-dark .pm-inline-die-token.die-yellow,
-.pm-band-flip .pm-inline-die-token.die-yellow,
-.pm-band-companion .pm-inline-die-token.die-yellow { color: #ffe082; }
-.pm-band-dark .pm-inline-die-token.die-green,
-.pm-band-flip .pm-inline-die-token.die-green,
-.pm-band-companion .pm-inline-die-token.die-green { color: #92ebb8; }
-.pm-band-dark .pm-inline-die-token.die-purple,
-.pm-band-flip .pm-inline-die-token.die-purple,
-.pm-band-companion .pm-inline-die-token.die-purple { color: #dfb2ff; }
-.pm-band-dark .pm-inline-die-token.die-black,
-.pm-band-flip .pm-inline-die-token.die-black,
-.pm-band-companion .pm-inline-die-token.die-black { color: #ede5d8; }
+.pm-inline-die-token.die-red { color: #ff9c9c; }
+.pm-inline-die-token.die-blue { color: #9bcaff; }
+.pm-inline-die-token.die-yellow { color: #ffe082; }
+.pm-inline-die-token.die-green { color: #92ebb8; }
+.pm-inline-die-token.die-purple { color: #dfb2ff; }
+.pm-inline-die-token.die-black { color: #f0e8da; }
 
 /* Compact Fallback Line inside Scroll Banner (shown only when container is very narrow) */
 .pm-scroll-compact-line {
@@ -3540,7 +3529,7 @@ body.is-dragging-path-card * {
   font-family: 'Inter', system-ui, sans-serif;
   font-size: clamp(7.5px, 7.6cqw, 10.5px);
   font-weight: 700;
-  color: #21150b;
+  color: #f7ebd2;
   text-align: center;
   line-height: 1.2;
   white-space: nowrap;
@@ -3607,7 +3596,7 @@ body.is-dragging-path-card * {
   }
 }
 
-/* Compact Mode Tapered Parchment Ribbon (for Hand Thumbnails & Mini Slots) */
+/* Compact Mode Tapered Obsidian Ribbon (for Hand Thumbnails & Mini Slots) */
 .pm-compact-ribbon {
   position: absolute;
   left: 4%;
@@ -3615,9 +3604,9 @@ body.is-dragging-path-card * {
   bottom: 4%;
   padding: 2.8cqw 5cqw;
   border-radius: 4px / 8px;
-  background: linear-gradient(180deg, #f3e6cb 0%, #dfc492 100%);
-  border: 1px solid #9c722e;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(255, 246, 224, 0.5);
+  background: linear-gradient(180deg, rgba(26, 20, 16, 0.94) 0%, rgba(13, 10, 9, 0.96) 100%);
+  border: 1px solid rgba(217, 174, 92, 0.68);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.78), inset 0 0 0 1px rgba(255, 232, 178, 0.12);
   z-index: 7;
 }
 
@@ -3625,7 +3614,7 @@ body.is-dragging-path-card * {
   font-family: 'Inter', system-ui, sans-serif;
   font-size: clamp(7.5px, 8.2cqw, 10.5px);
   font-weight: 700;
-  color: #22160c;
+  color: #f7ebd2;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
