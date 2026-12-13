@@ -1305,8 +1305,12 @@ function spawnHpDamageFloat(x, y, label, isKo = false, popupList = null) {
   return el;
 }
 
-const DICE_BOX_DIE_SIZE = 40;
+const DICE_BOX_DIE_SIZE = 34;
 const DICE_BOX_PAD = 10;
+
+function getDiceBoxDieSize() {
+  return typeof window !== 'undefined' && window.innerWidth <= 760 ? 30 : DICE_BOX_DIE_SIZE;
+}
 
 function measureDiceBoxDims() {
   const tray = appEl.querySelector('.wooden-felt-tray .dice-tray');
@@ -1316,14 +1320,14 @@ function measureDiceBoxDims() {
   const outer = appEl.querySelector('.wooden-felt-tray');
   if (outer && outer.clientWidth >= 200) {
     return {
-      w: Math.max(220, outer.clientWidth - 28),
-      h: Math.max(176, outer.clientHeight - 28),
+      w: Math.max(220, outer.clientWidth - 26),
+      h: Math.max(170, outer.clientHeight - 26),
     };
   }
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1366;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-  const estH = Math.max(204, Math.min(312, Math.round(vh * 0.31) - 24));
-  const estW = Math.max(324, Math.min(528, Math.round(Math.min(vw * 0.38, estH * 1.58)) - 24));
+  const estH = Math.max(170, Math.min(310, Math.round(vh * 0.265) - 26));
+  const estW = Math.max(360, Math.min(674, Math.round(Math.min(vw * 0.5, estH * 2.0)) - 26));
   return { w: estW, h: estH };
 }
 
@@ -1332,7 +1336,7 @@ function clampNum(v, lo, hi) {
 }
 
 function generateDiceBoxTrajectories(count, w, h, existingPositions = []) {
-  const D = DICE_BOX_DIE_SIZE;
+  const D = getDiceBoxDieSize();
   const pad = DICE_BOX_PAD;
   const minX = pad;
   const maxX = Math.max(pad + 8, w - pad - D);
@@ -1612,7 +1616,7 @@ function scaleBoxCoord(x, y, refW, refH, liveW, liveH) {
   if (!liveW || !liveH || (Math.abs(liveW - refW) < 4 && Math.abs(liveH - refH) < 4)) {
     return { x, y };
   }
-  const D = DICE_BOX_DIE_SIZE;
+  const D = getDiceBoxDieSize();
   const pad = DICE_BOX_PAD;
   const refSpanX = Math.max(1, refW - 2 * pad - D);
   const refSpanY = Math.max(1, refH - 2 * pad - D);
@@ -2157,7 +2161,7 @@ function syncWebGLDiceBoxFrame(now = performance.now()) {
   const anim = ui.diceAnim.active[trayKey];
   const layoutKey = rollId != null ? `${trayKey}:${rollId}` : anim ? `${trayKey}:${anim.rollId}` : null;
   const layout = layoutKey ? ui.diceAnim.settledLayouts[layoutKey] : null;
-  const dieSize = typeof window !== 'undefined' && window.innerWidth <= 760 ? 36 : DICE_BOX_DIE_SIZE;
+  const dieSize = getDiceBoxDieSize();
   const ds = ui.diceAnim.dangerSpecialAnim;
 
   const items = [];
@@ -2357,15 +2361,10 @@ function ensureDiceAnimLoop() {
           if (anim.isDiceBox && meta.box) {
             const pose = sampleDiceBoxPose(meta, elapsed, liveW, liveH);
             if (pose && dieEl) {
-              // Detect wall impact moments for bounce recoil + subtle wall highlight
+              // Track wall bounce segment progression
               if (pose.segIdx > meta.box.bouncedIdx && pose.segIdx <= meta.box.bounces) {
                 meta.box.bouncedIdx = pose.segIdx;
                 meta.box.lastBounceMs = elapsed;
-                const wallName = meta.box.waypoints[pose.segIdx]?.wall;
-                const outerTray = tray?.closest('.wooden-felt-tray');
-                if (wallName && outerTray) {
-                  pulseElementClass(outerTray, `wall-bump-${wallName}`, 160);
-                }
               }
               dieEl.style.transform = `translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0)`;
               dieEl.style.opacity = pose.opacity.toFixed(2);

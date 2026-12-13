@@ -1072,9 +1072,9 @@ body.is-dragging-path-card .path-slot.drop-ready {
 }
 
 .die-cube {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1425,10 +1425,10 @@ body.is-dragging-path-card .path-slot.drop-ready {
   position: fixed;
   top: 0;
   left: 0;
-  width: 40px;
-  height: 40px;
-  margin: -20px 0 0 -20px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 9px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2732,18 +2732,18 @@ body.is-dragging-path-card * {
   }
 
   .die-cube {
-    --die-size: 36px;
-    --die-half: 18px;
-    width: 36px;
-    height: 36px;
-    font-size: 9px;
+    --die-size: 30px;
+    --die-half: 15px;
+    width: 30px;
+    height: 30px;
+    font-size: 8px;
   }
 
   .resolve-flight-die {
-    width: 36px;
-    height: 36px;
-    margin: -18px 0 0 -18px;
-    font-size: 9px;
+    width: 30px;
+    height: 30px;
+    margin: -15px 0 0 -15px;
+    font-size: 8px;
   }
 
   .bots-row .seat-card {
@@ -4179,7 +4179,12 @@ body {
 .unified-dice-tray-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
+  padding: 6px 10px;
+}
+
+.unified-dice-tray-section .battle-section-title {
+  margin-bottom: 0;
 }
 
 .danger-summary-pill {
@@ -4209,6 +4214,7 @@ body {
     0 6px 16px rgba(10, 3, 2, 0.45);
   display: flex;
   align-items: center;
+  justify-content: center;
   transition: background-image 0.35s ease, border-color 0.35s ease;
 }
 
@@ -4221,26 +4227,32 @@ body {
 
 .wooden-felt-tray .dice-tray {
   width: 100%;
+  height: 100%;
   background: transparent;
   border: none;
-  padding: 2px 0;
+  padding: 2px 12px;
   min-height: 62px;
   align-items: center;
+  justify-content: center;
+  text-align: center;
   gap: 10px;
 }
 
 .tray-empty-hint {
-  color: rgba(219, 232, 223, 0.72);
-  font-size: 12px;
+  color: rgba(219, 232, 223, 0.78);
+  font-size: 12.5px;
+  text-align: center;
 }
 
 .tray-pool-ready {
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: #e4f0e8;
+  text-align: center;
 }
 
 .enemy-rules-box {
@@ -5265,18 +5277,6 @@ button.prompt-card-action-tag:active {
   }
 }
 
-/* Subtle wooden rail impact flash when a die ricochets off a wall */
-.wooden-felt-tray.wall-bump-top {
-  border-top-color: #b47746;
-}
-
-.wooden-felt-tray.wall-bump-bottom {
-  border-bottom-color: #b47746;
-}
-
-.wooden-felt-tray.wall-bump-left {
-  border-left-color: #b47746;
-}
 
 /* ---------- CLASS SPECIAL DAMAGE VFX ---------- */
 
@@ -6880,8 +6880,8 @@ button.prompt-card-action-tag:active {
 }
 
 .die-cube.is-3d-die {
-  --die-size: 40px;
-  --die-half: 20px;
+  --die-size: 34px;
+  --die-half: 17px;
   width: var(--die-size);
   height: var(--die-size);
   background: transparent !important;
@@ -7201,12 +7201,12 @@ button.prompt-card-action-tag:active {
 
 .wooden-felt-tray {
   position: relative;
-  width: min(100%, clamp(350px, 35vw, 520px), calc(clamp(176px, 23vh, 272px) * 1.66));
-  aspect-ratio: 1.66 / 1;
-  min-height: 176px;
-  max-height: 272px;
-  margin: 2px auto;
-  padding: 5px;
+  width: min(100%, clamp(420px, 50vw, 700px), calc(clamp(192px, 26.5vh, 336px) * 2.0));
+  aspect-ratio: 2.0 / 1;
+  min-height: 192px;
+  max-height: 336px;
+  margin: 0 auto;
+  padding: 6px;
   border-radius: 15px;
   border: 7px solid #4e2517;
   background-color: #143526;
@@ -7256,7 +7256,19 @@ button.prompt-card-action-tag:active {
 }
 
 .wooden-felt-tray .dice-tray.is-dice-box {
-  min-height: 176px;
+  min-height: 0;
+  height: 100%;
+}
+
+.wooden-felt-tray .dice-tray:not(.is-dice-box) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  text-align: center;
 }
 
 .dice-box-webgl-canvas {
@@ -7278,6 +7290,19 @@ button.prompt-card-action-tag:active {
 .dice-tray.has-webgl-dice .die-cube.is-box-die .die-3d-shadow {
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+@media (max-width: 760px) {
+  .wooden-felt-tray {
+    width: 100%;
+    aspect-ratio: 1.72 / 1;
+    min-height: 184px;
+  }
+
+  .die-cube.is-3d-die {
+    --die-size: 30px;
+    --die-half: 15px;
+  }
 }
 
 
