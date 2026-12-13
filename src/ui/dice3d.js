@@ -1,6 +1,6 @@
 // True WebGL Rounded-Edge 3D d6 Dice Renderer
-// Zero external dependencies: procedural chamfered rounded-box mesh, Blinn-Phong tabletop lighting,
-// crisp vector canvas face atlases, and dynamic height-coupled felt drop shadows.
+// Zero external dependencies: procedural chamfered rounded-box mesh, matte-satin tabletop lighting,
+// dead-centered high-DPI vector icon face atlases, and dynamic height-coupled felt drop shadows.
 
 import { DICE_DEFS } from '../data/cards.js';
 
@@ -43,32 +43,32 @@ const FRAG_DIE = `
     vec3 N = normalize(vNormal);
     vec3 V = normalize(uCamPos - vWorldPos);
 
-    // Warm overhead tavern lamp + soft cool side fill
-    vec3 L1 = normalize(vec3(-0.32, 0.42, 0.85));
-    vec3 L2 = normalize(vec3(0.58, -0.34, 0.54));
+    // Raking side-overhead tabletop light: illuminates rounded bevel edges cleanly
+    // without blowing out the flat top face with milky glare
+    vec3 L1 = normalize(vec3(-0.58, 0.62, 0.52));
+    vec3 L2 = normalize(vec3(0.55, -0.45, 0.70));
 
     float diff1 = max(dot(N, L1), 0.0);
     float diff2 = max(dot(N, L2), 0.0);
+    float topLight = max(N.z, 0.0);
 
+    // Subtle satin sheen tightly focused on curved edges (low intensity, high exponent)
     vec3 H1 = normalize(L1 + V);
-    float spec1 = pow(max(dot(N, H1), 0.0), 46.0);
-    vec3 H2 = normalize(L2 + V);
-    float spec2 = pow(max(dot(N, H2), 0.0), 22.0);
-
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    float spec1 = pow(max(dot(N, H1), 0.0), 68.0);
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
 
     vec4 tex = texture2D(uAtlas, vUv);
     vec3 baseCol = tex.rgb;
 
-    // Rich satin-resin illumination with warm lamp specular on rounded corners
-    vec3 lit = baseCol * (0.44 + 0.62 * diff1 + 0.20 * diff2);
-    lit += vec3(1.0, 0.96, 0.86) * spec1 * 0.48;
-    lit += vec3(0.82, 0.9, 1.0) * spec2 * 0.10;
-    lit += mix(baseCol, vec3(1.0, 0.95, 0.84), 0.45) * fresnel * 0.16;
+    // Clean matte-satin acrylic shading: rich true color on top, crisp shading on curved sides
+    float shade = 0.50 + 0.28 * topLight + 0.24 * diff1 + 0.10 * diff2;
+    vec3 lit = baseCol * shade;
+    lit += vec3(1.0, 0.97, 0.90) * spec1 * 0.20;
+    lit += mix(baseCol, vec3(1.0, 0.96, 0.88), 0.35) * fresnel * 0.08;
 
     // Special landing / hover / boss-flare emissive rim & face glow
     if (uGlowStrength > 0.001) {
-      float rimBoost = 0.42 + 0.58 * fresnel;
+      float rimBoost = 0.38 + 0.62 * fresnel;
       lit += uGlowColor * uGlowStrength * rimBoost;
     }
 
@@ -101,7 +101,6 @@ const FRAG_SHADOW = `
   varying vec2 vLocal;
 
   void main() {
-    // Rounded-square soft shadow shape matching a rounded d6 footprint
     vec2 q = abs(vLocal) - vec2(0.42);
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
     float a = (1.0 - smoothstep(-0.08, 0.56, d)) * uAlpha;
@@ -138,9 +137,11 @@ function createProgram(gl, vsSrc, fsSrc) {
 
 /**
  * Generates a closed, smooth rounded-edge d6 mesh with exact analytic vertex normals
- * across all 12 rounded edges and 8 spherical corners, UV-mapped to a 3x2 face atlas.
+ * across all 12 rounded edges and 8 spherical corners.
+ * UVs are derived directly from the projected 3D position on each face's tangent plane
+ * so face icons sit 100% geometrically centered without corner warp.
  */
-function buildRoundedCubeGeometry(cornerRadius = 0.24, segs = 12) {
+function buildRoundedCubeGeometry(cornerRadius = 0.25, segs = 14) {
   const inner = 1.0 - cornerRadius;
   const positions = [];
   const normals = [];
@@ -163,19 +164,20 @@ function buildRoundedCubeGeometry(cornerRadius = 0.24, segs = 12) {
     { n: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1], col: 2, row: 1 },
   ];
 
-  const padU = 0.01;
-  const padV = 0.018;
-  const cellW = 0.25; // 256 / 1024 power-of-two atlas for native WebGL1 mipmaps
-  const cellH = 0.5; // 256 / 512
+  // Power-of-two atlas: 2048x1024 (each cell is 512x512 -> cellW = 0.25, cellH = 0.5)
+  const padU = 0.004;
+  const padV = 0.008;
+  const cellW = 0.25;
+  const cellH = 0.5;
 
   let vertBase = 0;
   for (const f of faceSpecs) {
     for (let iy = 0; iy <= segs; iy++) {
-      const ty = iy / segs; // 0..1
-      const sv = ty * 2 - 1; // -1..1
+      const ty = iy / segs;
+      const sv = ty * 2 - 1;
       for (let ix = 0; ix <= segs; ix++) {
-        const tx = ix / segs; // 0..1
-        const su = tx * 2 - 1; // -1..1
+        const tx = ix / segs;
+        const su = tx * 2 - 1;
 
         const px = f.n[0] + su * f.u[0] + sv * f.v[0];
         const py = f.n[1] + su * f.u[1] + sv * f.v[1];
@@ -210,9 +212,14 @@ function buildRoundedCubeGeometry(cornerRadius = 0.24, segs = 12) {
         positions.push(rx, ry, rz);
         normals.push(nx, ny, nz);
 
-        // Map into 3x2 atlas with safety padding (tx: left->right, 1-ty: top->bottom)
-        const uCell = f.col * cellW + padU + tx * (cellW - 2 * padU);
-        const vCell = f.row * cellH + padV + (1 - ty) * (cellH - 2 * padV);
+        // Planar UV projection from actual rounded 3D position -> exact geometric centering on flat face
+        const projU = rx * f.u[0] + ry * f.u[1] + rz * f.u[2]; // [-1..1]
+        const projV = rx * f.v[0] + ry * f.v[1] + rz * f.v[2]; // [-1..1]
+        const u01 = Math.max(0, Math.min(1, projU * 0.5 + 0.5));
+        const v01 = Math.max(0, Math.min(1, 0.5 - projV * 0.5));
+
+        const uCell = f.col * cellW + padU + u01 * (cellW - 2 * padU);
+        const vCell = f.row * cellH + padV + v01 * (cellH - 2 * padV);
         uvs.push(uCell, vCell);
       }
     }
@@ -238,108 +245,106 @@ function buildRoundedCubeGeometry(cornerRadius = 0.24, segs = 12) {
   };
 }
 
-function drawRoundedRectPath(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-function drawVectorFaceSymbol(ctx, cx, cy, face, fgColor) {
+function drawVectorFaceSymbol(ctx, cx, cy, face, fgColor, isLightBody) {
   ctx.save();
   ctx.fillStyle = fgColor;
   ctx.strokeStyle = fgColor;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  // Crisp subtle engraved drop shadow behind symbol for high-contrast legibility
+  const shadowCol = isLightBody ? 'rgba(255, 245, 200, 0.45)' : 'rgba(0, 0, 0, 0.45)';
+
   if (face === 'hit') {
-    // Crisp crossed twin swords icon
-    for (const sign of [-1, 1]) {
+    // Dead-centered bold crossed twin swords (pure crisp vector icon, zero fuzzy micro-text)
+    const drawSwords = (ox, oy, col) => {
       ctx.save();
-      ctx.translate(cx, cy - 8);
-      ctx.rotate(sign * (Math.PI / 4));
-      // Blade
+      ctx.fillStyle = col;
+      for (const sign of [-1, 1]) {
+        ctx.save();
+        ctx.translate(cx + ox, cy + oy);
+        ctx.rotate(sign * (Math.PI / 4));
+        // Symmetrical blade & hilt balanced around y=0
+        ctx.beginPath();
+        ctx.moveTo(0, -118);
+        ctx.lineTo(19, -82);
+        ctx.lineTo(14, 34);
+        ctx.lineTo(-14, 34);
+        ctx.lineTo(-19, -82);
+        ctx.closePath();
+        ctx.fill();
+        // Crossguard
+        ctx.beginPath();
+        ctx.roundRect(-42, 30, 84, 18, 6);
+        ctx.fill();
+        // Grip
+        ctx.fillRect(-10, 46, 20, 40);
+        // Pommel
+        ctx.beginPath();
+        ctx.arc(0, 96, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+    drawSwords(0, 6, shadowCol);
+    drawSwords(0, 0, fgColor);
+  } else if (face === 'block') {
+    // Dead-centered bold heraldic kite shield
+    const drawShield = (ox, oy, col) => {
+      ctx.save();
+      ctx.translate(cx + ox, cy + oy);
+      ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.moveTo(0, -44);
-      ctx.lineTo(8, -28);
-      ctx.lineTo(6, 18);
-      ctx.lineTo(-6, 18);
-      ctx.lineTo(-8, -28);
+      ctx.moveTo(0, -110);
+      ctx.lineTo(92, -74);
+      ctx.lineTo(82, 12);
+      ctx.quadraticCurveTo(64, 78, 0, 114);
+      ctx.quadraticCurveTo(-64, 78, -82, 12);
+      ctx.lineTo(-92, -74);
       ctx.closePath();
       ctx.fill();
-      // Crossguard
-      ctx.fillRect(-16, 15, 32, 7);
-      // Handle & pommel
-      ctx.fillRect(-4, 22, 8, 16);
-      ctx.beginPath();
-      ctx.arc(0, 41, 6, 0, Math.PI * 2);
-      ctx.fill();
       ctx.restore();
-    }
-    ctx.font = '900 42px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('HIT', cx, cy + 62);
-  } else if (face === 'block') {
-    // Crisp heraldic kite shield emblem
-    ctx.save();
-    ctx.translate(cx, cy - 14);
-    ctx.beginPath();
-    ctx.moveTo(0, -46);
-    ctx.lineTo(38, -32);
-    ctx.lineTo(34, 4);
-    ctx.quadraticCurveTo(28, 32, 0, 46);
-    ctx.quadraticCurveTo(-28, 32, -34, 4);
-    ctx.lineTo(-38, -32);
-    ctx.closePath();
-    ctx.fill();
+    };
+    drawShield(0, 6, shadowCol);
+    drawShield(0, 0, fgColor);
 
-    // Engraved inner shield ridge
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.lineWidth = 4.5;
+    // Subtle engraved inner cross emblem on the shield
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = isLightBody ? 'rgba(212, 166, 42, 0.72)' : 'rgba(0, 0, 0, 0.38)';
+    ctx.lineWidth = 12;
     ctx.beginPath();
-    ctx.moveTo(0, -34);
-    ctx.lineTo(0, 33);
-    ctx.moveTo(-24, -12);
-    ctx.lineTo(24, -12);
+    ctx.moveTo(0, -76);
+    ctx.lineTo(0, 76);
+    ctx.moveTo(-54, -22);
+    ctx.lineTo(54, -22);
     ctx.stroke();
     ctx.restore();
-
-    ctx.font = '900 36px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('BLOCK', cx, cy + 62);
   } else if (face === 'injury') {
-    // Bold sharp danger X mark
-    ctx.save();
-    ctx.translate(cx, cy - 12);
-    ctx.lineWidth = 22;
-    ctx.beginPath();
-    ctx.moveTo(-32, -32);
-    ctx.lineTo(32, 32);
-    ctx.moveTo(32, -32);
-    ctx.lineTo(-32, 32);
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.font = '900 34px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('INJURY', cx, cy + 62);
+    // Dead-centered bold crimson/ivory danger X
+    const drawX = (ox, oy, col) => {
+      ctx.save();
+      ctx.translate(cx + ox, cy + oy);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 44;
+      ctx.beginPath();
+      ctx.moveTo(-82, -82);
+      ctx.lineTo(82, 82);
+      ctx.moveTo(82, -82);
+      ctx.lineTo(-82, 82);
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawX(0, 7, shadowCol);
+    drawX(0, 0, fgColor);
   } else {
-    // Blank face: clean engraved center pip + legible BLANK label
+    // Blank face: clean empty tabletop die face with a whisper-subtle centered dimple
     ctx.save();
-    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = isLightBody ? 'rgba(28, 22, 8, 0.22)' : 'rgba(255, 255, 255, 0.16)';
     ctx.beginPath();
-    ctx.arc(cx, cy - 12, 13, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
     ctx.fill();
-    ctx.font = '800 32px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('BLANK', cx, cy + 54);
     ctx.restore();
   }
 
@@ -348,13 +353,13 @@ function drawVectorFaceSymbol(ctx, cx, cy, face, fgColor) {
 
 function buildFaceAtlasCanvas(color, faces, { rerolled = false, bonusFromBlueMage = false, modified = false } = {}) {
   const def = DICE_DEFS[color] || DICE_DEFS.black;
-  const cell = 256;
+  const cell = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = 2048;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
 
-  // Fill entire atlas with solid die resin color (ensures rounded bevels match cleanly)
+  // Solid matte-satin resin base across entire atlas (edges & corners match seamlessly)
   ctx.fillStyle = def.color;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -375,53 +380,45 @@ function buildFaceAtlasCanvas(color, faces, { rerolled = false, bonusFromBlueMag
     const cx = ox + cell * 0.5;
     const cy = oy + cell * 0.5;
 
-    // Subtle recessed d6 face dish inside the rounded border
-    const dishPad = 30;
-    const dishSize = cell - dishPad * 2;
-    drawRoundedRectPath(ctx, ox + dishPad, oy + dishPad, dishSize, dishSize, 42);
-    const dishGrad = ctx.createRadialGradient(cx - 20, cy - 24, 10, cx, cy, dishSize * 0.7);
-    if (isLightBody) {
-      dishGrad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
-      dishGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.04)');
-      dishGrad.addColorStop(1, 'rgba(0, 0, 0, 0.14)');
-    } else {
-      dishGrad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
-      dishGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.06)');
-      dishGrad.addColorStop(1, 'rgba(0, 0, 0, 0.24)');
-    }
-    ctx.fillStyle = dishGrad;
+    // Subtle matte recessed circle/squircle kept WELL inside the flat center (never crosses the curved bevel!)
+    const inset = 94;
+    const size = cell - inset * 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(ox + inset, oy + inset, size, size, 64);
+    ctx.fillStyle = isLightBody ? 'rgba(0, 0, 0, 0.04)' : 'rgba(0, 0, 0, 0.11)';
     ctx.fill();
+    if (item.isTop && modified) {
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = '#ffe082';
+      ctx.stroke();
+    } else {
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = isLightBody ? 'rgba(60, 42, 6, 0.14)' : 'rgba(255, 255, 255, 0.09)';
+      ctx.stroke();
+    }
+    ctx.restore();
 
-    // Subtle dish rim highlight
-    ctx.lineWidth = item.isTop && modified ? 8 : 3;
-    ctx.strokeStyle =
-      item.isTop && modified
-        ? '#ffe082'
-        : isLightBody
-          ? 'rgba(70, 48, 8, 0.24)'
-          : 'rgba(255, 255, 255, 0.18)';
-    ctx.stroke();
+    // Dead-centered bold vector symbol
+    drawVectorFaceSymbol(ctx, cx, cy, item.face, def.textColor, isLightBody);
 
-    // Vector face icon + caption
-    drawVectorFaceSymbol(ctx, cx, cy, item.face, def.textColor);
-
-    // Optional subtle corner pip markers on top face
+    // Optional clean corner indicators inside the flat zone on top face
     if (item.isTop && rerolled) {
       ctx.save();
       ctx.fillStyle = '#ffe58f';
-      ctx.font = '800 32px Inter, system-ui, sans-serif';
+      ctx.font = '900 58px Inter, system-ui, sans-serif';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'top';
-      ctx.fillText('↻', ox + cell - 38, oy + 36);
+      ctx.fillText('↻', ox + cell - 102, oy + 98);
       ctx.restore();
     }
     if (item.isTop && bonusFromBlueMage) {
       ctx.save();
       ctx.fillStyle = '#9be8ff';
-      ctx.font = '800 30px Inter, system-ui, sans-serif';
+      ctx.font = '900 56px Inter, system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText('✦', ox + 38, oy + 36);
+      ctx.fillText('✦', ox + 102, oy + 98);
       ctx.restore();
     }
   }
@@ -519,7 +516,6 @@ function mat4RotZ(rad) {
 }
 
 function mat3FromUpperMat4(m) {
-  // Uniform scale -> normalized upper 3x3 is exact normal matrix
   const sx = Math.hypot(m[0], m[1], m[2]) || 1;
   return new Float32Array([
     m[0] / sx, m[1] / sx, m[2] / sx,
@@ -538,9 +534,6 @@ export class WebGLDiceBoxRenderer {
     this.gl = null;
     this.supported = false;
     this.textures = new Map();
-    this.lastW = 0;
-    this.lastH = 0;
-    this.lastDpr = 1;
     this._init();
   }
 
@@ -568,8 +561,7 @@ export class WebGLDiceBoxRenderer {
       return;
     }
 
-    // Rounded d6 cube geometry
-    const geom = buildRoundedCubeGeometry(0.24, 12);
+    const geom = buildRoundedCubeGeometry(0.25, 14);
     this.indexCount = geom.indices.length;
 
     this.posBuf = gl.createBuffer();
@@ -588,7 +580,6 @@ export class WebGLDiceBoxRenderer {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geom.indices, gl.STATIC_DRAW);
 
-    // Shadow quad [-1..1]
     this.shadowBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.shadowBuf);
     gl.bufferData(
@@ -597,7 +588,6 @@ export class WebGLDiceBoxRenderer {
       gl.STATIC_DRAW
     );
 
-    // Cache uniform & attribute locations
     this.dieLoc = {
       aPos: gl.getAttribLocation(this.dieProg, 'aPos'),
       aNormal: gl.getAttribLocation(this.dieProg, 'aNormal'),
@@ -656,7 +646,7 @@ export class WebGLDiceBoxRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     if (this.anisoExt) {
       const maxAniso = gl.getParameter(this.anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
-      gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, maxAniso));
+      gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
     }
 
     if (this.textures.size > 48) {
@@ -672,16 +662,14 @@ export class WebGLDiceBoxRenderer {
   renderFrame(w, h, items) {
     if (!this.supported || !this.gl || w < 20 || h < 20) return false;
     const gl = this.gl;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Supersample at least 2x for razor-sharp edges & icons even on 1x displays
+    const dpr = Math.max(2, Math.min(window.devicePixelRatio || 1, 3));
     const bw = Math.max(1, Math.round(w * dpr));
     const bh = Math.max(1, Math.round(h * dpr));
 
     if (this.canvas.width !== bw || this.canvas.height !== bh) {
       this.canvas.width = bw;
       this.canvas.height = bh;
-      this.lastW = w;
-      this.lastH = h;
-      this.lastDpr = dpr;
     }
 
     gl.viewport(0, 0, bw, bh);
@@ -690,8 +678,9 @@ export class WebGLDiceBoxRenderer {
 
     if (!items || items.length === 0) return true;
 
-    // Pixel-calibrated perspective camera: 1 world unit === 1 CSS px on the z=0 felt plane
-    const fovRad = (32 * Math.PI) / 180;
+    // Gentle 22-deg tabletop overhead perspective: keeps dice faces well-centered near tray edges
+    // while clearly revealing 3D depth, tumbling sides, and vertical bounce height
+    const fovRad = (22 * Math.PI) / 180;
     const camDist = (h * 0.5) / Math.tan(fovRad * 0.5);
     const proj = mat4Perspective(fovRad, w / h, Math.max(10, camDist * 0.15), camDist * 3.0);
     const view = mat4Translate(0, 0, -camDist);
@@ -715,11 +704,10 @@ export class WebGLDiceBoxRenderer {
       const hopZ = Math.max(0, item.hopZ || 0);
       const wx = item.x + half - w * 0.5;
       const wy = h * 0.5 - (item.y + half);
-      // Offset opposite key lamp (-0.32, +0.42) -> shadow shifts +X, -Y on felt
-      const shX = wx + 2.4 + hopZ * 0.32;
-      const shY = wy - 3.4 - hopZ * 0.42;
-      const shRad = half * (1.28 + hopZ * 0.0085) * (item.scale || 1);
-      const shAlpha = Math.max(0.16, Math.min(0.62, 0.58 - hopZ * 0.0072)) * (item.opacity ?? 1);
+      const shX = wx + 2.8 + hopZ * 0.34;
+      const shY = wy - 3.2 - hopZ * 0.4;
+      const shRad = half * (1.24 + hopZ * 0.008) * (item.scale || 1);
+      const shAlpha = Math.max(0.16, Math.min(0.60, 0.54 - hopZ * 0.007)) * (item.opacity ?? 1);
       gl.uniform2f(this.shadowLoc.uCenter, shX, shY);
       gl.uniform1f(this.shadowLoc.uRadius, shRad);
       gl.uniform1f(this.shadowLoc.uYawRad, -((item.yaw || 0) * Math.PI) / 180);
@@ -752,7 +740,6 @@ export class WebGLDiceBoxRenderer {
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf);
 
-    // Draw lower dice first so transparent fading dice blend cleanly
     const sorted = [...items].sort((a, b) => (a.hopZ || 0) - (b.hopZ || 0));
 
     for (const item of sorted) {
@@ -769,7 +756,6 @@ export class WebGLDiceBoxRenderer {
       const ryRad = ((item.ry || 0) * Math.PI) / 180;
       const yawRad = -((item.yaw || 0) * Math.PI) / 180;
 
-      // World-space rolling order: T * RotX(-rx) * RotY(ry) * RotZ(-yaw) * Scale
       let m = mat4Translate(wx, wy, wz);
       m = mat4Multiply(m, mat4RotX(rxRad));
       m = mat4Multiply(m, mat4RotY(ryRad));
