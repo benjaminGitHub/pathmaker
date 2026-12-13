@@ -262,7 +262,7 @@ export function checkAlignmentTriggers(state, playerIndex) {
     }
   }
 
-  // Class alignment flip checks
+  // Class alignment / state flip checks
   const cls = getClassDef(p);
   if (!cls) return;
   if (
@@ -274,13 +274,15 @@ export function checkAlignmentTriggers(state, playerIndex) {
     (cls.id === 'mage' && p.alignment === 5) ||
     (cls.id === 'red_mage' && p.alignment === 1) ||
     (cls.id === 'rogue' && p.alignment === 1) ||
-    (cls.id === 'undead' && p.alignment >= 3)
+    (cls.id === 'undead' && (p.alignment >= 3 || p.knockedOut))
   ) {
-    flipPlayerClass(state, playerIndex, `Favor reached ${p.alignment}`);
+    const condReason =
+      cls.id === 'undead' && p.knockedOut ? 'Knocked Out condition met' : `Favor ${p.alignment} condition met`;
+    flipPlayerClass(state, playerIndex, condReason, false);
   }
 }
 
-export function flipPlayerClass(state, playerIndex, reason = '') {
+export function flipPlayerClass(state, playerIndex, reason = '', checkTriggers = true) {
   const p = state.players[playerIndex];
   const cls = getClassDef(p);
   if (!cls || !cls.flipTo) return false;
@@ -288,6 +290,9 @@ export function flipPlayerClass(state, playerIndex, reason = '') {
   if (!next) return false;
   p.classId = next.id;
   addLog(state, 'event', `${p.name}'s Class flips: ${cls.name} → ${next.name}${reason ? ` (${reason})` : ''}!`);
+  if (checkTriggers) {
+    checkAlignmentTriggers(state, playerIndex);
+  }
   return true;
 }
 
