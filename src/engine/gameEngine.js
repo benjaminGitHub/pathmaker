@@ -1533,14 +1533,17 @@ function resolveEventCard(state, card, mode) {
     }
     const nm = drawFromMaidenDeck(state);
     if (nm) {
+      leader.companion = nm;
+      if (nm.permanentCompanion) leader.companionLocked = true;
       if (nm.canCompanion) {
-        leader.companion = nm;
-        if (nm.permanentCompanion) leader.companionLocked = true;
         addLog(state, 'event', `Betrothal: ${leader.name} draws and binds ${nm.name} as Companion!`);
         if (nm.id === 'young_witch') flipPlayerClass(state, leader.index, 'Betrothal Young Witch');
       } else {
-        addLog(state, 'warn', `Betrothal drew ${nm.name}, who cannot be a Companion — placed in hand.`);
-        leader.maidenHand.push(nm);
+        addLog(
+          state,
+          'warn',
+          `Betrothal: ${leader.name} draws and is force-bound to ${nm.name} as Companion (0 bonus dice)!`
+        );
       }
     }
     return done();

@@ -71,6 +71,7 @@ const ui = {
     eventToastTimer: null,
     dangerClearTimer: null,
     dangerHoldUntilMs: 0,
+    settledLayouts: {},
   },
   flipTracker: {
     initialized: false,
@@ -288,6 +289,7 @@ function resetDiceAnim() {
   da.seenModSeqs.clear();
   da.recentModSeqs.clear();
   da.active = {};
+  da.settledLayouts = {};
   da.eventToast = null;
   ui.audioPrev = null;
   ui.seenRevealId = null;
@@ -588,12 +590,229 @@ function spawnHpDamageFloat(x, y, label, isKo = false, popupList = null) {
   return el;
 }
 
+const DICE_BOX_DIE_SIZE = 48;
+const DICE_BOX_PAD = 8;
+
+function measureDiceBoxDims() {
+  const tray = appEl.querySelector('.wooden-felt-tray .dice-tray');
+  if (tray && tray.clientWidth >= 180 && tray.clientHeight >= 90) {
+    return { w: tray.clientWidth, h: tray.clientHeight };
+  }
+  const outer = appEl.querySelector('.wooden-felt-tray');
+  if (outer && outer.clientWidth >= 200) {
+    return {
+      w: Math.max(220, outer.clientWidth - 28),
+      h: Math.max(146, outer.clientHeight - 24),
+    };
+  }
+  const board = appEl.querySelector('.center-board');
+  const estW = board ? Math.max(280, Math.min(680, board.clientWidth - 290)) : 540;
+  return { w: estW, h: 152 };
+}
+
+function clampNum(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function generateDiceBoxTrajectories(count, w, h) {
+  const D = DICE_BOX_DIE_SIZE;
+  const pad = DICE_BOX_PAD;
+  const minX = pad;
+  const maxX = Math.max(pad + 8, w - pad - D);
+  const minY = pad;
+  const maxY = Math.max(pad + 8, h - pad - D);
+  const scatterMaxX = Math.max(minX + 16, maxX - Math.min(28, (maxX - minX) * 0.08));
+
+  // 1. Pick non-overlapping random resting positions inside the felt box
+  const finals = [];
+  for (let i = 0; i < count; i++) {
+    let chosen = null;
+    for (const minDist of [D + 13, D + 7, D + 2]) {
+      for (let tries = 0; tries < 75; tries++) {
+        const fx = minX + Math.random() * (scatterMaxX - minX);
+        const fy = minY + Math.random() * (maxY - minY);
+        const ok = finals.every(p => Math.hypot(p.fx - fx, p.fy - fy) >= minDist);
+        if (ok) {
+          chosen = { fx, fy };
+          break;
+        }
+      }
+      if (chosen) break;
+    }
+    if (!chosen) {
+      const cols = Math.max(1, Math.floor((maxX - minX) / (D + 6)) + 1);
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const gx = clampNum(minX + col * (D + 6) + (Math.random() * 6 - 3), minX, maxX);
+      const gy = clampNum(minY + row * (D + 6) + (Math.random() * 6 - 3), minY, maxY);
+      chosen = { fx: gx, fy: gy };
+    }
+    chosen.finalRot = Math.round((Math.random() * 22 - 11) * 10) / 10;
+    finals.push(chosen);
+  }
+
+  // 2. Build a right-side entry path with 0, 1, or 2 wall bounces to each resting spot
+  return finals.map(({ fx, fy, finalRot }) => {
+    const bounces = Math.floor(Math.random() * 3); // 0, 1, or 2 wall bounces
+    const sx = w + 24 + Math.random() * 34;
+    const sy = minY + Math.random() * (maxY - minY);
+    const waypoints = [{ x: sx, y: sy, wall: null }];
+    const xMargin = Math.min(18, (maxX - minX) * 0.12);
+
+    if (bounces === 1) {
+      const walls = ['top', 'bottom', 'left'];
+      const wall = walls[Math.floor(Math.random() * walls.length)];
+      if (wall === 'top' || wall === 'bottom') {
+        const wy = wall === 'top' ? minY : maxY;
+        const mirrorFy = 2 * wy - fy;
+        const denom = mirrorFy - sy;
+        let bx = Math.abs(denom) > 1 ? sx + ((wy - sy) / denom) * (fx - sx) : (sx + fx) * 0.5;
+        bx = clampNum(bx, minX + xMargin, maxX - xMargin);
+        waypoints.push({ x: bx, y: wy, wall });
+      } else {
+        const wx = minX;
+        const mirrorFx = 2 * wx - fx;
+        const denom = mirrorFx - sx;
+        let by = Math.abs(denom) > 1 ? sy + ((wx - sx) / denom) * (fy - sy) : (sy + fy) * 0.5;
+        by = clampNum(by, minY + 4, maxY - 4);
+        waypoints.push({ x: wx, y: by, wall: 'left' });
+      }
+    } else if (bounces === 2) {
+      const patterns = ['top_left', 'bottom_left', 'top_bottom', 'bottom_top'];
+      const pat = patterns[Math.floor(Math.random() * patterns.length)];
+      const spanX = maxX - minX;
+      const spanY = maxY - minY;
+      if (pat === 'top_left') {
+        const bx1 = clampNum(minX + spanX * (0.38 + Math.random() * 0.34), minX + xMargin, maxX - xMargin);
+        const by2 = clampNum(minY + spanY * (0.28 + Math.random() * 0.52), minY + 4, maxY - 4);
+        waypoints.push({ x: bx1, y: minY, wall: 'top' });
+        waypoints.push({ x: minX, y: by2, wall: 'left' });
+      } else if (pat === 'bottom_left') {
+        const bx1 = clampNum(minX + spanX * (0.38 + Math.random() * 0.34), minX + xMargin, maxX - xMargin);
+        const by2 = clampNum(minY + spanY * (0.2 + Math.random() * 0.52), minY + 4, maxY - 4);
+        waypoints.push({ x: bx1, y: maxY, wall: 'bottom' });
+        waypoints.push({ x: minX, y: by2, wall: 'left' });
+      } else if (pat === 'top_bottom') {
+        const bx1 = clampNum(minX + spanX * (0.56 + Math.random() * 0.28), minX + xMargin, maxX - xMargin);
+        const bx2 = clampNum(Math.min(bx1 - 40, minX + spanX * (0.14 + Math.random() * 0.36)), minX + xMargin, maxX - xMargin);
+        waypoints.push({ x: bx1, y: minY, wall: 'top' });
+        waypoints.push({ x: bx2, y: maxY, wall: 'bottom' });
+      } else {
+        const bx1 = clampNum(minX + spanX * (0.56 + Math.random() * 0.28), minX + xMargin, maxX - xMargin);
+        const bx2 = clampNum(Math.min(bx1 - 40, minX + spanX * (0.14 + Math.random() * 0.36)), minX + xMargin, maxX - xMargin);
+        waypoints.push({ x: bx1, y: maxY, wall: 'bottom' });
+        waypoints.push({ x: bx2, y: minY, wall: 'top' });
+      }
+    }
+
+    waypoints.push({ x: fx, y: fy, wall: null });
+
+    const cumDist = [0];
+    let totalDist = 0;
+    for (let k = 1; k < waypoints.length; k++) {
+      totalDist += Math.hypot(waypoints[k].x - waypoints[k - 1].x, waypoints[k].y - waypoints[k - 1].y);
+      cumDist.push(totalDist);
+    }
+
+    const spinSign = Math.random() < 0.5 ? -1 : 1;
+    const totalSpinDeg = spinSign * (320 + bounces * 150 + Math.random() * 220);
+
+    return {
+      fx,
+      fy,
+      finalRot,
+      bounces,
+      waypoints,
+      cumDist,
+      totalDist: Math.max(1, totalDist),
+      totalSpinDeg,
+      bouncedIdx: 0,
+      lastBounceMs: -999,
+      refW: w,
+      refH: h,
+    };
+  });
+}
+
+function scaleBoxCoord(x, y, refW, refH, liveW, liveH) {
+  if (!liveW || !liveH || (Math.abs(liveW - refW) < 4 && Math.abs(liveH - refH) < 4)) {
+    return { x, y };
+  }
+  const D = DICE_BOX_DIE_SIZE;
+  const pad = DICE_BOX_PAD;
+  const refSpanX = Math.max(1, refW - 2 * pad - D);
+  const refSpanY = Math.max(1, refH - 2 * pad - D);
+  const liveSpanX = Math.max(1, liveW - 2 * pad - D);
+  const liveSpanY = Math.max(1, liveH - 2 * pad - D);
+  const nx = (x - pad) / refSpanX;
+  const ny = (y - pad) / refSpanY;
+  return {
+    x: pad + nx * liveSpanX,
+    y: pad + ny * liveSpanY,
+  };
+}
+
+function sampleDiceBoxPose(meta, elapsed, liveW, liveH) {
+  const b = meta.box;
+  if (!b) return null;
+  const localT = (elapsed - meta.delayMs) / meta.durationMs;
+  if (localT <= 0) {
+    const startPt = scaleBoxCoord(b.waypoints[0].x, b.waypoints[0].y, b.refW, b.refH, liveW, liveH);
+    return { x: startPt.x, y: startPt.y, rot: b.finalRot - b.totalSpinDeg, scale: 1.06, opacity: 0, u: 0, segIdx: 0 };
+  }
+  if (localT >= 1 || meta.landed) {
+    const endPt = scaleBoxCoord(b.fx, b.fy, b.refW, b.refH, liveW, liveH);
+    return { x: endPt.x, y: endPt.y, rot: b.finalRot, scale: 1, opacity: 1, u: 1, segIdx: b.waypoints.length - 1 };
+  }
+
+  // Smooth decelerating physics ease: brisk entry from right, loses momentum across felt & wall impacts
+  const u = 1 - Math.pow(1 - localT, 2.35);
+  const targetD = u * b.totalDist;
+  let segIdx = 1;
+  while (segIdx < b.cumDist.length - 1 && b.cumDist[segIdx] < targetD) {
+    segIdx++;
+  }
+  const segStartD = b.cumDist[segIdx - 1];
+  const segLen = Math.max(0.001, b.cumDist[segIdx] - segStartD);
+  const segFrac = clampNum((targetD - segStartD) / segLen, 0, 1);
+  const p0 = b.waypoints[segIdx - 1];
+  const p1 = b.waypoints[segIdx];
+  const rawX = p0.x + (p1.x - p0.x) * segFrac;
+  const rawY = p0.y + (p1.y - p0.y) * segFrac;
+  const scaled = scaleBoxCoord(rawX, rawY, b.refW, b.refH, liveW, liveH);
+
+  // Spin slows smoothly and settles cleanly at finalRot; slight bounce squash/hop
+  const remSpin = (1 - u) * b.totalSpinDeg;
+  const rot = b.finalRot - remSpin;
+  const bounceAge = elapsed - b.lastBounceMs;
+  const wallBump = bounceAge >= 0 && bounceAge < 110 ? Math.sin((bounceAge / 110) * Math.PI) * 0.14 : 0;
+  const hop = Math.abs(Math.sin(localT * Math.PI * (2 + b.bounces))) * 0.11 * (1 - u);
+  const scale = 1 + hop + wallBump;
+  const opacity = clampNum(localT * 6.5, 0.25, 1);
+
+  return { x: scaled.x, y: scaled.y, rot, scale, opacity, u, segIdx: segIdx - 1 };
+}
+
 function startDiceAnimation(key, rollId, dice) {
   const reduced = prefersReducedMotion();
   const isFast = ui.botSpeed === 'fast';
-  const baseDur = reduced ? 110 : isFast ? 280 : 540;
-  const stagger = reduced ? 0 : isFast ? 28 : 58;
+  const isDiceBox = key === 'danger' || key === 'attack';
   const now = performance.now();
+
+  let boxTrajs = null;
+  let dims = null;
+  if (isDiceBox) {
+    dims = measureDiceBoxDims();
+    boxTrajs = generateDiceBoxTrajectories(dice.length, dims.w, dims.h);
+    ui.diceAnim.settledLayouts[`${key}:${rollId}`] = {
+      refW: dims.w,
+      refH: dims.h,
+      positions: boxTrajs.map(t => ({ fx: t.fx, fy: t.fy, finalRot: t.finalRot, bounces: t.bounces })),
+    };
+  }
+
+  const baseDur = reduced ? 110 : isDiceBox ? (isFast ? 350 : 690) : isFast ? 280 : 540;
+  const stagger = reduced ? 0 : isDiceBox ? (isFast ? 28 : 56) : isFast ? 28 : 58;
 
   let maxEndMs = now;
   const meta = dice.map((d, idx) => {
@@ -602,8 +821,10 @@ function startDiceAnimation(key, rollId, dice) {
     const rotMid = -Math.round(rotStart * 0.36);
     const rotHop = Math.round(rotStart * 0.16);
     const xStart = dir * (14 + ((idx * 11 + rollId * 7) % 18));
-    const delayMs = Math.min(idx * stagger, isFast ? 120 : 250);
-    const durationMs = baseDur + (reduced ? 0 : ((idx * 37 + rollId * 13) % 65));
+    const delayMs = Math.min(idx * stagger, isFast ? 140 : 280);
+    const box = boxTrajs ? boxTrajs[idx] : null;
+    const bounceExtra = !reduced && box ? box.bounces * (isFast ? 65 : 115) : 0;
+    const durationMs = baseDur + bounceExtra + (reduced ? 0 : ((idx * 37 + rollId * 13) % 70));
     const endMs = now + delayMs + durationMs;
     if (endMs > maxEndMs) maxEndMs = endMs;
     return {
@@ -613,6 +834,7 @@ function startDiceAnimation(key, rollId, dice) {
       rotMid,
       rotHop,
       xStart,
+      box,
       distinctFaces: getDistinctFacesForColor(d.color),
       lastStep: -1,
       landed: false,
@@ -621,6 +843,7 @@ function startDiceAnimation(key, rollId, dice) {
 
   ui.diceAnim.active[key] = {
     rollId,
+    isDiceBox,
     startMs: now,
     dice: dice.map(d => ({ ...d })),
     meta,
@@ -745,9 +968,48 @@ function syncDiceAnimationsBeforeRender() {
   }
 }
 
-function getDieRenderState(trayKey, idx, die) {
+function getDieRenderState(trayKey, idx, die, rollId = null) {
   const anim = ui.diceAnim.active[trayKey];
   const meta = anim?.meta?.[idx];
+  const isDiceBox = trayKey === 'danger' || trayKey === 'attack';
+
+  if (isDiceBox) {
+    const liveDims = measureDiceBoxDims();
+    if (anim && meta && !meta.landed && meta.box) {
+      const elapsed = performance.now() - anim.startMs;
+      const pose = sampleDiceBoxPose(meta, elapsed, liveDims.w, liveDims.h);
+      const step = Math.max(0, Math.floor((pose?.u || 0) * 9));
+      const face = meta.distinctFaces[(step + idx) % meta.distinctFaces.length];
+      return {
+        rolling: true,
+        face,
+        extraClass: 'is-box-die is-box-rolling',
+        extraStyle: `transform:translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0) rotate(${pose.rot.toFixed(1)}deg) scale(${pose.scale.toFixed(3)});opacity:${pose.opacity.toFixed(2)}`,
+      };
+    }
+
+    // Settled scattered position inside the wooden dice box
+    const layoutKey = rollId != null ? `${trayKey}:${rollId}` : anim ? `${trayKey}:${anim.rollId}` : null;
+    const layout = layoutKey ? ui.diceAnim.settledLayouts[layoutKey] : null;
+    const pos = layout?.positions?.[idx];
+    const isModFlip = Boolean(die.modSeq && (ui.diceAnim.recentModSeqs.get(die.modSeq) || 0) > performance.now());
+    if (pos) {
+      const sc = scaleBoxCoord(pos.fx, pos.fy, layout.refW, layout.refH, liveDims.w, liveDims.h);
+      return {
+        rolling: false,
+        face: die.face,
+        extraClass: `is-box-die${isModFlip ? ' die-mod-flip' : ''}`,
+        extraStyle: `transform:translate3d(${sc.x.toFixed(1)}px,${sc.y.toFixed(1)}px,0) rotate(${pos.finalRot.toFixed(1)}deg)`,
+      };
+    }
+    return {
+      rolling: false,
+      face: die.face,
+      extraClass: isModFlip ? 'die-mod-flip' : '',
+      extraStyle: '',
+    };
+  }
+
   if (anim && meta && !meta.landed) {
     const elapsed = performance.now() - anim.startMs;
     const remDelay = Math.round(meta.delayMs - elapsed);
@@ -796,6 +1058,8 @@ function ensureDiceAnimLoop() {
       const elapsed = now - anim.startMs;
       let allLanded = true;
       const tray = appEl.querySelector(`[data-dice-tray="${key}"]`);
+      const liveW = tray?.clientWidth || 0;
+      const liveH = tray?.clientHeight || 0;
 
       for (let idx = 0; idx < anim.dice.length; idx++) {
         const die = anim.dice[idx];
@@ -811,15 +1075,48 @@ function ensureDiceAnimLoop() {
             const textEl = dieEl.querySelector('.die-face-text');
             if (iconEl) iconEl.textContent = diceFaceIcon(die.face);
             if (textEl) textEl.textContent = diceFaceLabel(die.face);
-            dieEl.classList.remove('is-rolling');
-            dieEl.classList.add('just-landed', `land-${die.face}`);
+            if (anim.isDiceBox && meta.box) {
+              const endPt = scaleBoxCoord(meta.box.fx, meta.box.fy, meta.box.refW, meta.box.refH, liveW, liveH);
+              dieEl.style.transform = `translate3d(${endPt.x.toFixed(1)}px,${endPt.y.toFixed(1)}px,0) rotate(${meta.box.finalRot.toFixed(1)}deg)`;
+              dieEl.style.opacity = '1';
+              dieEl.classList.remove('is-box-rolling');
+              dieEl.classList.add('just-landed', `land-${die.face}`);
+            } else {
+              dieEl.classList.remove('is-rolling');
+              dieEl.classList.add('just-landed', `land-${die.face}`);
+            }
             setTimeout(() => {
               dieEl.classList.remove('just-landed');
             }, 380);
           }
         } else {
           allLanded = false;
-          if (elapsed >= meta.delayMs) {
+          if (anim.isDiceBox && meta.box) {
+            const pose = sampleDiceBoxPose(meta, elapsed, liveW, liveH);
+            if (pose && dieEl) {
+              // Detect wall impact moments for bounce recoil + subtle wall highlight
+              if (pose.segIdx > meta.box.bouncedIdx && pose.segIdx <= meta.box.bounces) {
+                meta.box.bouncedIdx = pose.segIdx;
+                meta.box.lastBounceMs = elapsed;
+                const wallName = meta.box.waypoints[pose.segIdx]?.wall;
+                const outerTray = tray?.closest('.wooden-felt-tray');
+                if (wallName && outerTray) {
+                  pulseElementClass(outerTray, `wall-bump-${wallName}`, 160);
+                }
+              }
+              dieEl.style.transform = `translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0) rotate(${pose.rot.toFixed(1)}deg) scale(${pose.scale.toFixed(3)})`;
+              dieEl.style.opacity = pose.opacity.toFixed(2);
+              const step = Math.floor(pose.u * (8 + meta.box.bounces * 2));
+              if (elapsed >= meta.delayMs && step !== meta.lastStep) {
+                meta.lastStep = step;
+                const face = meta.distinctFaces[(step + idx) % meta.distinctFaces.length];
+                const iconEl = dieEl.querySelector('.die-face-icon');
+                const textEl = dieEl.querySelector('.die-face-text');
+                if (iconEl) iconEl.textContent = diceFaceIcon(face);
+                if (textEl) textEl.textContent = diceFaceLabel(face);
+              }
+            }
+          } else if (elapsed >= meta.delayMs) {
             const step = Math.floor((elapsed - meta.delayMs) / 55);
             if (step !== meta.lastStep) {
               meta.lastStep = step;
@@ -1901,9 +2198,10 @@ function renderCharacterMat(p, isTopRow) {
 
   const shownHp = getDisplayedPlayerHp(p.index);
   const shownKo = Boolean(p.knockedOut && shownHp <= 0);
+  const heartSvg = `<svg class="heart-gem-svg" viewBox="0 0 24 22" aria-hidden="true"><path class="heart-gem-body" d="M12 20.6C11.4 20.1 2 13.7 2 7.2 2 3.8 4.6 1.4 7.7 1.4c1.9 0 3.5 1 4.3 2.5.8-1.5 2.4-2.5 4.3-2.5C19.4 1.4 22 3.8 22 7.2c0 6.5-9.4 12.9-10 13.4z"/><path class="heart-gem-glint" d="M6.3 5.2c-.9.7-1.4 1.7-1.4 2.8 0 .5.4.8.8.7.5-.1.8-.5.8-1 0-.6.3-1.2.8-1.5.4-.3.5-.8.2-1.2-.3-.4-.8-.4-1.2.2z"/></svg>`;
   const hpPips = Array.from(
     { length: p.maxHp },
-    (_, i) => `<span class="hp-pip heart-gem ${i < shownHp ? 'filled' : ''}" data-hp-idx="${i}">♥</span>`
+    (_, i) => `<span class="hp-pip heart-gem ${i < shownHp ? 'filled' : ''}" data-hp-idx="${i}">${heartSvg}</span>`
   ).join('');
   const alignPct = ((p.alignment - 1) / 4) * 100;
   const alignModeCls = p.alignment <= 2 ? 'is-dark' : p.alignment >= 4 ? 'is-light' : 'is-neutral';
@@ -2579,13 +2877,13 @@ function renderBattleArena() {
                 ${
                   showDangerInTray
                     ? `
-                      <div class="dice-tray" data-dice-tray="danger">
+                      <div class="dice-tray ${b.redDice.length > 0 ? 'is-dice-box' : ''}" data-dice-tray="danger">
                         ${
                           b.redDice.length === 0
                             ? `<span class="tray-empty-hint">Waiting for ${esc(leader.name)} to roll ${b.danger} Red Danger dice...</span>`
                             : b.redDice
                                 .map((d, idx) => {
-                                  const rs = getDieRenderState('danger', idx, d);
+                                  const rs = getDieRenderState('danger', idx, d, b.dangerRollId);
                                   return `
                                     <div class="die-cube ${rs.extraClass}" data-die-idx="${idx}"
                                          style="background:${DICE_DEFS.red.color};color:${DICE_DEFS.red.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}">
@@ -2601,12 +2899,12 @@ function renderBattleArena() {
                     `
                     : b.lastRoll
                     ? `
-                      <div class="dice-tray" data-dice-tray="attack">
+                      <div class="dice-tray is-dice-box" data-dice-tray="attack">
                         ${b.lastRoll.dice
                           .map((d, idx) => {
                             const def = DICE_DEFS[d.color];
                             const canMod = isMyPostRoll && Boolean(myLoadedDie);
-                            const rs = getDieRenderState('attack', idx, d);
+                            const rs = getDieRenderState('attack', idx, d, b.lastRoll.rollId);
                             return `
                               <div class="die-cube ${canMod ? 'clickable' : ''} ${d.modified ? 'modified' : ''} ${rs.extraClass}"
                                    data-die-idx="${idx}"

@@ -4350,28 +4350,51 @@ body {
 
 .hp-pip.heart-gem {
   width: 15px;
-  height: 15px;
-  border-radius: 50%;
+  height: 14px;
+  border-radius: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
-  line-height: 1;
-  color: rgba(255, 220, 220, 0.2);
-  background: radial-gradient(circle at 40% 35%, #3b2321 0%, #1d100f 100%);
-  border: 1px solid rgba(196, 130, 118, 0.25);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.hp-pip.heart-gem .heart-gem-svg {
+  width: 15px;
+  height: 14px;
+  display: block;
+  overflow: visible;
+}
+
+.hp-pip.heart-gem .heart-gem-body {
+  fill: #321a1a;
+  stroke: rgba(210, 140, 130, 0.42);
+  stroke-width: 1.7;
+  transition: fill 0.2s ease, stroke 0.2s ease;
+}
+
+.hp-pip.heart-gem .heart-gem-glint {
+  fill: rgba(255, 255, 255, 0.08);
+  transition: fill 0.2s ease;
 }
 
 .hp-pip.heart-gem.filled {
-  color: #fff2f2;
-  background: radial-gradient(circle at 32% 28%, #ff9b9b 0%, #d82b33 52%, #7c1118 100%);
-  border-color: #f8a2a2;
-  box-shadow:
-    0 1px 5px rgba(216, 43, 51, 0.55),
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.45);
-  text-shadow: 0 1px 1px rgba(80, 5, 10, 0.8);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  filter: drop-shadow(0 1px 3px rgba(220, 42, 52, 0.62));
+}
+
+.hp-pip.heart-gem.filled .heart-gem-body {
+  fill: #dc2c38;
+  stroke: #ffa6ab;
+  stroke-width: 1.35;
+}
+
+.hp-pip.heart-gem.filled .heart-gem-glint {
+  fill: rgba(255, 238, 238, 0.58);
 }
 
 /* Sliding Brass Favor Track (1 Moon <-> 5 Sun) */
@@ -5040,6 +5063,91 @@ body {
     filter: brightness(1);
   }
 }
+
+/* ---------- 2D PHYSICS DICE BOX (RIGHT-ENTRY + WALL BOUNCES) ---------- */
+
+.wooden-felt-tray {
+  min-height: 156px;
+  padding: 10px 12px;
+  overflow: hidden;
+  transition: background-image 0.35s ease, border-color 0.35s ease, box-shadow 0.16s ease;
+}
+
+.wooden-felt-tray .dice-tray.is-dice-box {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 144px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.die-cube.is-box-die {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.24),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.32),
+    0 5px 12px rgba(0, 0, 0, 0.58);
+}
+
+.die-cube.is-box-die.is-box-rolling {
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 12px 22px rgba(0, 0, 0, 0.68),
+    0 0 12px rgba(235, 198, 118, 0.36);
+}
+
+.die-cube.is-box-die.is-box-rolling::after {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.42) 50%, transparent 70%);
+  animation: die-sheen 240ms linear infinite;
+  pointer-events: none;
+}
+
+.die-cube.is-box-die.just-landed {
+  animation: die-box-land-glow 360ms ease-out both;
+}
+
+.die-cube.is-box-die.clickable:hover {
+  border-color: #ffe291;
+  box-shadow:
+    0 0 0 2px rgba(255, 226, 145, 0.55),
+    0 8px 18px rgba(0, 0, 0, 0.68);
+}
+
+.die-cube.is-box-die.die-mod-flip {
+  animation: die-box-land-glow 420ms ease-out both;
+}
+
+@keyframes die-box-land-glow {
+  0% {
+    filter: brightness(1.38);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+/* Subtle wooden rail impact flash when a die ricochets off a wall */
+.wooden-felt-tray.wall-bump-top {
+  border-top-color: #b47746;
+}
+
+.wooden-felt-tray.wall-bump-bottom {
+  border-bottom-color: #b47746;
+}
+
+.wooden-felt-tray.wall-bump-left {
+  border-left-color: #b47746;
+}
+
 
 
 

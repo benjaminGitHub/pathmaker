@@ -50,7 +50,7 @@ function partyPowerScore(state) {
 function isPartyBossReady(state) {
   const { diceTotal, hpTotal } = partyPowerScore(state);
   const eqCount = state.players.filter(p => p.equipment).length;
-  const compCount = state.players.filter(p => p.companion).length;
+  const compCount = state.players.filter(p => p.companion && Object.keys(p.companion.companionDice || {}).length > 0).length;
   return diceTotal >= 15 && eqCount + compCount >= 5 && hpTotal >= 12;
 }
 
@@ -818,16 +818,22 @@ function handleBotPrompt(state, botIdx) {
       return resolvePendingPrompt(state, 'skip', 'Saving Treasure (or all Star classes already taken).');
     }
     if (id === 'dark_shrine') {
-      // If holding a Witch in hand, sacrifice it for an unclaimed Crescent class or heal!
-      if (bot.maidenHand.some(m => m.isWitch)) {
+      // If holding a Witch in hand (or force-bound to a 0-die Witch companion), sacrifice it for an unclaimed Crescent class or heal!
+      const witchSrc = bot.maidenHand.some(m => m.isWitch)
+        ? 'hand'
+        : bot.companion && !bot.companion.canCompanion && bot.companion.id !== 'old_witch'
+        ? 'comp'
+        : null;
+      if (witchSrc) {
         const freeCrescent = !bot.classId
           ? ['dark_acolyte', 'black_mage']
               .filter(cid => !isClassPairTaken(state, cid, botIdx))
-              .map(cid => opts.find(o => o.id === `class_${cid}__hand`))
+              .map(cid => opts.find(o => o.id === `class_${cid}__${witchSrc}`))
               .find(Boolean)
           : null;
-        const pick = freeCrescent || opts.find(o => o.id === 'heal__hand');
-        if (pick) return resolvePendingPrompt(state, pick.id, `Sacrificing held Witch (${bot.maidenHand[0].name}) without stealing teammate Class!`);
+        const pick = freeCrescent || opts.find(o => o.id === `heal__${witchSrc}`);
+        const witchName = witchSrc === 'hand' ? bot.maidenHand[0].name : bot.companion.name;
+        if (pick) return resolvePendingPrompt(state, pick.id, `Sacrificing ${witchSrc === 'hand' ? 'held' : 'force-bound'} Witch (${witchName}) without stealing teammate Class!`);
       }
       return resolvePendingPrompt(state, 'skip', 'Preserving non-Witch Maiden & Favor.');
     }

@@ -1188,7 +1188,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/betrothal.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Discard your companion. Draw a new Maiden card and set it as your companion.',
+    effect: 'Discard your companion. Draw a new Maiden card and set it as your companion (even if it normally cannot be set as a companion).',
   },
   {
     id: 'premonition',
