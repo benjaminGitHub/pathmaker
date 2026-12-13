@@ -1118,7 +1118,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/inn.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Each player may spend 1 treasure to restore all hit points.',
+    effect: 'Each player may spend 1 Treasure to restore all hit points, or discard 1 Path card and draw 1.',
   },
   {
     id: 'barracks',
@@ -1278,7 +1278,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/back_alley.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Each player may do one: Discard 1 treasure & draw 1 treasure; Pay 1 treasure & peek the top Path card; or Become a Rogue.',
+    effect: 'Each player may do one: Discard 1 Treasure & draw 1 Treasure; Discard up to 2 Path cards & redraw; or Become a Rogue.',
   },
   {
     id: 'separation',
@@ -1328,7 +1328,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/trailblaze.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Discard your entire hand, then move your alignment up or down by 1.',
+    effect: 'Discard any number of cards from your hand (draw back up to 3 Path cards), then move your alignment up or down by 1.',
   },
   {
     id: 'council',
@@ -1338,7 +1338,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/council.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: "Each player places one of their cards in another player's hand. You may bypass hand limits this way.",
+    effect: "Each player may place 1 of their cards in another player's hand (bypassing hand limits), or discard 1 Path card and draw 1.",
   },
   {
     id: 'inquisition',

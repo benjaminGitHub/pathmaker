@@ -13,9 +13,11 @@ import {
 import { getNextBotActor, stepBotAI } from '../engine/bots.js';
 import {
   createInitialGame,
+  getActivePathSlotLabel,
   getClassDef,
   getForcedExtraRollInfo,
   getPlayerAttackDicePool,
+  getRouteLabel,
   previewRollOutcome,
 } from '../engine/gameEngine.js';
 import {
@@ -3134,7 +3136,10 @@ function captureAudioSnapshot(s) {
     status: s.status,
     phase: s.phase,
     turnNumber: s.turnNumber,
-    pathPlaced: s.pathA.filter(Boolean).length + s.pathB.filter(Boolean).length,
+    pathPlaced:
+      (s.mainRoad || []).filter(Boolean).length +
+      (s.shortcut || []).filter(Boolean).length +
+      (s.destination ? 1 : 0),
     votesCount: s.votes.filter(Boolean).length,
     pathProgress: s.pathProgress,
     pathSubstep: s.pathSubstep,
@@ -3329,15 +3334,24 @@ function syncCardFlipsBeforeRender() {
   const curCamp = new Set();
   const curClasses = s.players.map(p => p.classId || null);
 
-  for (const [pk, arr] of [
-    ['A', s.phase === 'pathing' && s.chosenPath === 'A' ? s.activePath : s.pathA],
-    ['B', s.phase === 'pathing' && s.chosenPath === 'B' ? s.activePath : s.pathB],
-  ]) {
-    arr.forEach((sl, idx) => {
+  if (s.phase === 'pathing' && s.chosenPath) {
+    (s.activePath || []).forEach((sl, idx) => {
       if (sl && sl.faceUp && sl.card && !sl.card.hidden) {
-        curPath.add(`${pk}:${idx}:${sl.card.uid || ''}`);
+        curPath.add(`active:${idx}:${sl.card.uid || ''}`);
       }
     });
+  } else {
+    for (const [pk, arr] of [
+      ['main', s.mainRoad || []],
+      ['shortcut', s.shortcut || []],
+      ['dest', s.destination ? [s.destination] : []],
+    ]) {
+      arr.forEach((sl, idx) => {
+        if (sl && sl.faceUp && sl.card && !sl.card.hidden) {
+          curPath.add(`${pk}:${idx}:${sl.card.uid || ''}`);
+        }
+      });
+    }
   }
   s.camp.forEach((m, idx) => {
     if (m && m.faceUpInCamp && !m.hidden) {
@@ -3756,10 +3770,12 @@ function ensureDefaultSelection() {
 
 function renderTopBar() {
   const s = ui.state;
+  const totalSteps = Math.max(1, s.activePath?.length || (s.chosenPath === 'shortcut' ? 2 : 4));
+  const routeLabel = getRouteLabel(s.chosenPath);
   const phaseLabel = {
-    placement: `Round ${s.turnNumber} · Placement`,
-    voting: `Round ${s.turnNumber} · Path Vote`,
-    pathing: `Round ${s.turnNumber} · Path ${s.chosenPath} (${Math.min(4, s.pathProgress + 1)}/4)`,
+    placement: `Round ${s.turnNumber} · Mapping`,
+    voting: `Round ${s.turnNumber} · Travel Vote`,
+    pathing: `Round ${s.turnNumber} · Travel · ${routeLabel} (${Math.min(totalSteps, s.pathProgress + 1)}/${totalSteps})`,
     battle: `Battle · Round ${s.battle?.round || 1}`,
   }[s.phase];
 
@@ -3861,7 +3877,7 @@ function renderCharacterMat(p, isTopRow) {
 
   const voteChip =
     s.phase === 'voting' && s.votes[p.index]
-      ? `<span class="wooden-vote-chit chit-${s.votes[p.index]}" title="Voted Path ${s.votes[p.index]}">Path ${s.votes[p.index]}</span>`
+      ? `<span class="wooden-vote-chit chit-${s.votes[p.index]}" title="Pointed to ${getRouteLabel(s.votes[p.index])}">${getRouteLabel(s.votes[p.index])}</span>`
       : '';
 
   const isMe = p.index === ui.mySeatIndex;
@@ -3933,10 +3949,10 @@ function renderCharacterMat(p, isTopRow) {
         <div class="seat-identity">
           <div class="seat-name-row">
             <span class="seat-name">${esc(p.name)}${isMe ? ' (You)' : ''}</span>
-            ${isLeader ? '<span class="leader-medallion" title="Round Leader — rolls Danger, takes 1st Injury, attacks &amp; loots first">👑 Leader</span>' : ''}
+            ${isLeader ? '<span class="leader-medallion" title="Round Leader — maps Main Road 1 &amp; Destination face-up, breaks ties, rolls Danger">👑 Leader</span>' : ''}
             ${
               (s.phase === 'placement' || s.phase === 'pathing') && s.activePlayerIndex === p.index && !isLeader
-                ? `<span class="tag" style="background:#2c5f9e;color:#eef6ff">${s.phase === 'placement' ? 'Placing' : 'Revealing'}</span>`
+                ? `<span class="tag" style="background:#2c5f9e;color:#eef6ff">${s.phase === 'placement' ? 'Mapping' : 'Revealing'}</span>`
                 : ''
             }
             ${onlineBadge}
@@ -4015,25 +4031,38 @@ function renderActionBanner() {
 
   if (s.phase === 'placement') {
     if (active.index === myIdx && !active.isBot) {
-      const needA = !s.placedAThisTurn;
-      const needB = !s.placedBThisTurn;
-      const whatLeft = needA && needB ? '1 card on Path A and 1 on Path B' : needA ? '1 card on Path A' : '1 card on Path B';
+      const isMyLeader = myIdx === s.leaderIndex;
+      let bannerMsg = '';
+      if (isMyLeader) {
+        const needMain1 = !s.leaderPlacedMain1 && s.mainRoad[0] === null;
+        const needDest = !s.leaderPlacedDest && s.destination === null;
+        const whatLeft =
+          needMain1 && needDest
+            ? '2 FACE-UP cards — Main Road Slot 1 and Destination'
+            : needMain1
+              ? '1 FACE-UP card on Main Road Slot 1'
+              : '1 FACE-UP card on Destination';
+        bannerMsg = `<strong>Your Mapping Turn (Leader):</strong> Place ${whatLeft}. Drag a Path card onto a highlighted slot!`;
+      } else {
+        bannerMsg = `<strong>Your Mapping Turn:</strong> Place 1 face-down Path card on Main Road (Slot 2/3) or Shortcut.`;
+      }
       return `
         <div class="action-banner">
-          <div class="action-banner-text">
-            <strong>Your Placement Turn:</strong> Place ${whatLeft}.
-            Drag a Path card from your hand onto a highlighted open slot!
-          </div>
+          <div class="action-banner-text">${bannerMsg}</div>
           <div class="action-banner-actions">
-            <span style="font-size:11px;color:var(--text-muted)">Round Leader: <strong>${esc(leader.name)}</strong> · Path A Slot 1 &amp; Path B Slot 4 are Face-Up</span>
+            <span style="font-size:11px;color:var(--text-muted)">Round Leader: <strong>${esc(leader.name)}</strong> · Main Road 1 &amp; Destination are Face-Up</span>
           </div>
         </div>
       `;
     }
+    const roleHint =
+      active.index === s.leaderIndex
+        ? 'placing Main Road 1 & Destination face-up'
+        : 'placing 1 hidden Path card';
     return `
       <div class="action-banner">
         <div class="action-banner-text">
-          <strong>${esc(active.name)}</strong> is placing Path cards onto Path A and Path B... (Round Leader: <strong>${esc(leader.name)}</strong>)
+          <strong>${esc(active.name)}</strong> is Mapping (${roleHint})... (Round Leader: <strong>${esc(leader.name)}</strong>)
         </div>
         <div class="action-banner-actions">
           ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step ${esc(active.name)} ▶</button>` : ''}
@@ -4047,14 +4076,14 @@ function renderActionBanner() {
     return `
       <div class="action-banner">
         <div class="action-banner-text">
-          <strong>Path Vote!</strong> Choose which Path the party walks. The unchosen Path is discarded (discarded Bosses escape!). Leader (${esc(leader.name)}) breaks ties.
+          <strong>Travel Vote!</strong> Point to <strong>Main Road</strong> (4 encounters) or <strong>Shortcut</strong> (2 encounters). Unchosen route is discarded (Bosses escape!); <strong>Destination</strong> is always kept. Leader (${esc(leader.name)}) breaks ties.
         </div>
         <div class="action-banner-actions">
           ${
             !myVote
-              ? `<button id="btn-vote-a" class="btn btn-primary btn-sm" data-action="vote" data-path="A">Vote Path A</button>
-                 <button id="btn-vote-b" class="btn btn-primary btn-sm" data-action="vote" data-path="B">Vote Path B</button>`
-              : `<span class="tag tag-leader">You voted Path ${myVote}</span>`
+              ? `<button id="btn-vote-main" class="btn btn-primary btn-sm" data-action="vote" data-path="main">Point: Main Road (4)</button>
+                 <button id="btn-vote-shortcut" class="btn btn-primary btn-sm btn-shortcut-vote" data-action="vote" data-path="shortcut">Point: Shortcut (2)</button>`
+              : `<span class="wooden-vote-chit chit-${myVote}">You pointed: ${getRouteLabel(myVote)}</span>`
           }
           ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Next Bot Vote ▶</button>` : ''}
         </div>
@@ -4063,14 +4092,16 @@ function renderActionBanner() {
   }
 
   if (s.phase === 'pathing') {
+    const totalSteps = Math.max(1, s.activePath?.length || 1);
+    const curLbl = getActivePathSlotLabel(s, s.pathProgress);
     if (active.index === myIdx && !active.isBot && s.pathSubstep === 'prep') {
       return `
         <div class="action-banner">
           <div class="action-banner-text">
-            <strong>Your Turn to Reveal (Slot ${s.pathProgress + 1}):</strong> Optional prep (equip Equipment, play/rescue/set Maidens), then reveal! (Round Leader: <strong>${esc(leader.name)}</strong>)
+            <strong>Your Turn to Reveal (${esc(curLbl)}):</strong> Optional prep (equip Equipment, play/rescue/set Maidens), then reveal! (Round Leader: <strong>${esc(leader.name)}</strong>)
           </div>
           <div class="action-banner-actions">
-            <button id="btn-reveal-card" class="btn btn-primary btn-sm" data-action="reveal-path">Reveal Path Card (${s.pathProgress + 1}/4) ▶</button>
+            <button id="btn-reveal-card" class="btn btn-primary btn-sm" data-action="reveal-path">Reveal ${esc(curLbl)} (${s.pathProgress + 1}/${totalSteps}) ▶</button>
           </div>
         </div>
       `;
@@ -4078,7 +4109,7 @@ function renderActionBanner() {
     return `
       <div class="action-banner">
         <div class="action-banner-text">
-          <strong>${esc(active.name)}</strong> is revealing Path ${s.chosenPath} Slot ${s.pathProgress + 1}... (Round Leader: <strong>${esc(leader.name)}</strong>)
+          <strong>${esc(active.name)}</strong> is revealing ${esc(curLbl)} (${s.pathProgress + 1}/${totalSteps})... (Round Leader: <strong>${esc(leader.name)}</strong>)
         </div>
         <div class="action-banner-actions">
           ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step ${esc(active.name)} ▶</button>` : ''}
@@ -4115,89 +4146,218 @@ function renderActionBanner() {
   return '';
 }
 
-function renderPathTrack(pathKey) {
+function renderSingleMapSlot({
+  slot,
+  pathKey,
+  slotIdx,
+  slotTitle,
+  isFaceUpRule = false,
+  canDropHere = false,
+  isCurrentStep = false,
+  isDestinationSlot = false,
+  flipKeyPrefix = pathKey,
+}) {
   const s = ui.state;
   const myIdx = ui.mySeatIndex;
-  const slots = s.phase === 'pathing' && s.chosenPath === pathKey ? s.activePath : pathKey === 'A' ? s.pathA : s.pathB;
-  const canDropHere =
-    isMyPlacementTurn() &&
-    s.players[myIdx].pathHand.length > 0 &&
-    ((pathKey === 'A' && !s.placedAThisTurn) || (pathKey === 'B' && !s.placedBThisTurn));
+  const isResolved = Boolean(slot && slot.resolved);
 
-  const isChosen = s.phase === 'pathing' && s.chosenPath === pathKey;
-  const isDiscarded = s.phase === 'pathing' && s.chosenPath && s.chosenPath !== pathKey;
+  if (!slot) {
+    const isTapPlaceReady = canDropHere && Boolean(ui.mobileSelectedPathUid);
+    return `
+      <div class="path-slot ${isFaceUpRule ? 'face-up-slot' : ''} ${isDestinationSlot ? 'destination-slot' : ''} ${canDropHere ? 'drop-ready' : ''} ${isTapPlaceReady ? 'tap-ready' : ''}"
+           ${canDropHere ? `data-drop-path="${pathKey}" data-drop-slot="${slotIdx}"` : ''}
+           ${isTapPlaceReady ? `data-action="tap-place-slot" data-path="${pathKey}" data-slot="${slotIdx}"` : ''}>
+        <div class="slot-placeholder">
+          <strong>${esc(slotTitle)}</strong>
+          <span>${isFaceUpRule ? 'FACE-UP' : 'Face-Down'}</span>
+          ${canDropHere ? `<div class="slot-drop-hint">${isTapPlaceReady ? 'Tap to Place' : 'Drop Card'}</div>` : ''}
+        </div>
+      </div>
+    `;
+  }
 
-  const votesForPath = s.phase === 'voting' ? s.players.filter((_, i) => s.votes[i] === pathKey).map(p => p.name) : [];
-
-  const otherPathKey = pathKey === 'A' ? 'B' : 'A';
+  const card = slot.card;
+  const humanPlaced = slot.placedBy === myIdx;
+  const canSee = (slot.faceUp || humanPlaced || isGodmodeOn()) && !card?.hidden;
+  const isGodPeek = !slot.faceUp && !humanPlaced && isGodmodeOn();
+  const isSelfPeek = !slot.faceUp && humanPlaced;
+  const justFlipped = ui.recentFlips?.pathSlots?.has(`${flipKeyPrefix}:${slotIdx}:${card?.uid || ''}`);
 
   return `
-    <div class="path-track ${isChosen ? 'chosen-path pathing-expanded' : ''} ${isDiscarded ? 'discarded-path' : ''}">
+    <div class="path-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isCurrentStep ? 'current-step' : ''} ${isResolved ? 'resolved-step' : ''} ${justFlipped ? 'card-just-flipped' : ''}">
+      ${isCurrentStep ? `<div class="party-lantern-pawn" title="Party Caravan is currently here">🏮 PARTY</div>` : ''}
+      ${isDestinationSlot && !isCurrentStep ? `<div class="destination-crown-badge">★ DESTINATION</div>` : ''}
+      ${
+        canSee
+          ? renderGameCard(card, card.cardType, {
+              mode: 'full',
+              attrs: `data-action="inspect-board-card" data-path="${pathKey}" data-slot="${slotIdx}" title="Click to inspect ${esc(card.name)}"`,
+              ribbonText: isGodPeek ? 'GODMODE PEEK' : isSelfPeek ? 'YOUR FACE-DOWN' : '',
+              ribbonTone: isGodPeek ? 'god' : 'self',
+            })
+          : `
+            <img class="slot-card-img" src="${artUrl(BACKS.path)}" alt="Face-down Path card" />
+            <div class="slot-card-overlay">Face-Down (${esc(s.players[slot.placedBy]?.name || '?')})</div>
+          `
+      }
+    </div>
+  `;
+}
+
+function renderConvergingMap() {
+  const s = ui.state;
+  const myIdx = ui.mySeatIndex;
+  const myTurnToMap = isMyPlacementTurn() && s.players[myIdx].pathHand.length > 0;
+  const iAmLeader = myIdx === s.leaderIndex;
+
+  const canDropMain0 = myTurnToMap && iAmLeader && !s.leaderPlacedMain1 && s.mainRoad[0] === null;
+  const canDropDest = myTurnToMap && iAmLeader && !s.leaderPlacedDest && s.destination === null;
+  const canDropMain1 = myTurnToMap && !iAmLeader && s.mainRoad[1] === null;
+  const canDropMain2 = myTurnToMap && !iAmLeader && s.mainRoad[2] === null;
+  const canDropShortcut = myTurnToMap && !iAmLeader && s.shortcut[0] === null;
+
+  const votesMain = s.phase === 'voting' ? s.players.filter((_, i) => s.votes[i] === 'main').map(p => p.name) : [];
+  const votesShort = s.phase === 'voting' ? s.players.filter((_, i) => s.votes[i] === 'shortcut').map(p => p.name) : [];
+
+  return `
+    <div class="converging-map">
+      <div class="converging-branches">
+        <div class="path-track branch-main">
+          <div class="path-track-header">
+            <div class="path-track-title">
+              MAIN ROAD
+              <span class="branch-subtitle">3 Cards → Destination (4 Total · Slot 1 Face-Up)</span>
+            </div>
+            ${
+              votesMain.length > 0
+                ? `<div class="vote-chits-group">${votesMain
+                    .map(name => `<span class="wooden-vote-chit chit-main">✓ ${esc(name)}</span>`)
+                    .join('')}</div>`
+                : ''
+            }
+          </div>
+          <div class="path-slots slots-3">
+            ${renderSingleMapSlot({
+              slot: s.mainRoad[0],
+              pathKey: 'main',
+              slotIdx: 0,
+              slotTitle: 'Main 1',
+              isFaceUpRule: true,
+              canDropHere: canDropMain0,
+              flipKeyPrefix: 'main',
+            })}
+            ${renderSingleMapSlot({
+              slot: s.mainRoad[1],
+              pathKey: 'main',
+              slotIdx: 1,
+              slotTitle: 'Main 2',
+              isFaceUpRule: false,
+              canDropHere: canDropMain1,
+              flipKeyPrefix: 'main',
+            })}
+            ${renderSingleMapSlot({
+              slot: s.mainRoad[2],
+              pathKey: 'main',
+              slotIdx: 2,
+              slotTitle: 'Main 3',
+              isFaceUpRule: false,
+              canDropHere: canDropMain2,
+              flipKeyPrefix: 'main',
+            })}
+          </div>
+        </div>
+
+        <div class="path-track branch-shortcut">
+          <div class="path-track-header">
+            <div class="path-track-title">
+              SHORTCUT
+              <span class="branch-subtitle">1 Hidden Card → Destination (2 Total)</span>
+            </div>
+            ${
+              votesShort.length > 0
+                ? `<div class="vote-chits-group">${votesShort
+                    .map(name => `<span class="wooden-vote-chit chit-shortcut">✓ ${esc(name)}</span>`)
+                    .join('')}</div>`
+                : ''
+            }
+          </div>
+          <div class="path-slots slots-1">
+            ${renderSingleMapSlot({
+              slot: s.shortcut[0],
+              pathKey: 'shortcut',
+              slotIdx: 0,
+              slotTitle: 'Shortcut',
+              isFaceUpRule: false,
+              canDropHere: canDropShortcut,
+              flipKeyPrefix: 'shortcut',
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div class="converging-junction" aria-hidden="true">
+        <svg viewBox="0 0 42 220" preserveAspectRatio="none">
+          <path d="M 0 55 C 20 55, 18 110, 36 110" class="junction-line junction-main" />
+          <path d="M 0 165 C 20 165, 18 110, 36 110" class="junction-line junction-shortcut" />
+          <polygon points="33,104 42,110 33,116" class="junction-arrow" />
+        </svg>
+      </div>
+
+      <div class="path-track converging-destination">
+        <div class="path-track-header">
+          <div class="path-track-title">
+            ★ DESTINATION
+            <span class="branch-subtitle">Shared · Face-Up</span>
+          </div>
+        </div>
+        <div class="path-slots slots-dest">
+          ${renderSingleMapSlot({
+            slot: s.destination,
+            pathKey: 'dest',
+            slotIdx: 0,
+            slotTitle: 'Destination',
+            isFaceUpRule: true,
+            canDropHere: canDropDest,
+            isDestinationSlot: true,
+            flipKeyPrefix: 'dest',
+          })}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderActiveTravelTrack() {
+  const s = ui.state;
+  const slots = s.activePath || [];
+  const totalSteps = Math.max(1, slots.length);
+  const routeLabel = getRouteLabel(s.chosenPath);
+  const discardedLabel = s.chosenPath === 'main' ? 'Shortcut' : 'Main Road';
+
+  return `
+    <div class="path-track chosen-path pathing-expanded ${s.chosenPath === 'shortcut' ? 'is-shortcut-travel' : ''}">
       <div class="path-track-header">
         <div class="path-track-title">
-          PATH ${pathKey}
-          <span style="font-family:Inter,sans-serif;font-size:10.5px;font-weight:500;color:var(--text-muted)">
-            ${isChosen ? `Active Path · Path ${otherPathKey} Discarded` : pathKey === 'A' ? '(Slot 1 Face-Up)' : '(Slot 4 Face-Up)'}
-          </span>
+          ${esc(routeLabel.toUpperCase())} → DESTINATION
+          <span class="branch-subtitle">Active Route · ${esc(discardedLabel)} Discarded</span>
         </div>
-        ${
-          isChosen
-            ? `<span class="tag tag-leader">🏮 Step ${Math.min(4, s.pathProgress + 1)} / 4</span>`
-            : votesForPath.length > 0
-            ? `<div class="vote-chits-group">${votesForPath
-                .map(name => `<span class="wooden-vote-chit chit-${pathKey}">✓ ${esc(name)}</span>`)
-                .join('')}</div>`
-            : ''
-        }
+        <span class="tag tag-leader">🏮 Step ${Math.min(totalSteps, s.pathProgress + 1)} / ${totalSteps}</span>
       </div>
-      <div class="path-slots">
+      <div class="path-slots ${slots.length <= 2 ? 'slots-2' : 'slots-4'}">
         ${slots
-          .map((slot, idx) => {
-            const isFaceUpRule = (pathKey === 'A' && idx === 0) || (pathKey === 'B' && idx === 3);
-            const isCurrentStep = isChosen && s.pathProgress === idx;
-            const isResolved = slot && slot.resolved;
-
-            if (!slot) {
-              const isTapPlaceReady = canDropHere && Boolean(ui.mobileSelectedPathUid);
-              return `
-                <div class="path-slot ${isFaceUpRule ? 'face-up-slot' : ''} ${canDropHere ? 'drop-ready' : ''} ${isTapPlaceReady ? 'tap-ready' : ''}"
-                     ${canDropHere ? `data-drop-path="${pathKey}" data-drop-slot="${idx}"` : ''}
-                     ${isTapPlaceReady ? `data-action="tap-place-slot" data-path="${pathKey}" data-slot="${idx}"` : ''}>
-                  <div class="slot-placeholder">
-                    <strong>Slot ${idx + 1}</strong>
-                    ${isFaceUpRule ? 'FACE-UP' : 'Face-Down'}
-                    ${canDropHere ? `<div class="slot-drop-hint">${isTapPlaceReady ? 'Tap to Place' : 'Drop Card'}</div>` : ''}
-                  </div>
-                </div>
-              `;
-            }
-
-            const card = slot.card;
-            const humanPlaced = slot.placedBy === myIdx;
-            const canSee = (slot.faceUp || humanPlaced || isGodmodeOn()) && !card?.hidden;
-            const isGodPeek = !slot.faceUp && !humanPlaced && isGodmodeOn();
-            const isSelfPeek = !slot.faceUp && humanPlaced;
-            const justFlipped = ui.recentFlips?.pathSlots?.has(`${pathKey}:${idx}:${card?.uid || ''}`);
-
-            return `
-              <div class="path-slot ${isCurrentStep ? 'current-step' : ''} ${isResolved ? 'resolved-step' : ''} ${justFlipped ? 'card-just-flipped' : ''}">
-                ${isCurrentStep ? `<div class="party-lantern-pawn" title="Party Caravan is currently here">🏮 PARTY</div>` : ''}
-                ${
-                  canSee
-                    ? renderGameCard(card, card.cardType, {
-                        mode: 'full',
-                        attrs: `data-action="inspect-board-card" data-path="${pathKey}" data-slot="${idx}" title="Click to inspect ${esc(card.name)}"`,
-                        ribbonText: isGodPeek ? 'GODMODE PEEK' : isSelfPeek ? 'YOUR FACE-DOWN' : '',
-                        ribbonTone: isGodPeek ? 'god' : 'self',
-                      })
-                    : `
-                      <img class="slot-card-img" src="${artUrl(BACKS.path)}" alt="Face-down Path card" />
-                      <div class="slot-card-overlay">Face-Down (${esc(s.players[slot.placedBy].name)})</div>
-                    `
-                }
-              </div>
-            `;
-          })
+          .map((slot, idx) =>
+            renderSingleMapSlot({
+              slot,
+              pathKey: 'active',
+              slotIdx: idx,
+              slotTitle: getActivePathSlotLabel(s, idx),
+              isFaceUpRule: idx === 0 || idx === slots.length - 1,
+              canDropHere: false,
+              isCurrentStep: s.pathProgress === idx,
+              isDestinationSlot: idx === slots.length - 1,
+              flipKeyPrefix: 'active',
+            })
+          )
           .join('')}
       </div>
     </div>
@@ -5622,9 +5782,9 @@ function renderModals() {
               <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>3 Favor</strong>, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card, and <strong>1 Maiden</strong> starts face down in Camp. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
             </div>
             <div class="rule-block">
-              <div class="rule-block-label">3-Phase Turn Loop</div>
-              <div><strong>1. Placement:</strong> Starting with the Leader and going clockwise, each player places 1 Path card on Path A (Slot 1 Face-Up) and 1 on Path B (Slot 4 Face-Up), then immediately redraws back up to 3 Path cards as soon as their Placement turn ends (also topping up to 3 first if below 3 from mid-round discards). Leadership does not change during Placement.</div>
-              <div style="margin-top:4px"><strong>2. Pathing:</strong> All 4 players vote on Path A or Path B (Leader breaks ties). The unchosen Path is discarded immediately (Bosses go to Escaped Bosses). Leader reveals Slot 1, then each clockwise player reveals Slots 2–4 using their own Favor for Light/Dark effects. When all 4 cards are resolved, pass Leadership clockwise once for the next Round!</div>
+              <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
+              <div><strong>1. Mapping:</strong> Each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>2 Path cards face up</strong>: 1 on <strong>Main Road Slot 1</strong> and 1 on <strong>Destination</strong>. Each remaining player places <strong>1 Path card face down</strong> into any open hidden space (<strong>Main Road 2</strong>, <strong>Main Road 3</strong>, or <strong>Shortcut</strong>).</div>
+              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>Main Road</strong> (4 encounters) or <strong>Shortcut</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses go to Escaped Bosses), while the <strong>Destination</strong> is always kept and resolved last. The Leader reveals the first card, then turns pass clockwise using each revealing player's Favor for Light/Dark effects. When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
               <div style="margin-top:4px"><strong>3. Battle:</strong> The Round Leader rolls Red Danger dice equal to Danger Value, takes first Pending Injury clockwise, attacks first clockwise, and starts loot distribution clockwise. Hits reduce Enemy HP (0 = victory!); Shields block Pending Injuries (unless Favor = 1).</div>
             </div>
             <div class="rule-block">
@@ -5770,11 +5930,7 @@ function render() {
         <div class="paths-layout ${isPathingSingle ? 'is-pathing' : ''}">
           ${renderDeckPiles()}
           <div class="paths-column ${isPathingSingle ? 'is-pathing' : ''}">
-            ${
-              isPathingSingle
-                ? renderPathTrack(s.chosenPath)
-                : `${renderPathTrack('A')}${renderPathTrack('B')}`
-            }
+            ${isPathingSingle ? renderActiveTravelTrack() : renderConvergingMap()}
           </div>
           ${renderSideZones()}
         </div>
@@ -6415,8 +6571,11 @@ appEl.addEventListener('click', e => {
     case 'inspect-board-card': {
       const pathKey = target.dataset.path;
       const slotIdx = Number(target.dataset.slot);
-      const arr = s.phase === 'pathing' && s.chosenPath === pathKey ? s.activePath : pathKey === 'A' ? s.pathA : s.pathB;
-      const slotObj = arr[slotIdx];
+      let slotObj = null;
+      if (pathKey === 'active') slotObj = s.activePath?.[slotIdx];
+      else if (pathKey === 'main') slotObj = s.mainRoad?.[slotIdx];
+      else if (pathKey === 'shortcut') slotObj = s.shortcut?.[0];
+      else if (pathKey === 'dest') slotObj = s.destination;
       const card = slotObj?.card;
       const canSee = isGodmodeOn() || slotObj?.faceUp || slotObj?.placedBy === myIdx;
       if (card && !card.hidden && canSee) {

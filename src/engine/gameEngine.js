@@ -74,9 +74,9 @@ export function createInitialGame({
     turnNumber: 1,
     leaderIndex: 0,
     activePlayerIndex: 0,
-    phase: 'placement', // 'placement' | 'voting' | 'pathing' | 'battle'
-    placedAThisTurn: false,
-    placedBThisTurn: false,
+    phase: 'placement', // 'placement' (Mapping) | 'voting' (Travel Vote) | 'pathing' (Travel) | 'battle' (Battle)
+    leaderPlacedMain1: false,
+    leaderPlacedDest: false,
     maidenPlayedThisTurn: false,
 
     // Decks & Discards
@@ -87,18 +87,19 @@ export function createInitialGame({
     treasureDeck: buildTreasureDeck(),
     treasureDiscard: [],
 
-    // Board Areas
-    pathA: [null, null, null, null], // slot 0 is FACE UP
-    pathB: [null, null, null, null], // slot 3 is FACE UP
+    // Board Areas (Converging 5-Card Map)
+    mainRoad: [null, null, null], // slot 0 is FACE UP (Leader); slots 1 & 2 face-down
+    shortcut: [null], // slot 0 is face-down
+    destination: null, // FACE UP (Leader), shared by both routes
     camp: [], // face-down Maiden cards; triggers reveal at 4
     escapedBosses: [], // 3 = lose
 
-    // Voting & Pathing
-    votes: [null, null, null, null], // 'A' | 'B'
+    // Voting & Travel
+    votes: [null, null, null, null], // 'main' | 'shortcut'
     voteReasons: ['', '', '', ''],
-    chosenPath: null, // 'A' | 'B'
-    activePath: [], // 4 slot objects from chosen path
-    pathProgress: 0, // 0..3
+    chosenPath: null, // 'main' | 'shortcut'
+    activePath: [], // 4 slots for Main Road or 2 slots for Shortcut (Destination always last)
+    pathProgress: 0, // 0..activePath.length-1
     pathSubstep: 'prep', // 'prep' | 'resolving'
 
     // Battle State
@@ -590,85 +591,140 @@ export function spendOneTreasure(state, playerIndex, treasureUid = null) {
   return spent;
 }
 
-// ---------- PHASE 1: PLACEMENT ----------
+// ---------- PHASE 1: MAPPING (CONVERGING 5-CARD BOARD) ----------
 
-export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex) {
+export function getRouteLabel(routeKey) {
+  if (routeKey === 'main') return 'Main Road';
+  if (routeKey === 'shortcut') return 'Shortcut';
+  if (routeKey === 'dest') return 'Destination';
+  return String(routeKey || '');
+}
+
+export function getActivePathSlotLabel(state, slotIndex) {
+  const len = state.activePath?.length || 0;
+  if (len > 0 && slotIndex === len - 1) return 'Destination';
+  if (state.chosenPath === 'shortcut') return 'Shortcut';
+  return `Main Road Slot ${slotIndex + 1}`;
+}
+
+export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 0) {
   if (state.status !== 'playing' || state.phase !== 'placement') return false;
   if (playerIndex !== state.activePlayerIndex) return false;
-  if (pathKey === 'A' && state.placedAThisTurn) return false;
-  if (pathKey === 'B' && state.placedBThisTurn) return false;
-
-  const pathArr = pathKey === 'A' ? state.pathA : state.pathB;
-  if (slotIndex < 0 || slotIndex > 3 || pathArr[slotIndex] !== null) return false;
 
   const p = state.players[playerIndex];
   const cardIdx = p.pathHand.findIndex(c => c.uid === cardUid);
   if (cardIdx < 0) return false;
 
-  const [card] = p.pathHand.splice(cardIdx, 1);
-  const faceUp = (pathKey === 'A' && slotIndex === 0) || (pathKey === 'B' && slotIndex === 3);
+  const isLeader = playerIndex === state.leaderIndex;
+  let faceUp = false;
+  let knowledgeKey = '';
+  let slotLabel = '';
 
-  pathArr[slotIndex] = {
+  if (isLeader) {
+    // Leader places 2 FACE-UP cards: Main Road Slot 1 and Destination
+    if (pathKey === 'main' && slotIndex === 0) {
+      if (state.leaderPlacedMain1 || state.mainRoad[0] !== null) return false;
+      faceUp = true;
+      knowledgeKey = 'main:0';
+      slotLabel = 'Main Road Slot 1';
+    } else if (pathKey === 'dest' && slotIndex === 0) {
+      if (state.leaderPlacedDest || state.destination !== null) return false;
+      faceUp = true;
+      knowledgeKey = 'dest:0';
+      slotLabel = 'Destination';
+    } else {
+      return false;
+    }
+  } else {
+    // Players 2, 3, 4 each place 1 FACE-DOWN card into any open hidden space (Main 2, Main 3, or Shortcut)
+    if (pathKey === 'main' && (slotIndex === 1 || slotIndex === 2)) {
+      if (state.mainRoad[slotIndex] !== null) return false;
+      faceUp = false;
+      knowledgeKey = `main:${slotIndex}`;
+      slotLabel = `Main Road Slot ${slotIndex + 1}`;
+    } else if (pathKey === 'shortcut' && slotIndex === 0) {
+      if (state.shortcut[0] !== null) return false;
+      faceUp = false;
+      knowledgeKey = 'shortcut:0';
+      slotLabel = 'Shortcut';
+    } else {
+      return false;
+    }
+  }
+
+  const [card] = p.pathHand.splice(cardIdx, 1);
+  const slotObj = {
     card,
     faceUp,
     placedBy: playerIndex,
     resolved: false,
   };
 
-  // Record fair bot knowledge
-  const key = `${pathKey}:${slotIndex}`;
-  p.knownPathCards[key] = card;
-  if (faceUp) {
-    for (const pl of state.players) {
-      pl.knownPathCards[key] = card;
-    }
+  if (pathKey === 'main') {
+    state.mainRoad[slotIndex] = slotObj;
+    if (isLeader && slotIndex === 0) state.leaderPlacedMain1 = true;
+  } else if (pathKey === 'shortcut') {
+    state.shortcut[0] = slotObj;
+  } else if (pathKey === 'dest') {
+    state.destination = slotObj;
+    if (isLeader) state.leaderPlacedDest = true;
   }
 
-  if (pathKey === 'A') state.placedAThisTurn = true;
-  if (pathKey === 'B') state.placedBThisTurn = true;
+  // Record fair bot knowledge
+  p.knownPathCards[knowledgeKey] = card;
+  if (faceUp) {
+    for (const pl of state.players) {
+      pl.knownPathCards[knowledgeKey] = card;
+    }
+  }
 
   addLog(
     state,
     'phase',
-    `${p.name} placed ${faceUp ? card.name + ' (FACE-UP)' : 'a face-down card'} on Path ${pathKey} Slot ${slotIndex + 1}.`
+    `${p.name} placed ${faceUp ? card.name + ' (FACE-UP)' : 'a face-down card'} on ${slotLabel}.`
   );
 
-  // Check if player placed both A and B this turn
-  if (state.placedAThisTurn && state.placedBThisTurn) {
+  // Determine whether this player's Mapping turn is complete
+  const turnFinished = isLeader
+    ? (state.leaderPlacedMain1 && state.leaderPlacedDest) || p.pathHand.length === 0
+    : true;
+
+  if (turnFinished) {
     // Immediately redraw back up to 3 Path cards so the player can plan ahead
     drawPathToHandLimit(state, playerIndex);
 
-    const aFull = state.pathA.every(s => s !== null);
-    const bFull = state.pathB.every(s => s !== null);
-    if (aFull && bFull) {
+    const mapFull =
+      state.mainRoad.every(s => s !== null) &&
+      state.shortcut[0] !== null &&
+      state.destination !== null;
+
+    if (mapFull) {
       state.phase = 'voting';
       state.votes = [null, null, null, null];
       state.voteReasons = ['', '', '', ''];
       addLog(
         state,
         'phase',
-        `Both Paths are full! Entering Path Vote (Leader ${state.players[state.leaderIndex].name} breaks ties).`
+        `The Map is complete! Entering Travel Vote — point to Main Road or Shortcut (Leader ${state.players[state.leaderIndex].name} breaks ties).`
       );
     } else {
       state.activePlayerIndex = (state.activePlayerIndex + 1) % 4;
-      state.placedAThisTurn = false;
-      state.placedBThisTurn = false;
-      // Safety top-up if the next player discarded Path cards mid-round (no-op if already at 3)
+      // Safety top-up if the next player is below 3 Path cards
       drawPathToHandLimit(state, state.activePlayerIndex);
     }
   }
   return true;
 }
 
-// ---------- PHASE 2: VOTING & PATHING ----------
+// ---------- PHASE 2: TRAVEL VOTE & TRAVEL ----------
 
 export function castPathVote(state, playerIndex, choice, aiReason = null) {
   if (state.status !== 'playing' || state.phase !== 'voting') return false;
-  if (choice !== 'A' && choice !== 'B') return false;
+  if (choice !== 'main' && choice !== 'shortcut') return false;
   state.votes[playerIndex] = choice;
   state.voteReasons[playerIndex] = aiReason || '';
   const p = state.players[playerIndex];
-  addLog(state, 'phase', `${p.name} votes for Path ${choice}.`, aiReason);
+  addLog(state, 'phase', `${p.name} points to ${getRouteLabel(choice)}.`, aiReason);
 
   if (state.votes.every(v => v !== null)) {
     resolvePathVote(state);
@@ -677,31 +733,39 @@ export function castPathVote(state, playerIndex, choice, aiReason = null) {
 }
 
 function resolvePathVote(state) {
-  const countA = state.votes.filter(v => v === 'A').length;
-  const countB = state.votes.filter(v => v === 'B').length;
-  let winner = 'A';
+  const countMain = state.votes.filter(v => v === 'main').length;
+  const countShort = state.votes.filter(v => v === 'shortcut').length;
+  let winner = 'main';
   let tieBreak = '';
-  if (countA > countB) winner = 'A';
-  else if (countB > countA) winner = 'B';
+  if (countMain > countShort) winner = 'main';
+  else if (countShort > countMain) winner = 'shortcut';
   else {
     winner = state.votes[state.leaderIndex];
     tieBreak = ` (Tie broken by Leader ${state.players[state.leaderIndex].name})`;
   }
 
   state.chosenPath = winner;
-  const chosenArr = winner === 'A' ? state.pathA : state.pathB;
-  const discardedArr = winner === 'A' ? state.pathB : state.pathA;
+  const loserLabel = winner === 'main' ? 'Shortcut' : 'Main Road';
+  const discardedArr = winner === 'main' ? [state.shortcut[0]] : [...state.mainRoad];
+  const chosenArr =
+    winner === 'main'
+      ? [...state.mainRoad, state.destination]
+      : [state.shortcut[0], state.destination];
 
-  addLog(state, 'phase', `Party chooses Path ${winner} (${countA}–${countB})${tieBreak}! Discarding Path ${winner === 'A' ? 'B' : 'A'}.`);
+  addLog(
+    state,
+    'phase',
+    `Party takes ${getRouteLabel(winner)} (${countMain}–${countShort})${tieBreak}! Discarding ${loserLabel} — Destination remains ahead.`
+  );
 
   for (const slot of discardedArr) {
     if (slot && slot.card) {
-      discardPathCard(state, slot.card, `Discarded on unchosen Path ${winner === 'A' ? 'B' : 'A'}`);
+      discardPathCard(state, slot.card, `Discarded on unchosen ${loserLabel}`);
     }
   }
   if (state.status !== 'playing') return;
 
-  state.activePath = chosenArr.map(s => ({ ...s }));
+  state.activePath = chosenArr.filter(Boolean).map(s => ({ ...s }));
   state.pathProgress = 0;
   state.activePlayerIndex = state.leaderIndex;
   state.phase = 'pathing';
@@ -921,26 +985,32 @@ function getFortunetellerTargets(state) {
     for (let i = startSlot; i < state.activePath.length; i++) {
       const sl = state.activePath[i];
       if (sl && !sl.faceUp) {
+        const slotLbl = getActivePathSlotLabel(state, i);
         options.push({
           id: `path_${i}`,
-          label: `Turn Path ${state.chosenPath} Slot ${i + 1} Face Up`,
+          label: `Turn ${slotLbl} Face Up`,
           desc: `Placed by ${state.players[sl.placedBy].name}.`,
         });
       }
     }
   } else {
-    for (const pathKey of ['A', 'B']) {
-      const arr = pathKey === 'A' ? state.pathA : state.pathB;
-      for (let i = 0; i < arr.length; i++) {
-        const sl = arr[i];
-        if (sl && !sl.faceUp) {
-          options.push({
-            id: `path${pathKey}_${i}`,
-            label: `Turn Path ${pathKey} Slot ${i + 1} Face Up`,
-            desc: `Placed by ${state.players[sl.placedBy].name}.`,
-          });
-        }
+    for (let i = 0; i < (state.mainRoad || []).length; i++) {
+      const sl = state.mainRoad[i];
+      if (sl && !sl.faceUp) {
+        options.push({
+          id: `main_${i}`,
+          label: `Turn Main Road Slot ${i + 1} Face Up`,
+          desc: `Placed by ${state.players[sl.placedBy].name}.`,
+        });
       }
+    }
+    const sc = state.shortcut?.[0];
+    if (sc && !sc.faceUp) {
+      options.push({
+        id: 'shortcut_0',
+        label: 'Turn Shortcut Face Up',
+        desc: `Placed by ${state.players[sc.placedBy].name}.`,
+      });
     }
   }
   return options;
@@ -1286,10 +1356,11 @@ export function revealNextPathCard(state) {
   const card = slot.card;
   const revealer = state.players[state.activePlayerIndex];
 
+  const slotLbl = getActivePathSlotLabel(state, state.pathProgress);
   addLog(
     state,
     'phase',
-    `${revealer.name} reveals Path ${state.chosenPath} Slot ${state.pathProgress + 1}: ${card.name} (${card.cardType.toUpperCase()})!`
+    `${revealer.name} reveals ${slotLbl}: ${card.name} (${card.cardType.toUpperCase()})!`
   );
 
   const hasAlignmentBranch = Boolean(card.lightEffect || card.darkEffect);
@@ -1351,17 +1422,18 @@ export function finishCurrentPathCard(state) {
   state.pendingPrompt = null;
   state.battle = null;
 
-  if (state.pathProgress >= 4) {
-    // Updated Rulebook: When there are no more path cards, pass leadership clockwise once and begin Placement again!
+  if (state.pathProgress >= state.activePath.length) {
+    // Rulebook: When the Destination has been resolved, pass leadership clockwise and begin Mapping again!
     state.leaderIndex = (state.leaderIndex + 1) % 4;
     state.activePlayerIndex = state.leaderIndex;
-    state.pathA = [null, null, null, null];
-    state.pathB = [null, null, null, null];
+    state.mainRoad = [null, null, null];
+    state.shortcut = [null];
+    state.destination = null;
+    state.leaderPlacedMain1 = false;
+    state.leaderPlacedDest = false;
     state.activePath = [];
     state.chosenPath = null;
     state.votes = [null, null, null, null];
-    state.placedAThisTurn = false;
-    state.placedBThisTurn = false;
     state.maidenPlayedThisTurn = false;
     state.turnNumber++;
     for (const p of state.players) p.knownPathCards = {};
@@ -1369,7 +1441,7 @@ export function finishCurrentPathCard(state) {
     addLog(
       state,
       'phase',
-      `Path complete! Leadership passes clockwise to ${state.players[state.leaderIndex].name} for Round ${state.turnNumber} Placement.`
+      `Destination resolved! Leadership passes clockwise to ${state.players[state.leaderIndex].name} for Round ${state.turnNumber} Mapping.`
     );
     drawPathToHandLimit(state, state.activePlayerIndex);
   } else {
@@ -1377,10 +1449,11 @@ export function finishCurrentPathCard(state) {
     state.phase = 'pathing';
     state.pathSubstep = 'prep';
     state.maidenPlayedThisTurn = false;
+    const nextLbl = getActivePathSlotLabel(state, state.pathProgress);
     addLog(
       state,
       'phase',
-      `${state.players[state.activePlayerIndex].name} steps up to reveal Slot ${state.pathProgress + 1} (Leader remains ${state.players[state.leaderIndex].name}).`
+      `${state.players[state.activePlayerIndex].name} steps up to reveal ${nextLbl} (Leader remains ${state.players[state.leaderIndex].name}).`
     );
   }
 }
@@ -1496,7 +1569,7 @@ function resolveEventCard(state, card, mode) {
         subtitle: 'Choose a face-down card in the current Path to turn face up.',
         options: hiddenSlots.map(i => ({
           id: `slot_${i}`,
-          label: `Turn Path ${state.chosenPath} Slot ${i + 1} Face Up`,
+          label: `Turn ${getActivePathSlotLabel(state, i)} Face Up`,
           desc: `Placed by ${state.players[state.activePath[i].placedBy].name}.`,
         })),
       };
@@ -1709,22 +1782,7 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'trailblaze') {
-    while (leader.pathHand.length > 0) discardPathCard(state, leader.pathHand.pop(), 'Trailblaze');
-    while (leader.maidenHand.length > 0) discardMaidenCard(state, leader.index, leader.maidenHand.pop(), false);
-    while (leader.treasureHand.length > 0) discardTreasureCard(state, leader.treasureHand.pop());
-    addLog(state, 'event', `Trailblaze: ${leader.name} discards their entire hand.`);
-    state.pendingPrompt = {
-      type: 'event_choice',
-      eventId: id,
-      card,
-      playerIndex: leader.index,
-      title: 'Trailblaze: Shift Favor',
-      subtitle: 'Move your Favor up or down by 1.',
-      options: [
-        { id: 'up', label: '+1 Favor', desc: `Move Favor ${leader.alignment} → ${Math.min(5, leader.alignment + 1)}` },
-        { id: 'down', label: '-1 Favor', desc: `Move Favor ${leader.alignment} → ${Math.max(1, leader.alignment - 1)}` },
-      ],
-    };
+    openTrailblazeDiscardPrompt(state, card, leader.index, 0);
     return;
   }
 
@@ -2031,9 +2089,16 @@ function promptNextGroupEventPlayer(state, card, queue) {
         }
       }
     }
-    if (options.length === 0) {
-      options.push({ id: 'skip', label: 'No Cards to Pass', desc: 'Your hand is empty.' });
+    for (const pc of p.pathHand) {
+      options.push({
+        id: `cycle_path_${pc.uid}`,
+        label: `Discard ${pc.name} (Path) & Draw 1`,
+        desc: pc.isBoss
+          ? '⚠️ WARNING: Discarding a Boss adds it to Escaped Bosses!'
+          : 'Discard this Path card and draw 1 fresh Path card.',
+      });
     }
+    options.push({ id: 'skip', label: 'Skip', desc: 'Keep your current hand.' });
   } else if (card.id === 'inn') {
     const freeViaBarmaid = p.companion && p.companion.id === 'barmaid';
     if (p.hp < p.maxHp && (freeViaBarmaid || payable.length > 0)) {
@@ -2043,7 +2108,16 @@ function promptNextGroupEventPlayer(state, card, queue) {
         desc: `Restore ${p.name} from ${p.hp} to 4 HP.`,
       });
     }
-    options.push({ id: 'skip', label: 'Skip', desc: 'Do not rest at the Inn.' });
+    for (const pc of p.pathHand) {
+      options.push({
+        id: `cycle_path_${pc.uid}`,
+        label: `Discard ${pc.name} (Path) & Draw 1`,
+        desc: pc.isBoss
+          ? '⚠️ WARNING: Discarding a Boss adds it to Escaped Bosses!'
+          : 'Discard this Path card and draw 1 fresh Path card.',
+      });
+    }
+    options.push({ id: 'skip', label: 'Skip', desc: 'Leave the Inn.' });
   } else if (card.id === 'barracks') {
     for (const cid of ['soldier', 'archer', 'knight']) {
       const c = CLASS_BY_ID[cid];
@@ -2100,7 +2174,13 @@ function promptNextGroupEventPlayer(state, card, queue) {
   } else if (card.id === 'back_alley') {
     if (payable.length > 0) {
       options.push({ id: 'swap_treasure', label: 'Discard 1 Treasure → Draw 1 Treasure', desc: 'Swap a held Treasure for a new one.' });
-      options.push({ id: 'peek', label: 'Pay 1 Treasure → Peek Top Path Card', desc: 'Inspect the next card in the Path Deck.' });
+    }
+    if (p.pathHand.length > 0) {
+      options.push({
+        id: 'cycle_paths_start',
+        label: 'Discard up to 2 Path Cards & Redraw',
+        desc: 'Choose 1 or 2 Path cards from your hand to discard, then draw replacements.',
+      });
     }
     options.push({ id: 'class_rogue', label: 'Become Rogue (Free)', desc: '+1 Black die; spend 1 Favor to ignore a Pending Injury.' });
     options.push({ id: 'skip', label: 'Walk Away', desc: 'Do nothing.' });
@@ -2121,6 +2201,110 @@ function promptNextGroupEventPlayer(state, card, queue) {
     queue: rest,
     title: `${card.name} — ${p.name === 'You' ? 'Your' : `${p.name}'s`} Choice`,
     subtitle: card.effect,
+    options,
+  };
+}
+
+function openTrailblazeFavorPrompt(state, card, playerIndex) {
+  const p = state.players[playerIndex];
+  drawPathToHandLimit(state, playerIndex);
+  state.pendingPrompt = {
+    type: 'event_choice',
+    eventId: 'trailblaze_favor',
+    card,
+    playerIndex,
+    title: 'Trailblaze: Shift Favor',
+    subtitle: 'Move your Favor up or down by 1.',
+    options: [
+      { id: 'up', label: '+1 Favor', desc: `Move Favor ${p.alignment} → ${Math.min(5, p.alignment + 1)}` },
+      { id: 'down', label: '-1 Favor', desc: `Move Favor ${p.alignment} → ${Math.max(1, p.alignment - 1)}` },
+    ],
+  };
+}
+
+function openTrailblazeDiscardPrompt(state, card, playerIndex, discardedCount = 0) {
+  const p = state.players[playerIndex];
+  const options = [];
+  for (const pc of p.pathHand) {
+    options.push({
+      id: `tb_path_${pc.uid}`,
+      label: `Discard ${pc.name} (Path)`,
+      desc: pc.isBoss
+        ? '⚠️ WARNING: Discarding a Boss adds it to Escaped Bosses!'
+        : pc.cardType === 'enemy'
+          ? `Enemy · Danger ${pc.danger} / ${pc.hp} HP`
+          : 'Event Path card',
+    });
+  }
+  for (const m of p.maidenHand) {
+    options.push({
+      id: `tb_maiden_${m.uid}`,
+      label: `Discard ${m.name} (Maiden)`,
+      desc: m.isWitch ? '⚠️ WARNING: Discarding a Witch triggers its penalty!' : 'Maiden card in hand.',
+    });
+  }
+  for (const t of p.treasureHand) {
+    options.push({
+      id: `tb_treasure_${t.uid}`,
+      label: `Discard ${t.name} (Treasure)`,
+      desc: `${t.type}: ${t.effect}`,
+    });
+  }
+  if (options.length === 0) {
+    openTrailblazeFavorPrompt(state, card, playerIndex);
+    return;
+  }
+  options.push({
+    id: 'tb_done',
+    label:
+      discardedCount > 0
+        ? `Done Discarding (${discardedCount} discarded) → Refill & Shift Favor`
+        : 'Keep Hand → Shift Favor',
+    desc: 'Draw back up to 3 Path cards, then move Favor +1 or -1.',
+  });
+  state.pendingPrompt = {
+    type: 'event_choice',
+    eventId: 'trailblaze_discard',
+    card,
+    playerIndex,
+    extra: { discardedCount },
+    title:
+      discardedCount > 0
+        ? `Trailblaze: Discard More Cards? (${discardedCount} discarded)`
+        : 'Trailblaze: Discard Any Number of Cards',
+    subtitle: 'Pick any card from your hand to discard, or finish to refill Path cards up to 3 and shift Favor.',
+    options,
+  };
+}
+
+function openBackAlleyCyclePrompt(state, card, queue, playerIndex, discardedCount = 0) {
+  const p = state.players[playerIndex];
+  const remainingPicks = 2 - discardedCount;
+  const options = p.pathHand.map(pc => ({
+    id: `ba_path_${pc.uid}`,
+    label: `Discard ${pc.name} (Path)`,
+    desc: pc.isBoss
+      ? '⚠️ WARNING: Discarding a Boss adds it to Escaped Bosses!'
+      : pc.cardType === 'enemy'
+        ? `Enemy · Danger ${pc.danger} / ${pc.hp} HP`
+        : 'Event Path card',
+  }));
+  options.push({
+    id: 'ba_done',
+    label:
+      discardedCount > 0
+        ? `Done → Draw ${discardedCount} Path Card${discardedCount > 1 ? 's' : ''}`
+        : 'Cancel (Discard None)',
+    desc: discardedCount > 0 ? `Draw ${discardedCount} replacement Path card${discardedCount > 1 ? 's' : ''}.` : 'Keep your current Path hand.',
+  });
+  state.pendingPrompt = {
+    type: 'event_choice',
+    eventId: 'back_alley_cycle_path',
+    card,
+    playerIndex,
+    extra: { queue, discardedCount },
+    title: `Back Alley — Discard Path Cards (${remainingPicks} pick${remainingPicks > 1 ? 's' : ''} left)`,
+    subtitle: 'Choose up to 2 Path cards to discard, then draw replacements.',
     options,
   };
 }
@@ -2308,10 +2492,32 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           }
         }
       }
+    } else if (card.id === 'council' && optionId.startsWith('cycle_path_')) {
+      const uid = optionId.replace('cycle_path_', '');
+      const i = p.pathHand.findIndex(c => c.uid === uid);
+      if (i >= 0) {
+        const [discarded] = p.pathHand.splice(i, 1);
+        discardPathCard(state, discarded, 'Council');
+        if (state.status !== 'playing') return true;
+        const drawn = drawFromPathDeck(state);
+        if (drawn) p.pathHand.push(drawn);
+        addLog(state, 'event', `Council: ${p.name} discards ${discarded.name} and draws 1 Path card.`);
+      }
     } else if (card.id === 'inn' && optionId === 'heal') {
       const free = p.companion && p.companion.id === 'barmaid';
       if (!free) spendOneTreasure(state, p.index);
       healPlayer(state, p.index, 4, free ? 'Inn (Free via Barmaid)' : 'Inn');
+    } else if (card.id === 'inn' && optionId.startsWith('cycle_path_')) {
+      const uid = optionId.replace('cycle_path_', '');
+      const i = p.pathHand.findIndex(c => c.uid === uid);
+      if (i >= 0) {
+        const [discarded] = p.pathHand.splice(i, 1);
+        discardPathCard(state, discarded, 'Inn');
+        if (state.status !== 'playing') return true;
+        const drawn = drawFromPathDeck(state);
+        if (drawn) p.pathHand.push(drawn);
+        addLog(state, 'event', `Inn: ${p.name} discards ${discarded.name} and draws 1 Path card.`);
+      }
     } else if (card.id === 'barracks' && optionId.startsWith('class_')) {
       grantPlayerClass(state, p.index, optionId.replace('class_', ''));
     } else if (card.id === 'chapel' && optionId !== 'skip') {
@@ -2360,16 +2566,15 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         const nt = drawFromTreasureDeck(state);
         if (nt) p.treasureHand.push(nt);
         addLog(state, 'event', `Back Alley: ${p.name} swaps 1 Treasure for a new draw.`);
-      } else if (optionId === 'peek') {
-        spendOneTreasure(state, p.index);
-        const top = state.pathDeck[state.pathDeck.length - 1];
-        p.peekedTopPath = top || null;
-        addLog(state, 'event', `Back Alley: ${p.name} peeks at top Path card${!p.isBot && top ? ` (${top.name})` : ''}.`);
+      } else if (optionId === 'cycle_paths_start' && p.pathHand.length > 0) {
+        openBackAlleyCyclePrompt(state, card, queue, p.index, 0);
+        return true;
       } else if (optionId === 'class_rogue') {
         grantPlayerClass(state, p.index, 'rogue');
       }
     }
 
+    if (state.status !== 'playing') return true;
     promptNextGroupEventPlayer(state, card, queue);
     return true;
   }
@@ -2377,6 +2582,80 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
   if (prompt.type === 'event_choice') {
     const { eventId, card, extra } = prompt;
     state.pendingPrompt = null;
+
+    if (eventId === 'back_alley_cycle_path') {
+      const queue = extra?.queue || [];
+      let discardedCount = extra?.discardedCount || 0;
+      if (optionId.startsWith('ba_path_')) {
+        const uid = optionId.replace('ba_path_', '');
+        const idx = p.pathHand.findIndex(c => c.uid === uid);
+        if (idx >= 0) {
+          const [discarded] = p.pathHand.splice(idx, 1);
+          discardPathCard(state, discarded, 'Back Alley');
+          if (state.status !== 'playing') return true;
+          discardedCount++;
+          addLog(state, 'event', `Back Alley: ${p.name} discards ${discarded.name}.`);
+          if (discardedCount < 2 && p.pathHand.length > 0) {
+            openBackAlleyCyclePrompt(state, card, queue, p.index, discardedCount);
+            return true;
+          }
+        }
+      }
+      if (discardedCount > 0) {
+        let drawn = 0;
+        for (let k = 0; k < discardedCount; k++) {
+          const nc = drawFromPathDeck(state);
+          if (nc) {
+            p.pathHand.push(nc);
+            drawn++;
+          }
+        }
+        if (drawn > 0) {
+          addLog(state, 'event', `Back Alley: ${p.name} draws ${drawn} replacement Path card${drawn > 1 ? 's' : ''}.`);
+        }
+      }
+      promptNextGroupEventPlayer(state, card, queue);
+      return true;
+    }
+
+    if (eventId === 'trailblaze_discard') {
+      let discardedCount = extra?.discardedCount || 0;
+      if (optionId === 'tb_done') {
+        openTrailblazeFavorPrompt(state, card, p.index);
+        return true;
+      }
+      if (optionId.startsWith('tb_path_')) {
+        const uid = optionId.replace('tb_path_', '');
+        const idx = p.pathHand.findIndex(c => c.uid === uid);
+        if (idx >= 0) {
+          const [c] = p.pathHand.splice(idx, 1);
+          discardPathCard(state, c, 'Trailblaze');
+          discardedCount++;
+          addLog(state, 'event', `Trailblaze: ${p.name} discards ${c.name} (Path).`);
+        }
+      } else if (optionId.startsWith('tb_maiden_')) {
+        const uid = optionId.replace('tb_maiden_', '');
+        const idx = p.maidenHand.findIndex(c => c.uid === uid);
+        if (idx >= 0) {
+          const [m] = p.maidenHand.splice(idx, 1);
+          discardMaidenCard(state, p.index, m, false);
+          discardedCount++;
+          addLog(state, 'event', `Trailblaze: ${p.name} discards ${m.name} (Maiden).`);
+        }
+      } else if (optionId.startsWith('tb_treasure_')) {
+        const uid = optionId.replace('tb_treasure_', '');
+        const idx = p.treasureHand.findIndex(c => c.uid === uid);
+        if (idx >= 0) {
+          const [t] = p.treasureHand.splice(idx, 1);
+          discardTreasureCard(state, t);
+          discardedCount++;
+          addLog(state, 'event', `Trailblaze: ${p.name} discards ${t.name} (Treasure).`);
+        }
+      }
+      if (state.status !== 'playing') return true;
+      openTrailblazeDiscardPrompt(state, card, p.index, discardedCount);
+      return true;
+    }
 
     if (eventId === 'brief_respite' && optionId.startsWith('steal_')) {
       const vIdx = Number(optionId.split('_')[1]);
@@ -2401,7 +2680,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         deltaAlignment(state, p.index, -1, 'Abandoned Cart');
         recordDiceEvent(state, 'Abandoned Cart', p.name, [r], 'Purple BLANK → -1 Favor.');
       }
-    } else if (eventId === 'trailblaze') {
+    } else if (eventId === 'trailblaze' || eventId === 'trailblaze_favor') {
       deltaAlignment(state, p.index, optionId === 'up' ? 1 : -1, 'Trailblaze');
     } else if (eventId === 'wingman' && optionId.startsWith('give_')) {
       const tIdx = Number(optionId.split('_')[1]);
@@ -2501,13 +2780,14 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       const sl = state.activePath[slotIdx];
       if (sl) {
         sl.faceUp = true;
+        const slotLbl = getActivePathSlotLabel(state, slotIdx);
         const key = `${state.chosenPath}:${slotIdx}`;
         for (const pl of state.players) pl.knownPathCards[key] = sl.card;
-        recordRevealedCard(state, 'Premonition (Light)', `Path ${state.chosenPath} Slot ${slotIdx + 1}`, sl.card, sl.card.cardType, p.index);
+        recordRevealedCard(state, 'Premonition (Light)', slotLbl, sl.card, sl.card.cardType, p.index);
         addLog(
           state,
           'event',
-          `Premonition (Light): Path ${state.chosenPath} Slot ${slotIdx + 1} turned face up → ${sl.card.name}!`
+          `Premonition (Light): ${slotLbl} turned face up → ${sl.card.name}!`
         );
       }
     } else if (eventId === 'premonition_dark' && optionId.startsWith('camp_')) {
@@ -2580,29 +2860,40 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         const sl = state.activePath[slotIdx];
         if (sl) {
           sl.faceUp = true;
+          const slotLbl = getActivePathSlotLabel(state, slotIdx);
           const key = `${state.chosenPath}:${slotIdx}`;
           for (const pl of state.players) pl.knownPathCards[key] = sl.card;
-          recordRevealedCard(state, sourceLabel, `Path ${state.chosenPath} Slot ${slotIdx + 1}`, sl.card, sl.card.cardType, p.index);
+          recordRevealedCard(state, sourceLabel, slotLbl, sl.card, sl.card.cardType, p.index);
           addLog(
             state,
             'event',
-            `${sourceLabel} turns Path ${state.chosenPath} Slot ${slotIdx + 1} face up → ${sl.card.name}!`
+            `${sourceLabel} turns ${slotLbl} face up → ${sl.card.name}!`
           );
         }
-      } else if (optionId.startsWith('pathA_') || optionId.startsWith('pathB_')) {
-        const pathKey = optionId.startsWith('pathA_') ? 'A' : 'B';
+      } else if (optionId.startsWith('main_')) {
         const slotIdx = Number(optionId.split('_')[1]);
-        const arr = pathKey === 'A' ? state.pathA : state.pathB;
-        const sl = arr[slotIdx];
+        const sl = state.mainRoad?.[slotIdx];
         if (sl) {
           sl.faceUp = true;
-          const key = `${pathKey}:${slotIdx}`;
+          const key = `main:${slotIdx}`;
           for (const pl of state.players) pl.knownPathCards[key] = sl.card;
-          recordRevealedCard(state, sourceLabel, `Path ${pathKey} Slot ${slotIdx + 1}`, sl.card, sl.card.cardType, p.index);
+          recordRevealedCard(state, sourceLabel, `Main Road Slot ${slotIdx + 1}`, sl.card, sl.card.cardType, p.index);
           addLog(
             state,
             'event',
-            `${sourceLabel} turns Path ${pathKey} Slot ${slotIdx + 1} face up → ${sl.card.name}!`
+            `${sourceLabel} turns Main Road Slot ${slotIdx + 1} face up → ${sl.card.name}!`
+          );
+        }
+      } else if (optionId === 'shortcut_0') {
+        const sl = state.shortcut?.[0];
+        if (sl) {
+          sl.faceUp = true;
+          for (const pl of state.players) pl.knownPathCards['shortcut:0'] = sl.card;
+          recordRevealedCard(state, sourceLabel, 'Shortcut', sl.card, sl.card.cardType, p.index);
+          addLog(
+            state,
+            'event',
+            `${sourceLabel} turns Shortcut face up → ${sl.card.name}!`
           );
         }
       }

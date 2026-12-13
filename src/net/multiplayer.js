@@ -132,8 +132,10 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     leaderIndex: state.leaderIndex,
     activePlayerIndex: state.activePlayerIndex,
     phase: state.phase,
-    placedAThisTurn: state.placedAThisTurn,
-    placedBThisTurn: state.placedBThisTurn,
+    placedAThisTurn: state.leaderPlacedMain1,
+    placedBThisTurn: state.leaderPlacedDest,
+    leaderPlacedMain1: state.leaderPlacedMain1,
+    leaderPlacedDest: state.leaderPlacedDest,
     maidenPlayedThisTurn: state.maidenPlayedThisTurn,
 
     pathDeck: godmode ? state.pathDeck : makeHiddenDeck(state.pathDeck.length),
@@ -143,8 +145,9 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     treasureDeck: godmode ? state.treasureDeck : makeHiddenDeck(state.treasureDeck.length),
     treasureDiscard: state.treasureDiscard.map(c => ({ ...c })),
 
-    pathA: state.pathA.map(sl => sanitizeSlot(sl, seatIndex, godmode)),
-    pathB: state.pathB.map(sl => sanitizeSlot(sl, seatIndex, godmode)),
+    mainRoad: (state.mainRoad || []).map(sl => sanitizeSlot(sl, seatIndex, godmode)),
+    shortcut: (state.shortcut || []).map(sl => sanitizeSlot(sl, seatIndex, godmode)),
+    destination: sanitizeSlot(state.destination, seatIndex, godmode),
     camp,
     escapedBosses: state.escapedBosses.map(b => ({ ...b })),
 

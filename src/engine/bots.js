@@ -66,11 +66,11 @@ function evaluateCardForParty(state, card) {
       barracks: 4.5,
       chapel: 4.0,
       brief_respite: 3.5,
-      inn: hpTotal < 13 ? 4.0 : 1.5,
+      inn: hpTotal < 13 ? 4.2 : 2.3,
       magic_tower: 3.5,
       traveling_merchant: 3.0,
       premonition: 3.0,
-      back_alley: 2.5,
+      back_alley: 3.2,
       shore: 2.5,
       mountains: 2.5,
       tropical_paradise: 3.5,
@@ -79,7 +79,7 @@ function evaluateCardForParty(state, card) {
       conscription: 2.0,
       dark_shrine: 1.5,
       inquisition: state.camp.length > 0 ? 1.5 : 0.2,
-      council: 1.0,
+      council: 2.0,
       wingman: 3.0,
       betrothal: 0.5,
       gift: 1.5,
@@ -88,7 +88,7 @@ function evaluateCardForParty(state, card) {
       dark_forest: 0.5,
       shady_dealer: 0.5,
       separation: -2.0,
-      trailblaze: -2.5,
+      trailblaze: 2.2,
     };
     return goodEvents[card.id] ?? 1.0;
   }
@@ -191,98 +191,185 @@ export function stepBotAI(state) {
   return false;
 }
 
-// ---------- BOT PLACEMENT ----------
+// ---------- BOT MAPPING (CONVERGING 5-CARD BOARD) ----------
 
 function handleBotPlacement(state, botIdx) {
   const bot = state.players[botIdx];
-  const needA = !state.placedAThisTurn;
-  const targetPath = needA ? 'A' : 'B';
-  const arr = targetPath === 'A' ? state.pathA : state.pathB;
-  const openSlots = arr.map((v, i) => (v === null ? i : -1)).filter(i => i >= 0);
+  if (bot.pathHand.length === 0) return false;
 
-  if (openSlots.length === 0 || bot.pathHand.length === 0) return false;
-
-  // Score cards in hand
+  const isLeader = botIdx === state.leaderIndex;
   const scored = bot.pathHand
     .map(c => ({ card: c, score: evaluateCardForParty(state, c) }))
     .sort((a, b) => b.score - a.score);
 
   const nonBossScored = scored.filter(s => !s.card.isBoss);
   const bossScored = scored.filter(s => s.card.isBoss);
-  const faceUpSlot = targetPath === 'A' ? 0 : 3;
-  const canShowFaceUp = openSlots.includes(faceUpSlot);
-
-  // Score currently known Path A vs Path B so bot groups good cards onto the better path and bad cards onto the worse path
-  const knownA = scorePathForBot(state, bot, 'A').score;
-  const knownB = scorePathForBot(state, bot, 'B').score;
-  const isStrongerPath = targetPath === 'A' ? knownA >= knownB : knownB > knownA;
-
   const readyToFightBoss = isPartyBossReady(state);
 
-  let chosen;
-  let chosenSlot = openSlots[0];
+  let targetPath = 'main';
+  let chosenSlot = 0;
+  let chosen = scored[0];
   let slotNote = '';
 
-  if (bossScored.length > 0 && readyToFightBoss && canShowFaceUp) {
-    // Party is strong and face-up slot is open: reveal Boss face-up so the whole team can rally to defeat it!
-    chosen = bossScored[0];
-    chosenSlot = faceUpSlot;
-    slotNote = 'party is strong — showing Boss face-up to rally for victory';
-  } else if (nonBossScored.length > 0) {
-    // Keep Bosses safely in hand instead of dumping them onto a decoy path or hiding them face-down!
-    chosen = isStrongerPath ? nonBossScored[0] : nonBossScored[nonBossScored.length - 1];
-    const holdingNote = bossScored.length > 0 ? '; holding Boss safely in hand' : '';
-    if (canShowFaceUp) {
-      if (chosen.score >= 1.5) {
-        chosenSlot = faceUpSlot;
-        slotNote = `showing strong card face-up to signal party${holdingNote}`;
-      } else if (openSlots.length > 1) {
-        chosenSlot = openSlots.find(s => s !== faceUpSlot);
-        slotNote = `hiding weaker card face-down${holdingNote}`;
-      } else {
-        chosenSlot = faceUpSlot;
-        slotNote = `only face-up slot left${holdingNote}`;
-      }
+  if (isLeader) {
+    // Leader places Main Road Slot 1 (face-up) AND Destination (face-up)
+    const needMain1 = !state.leaderPlacedMain1 && state.mainRoad[0] === null;
+    const needDest = !state.leaderPlacedDest && state.destination === null;
+
+    if (needDest && bossScored.length > 0 && readyToFightBoss) {
+      targetPath = 'dest';
+      chosenSlot = 0;
+      chosen = bossScored[0];
+      slotNote = 'party is Boss-ready — placing Boss face-up at Destination';
+    } else if (needMain1) {
+      targetPath = 'main';
+      chosenSlot = 0;
+      chosen = nonBossScored.length > 0 ? nonBossScored[0] : bossScored[0];
+      slotNote =
+        nonBossScored.length > 0
+          ? `setting strong face-up opener on Main Road${bossScored.length > 0 ? ' (holding Boss in hand)' : ''}`
+          : 'forced Boss opener on Main Road';
+    } else if (needDest) {
+      targetPath = 'dest';
+      chosenSlot = 0;
+      chosen = nonBossScored.length > 0 ? nonBossScored[0] : bossScored[0];
+      slotNote =
+        nonBossScored.length > 0
+          ? `setting face-up Destination${bossScored.length > 0 ? ' (holding Boss in hand)' : ''}`
+          : 'forced Boss at Destination';
     } else {
-      slotNote = `${isStrongerPath ? 'reinforcing preferred path' : 'tucking weaker card on alternate path'}${holdingNote}`;
+      return false;
     }
   } else {
-    // Forced to place a Boss (holding only Bosses)
-    chosen = bossScored[0];
-    if (canShowFaceUp) {
-      chosenSlot = faceUpSlot;
-      slotNote = 'forced Boss placement — showing face-up to warn party';
+    // Players 2, 3, 4 place 1 face-down card on Main Road Slot 2, Main Road Slot 3, or Shortcut
+    const openMain = [1, 2].filter(i => state.mainRoad[i] === null);
+    const shortcutOpen = state.shortcut[0] === null;
+    if (openMain.length === 0 && !shortcutOpen) return false;
+
+    const main1Score = state.mainRoad[0]?.card ? evaluateCardForParty(state, state.mainRoad[0].card) : 0;
+    const { hpTotal } = partyPowerScore(state);
+
+    if (bossScored.length > 0 && readyToFightBoss) {
+      chosen = bossScored[0];
+      if (shortcutOpen) {
+        targetPath = 'shortcut';
+        chosenSlot = 0;
+        slotNote = 'party is Boss-ready — placing Boss on Shortcut for quick kill';
+      } else {
+        targetPath = 'main';
+        chosenSlot = openMain[0];
+        slotNote = 'party is Boss-ready — placing Boss on Main Road';
+      }
+    } else if (nonBossScored.length > 0) {
+      const best = nonBossScored[0];
+      const worst = nonBossScored[nonBossScored.length - 1];
+      const holdingNote = bossScored.length > 0 ? '; holding Boss safely in hand' : '';
+
+      if (shortcutOpen && openMain.length > 0) {
+        if (main1Score < 0 || hpTotal <= 10) {
+          // Main Road opener looks dangerous or party is low HP — put our best safe card on Shortcut!
+          targetPath = 'shortcut';
+          chosenSlot = 0;
+          chosen = best;
+          slotNote = `Main Road looks risky — placing strong escape card on Shortcut${holdingNote}`;
+        } else if (worst.score < 0 && best.score >= 1.0) {
+          // Dump a bad non-Boss card safely on Shortcut while Main Road stays attractive
+          targetPath = 'shortcut';
+          chosenSlot = 0;
+          chosen = worst;
+          slotNote = `tucking weak card onto Shortcut so Main Road stays clean${holdingNote}`;
+        } else {
+          targetPath = 'main';
+          chosenSlot = openMain[0];
+          chosen = best;
+          slotNote = `reinforcing Main Road with strong encounter${holdingNote}`;
+        }
+      } else if (shortcutOpen) {
+        targetPath = 'shortcut';
+        chosenSlot = 0;
+        chosen = main1Score < 0 || hpTotal <= 10 ? best : worst.score < 0 ? worst : best;
+        slotNote =
+          chosen === best
+            ? `placing helpful card on Shortcut${holdingNote}`
+            : `tucking weaker card on Shortcut (Main Road looks safer)${holdingNote}`;
+      } else {
+        targetPath = 'main';
+        chosenSlot = openMain[0];
+        chosen = main1Score >= -1.0 ? best : worst;
+        slotNote = `filling open Main Road hidden slot${holdingNote}`;
+      }
     } else {
-      slotNote = 'forced Boss placement (no face-up slot open)';
+      // Forced Boss placement
+      chosen = bossScored[0];
+      if (shortcutOpen && main1Score >= 0) {
+        targetPath = 'shortcut';
+        chosenSlot = 0;
+        slotNote = 'forced Boss placement — hiding on Shortcut so party can take Main Road';
+      } else if (openMain.length > 0) {
+        targetPath = 'main';
+        chosenSlot = openMain[0];
+        slotNote = 'forced Boss placement on Main Road';
+      } else {
+        targetPath = 'shortcut';
+        chosenSlot = 0;
+        slotNote = 'forced Boss placement on Shortcut (only slot left)';
+      }
     }
   }
 
-  const reason = `Hand [${scored.map(s => `${s.card.name}(${s.score.toFixed(1)})`).join(', ')}]; placed ${chosen.card.name} on Path ${targetPath} Slot ${chosenSlot + 1} (${slotNote}).`;
-  addLog(state, 'bot', `${bot.name} decides Placement on Path ${targetPath}.`, reason);
+  const slotLabel =
+    targetPath === 'dest'
+      ? 'Destination'
+      : targetPath === 'shortcut'
+        ? 'Shortcut'
+        : `Main Road Slot ${chosenSlot + 1}`;
+  const reason = `Hand [${scored.map(s => `${s.card.name}(${s.score.toFixed(1)})`).join(', ')}]; placed ${chosen.card.name} on ${slotLabel} (${slotNote}).`;
+  addLog(state, 'bot', `${bot.name} maps ${slotLabel}.`, reason);
   return placePathCard(state, botIdx, chosen.card.uid, targetPath, chosenSlot);
 }
 
 // ---------- BOT VOTING (FAIR KNOWLEDGE ONLY!) ----------
 
-function scorePathForBot(state, bot, pathKey) {
-  const arr = pathKey === 'A' ? state.pathA : state.pathB;
+function scoreRouteForBot(state, bot, routeKey) {
+  const { hpTotal } = partyPowerScore(state);
+  const unknownVal = hpTotal <= 9 ? -0.25 : 0.45;
   let score = 0;
   const knownNames = [];
   let knownBosses = 0;
 
-  for (let i = 0; i < 4; i++) {
-    const slot = arr[i];
-    if (!slot) continue;
-    const key = `${pathKey}:${i}`;
-    // Bot ONLY sees card if faceUp OR bot itself placed it!
-    const visibleCard = slot.faceUp ? slot.card : slot.placedBy === bot.index ? bot.knownPathCards[key] : null;
-    if (visibleCard) {
-      const val = evaluateCardForParty(state, visibleCard);
-      score += val;
-      knownNames.push(`${visibleCard.name}${slot.faceUp ? '' : ' (self-placed)'}`);
-      if (visibleCard.isBoss) knownBosses++;
-    } else {
-      score += 0.4; // neutral slight optimism for unknown slot
+  if (routeKey === 'main') {
+    for (let i = 0; i < 3; i++) {
+      const slot = state.mainRoad[i];
+      if (!slot) continue;
+      const key = `main:${i}`;
+      const visibleCard = slot.faceUp ? slot.card : slot.placedBy === bot.index ? bot.knownPathCards[key] : null;
+      if (visibleCard) {
+        score += evaluateCardForParty(state, visibleCard);
+        knownNames.push(`${visibleCard.name}${slot.faceUp ? '' : ' (self-placed)'}`);
+        if (visibleCard.isBoss) knownBosses++;
+      } else {
+        score += unknownVal;
+      }
+    }
+  } else {
+    const slot = state.shortcut[0];
+    if (slot) {
+      const visibleCard = slot.faceUp ? slot.card : slot.placedBy === bot.index ? bot.knownPathCards['shortcut:0'] : null;
+      if (visibleCard) {
+        score += evaluateCardForParty(state, visibleCard);
+        knownNames.push(`${visibleCard.name}${slot.faceUp ? '' : ' (self-placed)'}`);
+        if (visibleCard.isBoss) knownBosses++;
+      } else {
+        score += unknownVal;
+      }
+    }
+    // Shortcut pace/safety bonus (only 1 card before Destination instead of 3!)
+    score += hpTotal <= 10 ? 2.4 : 0.9;
+    if (state.destination?.card?.isBoss && isPartyBossReady(state)) {
+      score += 2.6; // Fast-track directly to the face-up Boss at Destination!
+    }
+    if (state.camp.length >= 3) {
+      score += 0.9; // Closer to Camp win — less need to grind long Main Road
     }
   }
 
@@ -292,7 +379,7 @@ function scorePathForBot(state, bot, pathKey) {
 function handleBotVote(state, botIdx) {
   const bot = state.players[botIdx];
 
-  // Outside of Battle: equip any upgrades or empty-slot Companions before evaluating paths & voting
+  // Outside of Battle: equip any upgrades or empty-slot Companions before evaluating routes & voting
   for (const t of [...bot.treasureHand]) {
     if (t.type === 'Equipment' && (!t.requiresDark || bot.alignment <= 2)) {
       if (!bot.equipment || scoreEquipment(t) > scoreEquipment(bot.equipment)) {
@@ -310,25 +397,25 @@ function handleBotVote(state, botIdx) {
     }
   }
 
-  const evalA = scorePathForBot(state, bot, 'A');
-  const evalB = scorePathForBot(state, bot, 'B');
+  const evalMain = scoreRouteForBot(state, bot, 'main');
+  const evalShort = scoreRouteForBot(state, bot, 'shortcut');
 
-  // NEVER discard a path if escapedBosses + knownBosses on that path would reach 3 (instant loss)!
-  let adjA = evalA.score;
-  let adjB = evalB.score;
+  // NEVER discard a route if escapedBosses + knownBosses on that route would reach 3 (instant loss)!
+  let adjMain = evalMain.score;
+  let adjShort = evalShort.score;
   let bossUrgency = '';
-  const fatalIfDiscardA = state.escapedBosses.length + evalA.knownBosses >= 3;
-  const fatalIfDiscardB = state.escapedBosses.length + evalB.knownBosses >= 3;
-  if (fatalIfDiscardA && !fatalIfDiscardB) {
-    adjA += 20;
-    bossUrgency = ' [Urgent: discarding Path A would reach 3 Escaped Bosses!]';
-  } else if (fatalIfDiscardB && !fatalIfDiscardA) {
-    adjB += 20;
-    bossUrgency = ' [Urgent: discarding Path B would reach 3 Escaped Bosses!]';
+  const fatalIfDiscardMain = state.escapedBosses.length + evalMain.knownBosses >= 3;
+  const fatalIfDiscardShort = state.escapedBosses.length + evalShort.knownBosses >= 3;
+  if (fatalIfDiscardMain && !fatalIfDiscardShort) {
+    adjMain += 20;
+    bossUrgency = ' [Urgent: discarding Main Road would reach 3 Escaped Bosses!]';
+  } else if (fatalIfDiscardShort && !fatalIfDiscardMain) {
+    adjShort += 20;
+    bossUrgency = ' [Urgent: discarding Shortcut would reach 3 Escaped Bosses!]';
   }
 
-  const choice = adjA >= adjB ? 'A' : 'B';
-  const reason = `Fair knowledge — Path A (${adjA.toFixed(1)}): [${evalA.knownNames.join(', ') || 'all hidden'}] vs Path B (${adjB.toFixed(1)}): [${evalB.knownNames.join(', ') || 'all hidden'}]${bossUrgency}`;
+  const choice = adjMain >= adjShort ? 'main' : 'shortcut';
+  const reason = `Fair knowledge — Main Road (${adjMain.toFixed(1)}): [${evalMain.knownNames.join(', ') || 'all hidden'}] vs Shortcut (${adjShort.toFixed(1)}): [${evalShort.knownNames.join(', ') || 'hidden'}]${bossUrgency}`;
   return castPathVote(state, botIdx, choice, reason);
 }
 
@@ -595,8 +682,8 @@ function handleBotPrompt(state, botIdx) {
     // Prioritize revealing hidden Camp cards first, then hidden Path cards
     const campOpt = opts.find(o => o.id.startsWith('camp_'));
     if (campOpt) return resolvePendingPrompt(state, campOpt.id, 'Fortuneteller: Scouting face-down Camp card for Witches.');
-    const pathOpt = opts.find(o => o.id.startsWith('path'));
-    if (pathOpt) return resolvePendingPrompt(state, pathOpt.id, 'Fortuneteller: Scouting face-down card on current Path.');
+    const pathOpt = opts.find(o => o.id.startsWith('path') || o.id.startsWith('main_') || o.id === 'shortcut_0');
+    if (pathOpt) return resolvePendingPrompt(state, pathOpt.id, 'Fortuneteller: Scouting face-down card on the map.');
     return resolvePendingPrompt(state, 'done', 'Fortuneteller: Done revealing.');
   }
 
@@ -762,20 +849,27 @@ function handleBotPrompt(state, botIdx) {
       });
       if (spareEquip) return resolvePendingPrompt(state, spareEquip.id, `Sharing spare Equipment via Council (${spareEquip.label}).`);
 
-      // 2. Otherwise prefer passing a non-Boss Path card (keeps hands flexible) or a spare Treasure
-      const safePath = opts.find(o => {
-        if (!o.id.startsWith('pass_path_')) return false;
-        const parts = o.id.split('_');
-        const uid = parts.slice(2, -1).join('_');
-        const card = bot.pathHand.find(c => c.uid === uid);
-        return card && !card.isBoss;
-      });
-      if (safePath) return resolvePendingPrompt(state, safePath.id, `Sharing a non-Boss Path card via Council (${safePath.label}).`);
+      // 2. Discard & replace a bad non-Boss Path card if holding one!
+      const badPath = bot.pathHand
+        .filter(c => !c.isBoss)
+        .map(c => ({ c, sc: evaluateCardForParty(state, c) }))
+        .sort((a, b) => a.sc - b.sc)[0];
+      if (badPath && badPath.sc < 0.3) {
+        const cycleOpt = opts.find(o => o.id === `cycle_path_${badPath.c.uid}`);
+        if (cycleOpt) {
+          return resolvePendingPrompt(
+            state,
+            cycleOpt.id,
+            `Cycling weak Path card (${badPath.c.name}, score ${badPath.sc.toFixed(1)}) via Council.`
+          );
+        }
+      }
 
-      const safeTreasure = opts.find(o => o.id.startsWith('pass_treasure_'));
-      if (safeTreasure) return resolvePendingPrompt(state, safeTreasure.id, `Sharing a Treasure via Council (${safeTreasure.label}).`);
-
-      return resolvePendingPrompt(state, opts[0].id, `Passing card via Council (${opts[0].label}).`);
+      // 3. Otherwise skip or share a safe card
+      if (opts.some(o => o.id === 'skip')) {
+        return resolvePendingPrompt(state, 'skip', 'Hand looks good; keeping cards at Council.');
+      }
+      return resolvePendingPrompt(state, opts[0].id, `Choosing ${opts[0].label} at Council.`);
     }
     if (id === 'inn') {
       const canHeal = opts.find(o => o.id === 'heal');
@@ -783,7 +877,22 @@ function handleBotPrompt(state, botIdx) {
       if (canHeal && (free || bot.hp <= 2)) {
         return resolvePendingPrompt(state, 'heal', free ? 'Free heal via Barmaid.' : `Healing from ${bot.hp}/4 HP.`);
       }
-      return resolvePendingPrompt(state, 'skip', `HP (${bot.hp}/4) is healthy; saving Treasure.`);
+      // Healthy (or saving Treasure): cycle a bad non-Boss Path card!
+      const badPath = bot.pathHand
+        .filter(c => !c.isBoss)
+        .map(c => ({ c, sc: evaluateCardForParty(state, c) }))
+        .sort((a, b) => a.sc - b.sc)[0];
+      if (badPath && badPath.sc < 0.4) {
+        const cycleOpt = opts.find(o => o.id === `cycle_path_${badPath.c.uid}`);
+        if (cycleOpt) {
+          return resolvePendingPrompt(
+            state,
+            cycleOpt.id,
+            `Healthy (${bot.hp}/4 HP) — cycling weak Path card (${badPath.c.name}) at the Inn.`
+          );
+        }
+      }
+      return resolvePendingPrompt(state, 'skip', `HP (${bot.hp}/4) and Path hand are solid; saving Treasure.`);
     }
     if (id === 'barracks') {
       if (!bot.classId) {
@@ -851,12 +960,50 @@ function handleBotPrompt(state, botIdx) {
       if (!bot.classId && !isClassPairTaken(state, 'rogue', botIdx) && opts.some(o => o.id === 'class_rogue')) {
         return resolvePendingPrompt(state, 'class_rogue', 'Free unclaimed Rogue class for classless character.');
       }
-      return resolvePendingPrompt(state, 'skip', 'Keeping current class and Treasures (not stealing Rogue).');
+      const hasBadPath = bot.pathHand.some(c => !c.isBoss && evaluateCardForParty(state, c) < 0.3);
+      if (hasBadPath && opts.some(o => o.id === 'cycle_paths_start')) {
+        return resolvePendingPrompt(state, 'cycle_paths_start', 'Cycling weak Path cards in Back Alley.');
+      }
+      if (bot.treasureHand.some(t => t.id === 'mimic') && opts.some(o => o.id === 'swap_treasure')) {
+        return resolvePendingPrompt(state, 'swap_treasure', 'Swapping Mimic for a fresh Treasure in Back Alley.');
+      }
+      return resolvePendingPrompt(state, 'skip', 'Keeping current class, Treasures, and Path hand.');
     }
   }
 
   if (prompt.type === 'event_choice') {
     const id = prompt.eventId;
+    if (id === 'back_alley_cycle_path') {
+      const badPath = bot.pathHand
+        .filter(c => !c.isBoss)
+        .map(c => ({ c, sc: evaluateCardForParty(state, c) }))
+        .sort((a, b) => a.sc - b.sc)[0];
+      if (badPath && badPath.sc < 0.3) {
+        const pick = opts.find(o => o.id === `ba_path_${badPath.c.uid}`);
+        if (pick) {
+          return resolvePendingPrompt(state, pick.id, `Back Alley: discarding weak Path card (${badPath.c.name}).`);
+        }
+      }
+      return resolvePendingPrompt(state, 'ba_done', 'Back Alley: done discarding Path cards.');
+    }
+    if (id === 'trailblaze_discard') {
+      const mimic = bot.treasureHand.find(t => t.id === 'mimic');
+      if (mimic) {
+        const mOpt = opts.find(o => o.id === `tb_treasure_${mimic.uid}`);
+        if (mOpt) return resolvePendingPrompt(state, mOpt.id, 'Trailblaze: dumping Mimic from hand.');
+      }
+      const badPath = bot.pathHand
+        .filter(c => !c.isBoss)
+        .map(c => ({ c, sc: evaluateCardForParty(state, c) }))
+        .sort((a, b) => a.sc - b.sc)[0];
+      if (badPath && badPath.sc < 0.3) {
+        const pOpt = opts.find(o => o.id === `tb_path_${badPath.c.uid}`);
+        if (pOpt) {
+          return resolvePendingPrompt(state, pOpt.id, `Trailblaze: dumping weak Path card (${badPath.c.name}).`);
+        }
+      }
+      return resolvePendingPrompt(state, 'tb_done', 'Trailblaze: finished discarding — refilling Path hand up to 3.');
+    }
     if (id === 'wingman') {
       const others = state.players.filter(pl => pl.index !== botIdx);
       const target =
@@ -881,8 +1028,10 @@ function handleBotPrompt(state, botIdx) {
     if (id === 'abandoned_cart') {
       return resolvePendingPrompt(state, 'roll', '4/6 chance for +2 Treasures is strong value.');
     }
-    if (id === 'trailblaze') {
-      return resolvePendingPrompt(state, bot.alignment < 5 ? 'up' : 'down', 'Pushing Favor higher.');
+    if (id === 'trailblaze' || id === 'trailblaze_favor') {
+      const wantsDark = bot.classId === 'dark_knight' || (bot.classId === 'black_mage' && bot.alignment === 4) || (bot.classId === 'oathbreaker' && bot.alignment === 4);
+      const pick = wantsDark ? 'down' : bot.alignment < 5 ? 'up' : 'down';
+      return resolvePendingPrompt(state, pick, wantsDark ? 'Keeping Favor dark for class synergy.' : 'Pushing Favor higher.');
     }
     if (id === 'shore') {
       const needy = !isClassPairTaken(state, 'corsair') ? state.players.find(pl => !pl.classId) : null;
