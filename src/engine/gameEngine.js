@@ -113,6 +113,7 @@ export function createInitialGame({
     // Chronicle Log
     log: [],
     lastCampReveal: null,
+    lastRevealedCard: null,
     rollCounter: 0,
     lastDiceEvent: null,
     lastResolvedAttack: null,
@@ -154,6 +155,18 @@ function recordDiceEvent(state, title, actorName, dice, resultText) {
     actorName,
     dice: dice.map(d => ({ ...d })),
     resultText,
+  };
+}
+
+function recordRevealedCard(state, source, location, card, kind, byPlayerIndex) {
+  if (!card) return;
+  state.lastRevealedCard = {
+    revealId: nextRollId(state),
+    source,
+    location,
+    card: { ...card },
+    kind: kind || card.cardType || 'maiden',
+    byPlayerIndex,
   };
 }
 
@@ -830,16 +843,33 @@ function getFortunetellerTargets(state) {
         });
       }
     }
+  } else {
+    for (const pathKey of ['A', 'B']) {
+      const arr = pathKey === 'A' ? state.pathA : state.pathB;
+      for (let i = 0; i < arr.length; i++) {
+        const sl = arr[i];
+        if (sl && !sl.faceUp) {
+          options.push({
+            id: `path${pathKey}_${i}`,
+            label: `Turn Path ${pathKey} Slot ${i + 1} Face Up`,
+            desc: `Placed by ${state.players[sl.placedBy].name}.`,
+          });
+        }
+      }
+    }
   }
   return options;
 }
 
-function openFortunetellerPrompt(state, playerIndex, card, remaining) {
+function openFortunetellerPrompt(state, playerIndex, card, remaining, sourceName = null, resumePrompt = undefined) {
+  const label = sourceName || card?.name || 'Fortuneteller';
+  const savedResume = resumePrompt !== undefined ? resumePrompt : state.pendingPrompt;
   const targets = getFortunetellerTargets(state);
   if (targets.length === 0 || remaining <= 0) {
-    if (remaining === 2) {
-      addLog(state, 'event', 'Fortuneteller: No face-down cards in Camp or on the current Path to reveal.');
+    if (targets.length === 0) {
+      addLog(state, 'event', `${label}: No face-down cards in Camp or on the Path to reveal.`);
     }
+    if (savedResume) state.pendingPrompt = savedResume;
     return;
   }
   state.pendingPrompt = {
@@ -847,9 +877,9 @@ function openFortunetellerPrompt(state, playerIndex, card, remaining) {
     eventId: 'fortuneteller_pick',
     card,
     playerIndex,
-    extra: { remaining },
-    title: `Fortuneteller: Reveal a Card (${remaining} left)`,
-    subtitle: 'Choose a face-down card in Camp or on the current Path to turn face up.',
+    extra: { remaining, sourceName: label, resumePrompt: savedResume || null },
+    title: remaining > 1 ? `${label}: Reveal a Card (${remaining} left)` : `${label}: Reveal a Card`,
+    subtitle: 'Choose a face-down card in Camp or on the Path to turn face up.',
     options: [
       ...targets,
       { id: 'done', label: 'Stop Revealing', desc: 'Keep remaining cards face down.' },
@@ -1097,7 +1127,7 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
       'event',
       `${p.name} activates Astrologist Background${discardedLabel ? `, discarding ${discardedLabel}` : ''}!`
     );
-    openFortunetellerPrompt(state, playerIndex, { name: 'Astrologist' }, 1);
+    openFortunetellerPrompt(state, playerIndex, { ...p.background, cardType: 'background' }, 1, 'Astrologist');
     return true;
   }
   return false;
@@ -1742,7 +1772,7 @@ function resolveEventCard(state, card, mode) {
       `Traveling Merchant (Light): Reveals ${peeked.length} wares — ${peeked.map(t => t.name).join(', ')}.`
     );
     const queue = [0, 1, 2, 3].map(off => (leader.index + off) % 4);
-    if (!promptNextTravelingMerchantShopper(state, card, peeked, queue, [])) {
+    if (!promptNextTravelingMerchantShopper(state, card, peeked, queue)) {
       for (const t of peeked) state.treasureDiscard.push(t);
       addLog(state, 'event', `Traveling Merchant (Light): No players have a Treasure to trade — wares discarded.`);
       return done();
@@ -1814,7 +1844,7 @@ function resolveEventCard(state, card, mode) {
   return done();
 }
 
-function promptNextTravelingMerchantShopper(state, card, peeked, queue, boughtList = []) {
+function promptNextTravelingMerchantShopper(state, card, peeked, queue) {
   if (!peeked || peeked.length === 0) return false;
   const remaining = [...queue];
   while (remaining.length > 0) {
@@ -1827,9 +1857,9 @@ function promptNextTravelingMerchantShopper(state, card, peeked, queue, boughtLi
       eventId: 'traveling_merchant_light',
       card,
       playerIndex: idx,
-      extra: { peeked, queue: remaining, boughtList },
+      extra: { peeked, queue: remaining },
       title: `Traveling Merchant (Light) — ${pl.name}'s Turn to Shop`,
-      subtitle: `Discard 1 Treasure from hand to take one of these ${peeked.length} revealed wares (repeatable).${moreTeammates ? ' Remaining wares pass clockwise to teammates.' : ''}`,
+      subtitle: `Discard 1 Treasure from hand to obtain one of these ${peeked.length} revealed wares.${moreTeammates ? ' Remaining wares pass clockwise to teammates.' : ''}`,
       options: [
         ...peeked.map((t, tIdx) => ({
           id: `buy_${tIdx}`,
@@ -2332,44 +2362,17 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     } else if (eventId === 'traveling_merchant_light') {
       const peeked = extra.peeked || [];
       const queue = extra.queue || [];
-      const boughtList = extra.boughtList || [];
       if (optionId.startsWith('buy_')) {
         const buyIdx = Number(optionId.split('_')[1]);
         if (buyIdx >= 0 && buyIdx < peeked.length && getPayableTreasures(p).length > 0) {
           spendOneTreasure(state, p.index);
           const [bought] = peeked.splice(buyIdx, 1);
-          boughtList.push(bought);
+          p.treasureHand.push(bought);
           addLog(state, 'event', `Traveling Merchant (Light): ${p.name} trades 1 Treasure for ${bought.name}!`);
-          // Allow buying another revealed ware while this player still has payable Treasures
-          if (peeked.length > 0 && getPayableTreasures(p).length > 0) {
-            state.pendingPrompt = {
-              type: 'event_choice',
-              eventId: 'traveling_merchant_light',
-              card,
-              playerIndex: p.index,
-              extra: { peeked, queue, boughtList },
-              title: `Traveling Merchant (Light) — ${p.name}: Trade Another Treasure?`,
-              subtitle: `Discard another Treasure to obtain one of the remaining ${peeked.length} wares, or pass clockwise.`,
-              options: [
-                ...peeked.map((t, idx) => ({
-                  id: `buy_${idx}`,
-                  label: `Buy ${t.name} (${t.type})`,
-                  desc: t.effect,
-                })),
-                {
-                  id: 'skip',
-                  label: queue.length > 0 ? 'Done Shopping (Pass Clockwise)' : 'Done Shopping',
-                  desc: queue.length > 0 ? 'Keep obtained items and pass remaining wares to teammates.' : 'Keep obtained items and discard the rest.',
-                },
-              ],
-            };
-            return true;
-          }
         }
       }
-      // Deliver this player's purchased items to hand, then advance clockwise to the next eligible shopper
-      for (const bItem of boughtList) p.treasureHand.push(bItem);
-      if (promptNextTravelingMerchantShopper(state, card, peeked, queue, [])) {
+      // Advance clockwise to the next eligible shopper (max 1 trade per player)
+      if (promptNextTravelingMerchantShopper(state, card, peeked, queue)) {
         return true;
       }
       for (const rem of peeked) state.treasureDiscard.push(rem);
@@ -2380,6 +2383,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         sl.faceUp = true;
         const key = `${state.chosenPath}:${slotIdx}`;
         for (const pl of state.players) pl.knownPathCards[key] = sl.card;
+        recordRevealedCard(state, 'Premonition (Light)', `Path ${state.chosenPath} Slot ${slotIdx + 1}`, sl.card, sl.card.cardType, p.index);
         addLog(
           state,
           'event',
@@ -2391,6 +2395,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       const m = state.camp[campIdx];
       if (m) {
         m.faceUpInCamp = true;
+        recordRevealedCard(state, 'Premonition (Dark)', `Camp Slot ${campIdx + 1}`, m, 'maiden', p.index);
         addLog(
           state,
           m.isWitch ? 'warn' : 'event',
@@ -2429,10 +2434,13 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
 
   if (prompt.type === 'maiden_instant_choice') {
     const { eventId, card, extra } = prompt;
+    const sourceLabel = extra?.sourceName || card?.name || 'Fortuneteller';
+    const resumePrompt = extra?.resumePrompt || null;
     state.pendingPrompt = null;
     if (eventId === 'fortuneteller_pick') {
       if (optionId === 'done') {
-        addLog(state, 'event', 'Fortuneteller: Finished revealing cards.');
+        addLog(state, 'event', `${sourceLabel}: Finished revealing cards.`);
+        if (resumePrompt) state.pendingPrompt = resumePrompt;
         return true;
       }
       if (optionId.startsWith('camp_')) {
@@ -2440,10 +2448,11 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         const m = state.camp[campIdx];
         if (m) {
           m.faceUpInCamp = true;
+          recordRevealedCard(state, sourceLabel, `Camp Slot ${campIdx + 1}`, m, 'maiden', p.index);
           addLog(
             state,
             m.isWitch ? 'warn' : 'event',
-            `Fortuneteller turns Camp Slot ${campIdx + 1} face up → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
+            `${sourceLabel} turns Camp Slot ${campIdx + 1} face up → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
           );
         }
       } else if (optionId.startsWith('path_')) {
@@ -2453,16 +2462,35 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           sl.faceUp = true;
           const key = `${state.chosenPath}:${slotIdx}`;
           for (const pl of state.players) pl.knownPathCards[key] = sl.card;
+          recordRevealedCard(state, sourceLabel, `Path ${state.chosenPath} Slot ${slotIdx + 1}`, sl.card, sl.card.cardType, p.index);
           addLog(
             state,
             'event',
-            `Fortuneteller turns Path ${state.chosenPath} Slot ${slotIdx + 1} face up → ${sl.card.name}!`
+            `${sourceLabel} turns Path ${state.chosenPath} Slot ${slotIdx + 1} face up → ${sl.card.name}!`
+          );
+        }
+      } else if (optionId.startsWith('pathA_') || optionId.startsWith('pathB_')) {
+        const pathKey = optionId.startsWith('pathA_') ? 'A' : 'B';
+        const slotIdx = Number(optionId.split('_')[1]);
+        const arr = pathKey === 'A' ? state.pathA : state.pathB;
+        const sl = arr[slotIdx];
+        if (sl) {
+          sl.faceUp = true;
+          const key = `${pathKey}:${slotIdx}`;
+          for (const pl of state.players) pl.knownPathCards[key] = sl.card;
+          recordRevealedCard(state, sourceLabel, `Path ${pathKey} Slot ${slotIdx + 1}`, sl.card, sl.card.cardType, p.index);
+          addLog(
+            state,
+            'event',
+            `${sourceLabel} turns Path ${pathKey} Slot ${slotIdx + 1} face up → ${sl.card.name}!`
           );
         }
       }
       const nextRem = (extra?.remaining || 1) - 1;
       if (nextRem > 0) {
-        openFortunetellerPrompt(state, p.index, card, nextRem);
+        openFortunetellerPrompt(state, p.index, card, nextRem, sourceLabel, resumePrompt);
+      } else if (resumePrompt) {
+        state.pendingPrompt = resumePrompt;
       }
       return true;
     }

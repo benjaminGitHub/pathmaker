@@ -571,7 +571,7 @@ function handleBotPrompt(state, botIdx) {
     // Prioritize revealing hidden Camp cards first, then hidden Path cards
     const campOpt = opts.find(o => o.id.startsWith('camp_'));
     if (campOpt) return resolvePendingPrompt(state, campOpt.id, 'Fortuneteller: Scouting face-down Camp card for Witches.');
-    const pathOpt = opts.find(o => o.id.startsWith('path_'));
+    const pathOpt = opts.find(o => o.id.startsWith('path'));
     if (pathOpt) return resolvePendingPrompt(state, pathOpt.id, 'Fortuneteller: Scouting face-down card on current Path.');
     return resolvePendingPrompt(state, 'done', 'Fortuneteller: Done revealing.');
   }
@@ -874,19 +874,17 @@ function handleBotPrompt(state, botIdx) {
     }
     if (id === 'traveling_merchant_light') {
       const peeked = prompt.extra?.peeked || [];
-      const boughtList = prompt.extra?.boughtList || [];
-      const alreadyBoughtEquip = boughtList.some(b => b.type === 'Equipment');
       const scoreWare = t => {
         if (!t) return -10;
         if (t.requiresDark && bot.alignment > 2) return -5;
         if (t.type === 'Equipment') {
-          if (!bot.equipment && !alreadyBoughtEquip) {
+          if (!bot.equipment) {
             if (['rapier', 'gun', 'shield', 'dracips_flute', 'invisibility_cloak', 'twin_blades', 'ring_of_protection'].includes(t.id)) return 10;
             return 8;
           }
           // Upgrade check if already holding Equipment
           const curWeak = bot.equipment && ['great_axe', 'cursed_twinaxes', 'mahagins_staff', 'lighteater'].includes(bot.equipment.id);
-          if (curWeak && !alreadyBoughtEquip && ['rapier', 'gun', 'shield', 'dracips_flute', 'invisibility_cloak', 'twin_blades'].includes(t.id)) {
+          if (curWeak && ['rapier', 'gun', 'shield', 'dracips_flute', 'invisibility_cloak', 'twin_blades'].includes(t.id)) {
             return 6.5;
           }
           return 2.5;

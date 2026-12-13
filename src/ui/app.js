@@ -39,9 +39,11 @@ const ui = {
   loadedDieActiveUid: null,
   loadedDieSelectedIndex: null,
   inspectedCard: null, // { card, kind }
-  activeModal: 'setup', // 'setup' | 'codex' | 'rules' | 'heal_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | null
+  activeModal: 'setup', // 'setup' | 'codex' | 'rules' | 'heal_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | null
   pendingItemAction: null,
   evasiveSelected: [],
+  seenRevealId: null,
+  revealedCardNotice: null,
   setupTab: initialJoinCode ? 'join' : 'solo', // 'solo' | 'host' | 'join'
   setupBgId: BACKGROUNDS[0].id,
   playerName: 'Adventurer',
@@ -260,6 +262,8 @@ function resetDiceAnim() {
   da.active = {};
   da.eventToast = null;
   ui.audioPrev = null;
+  ui.seenRevealId = null;
+  ui.revealedCardNotice = null;
 }
 
 function startInjuryAssignmentAnim(rollId, assignments, startMs) {
@@ -1282,13 +1286,33 @@ function dispatchAction(action, payload = {}) {
   return changed;
 }
 
-function scheduleBotIfNeeded() {
+const PAUSE_BOT_MODALS = new Set(['setup', 'astrologist', 'evasive', 'heal_target', 'smoke_bomb', 'camp_viewer']);
+
+function isBotPausedByUI() {
+  return Boolean(PAUSE_BOT_MODALS.has(ui.activeModal) || ui.revealedCardNotice);
+}
+
+function pauseBotTimer() {
   if (ui.botTimer) {
     clearTimeout(ui.botTimer);
     ui.botTimer = null;
   }
+}
+
+function syncRevealedCardBeforeRender() {
+  const rev = ui.state?.lastRevealedCard;
+  if (!rev || rev.revealId === ui.seenRevealId) return;
+  ui.seenRevealId = rev.revealId;
+  if (ui.activeModal !== 'setup') {
+    ui.revealedCardNotice = rev;
+    pauseBotTimer();
+  }
+}
+
+function scheduleBotIfNeeded() {
+  pauseBotTimer();
   if (mp.mode === 'guest') return; // Host runs all bots authoritatively!
-  if (ui.activeModal === 'setup') return;
+  if (isBotPausedByUI()) return;
   if (ui.state.status !== 'playing') return;
 
   const actor = getNextBotActor(ui.state);
@@ -1302,7 +1326,7 @@ function scheduleBotIfNeeded() {
 
   ui.botTimer = setTimeout(() => {
     ui.botTimer = null;
-    if (ui.activeModal === 'setup' || mp.mode === 'guest') return;
+    if (isBotPausedByUI() || mp.mode === 'guest') return;
     stepBotAI(ui.state);
     ensureDefaultSelection();
     if (mp.mode === 'host') mp.broadcastGameState(ui.state);
@@ -1424,7 +1448,7 @@ function renderTopBar() {
         <span class="counter-chip" title="Remaining Path Deck">Path <strong>${s.pathDeck.length}</strong></span>
         <span class="counter-chip" title="Remaining Maiden Deck">Maidens <strong>${s.maidenDeck.length}</strong></span>
         <span class="counter-chip" title="Remaining Treasure Deck">Treasures <strong>${s.treasureDeck.length}</strong></span>
-        <span class="counter-chip camp-chip" title="Rescued Maidens in Camp (4 non-Witches to Win)">Camp <strong>${s.camp.length}/4</strong></span>
+        <button type="button" class="counter-chip camp-chip" data-action="open-camp" style="cursor:pointer" title="View Camp (${s.camp.length}/4 Maidens — click to inspect anytime, even in Battle)">Camp <strong>${s.camp.length}/4</strong>${s.camp.some(m => m.faceUpInCamp) ? ' 👁' : ''}</button>
         <span class="counter-chip danger-chip" title="Escaped Bosses (3 to Lose)">Escaped Bosses <strong>${s.escapedBosses.length}/3</strong></span>
       </div>
 
@@ -1928,6 +1952,25 @@ function renderBattleArena() {
           ${enemy.darkEffect && b.alignmentMode === 'dark' ? `<div style="color:#f09c9c;margin-top:3px"><strong>Dark Active:</strong> ${esc(enemy.darkEffect)}</div>` : ''}
           ${enemy.special ? `<div style="margin-top:3px">${esc(enemy.special)}</div>` : ''}
         </div>
+        ${
+          s.camp.length > 0
+            ? `<button type="button" class="enemy-rules-box" data-action="open-camp" style="text-align:left;cursor:pointer;width:100%;margin-top:4px;border-color:rgba(108,194,145,0.45)" title="Click to inspect Camp">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <strong>Camp (${s.camp.length}/4)</strong>
+                  <span style="font-size:10px;color:var(--brass)">View 👁</span>
+                </div>
+                <div style="margin-top:2px;font-size:10.5px;color:var(--text-muted)">
+                  ${s.camp
+                    .map((m, idx) =>
+                      (m.faceUpInCamp || isGodmodeOn()) && !m.hidden
+                        ? `<span style="color:${m.isWitch ? '#f08b8b' : '#8ee0b1'};font-weight:600">${idx + 1}: ${esc(m.name)}${m.isWitch ? ' [WITCH]' : ''}</span>`
+                        : `<span>${idx + 1}: Face-Down</span>`
+                    )
+                    .join(' · ')}
+                </div>
+              </button>`
+            : ''
+        }
       </div>
 
       <div class="battle-controls-col">
@@ -2505,6 +2548,47 @@ function renderModals() {
     `;
   }
 
+  // 1b. Newly Revealed Card Notice (Astrologist / Fortuneteller / Premonition — visible even during Battle!)
+  if (ui.revealedCardNotice && ui.revealedCardNotice.card) {
+    const rev = ui.revealedCardNotice;
+    const c = rev.card;
+    const isMaiden = rev.kind === 'maiden';
+    const statusBadge = isMaiden
+      ? c.isWitch
+        ? `<div class="rule-block" style="border-color:#d95353;background:rgba(180,45,45,0.22)"><strong style="color:#ff9c9c">⚠ WITCH UNCOVERED!</strong><div style="margin-top:3px;font-size:12px">This Camp card is a Witch — if Camp fills to 4 with 2+ Witches you lose, or 1 Witch wipes Camp. Consider purging it at Chapel!</div></div>`
+        : `<div class="rule-block" style="border-color:#6cc291;background:rgba(50,145,95,0.18)"><strong style="color:#8ee0b1">♥ SAFE MAIDEN!</strong><div style="margin-top:3px;font-size:12px">This Camp card is a safe Maiden (0 Witches toward Camp failure).</div></div>`
+      : `<div class="rule-block"><strong style="color:var(--brass-bright)">✦ Card Turned Face Up</strong><div style="margin-top:3px;font-size:12px">${esc(rev.location)} is now visible to the whole party!</div></div>`;
+    return `
+      <div class="modal-backdrop" data-action="dismiss-reveal">
+        <div class="modal-card" style="max-width:680px">
+          <div class="modal-header">
+            <h2>✦ ${esc(rev.source)} Revealed ${esc(rev.location)}</h2>
+            <button class="btn btn-sm" data-action="dismiss-reveal">Close ✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="prompt-layout">
+              <div class="prompt-card-live">
+                ${renderGameCard(c, rev.kind, { mode: 'full' })}
+              </div>
+              <div>
+                <h3 style="margin:0 0 8px;color:var(--brass-bright)">${esc(c.name)}</h3>
+                ${statusBadge}
+                ${c.playEffect ? `<div class="rule-block"><div class="rule-block-label">Play Effect</div><div>${formatCardRulesHtml(c.playEffect)}</div></div>` : ''}
+                ${c.companionEffect ? `<div class="rule-block"><div class="rule-block-label">Companion</div><div>${formatCardRulesHtml(c.companionEffect)}</div></div>` : ''}
+                ${c.effect ? `<div class="rule-block"><div class="rule-block-label">Effect</div><div>${formatCardRulesHtml(c.effect)}</div></div>` : ''}
+                ${c.lightEffect ? `<div class="rule-block"><div class="rule-block-label">Light Effect</div><div>${formatCardRulesHtml(c.lightEffect)}</div></div>` : ''}
+                ${c.darkEffect ? `<div class="rule-block"><div class="rule-block-label">Dark Effect</div><div>${formatCardRulesHtml(c.darkEffect)}</div></div>` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer" style="display:flex;justify-content:flex-end">
+            <button class="btn btn-primary" data-action="dismiss-reveal">Continue ✓</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   // 2. Human Pending Prompt (Event / Alignment / Reward choice — ONLY for the seat being prompted!)
   if (s.pendingPrompt && s.pendingPrompt.playerIndex === myIdx && !s.players[myIdx].isBot && s.pendingPrompt.options?.length > 0) {
     const pr = s.pendingPrompt;
@@ -2822,12 +2906,66 @@ function renderModals() {
     `;
   }
 
+  if (ui.activeModal === 'camp_viewer') {
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card" style="max-width:760px">
+          <div class="modal-header">
+            <h2>Camp (${s.camp.length} / 4 Maidens)</h2>
+            <button class="btn btn-sm" data-action="close-modal">Close ✕</button>
+          </div>
+          <div class="modal-body">
+            <p style="color:var(--text-muted);margin:0 0 12px">Reveal at 4 cards: 0 Witches = WIN · 2+ Witches = LOSE · 1 Witch = Discard all 4.</p>
+            <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+              ${[0, 1, 2, 3]
+                .map(i => {
+                  const m = s.camp[i];
+                  if (!m) {
+                    return `<div class="camp-slot" style="min-height:210px;flex-direction:column;gap:4px"><span>Slot ${i + 1}</span><span style="font-size:10px;opacity:0.65">Empty</span></div>`;
+                  }
+                  if ((m.faceUpInCamp || isGodmodeOn()) && !m.hidden) {
+                    const borderCol = m.isWitch ? '#d95353' : m.faceUpInCamp ? '#6cc291' : 'var(--amber-god)';
+                    return `
+                      <div style="display:flex;flex-direction:column;gap:4px">
+                        <div class="camp-slot" style="min-height:210px;border-style:solid;border-color:${borderCol}">
+                          ${renderGameCard(m, 'maiden', {
+                            mode: 'full',
+                            attrs: `data-action="inspect-camp" data-index="${i}" title="Inspect ${esc(m.name)}"`,
+                            ribbonText: !m.faceUpInCamp && isGodmodeOn() ? 'GOD PEEK' : m.isWitch ? 'WITCH' : 'SAFE',
+                            ribbonTone: !m.faceUpInCamp && isGodmodeOn() ? 'god' : 'self',
+                          })}
+                        </div>
+                        <div style="text-align:center;font-size:11px;color:${m.isWitch ? '#f08b8b' : '#8ee0b1'};font-weight:600">
+                          Slot ${i + 1}: ${esc(m.name)}
+                        </div>
+                      </div>
+                    `;
+                  }
+                  return `
+                    <div style="display:flex;flex-direction:column;gap:4px">
+                      <div class="camp-slot" style="min-height:210px;border-style:solid">
+                        <img class="slot-card-img" src="${artUrl(BACKS.maiden)}" alt="Face-down Maiden in Camp" />
+                        <div class="slot-card-overlay">Face-Down</div>
+                      </div>
+                      <div style="text-align:center;font-size:11px;color:var(--text-muted)">Slot ${i + 1}: Face-Down</div>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   return '';
 }
 
 function render() {
   captureBattleAnimRects();
   syncDiceAnimationsBeforeRender();
+  syncRevealedCardBeforeRender();
   syncAudioFromState();
   syncMusicPhase();
   const s = ui.state;
@@ -3149,6 +3287,19 @@ appEl.addEventListener('click', e => {
       render();
       break;
 
+    case 'open-camp':
+      pauseBotTimer();
+      ui.activeModal = 'camp_viewer';
+      render();
+      break;
+
+    case 'dismiss-reveal':
+      if (target.classList.contains('modal-backdrop') && e.target !== target) break;
+      ui.revealedCardNotice = null;
+      render();
+      scheduleBotIfNeeded();
+      break;
+
     case 'open-codex':
       ui.activeModal = 'codex';
       render();
@@ -3164,6 +3315,7 @@ appEl.addEventListener('click', e => {
       ui.activeModal = null;
       ui.pendingItemAction = null;
       render();
+      scheduleBotIfNeeded();
       break;
 
     case 'close-inspector':
@@ -3193,10 +3345,12 @@ appEl.addEventListener('click', e => {
       const item = me.treasureHand.find(t => t.uid === uid);
       if (!item) break;
       if (item.id === 'potion') {
+        pauseBotTimer();
         ui.pendingItemAction = { source: 'potion', uid };
         ui.activeModal = 'heal_target';
         render();
       } else if (item.id === 'smoke_bomb') {
+        pauseBotTimer();
         ui.pendingItemAction = { uid };
         ui.activeModal = 'smoke_bomb';
         render();
@@ -3243,13 +3397,16 @@ appEl.addEventListener('click', e => {
 
     case 'use-background':
       if (me.background.id === 'wizard') {
+        pauseBotTimer();
         ui.pendingItemAction = { source: 'wizard' };
         ui.activeModal = 'heal_target';
         render();
       } else if (me.background.id === 'astrologist') {
+        pauseBotTimer();
         ui.activeModal = 'astrologist';
         render();
       } else if (me.background.id === 'evasive') {
+        pauseBotTimer();
         ui.evasiveSelected = [];
         ui.activeModal = 'evasive';
         render();
@@ -3293,6 +3450,7 @@ appEl.addEventListener('click', e => {
       break;
 
     case 'open-red-mage-heal':
+      pauseBotTimer();
       ui.pendingItemAction = { source: 'red_mage' };
       ui.activeModal = 'heal_target';
       render();
@@ -3553,7 +3711,7 @@ window.addEventListener('keydown', e => {
     if (!canUseGodmode()) return;
     ui.godmode = !ui.godmode;
     render();
-  } else if (e.key === ' ' && mp.mode !== 'guest' && ui.botSpeed === 'step' && ui.activeModal !== 'setup') {
+  } else if (e.key === ' ' && mp.mode !== 'guest' && ui.botSpeed === 'step' && !isBotPausedByUI()) {
     if (getNextBotActor(ui.state)) {
       e.preventDefault();
       sfx.unlock();
@@ -3566,6 +3724,10 @@ window.addEventListener('keydown', e => {
   } else if (e.key === 'Escape') {
     if (ui.dragState) {
       cancelPathDrag();
+    } else if (ui.revealedCardNotice) {
+      ui.revealedCardNotice = null;
+      render();
+      scheduleBotIfNeeded();
     } else if (ui.mobileLogOpen) {
       ui.mobileLogOpen = false;
       render();
@@ -3574,7 +3736,9 @@ window.addEventListener('keydown', e => {
       render();
     } else if (ui.activeModal && ui.activeModal !== 'setup') {
       ui.activeModal = null;
+      ui.pendingItemAction = null;
       render();
+      scheduleBotIfNeeded();
     }
   }
 });

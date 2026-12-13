@@ -1106,7 +1106,7 @@ export const EVENT_DEFS = [
     cardType: 'event',
     copies: 1,
     img: 'assets/events/traveling_merchant.webp',
-    lightEffect: 'Reveal the top 4 cards of the Treasure deck. Each player may discard a Treasure to obtain one (repeatable). Discard the rest.',
+    lightEffect: 'Reveal the top 4 cards of the Treasure deck. Each player may discard a Treasure to obtain one. Discard the rest.',
     darkEffect: 'Draw 1 treasure. Lose 1 alignment.',
     effect: '',
   },
