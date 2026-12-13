@@ -560,6 +560,7 @@ export function renderGameCard(card, kind, opts = {}) {
   return `
     <div class="pm-card ${deckClass} pm-mode-${mode} ${card.used ? 'is-used' : ''} ${extraClass}" ${attrs}>
       <div class="pm-art-stage">
+        <img class="pm-art-ambient" src="${esc(artSrc)}" ${artFilterStyle} alt="" aria-hidden="true" draggable="false" />
         <img class="pm-art-img" src="${esc(artSrc)}" ${artFilterStyle} alt="${esc(nameStr)}" draggable="false" />
         <div class="pm-art-vignette" aria-hidden="true"></div>
       </div>

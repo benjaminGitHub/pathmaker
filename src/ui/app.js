@@ -1180,9 +1180,9 @@ function ensureDiceAnimLoop() {
             const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${st.playerIndex}"]`);
             if (srcDie && dstChip) {
               sfx.injuryLaunch();
-              pulseElementClass(srcDie, 'injury-dispatch-pulse', 320);
               const sr = srcDie.getBoundingClientRect();
               const tr = dstChip.getBoundingClientRect();
+              pulseElementClass(srcDie, 'injury-dispatch-pulse', 320);
               st.sx = sr.left + sr.width / 2;
               st.sy = sr.top + sr.height / 2;
               st.tx = tr.left + tr.width - 18;

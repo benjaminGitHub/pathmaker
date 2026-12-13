@@ -100,13 +100,22 @@ function evaluateCardForParty(state, card) {
   }
 
   if (card.hp <= 4 && card.danger <= 4) return 4.0; // Easy loot (Rabbit, Golden Mushroom, Necrolyte)
-  if (card.hp <= 9 && card.danger <= 5) return 2.5; // Very manageable early/mid fight
-  if (card.hp <= 12 && card.danger <= 6) {
-    return diceTotal >= 8 ? 2.5 + (card.maidens || 0) * 0.8 : -0.5;
+  if (card.hp <= 8 && card.danger <= 5) {
+    return diceTotal >= 6 && hpTotal >= 10 ? 2.6 : 0.6; // Early fights (Goblin, Bandit Gang, Inescapable Tower)
   }
-  // Dragons / Smarmy Vizir
-  if (diceTotal >= 11 && hpTotal >= 12) return 3.0 + (card.maidens || 0) * 0.9;
-  return -3.0;
+  if (card.hp <= 10 && card.danger <= 6) {
+    return diceTotal >= 8 && hpTotal >= 12 ? 2.4 + (card.maidens || 0) * 0.6 : -1.8; // Orc, Berserking Experiment, Spore Spewer
+  }
+  if (card.hp <= 12 && card.danger <= 6) {
+    // Voracious Wolves, Living Weapon, Warrior Princess, Blue Dragon, Angel
+    return diceTotal >= 10 && hpTotal >= 13 ? 2.6 + (card.maidens || 0) * 0.7 : -3.2;
+  }
+  // Red Dragon is especially punishing (burning damage); Black Dragon / Smarmy Vizir need strong mid-late gear
+  if (card.id === 'red_dragon') {
+    return diceTotal >= 14 && hpTotal >= 14 ? 3.0 + (card.maidens || 0) * 0.7 : -4.8;
+  }
+  if (diceTotal >= 12 && hpTotal >= 13) return 3.0 + (card.maidens || 0) * 0.8;
+  return -4.5;
 }
 
 export function getNextBotActor(state) {

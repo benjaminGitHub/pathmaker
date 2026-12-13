@@ -2853,7 +2853,7 @@ body.is-dragging-path-card * {
   display: block;
 }
 
-/* Artwork Stage — full-bleed from header plaque to bottom edge behind parchment scroll */
+/* Artwork Stage — preserves 1:1 full-width crisp art with color-matched ambient extension behind the bottom scroll */
 .pm-art-stage {
   position: absolute;
   top: 10.5%;
@@ -2861,7 +2861,7 @@ body.is-dragging-path-card * {
   right: 0;
   bottom: 0;
   overflow: hidden;
-  background: #0d0a08;
+  background: #140f0c;
 }
 
 .pm-card.pm-mode-compact .pm-art-stage,
@@ -2870,31 +2870,57 @@ body.is-dragging-path-card * {
   bottom: 0;
 }
 
-.pm-card .pm-art-img {
+.pm-card .pm-art-ambient {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  filter: blur(16px) brightness(0.42) saturate(1.15);
+  transform: scale(1.14);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pm-card .pm-art-img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: auto;
+  min-height: 58%;
+  max-height: 100%;
   max-width: none;
-  max-height: none;
   aspect-ratio: auto;
   border: none;
   border-radius: 0;
   object-fit: cover;
-  object-position: center 26%;
+  object-position: center 24%;
   display: block;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
+}
+
+.pm-card.pm-mode-compact .pm-art-img,
+.pm-card.pm-mode-mini .pm-art-img {
+  min-height: 70%;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 80%, transparent 100%);
 }
 
 .pm-art-vignette {
   position: absolute;
   inset: 0;
+  z-index: 2;
   background:
-    linear-gradient(180deg, rgba(12, 9, 7, 0.34) 0%, rgba(12, 9, 7, 0) 14%, rgba(12, 9, 7, 0) 78%, rgba(12, 9, 7, 0.48) 100%),
-    radial-gradient(ellipse at center 44%, transparent 62%, rgba(10, 7, 5, 0.34) 100%);
+    linear-gradient(180deg, rgba(12, 9, 7, 0.28) 0%, rgba(12, 9, 7, 0) 14%, rgba(12, 9, 7, 0) 76%, rgba(12, 9, 7, 0.44) 100%),
+    radial-gradient(ellipse at center 42%, transparent 64%, rgba(10, 7, 5, 0.28) 100%);
   pointer-events: none;
 }
 
 .pm-card.pm-mode-compact .pm-art-vignette {
   background:
-    linear-gradient(180deg, rgba(12, 9, 7, 0.42) 0%, rgba(12, 9, 7, 0.02) 24%, rgba(12, 9, 7, 0.02) 72%, rgba(12, 9, 7, 0.52) 100%);
+    linear-gradient(180deg, rgba(12, 9, 7, 0.36) 0%, rgba(12, 9, 7, 0.02) 22%, rgba(12, 9, 7, 0.02) 72%, rgba(12, 9, 7, 0.48) 100%);
 }
 
 /* Ornate Tarot Inner Filigree Hairline + Corner Ticks */
@@ -5126,12 +5152,33 @@ body {
   animation: die-box-land-glow 420ms ease-out both;
 }
 
+.die-cube.is-box-die.injury-dispatch-pulse {
+  animation: die-box-dispatch-glow 300ms ease-out both;
+}
+
 @keyframes die-box-land-glow {
   0% {
     filter: brightness(1.38);
   }
   100% {
     filter: brightness(1);
+  }
+}
+
+@keyframes die-box-dispatch-glow {
+  0% {
+    filter: brightness(1);
+    box-shadow: 0 5px 12px rgba(0, 0, 0, 0.58);
+  }
+  40% {
+    filter: brightness(1.45);
+    box-shadow:
+      0 0 0 3px rgba(255, 165, 165, 0.85),
+      0 0 22px rgba(255, 78, 78, 0.95);
+  }
+  100% {
+    filter: brightness(1);
+    box-shadow: 0 5px 12px rgba(0, 0, 0, 0.58);
   }
 }
 
