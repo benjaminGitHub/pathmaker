@@ -1305,7 +1305,7 @@ function spawnHpDamageFloat(x, y, label, isKo = false, popupList = null) {
 }
 
 const DICE_BOX_DIE_SIZE = 48;
-const DICE_BOX_PAD = 6;
+const DICE_BOX_PAD = 10;
 
 function measureDiceBoxDims() {
   const tray = appEl.querySelector('.wooden-felt-tray .dice-tray');
@@ -1480,14 +1480,35 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = []) {
     waypoints.push({ x: fx, y: fy, wall: null });
 
     const cumDist = [0];
+    const cumRx = [0];
+    const cumRy = [0];
     let totalDist = 0;
+    const degPerPx = (360 / (4 * D)) * 1.18;
     for (let k = 1; k < waypoints.length; k++) {
-      totalDist += Math.hypot(waypoints[k].x - waypoints[k - 1].x, waypoints[k].y - waypoints[k - 1].y);
+      const dx = waypoints[k].x - waypoints[k - 1].x;
+      const dy = waypoints[k].y - waypoints[k - 1].y;
+      totalDist += Math.hypot(dx, dy);
       cumDist.push(totalDist);
+      // True rolling-without-slipping direction in CSS 3D coords:
+      // moving left (dx < 0) pitches top face left (-rotateY); moving down (dy > 0) pitches top face down (-rotateX)
+      cumRy.push(cumRy[k - 1] + dx * degPerPx);
+      cumRx.push(cumRx[k - 1] - dy * degPerPx);
     }
 
+    const rawEndRx = cumRx[cumRx.length - 1];
+    const rawEndRy = cumRy[cumRy.length - 1];
+    const randSignX = Math.random() < 0.5 ? -1 : 1;
+    let targetEndRx = Math.round(rawEndRx / 360) * 360;
+    if (Math.abs(targetEndRx) < 360) targetEndRx = randSignX * 360;
+    let targetEndRy = Math.round(rawEndRy / 360) * 360;
+    if (Math.abs(targetEndRy) < 720) targetEndRy = -720;
+
+    const corrRx = targetEndRx - rawEndRx;
+    const corrRy = targetEndRy - rawEndRy;
+
     const spinSign = Math.random() < 0.5 ? -1 : 1;
-    const totalSpinDeg = spinSign * (320 + bounces * 150 + Math.random() * 220);
+    const totalYawDeg = spinSign * (95 + bounces * 42 + Math.random() * 90);
+    const wobbleSign = Math.random() < 0.5 ? -1 : 1;
 
     return {
       fx,
@@ -1496,14 +1517,94 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = []) {
       bounces,
       waypoints,
       cumDist,
+      cumRx,
+      cumRy,
+      corrRx,
+      corrRy,
       totalDist: Math.max(1, totalDist),
-      totalSpinDeg,
+      totalYawDeg,
+      wobbleSign,
       bouncedIdx: 0,
       lastBounceMs: -999,
       refW: w,
       refH: h,
     };
   });
+}
+
+function getDieCubeFaces(color, topFace) {
+  const def = DICE_DEFS[color] || DICE_DEFS.black;
+  const pool = [...(def.faces || ['blank', 'blank', 'blank', 'hit', 'hit', 'block'])];
+  const idx = pool.indexOf(topFace);
+  if (idx >= 0) pool.splice(idx, 1);
+  else pool.pop();
+  return {
+    top: topFace,
+    bottom: pool[0] || 'blank',
+    right: pool[1] || 'blank',
+    left: pool[2] || 'blank',
+    front: pool[3] || 'blank',
+    back: pool[4] || 'blank',
+  };
+}
+
+function sampleDiceHopHeight(localT, bounces) {
+  if (localT <= 0.24) {
+    const p = localT / 0.24;
+    return 44 * (1 - p * p);
+  }
+  if (localT <= 0.50) {
+    const p = (localT - 0.24) / 0.26;
+    return 4 * p * (1 - p) * (20 + bounces * 2.5);
+  }
+  if (localT <= 0.72) {
+    const p = (localT - 0.50) / 0.22;
+    return 4 * p * (1 - p) * (9.5 + bounces * 1.1);
+  }
+  if (localT <= 0.87) {
+    const p = (localT - 0.72) / 0.15;
+    return 4 * p * (1 - p) * 3.6;
+  }
+  return 0;
+}
+
+function formatDieRotorTransform(yaw, rx, ry, hopZ = 0) {
+  const zExpr = hopZ > 0.05 ? `calc(var(--die-half, 24px) + ${hopZ.toFixed(1)}px)` : `var(--die-half, 24px)`;
+  return `translate3d(0,0,${zExpr}) rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg) rotateZ(${yaw.toFixed(1)}deg)`;
+}
+
+function formatDieShadowTransform(yaw, hopZ = 0) {
+  const sx = 2.5 + hopZ * 0.34;
+  const sy = 4 + hopZ * 0.44;
+  const sc = 1 + hopZ * 0.008;
+  return `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) rotateZ(${yaw.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+}
+
+function formatDieShadowOpacity(hopZ = 0) {
+  return clampNum(0.58 - hopZ * 0.0072, 0.2, 0.58).toFixed(2);
+}
+
+function render3dDieFacesHtml(color, topFace, { rerolled = false, bonusFromBlueMage = false } = {}) {
+  const faces = getDieCubeFaces(color, topFace);
+  const renderSideFace = (cls, f) => `
+    <div class="die-3d-face ${cls}">
+      <span class="die-side-icon">${diceFaceIcon(f)}</span>
+      <span class="die-side-text">${diceFaceLabel(f)}</span>
+    </div>
+  `;
+  return `
+    <div class="die-3d-face face-top">
+      ${rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
+      ${bonusFromBlueMage ? `<span class="die-bonus-badge" title="Additional Blue die from Blue Mage">✦</span>` : ''}
+      <span class="die-face-icon">${diceFaceIcon(faces.top)}</span>
+      <span class="die-face-text">${diceFaceLabel(faces.top)}</span>
+    </div>
+    ${renderSideFace('face-bottom', faces.bottom)}
+    ${renderSideFace('face-right', faces.right)}
+    ${renderSideFace('face-left', faces.left)}
+    ${renderSideFace('face-front', faces.front)}
+    ${renderSideFace('face-back', faces.back)}
+  `;
 }
 
 function scaleBoxCoord(x, y, refW, refH, liveW, liveH) {
@@ -1530,11 +1631,31 @@ function sampleDiceBoxPose(meta, elapsed, liveW, liveH) {
   const localT = (elapsed - meta.delayMs) / meta.durationMs;
   if (localT <= 0) {
     const startPt = scaleBoxCoord(b.waypoints[0].x, b.waypoints[0].y, b.refW, b.refH, liveW, liveH);
-    return { x: startPt.x, y: startPt.y, rot: b.finalRot - b.totalSpinDeg, scale: 1.06, opacity: 0, u: 0, segIdx: 0 };
+    return {
+      x: startPt.x,
+      y: startPt.y,
+      yaw: b.finalRot - b.totalYawDeg,
+      rx: 0,
+      ry: 0,
+      hopZ: 44,
+      opacity: 0,
+      u: 0,
+      segIdx: 0,
+    };
   }
   if (localT >= 1 || meta.landed) {
     const endPt = scaleBoxCoord(b.fx, b.fy, b.refW, b.refH, liveW, liveH);
-    return { x: endPt.x, y: endPt.y, rot: b.finalRot, scale: 1, opacity: 1, u: 1, segIdx: b.waypoints.length - 1 };
+    return {
+      x: endPt.x,
+      y: endPt.y,
+      yaw: b.finalRot,
+      rx: 0,
+      ry: 0,
+      hopZ: 0,
+      opacity: 1,
+      u: 1,
+      segIdx: b.waypoints.length - 1,
+    };
   }
 
   // Smooth decelerating physics ease: brisk entry from right, loses momentum across felt & wall impacts
@@ -1553,16 +1674,25 @@ function sampleDiceBoxPose(meta, elapsed, liveW, liveH) {
   const rawY = p0.y + (p1.y - p0.y) * segFrac;
   const scaled = scaleBoxCoord(rawX, rawY, b.refW, b.refH, liveW, liveH);
 
-  // Spin slows smoothly and settles cleanly at finalRot; slight bounce squash/hop
-  const remSpin = (1 - u) * b.totalSpinDeg;
-  const rot = b.finalRot - remSpin;
-  const bounceAge = elapsed - b.lastBounceMs;
-  const wallBump = bounceAge >= 0 && bounceAge < 110 ? Math.sin((bounceAge / 110) * Math.PI) * 0.14 : 0;
-  const hop = Math.abs(Math.sin(localT * Math.PI * (2 + b.bounces))) * 0.11 * (1 - u);
-  const scale = 1 + hop + wallBump;
-  const opacity = clampNum(localT * 6.5, 0.25, 1);
+  // Path-coupled 3D tumbling around world X & Y axes + smooth final-settle rock onto the felt
+  const segRx = b.cumRx[segIdx - 1] + (b.cumRx[segIdx] - b.cumRx[segIdx - 1]) * segFrac;
+  const segRy = b.cumRy[segIdx - 1] + (b.cumRy[segIdx] - b.cumRy[segIdx - 1]) * segFrac;
+  let rx = segRx + u * b.corrRx;
+  let ry = segRy + u * b.corrRy;
+  if (localT > 0.86) {
+    const wt = (localT - 0.86) / 0.14;
+    const wobble = Math.sin(wt * Math.PI * 2) * (1 - wt) * 6.5 * b.wobbleSign;
+    rx += wobble;
+    ry -= wobble * 0.7;
+  }
 
-  return { x: scaled.x, y: scaled.y, rot, scale, opacity, u, segIdx: segIdx - 1 };
+  const yaw = b.finalRot - (1 - u) * b.totalYawDeg;
+  const bounceAge = elapsed - b.lastBounceMs;
+  const wallKickZ = bounceAge >= 0 && bounceAge < 115 ? Math.sin((bounceAge / 115) * Math.PI) * 9 : 0;
+  const hopZ = sampleDiceHopHeight(localT, b.bounces) + wallKickZ;
+  const opacity = clampNum(localT * 7.5, 0.28, 1);
+
+  return { x: scaled.x, y: scaled.y, yaw, rx, ry, hopZ, opacity, u, segIdx: segIdx - 1 };
 }
 
 function startDiceAnimation(key, rollId, dice) {
@@ -1583,8 +1713,8 @@ function startDiceAnimation(key, rollId, dice) {
     };
   }
 
-  const baseDur = reduced ? 110 : isDiceBox ? (isFast ? 330 : 630) : isFast ? 280 : 540;
-  const stagger = reduced ? 0 : isDiceBox ? (isFast ? 28 : 56) : isFast ? 28 : 58;
+  const baseDur = reduced ? 110 : isDiceBox ? (isFast ? 380 : 740) : isFast ? 320 : 620;
+  const stagger = reduced ? 0 : isDiceBox ? (isFast ? 30 : 60) : isFast ? 28 : 58;
 
   let maxEndMs = now;
   const meta = dice.map((d, idx) => {
@@ -1595,7 +1725,7 @@ function startDiceAnimation(key, rollId, dice) {
     const xStart = dir * (14 + ((idx * 11 + rollId * 7) % 18));
     const delayMs = Math.min(idx * stagger, isFast ? 140 : 280);
     const box = boxTrajs ? boxTrajs[idx] : null;
-    const bounceExtra = !reduced && box ? box.bounces * (isFast ? 58 : 102) : 0;
+    const bounceExtra = !reduced && box ? box.bounces * (isFast ? 62 : 108) : 0;
     const durationMs = baseDur + bounceExtra + (reduced ? 0 : ((idx * 37 + rollId * 13) % 70));
     const endMs = now + delayMs + durationMs;
     if (endMs > maxEndMs) maxEndMs = endMs;
@@ -1921,13 +2051,14 @@ function getDieRenderState(trayKey, idx, die, rollId = null) {
     if (anim && meta && !meta.landed && meta.box) {
       const elapsed = performance.now() - anim.startMs;
       const pose = sampleDiceBoxPose(meta, elapsed, liveDims.w, liveDims.h);
-      const step = Math.max(0, Math.floor((pose?.u || 0) * 9));
-      const face = meta.distinctFaces[(step + idx) % meta.distinctFaces.length];
+      const zIdx = 2 + Math.round(pose.hopZ);
       return {
         rolling: true,
-        face,
-        extraClass: 'is-box-die is-box-rolling',
-        extraStyle: `transform:translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0) rotate(${pose.rot.toFixed(1)}deg) scale(${pose.scale.toFixed(3)});opacity:${pose.opacity.toFixed(2)}`,
+        face: effectiveFace,
+        extraClass: 'is-box-die is-3d-die is-box-rolling',
+        extraStyle: `transform:translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0);opacity:${pose.opacity.toFixed(2)};z-index:${zIdx}`,
+        rotorStyle: `transform:${formatDieRotorTransform(pose.yaw, pose.rx, pose.ry, pose.hopZ)}`,
+        shadowStyle: `transform:${formatDieShadowTransform(pose.yaw, pose.hopZ)};opacity:${formatDieShadowOpacity(pose.hopZ)}`,
       };
     }
 
@@ -1941,37 +2072,43 @@ function getDieRenderState(trayKey, idx, die, rollId = null) {
       return {
         rolling: false,
         face: effectiveFace,
-        extraClass: `is-box-die${isModFlip ? ' die-mod-flip' : ''}`,
-        extraStyle: `transform:translate3d(${sc.x.toFixed(1)}px,${sc.y.toFixed(1)}px,0) rotate(${pos.finalRot.toFixed(1)}deg)`,
+        extraClass: `is-box-die is-3d-die${isModFlip ? ' die-mod-flip' : ''}`,
+        extraStyle: `transform:translate3d(${sc.x.toFixed(1)}px,${sc.y.toFixed(1)}px,0);z-index:2`,
+        rotorStyle: `transform:${formatDieRotorTransform(pos.finalRot, 0, 0, 0)}`,
+        shadowStyle: `transform:${formatDieShadowTransform(pos.finalRot, 0)};opacity:${formatDieShadowOpacity(0)}`,
       };
     }
     return {
       rolling: false,
       face: effectiveFace,
-      extraClass: isModFlip ? 'die-mod-flip' : '',
+      extraClass: `is-3d-die${isModFlip ? ' die-mod-flip' : ''}`,
       extraStyle: '',
+      rotorStyle: `transform:${formatDieRotorTransform(0, 0, 0, 0)}`,
+      shadowStyle: `transform:${formatDieShadowTransform(0, 0)};opacity:${formatDieShadowOpacity(0)}`,
     };
   }
 
   if (anim && meta && !meta.landed) {
     const elapsed = performance.now() - anim.startMs;
     const remDelay = Math.round(meta.delayMs - elapsed);
-    const step = Math.max(0, Math.floor(Math.max(0, elapsed - meta.delayMs) / 55));
-    const face = meta.distinctFaces[(step + idx) % meta.distinctFaces.length];
     return {
       rolling: true,
-      face,
-      extraClass: 'is-rolling',
+      face: effectiveFace,
+      extraClass: 'is-3d-die is-rolling',
       extraStyle: `--die-dur:${meta.durationMs}ms;--die-delay:${remDelay}ms;--die-x:${meta.xStart}px;--die-rot-start:${meta.rotStart}deg;--die-rot-mid:${meta.rotMid}deg;--die-rot-hop:${meta.rotHop}deg`,
+      rotorStyle: '',
+      shadowStyle: '',
     };
   }
 
   const isModFlip = Boolean(die.modSeq && (ui.diceAnim.recentModSeqs.get(die.modSeq) || 0) > performance.now());
   return {
     rolling: false,
-    face: die.face,
-    extraClass: isModFlip ? 'die-mod-flip' : '',
+    face: effectiveFace,
+    extraClass: `is-3d-die${isModFlip ? ' die-mod-flip' : ''}`,
     extraStyle: '',
+    rotorStyle: `transform:${formatDieRotorTransform(0, 0, 0, 0)}`,
+    shadowStyle: `transform:${formatDieShadowTransform(0, 0)};opacity:${formatDieShadowOpacity(0)}`,
   };
 }
 
@@ -2010,6 +2147,8 @@ function ensureDiceAnimLoop() {
         if (meta.landed) continue;
 
         const dieEl = tray?.querySelector(`[data-die-idx="${idx}"]`);
+        const rotorEl = dieEl?.querySelector('.die-3d-rotor');
+        const shadowEl = dieEl?.querySelector('.die-3d-shadow');
         if (elapsed >= meta.delayMs + meta.durationMs) {
           meta.landed = true;
           sfx.dieLand(die.face);
@@ -2020,11 +2159,22 @@ function ensureDiceAnimLoop() {
             if (textEl) textEl.textContent = diceFaceLabel(die.face);
             if (anim.isDiceBox && meta.box) {
               const endPt = scaleBoxCoord(meta.box.fx, meta.box.fy, meta.box.refW, meta.box.refH, liveW, liveH);
-              dieEl.style.transform = `translate3d(${endPt.x.toFixed(1)}px,${endPt.y.toFixed(1)}px,0) rotate(${meta.box.finalRot.toFixed(1)}deg)`;
+              dieEl.style.transform = `translate3d(${endPt.x.toFixed(1)}px,${endPt.y.toFixed(1)}px,0)`;
               dieEl.style.opacity = '1';
+              dieEl.style.zIndex = '2';
+              if (rotorEl) rotorEl.style.transform = formatDieRotorTransform(meta.box.finalRot, 0, 0, 0);
+              if (shadowEl) {
+                shadowEl.style.transform = formatDieShadowTransform(meta.box.finalRot, 0);
+                shadowEl.style.opacity = formatDieShadowOpacity(0);
+              }
               dieEl.classList.remove('is-box-rolling');
               dieEl.classList.add('just-landed', `land-${die.face}`);
             } else {
+              if (rotorEl) rotorEl.style.transform = formatDieRotorTransform(0, 0, 0, 0);
+              if (shadowEl) {
+                shadowEl.style.transform = formatDieShadowTransform(0, 0);
+                shadowEl.style.opacity = formatDieShadowOpacity(0);
+              }
               dieEl.classList.remove('is-rolling');
               dieEl.classList.add('just-landed', `land-${die.face}`);
             }
@@ -2047,28 +2197,15 @@ function ensureDiceAnimLoop() {
                   pulseElementClass(outerTray, `wall-bump-${wallName}`, 160);
                 }
               }
-              dieEl.style.transform = `translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0) rotate(${pose.rot.toFixed(1)}deg) scale(${pose.scale.toFixed(3)})`;
+              dieEl.style.transform = `translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0)`;
               dieEl.style.opacity = pose.opacity.toFixed(2);
-              const step = Math.floor(pose.u * (8 + meta.box.bounces * 2));
-              if (elapsed >= meta.delayMs && step !== meta.lastStep) {
-                meta.lastStep = step;
-                const face = meta.distinctFaces[(step + idx) % meta.distinctFaces.length];
-                const iconEl = dieEl.querySelector('.die-face-icon');
-                const textEl = dieEl.querySelector('.die-face-text');
-                if (iconEl) iconEl.textContent = diceFaceIcon(face);
-                if (textEl) textEl.textContent = diceFaceLabel(face);
+              dieEl.style.zIndex = String(2 + Math.round(pose.hopZ));
+              if (rotorEl) {
+                rotorEl.style.transform = formatDieRotorTransform(pose.yaw, pose.rx, pose.ry, pose.hopZ);
               }
-            }
-          } else if (elapsed >= meta.delayMs) {
-            const step = Math.floor((elapsed - meta.delayMs) / 55);
-            if (step !== meta.lastStep) {
-              meta.lastStep = step;
-              if (dieEl) {
-                const face = meta.distinctFaces[(step + idx) % meta.distinctFaces.length];
-                const iconEl = dieEl.querySelector('.die-face-icon');
-                const textEl = dieEl.querySelector('.die-face-text');
-                if (iconEl) iconEl.textContent = diceFaceIcon(face);
-                if (textEl) textEl.textContent = diceFaceLabel(face);
+              if (shadowEl) {
+                shadowEl.style.transform = formatDieShadowTransform(pose.yaw, pose.hopZ);
+                shadowEl.style.opacity = formatDieShadowOpacity(pose.hopZ);
               }
             }
           }
@@ -4696,10 +4833,11 @@ function renderBattleArena() {
                                   const rs = getDieRenderState('danger', idx, d, b.dangerRollId);
                                   return `
                                     <div class="die-cube ${rs.extraClass}" data-die-idx="${idx}"
-                                         style="background:${DICE_DEFS.red.color};color:${DICE_DEFS.red.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}">
-                                      ${d.rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
-                                      <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
-                                      <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
+                                         style="--die-bg:${DICE_DEFS.red.color};--die-fg:${DICE_DEFS.red.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}">
+                                      <div class="die-3d-shadow"${rs.shadowStyle ? ` style="${rs.shadowStyle}"` : ''}></div>
+                                      <div class="die-3d-rotor"${rs.rotorStyle ? ` style="${rs.rotorStyle}"` : ''}>
+                                        ${render3dDieFacesHtml('red', rs.face, { rerolled: Boolean(d.rerolled) })}
+                                      </div>
                                     </div>
                                   `;
                                 })
@@ -4718,12 +4856,15 @@ function renderBattleArena() {
                             return `
                               <div class="die-cube ${canMod ? 'clickable' : ''} ${d.modified ? 'modified' : ''} ${rs.extraClass}"
                                    data-die-idx="${idx}"
-                                   style="background:${def.color};color:${def.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}"
+                                   style="--die-bg:${def.color};--die-fg:${def.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}"
                                    ${canMod ? `data-action="select-loaded-die" data-index="${idx}" title="Click to modify with Loaded Die"` : ''}>
-                                ${d.rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
-                                ${d.bonusFromBlueMage ? `<span class="die-bonus-badge" title="Additional Blue die from Blue Mage">✦</span>` : ''}
-                                <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
-                                <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
+                                <div class="die-3d-shadow"${rs.shadowStyle ? ` style="${rs.shadowStyle}"` : ''}></div>
+                                <div class="die-3d-rotor"${rs.rotorStyle ? ` style="${rs.rotorStyle}"` : ''}>
+                                  ${render3dDieFacesHtml(d.color, rs.face, {
+                                    rerolled: Boolean(d.rerolled),
+                                    bonusFromBlueMage: Boolean(d.bonusFromBlueMage),
+                                  })}
+                                </div>
                               </div>
                             `;
                           })
@@ -4801,9 +4942,11 @@ function renderDiceEventToast() {
             const rs = getDieRenderState('event', idx, d);
             return `
               <div class="die-cube ${rs.extraClass}" data-die-idx="${idx}"
-                   style="background:${def.color};color:${def.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}">
-                <span class="die-face-icon">${diceFaceIcon(rs.face)}</span>
-                <span class="die-face-text">${diceFaceLabel(rs.face)}</span>
+                   style="--die-bg:${def.color};--die-fg:${def.textColor}${rs.extraStyle ? `;${rs.extraStyle}` : ''}">
+                <div class="die-3d-shadow"${rs.shadowStyle ? ` style="${rs.shadowStyle}"` : ''}></div>
+                <div class="die-3d-rotor"${rs.rotorStyle ? ` style="${rs.rotorStyle}"` : ''}>
+                  ${render3dDieFacesHtml(d.color, rs.face)}
+                </div>
               </div>
             `;
           })

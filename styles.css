@@ -2732,6 +2732,8 @@ body.is-dragging-path-card * {
   }
 
   .die-cube {
+    --die-size: 42px;
+    --die-half: 21px;
     width: 42px;
     height: 42px;
     font-size: 10px;
@@ -6860,6 +6862,318 @@ button.prompt-card-action-tag:active {
     gap: 10px;
   }
 }
+
+/* ============================================================
+   3D TUMBLING DICE CUBES (PRESERVE-3D 6-FACED DICE BOX)
+   ============================================================ */
+
+.wooden-felt-tray .dice-tray.is-dice-box {
+  perspective: 720px;
+  perspective-origin: 50% 44%;
+  overflow: visible;
+}
+
+.dice-event-toast .dice-tray {
+  perspective: 520px;
+  perspective-origin: 50% 45%;
+  overflow: visible;
+}
+
+.die-cube.is-3d-die {
+  --die-size: 48px;
+  --die-half: 24px;
+  width: var(--die-size);
+  height: var(--die-size);
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  transform-style: preserve-3d;
+  display: block;
+}
+
+.die-cube.is-3d-die.is-box-rolling::after,
+.die-cube.is-3d-die.is-rolling::after {
+  display: none;
+  content: none;
+}
+
+.die-3d-shadow {
+  position: absolute;
+  inset: 3px;
+  border-radius: 10px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0.82) 0%,
+    rgba(0, 0, 0, 0.45) 56%,
+    rgba(0, 0, 0, 0) 86%
+  );
+  filter: blur(2.4px);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.die-3d-rotor {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.die-3d-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 11px;
+  background-color: var(--die-bg, #2b292c);
+  color: var(--die-fg, #f3ede2);
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  backface-visibility: hidden;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+.die-3d-face.face-top {
+  transform: rotateX(0deg) translateZ(var(--die-half));
+  background-image: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.04) 45%,
+    rgba(0, 0, 0, 0.22) 100%
+  );
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.3),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.32);
+}
+
+.die-3d-face.face-bottom {
+  transform: rotateX(180deg) translateZ(var(--die-half));
+  background-image: linear-gradient(140deg, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.46) 100%);
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.45);
+}
+
+.die-3d-face.face-front {
+  transform: rotateX(-90deg) translateZ(var(--die-half));
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(0, 0, 0, 0.36) 100%);
+  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.16), inset 0 -2px 5px rgba(0, 0, 0, 0.4);
+}
+
+.die-3d-face.face-back {
+  transform: rotateX(90deg) translateZ(var(--die-half));
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(0, 0, 0, 0.26) 100%);
+  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.2), inset 0 -2px 4px rgba(0, 0, 0, 0.32);
+}
+
+.die-3d-face.face-right {
+  transform: rotateY(90deg) translateZ(var(--die-half));
+  background-image: linear-gradient(135deg, rgba(0, 0, 0, 0.12) 0%, rgba(0, 0, 0, 0.38) 100%);
+  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.14), inset 0 -2px 5px rgba(0, 0, 0, 0.42);
+}
+
+.die-3d-face.face-left {
+  transform: rotateY(-90deg) translateZ(var(--die-half));
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(0, 0, 0, 0.24) 100%);
+  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.22), inset 0 -2px 4px rgba(0, 0, 0, 0.32);
+}
+
+.die-side-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.die-side-text {
+  font-size: 9px;
+  text-transform: uppercase;
+  margin-top: 2px;
+  letter-spacing: 0.03em;
+}
+
+.die-cube.is-3d-die.is-box-rolling .die-3d-face {
+  border-color: rgba(255, 255, 255, 0.56);
+}
+
+/* Landing glows & interaction highlights on the top face */
+.die-cube.is-3d-die.just-landed {
+  animation: none;
+}
+
+.die-cube.is-3d-die.just-landed .face-top {
+  animation: die-box-land-glow 360ms ease-out both;
+}
+
+.die-cube.is-3d-die.just-landed.land-hit .face-top {
+  border-color: #ffe08a;
+  box-shadow: 0 0 16px rgba(244, 206, 108, 0.82), inset 0 0 8px rgba(255, 236, 170, 0.42);
+}
+
+.die-cube.is-3d-die.just-landed.land-block .face-top {
+  border-color: #7ee8b2;
+  box-shadow: 0 0 16px rgba(72, 199, 134, 0.78), inset 0 0 8px rgba(160, 250, 204, 0.38);
+}
+
+.die-cube.is-3d-die.just-landed.land-injury .face-top {
+  border-color: #ff9c9c;
+  box-shadow: 0 0 18px rgba(235, 72, 72, 0.88), inset 0 0 8px rgba(255, 180, 180, 0.42);
+}
+
+.die-cube.is-3d-die.clickable:hover {
+  transform: none;
+}
+
+.die-cube.is-3d-die.clickable:hover .face-top {
+  border-color: #ffe291;
+  box-shadow:
+    0 0 0 2px rgba(255, 226, 145, 0.65),
+    0 0 14px rgba(255, 226, 145, 0.52),
+    inset 0 2px 4px rgba(255, 255, 255, 0.35);
+}
+
+.die-cube.is-3d-die.modified .face-top {
+  border-color: var(--brass-bright);
+  box-shadow: 0 0 0 2px var(--brass-bright), inset 0 0 8px rgba(255, 234, 168, 0.35);
+}
+
+.die-cube.is-3d-die.die-mod-flip {
+  animation: none;
+}
+
+.die-cube.is-3d-die.die-mod-flip .die-3d-rotor {
+  animation: die-3d-loaded-spin 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes die-3d-loaded-spin {
+  0% {
+    transform: translate3d(0, 0, var(--die-half)) rotateY(0deg);
+  }
+  50% {
+    transform: translate3d(0, 0, calc(var(--die-half) + 26px)) rotateY(180deg);
+  }
+  100% {
+    transform: translate3d(0, 0, var(--die-half)) rotateY(360deg);
+  }
+}
+
+.die-cube.is-3d-die.injury-dispatch-pulse {
+  animation: none;
+}
+
+.die-cube.is-3d-die.injury-dispatch-pulse .face-top {
+  animation: die-box-dispatch-glow 300ms ease-out both;
+}
+
+.die-cube.is-3d-die.die-dragon-blank-flare .face-top {
+  border-color: #ffbd66;
+  box-shadow: 0 0 18px rgba(255, 118, 28, 0.92), inset 0 0 10px rgba(255, 214, 128, 0.55);
+}
+
+.die-cube.is-3d-die.die-demon-blank-flare .face-top {
+  border-color: #d8a6ff;
+  box-shadow: 0 0 18px rgba(178, 76, 255, 0.9), inset 0 0 10px rgba(236, 198, 255, 0.45);
+}
+
+.die-cube.is-3d-die.die-despot-blank-flare .face-top {
+  border-color: #ffe28a;
+  box-shadow: 0 0 18px rgba(235, 184, 52, 0.9), inset 0 0 10px rgba(255, 240, 178, 0.48);
+}
+
+.die-cube.is-3d-die.die-vizir-blank-flare .face-top {
+  border-color: #7bf2d2;
+  box-shadow: 0 0 18px rgba(42, 206, 168, 0.88), inset 0 0 10px rgba(188, 255, 236, 0.45);
+}
+
+.die-cube.is-3d-die.die-purity-reroll {
+  animation: none;
+}
+
+.die-cube.is-3d-die.die-purity-reroll .die-3d-rotor {
+  animation: die-3d-purity-flip 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.die-cube.is-3d-die.die-purity-reroll .face-top {
+  border-color: #fff3b8;
+  box-shadow: 0 0 20px rgba(255, 224, 112, 0.95);
+}
+
+@keyframes die-3d-purity-flip {
+  0% {
+    transform: translate3d(0, 0, var(--die-half)) rotateX(0deg) rotateY(0deg);
+  }
+  50% {
+    transform: translate3d(0, 0, calc(var(--die-half) + 34px)) rotateX(180deg) rotateY(180deg);
+  }
+  100% {
+    transform: translate3d(0, 0, var(--die-half)) rotateX(360deg) rotateY(360deg);
+  }
+}
+
+/* 3D Event Toast Roll (Spooky Graveyard, Dark Forest, Abandoned Cart, Shady Dealer) */
+.die-cube.is-3d-die.is-rolling {
+  animation: none;
+}
+
+.die-cube.is-3d-die.is-rolling .die-3d-rotor {
+  animation: die-3d-toast-tumble var(--die-dur, 620ms) cubic-bezier(0.22, 0.82, 0.34, 1) var(--die-delay, 0ms) both;
+}
+
+.die-cube.is-3d-die.is-rolling .die-3d-shadow {
+  animation: die-3d-toast-shadow var(--die-dur, 620ms) cubic-bezier(0.22, 0.82, 0.34, 1) var(--die-delay, 0ms) both;
+}
+
+@keyframes die-3d-toast-tumble {
+  0% {
+    opacity: 0.25;
+    transform: translate3d(var(--die-x, 22px), -18px, calc(var(--die-half) + 42px)) rotateX(-540deg) rotateY(-720deg) rotateZ(-65deg);
+  }
+  38% {
+    opacity: 1;
+    transform: translate3d(6px, 2px, var(--die-half)) rotateX(-240deg) rotateY(-320deg) rotateZ(18deg);
+  }
+  62% {
+    transform: translate3d(2px, -4px, calc(var(--die-half) + 18px)) rotateX(-95deg) rotateY(-110deg) rotateZ(-8deg);
+  }
+  84% {
+    transform: translate3d(0, 1px, var(--die-half)) rotateX(-8deg) rotateY(6deg) rotateZ(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, var(--die-half)) rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  }
+}
+
+@keyframes die-3d-toast-shadow {
+  0% {
+    opacity: 0.18;
+    transform: translate3d(18px, 22px, 0) scale(1.3);
+  }
+  38% {
+    opacity: 0.56;
+    transform: translate3d(3px, 4px, 0) scale(1);
+  }
+  62% {
+    opacity: 0.34;
+    transform: translate3d(9px, 12px, 0) scale(1.16);
+  }
+  100% {
+    opacity: 0.58;
+    transform: translate3d(2.5px, 4px, 0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .die-cube.is-3d-die.is-rolling .die-3d-rotor,
+  .die-cube.is-3d-die.is-rolling .die-3d-shadow,
+  .die-cube.is-3d-die.die-mod-flip .die-3d-rotor,
+  .die-cube.is-3d-die.die-purity-reroll .die-3d-rotor {
+    animation: none !important;
+  }
+}
+
 
 
 
