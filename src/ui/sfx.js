@@ -258,6 +258,51 @@ class SoundEngine {
     this._playNoise(ctx, { duration: 0.055, filterType: 'bandpass', freq: 820, freqEnd: 360, q: 1.8, gain: 0.2 });
   }
 
+  classSpecialLaunch(classId = 'assassin') {
+    const ctx = this._ready('classSpecialLaunch', 80);
+    if (!ctx) return;
+    if (classId === 'assassin') {
+      // Razor-sharp blade unsheathe + shadow whoosh
+      this._playNoise(ctx, { duration: 0.16, filterType: 'highpass', freq: 2400, freqEnd: 5200, q: 2.4, gain: 0.22 });
+      this._playTone(ctx, { duration: 0.19, type: 'sawtooth', freq: 620, freqEnd: 1580, gain: 0.13, attack: 0.01, lpFreq: 4200 });
+      this._playTone(ctx, { when: 0.05, duration: 0.22, type: 'sine', freq: 1860, freqEnd: 2480, gain: 0.1, attack: 0.01 });
+    } else if (classId === 'black_mage' || classId === 'soulflayer' || classId === 'blue_mage') {
+      // Arcane harmonic charge swell
+      this._playTone(ctx, { duration: 0.24, type: 'triangle', freq: 260, freqEnd: 780, gain: 0.18, attack: 0.02, lpFreq: 3400 });
+      this._playTone(ctx, { when: 0.04, duration: 0.22, type: 'sine', freq: 520, freqEnd: 1320, gain: 0.14, attack: 0.02 });
+      this._playNoise(ctx, { duration: 0.18, filterType: 'bandpass', freq: 900, freqEnd: 3200, q: 3.0, gain: 0.16 });
+    } else {
+      // Oathbreaker / Veteran steel windup
+      this._playTone(ctx, { duration: 0.18, type: 'sawtooth', freq: 195, freqEnd: 440, gain: 0.17, attack: 0.012, lpFreq: 1800 });
+      this._playNoise(ctx, { duration: 0.14, filterType: 'bandpass', freq: 1200, freqEnd: 2400, q: 2.0, gain: 0.18 });
+    }
+  }
+
+  classSpecialImpact(classId = 'assassin') {
+    const ctx = this._ready('classSpecialImpact', 80);
+    if (!ctx) return;
+    if (classId === 'assassin') {
+      // Lethal twin shadow-blade slash + sub-bass punch
+      this._playTone(ctx, { duration: 0.22, type: 'triangle', freq: 150, freqEnd: 46, gain: 0.34, attack: 0.003, lpFreq: 520 });
+      this._playNoise(ctx, { duration: 0.09, filterType: 'highpass', freq: 3100, freqEnd: 1200, q: 1.8, gain: 0.28 });
+      this._playNoise(ctx, { when: 0.065, duration: 0.11, filterType: 'highpass', freq: 3600, freqEnd: 900, q: 2.0, gain: 0.25 });
+      this._playTone(ctx, { when: 0.02, duration: 0.24, type: 'sine', freq: 1320, freqEnd: 880, gain: 0.12, attack: 0.004 });
+    } else if (classId === 'black_mage' || classId === 'soulflayer' || classId === 'blue_mage') {
+      // Booming arcane detonation + crystalline shimmer chord
+      this._playTone(ctx, { duration: 0.32, type: 'sawtooth', freq: 130, freqEnd: 38, gain: 0.3, attack: 0.004, lpFreq: 480 });
+      this._playNoise(ctx, { duration: 0.18, filterType: 'bandpass', freq: 1400, freqEnd: 320, q: 1.4, gain: 0.26 });
+      const chord = classId === 'black_mage' ? [440, 622.25, 880] : [523.25, 783.99, 1046.5];
+      chord.forEach((f, i) => {
+        this._playTone(ctx, { when: 0.02 + i * 0.035, duration: 0.28, type: 'triangle', freq: f, freqEnd: f * 0.94, gain: 0.13, attack: 0.006 });
+      });
+    } else {
+      // Heavy steel cleave + resonant brass impact
+      this._playTone(ctx, { duration: 0.24, type: 'triangle', freq: 170, freqEnd: 52, gain: 0.32, attack: 0.003, lpFreq: 720 });
+      this._playTone(ctx, { when: 0.015, duration: 0.22, type: 'sawtooth', freq: 349.23, freqEnd: 261.63, gain: 0.16, attack: 0.005, lpFreq: 2100 });
+      this._playNoise(ctx, { duration: 0.1, filterType: 'bandpass', freq: 1600, freqEnd: 500, q: 1.8, gain: 0.24 });
+    }
+  }
+
   // ---------- COMBAT, EVENTS & OUTCOMES ----------
 
   battleStart() {

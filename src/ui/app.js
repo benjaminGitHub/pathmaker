@@ -338,6 +338,41 @@ function startInjuryAssignmentAnim(rollId, assignments, startMs) {
   ensureDiceAnimLoop();
 }
 
+function getClassSpecialVfxMeta(classId, className) {
+  switch (classId) {
+    case 'assassin':
+      return { theme: 'shadow', icon: '🗡', title: 'Assassin · Shadow Strike!' };
+    case 'black_mage':
+      return { theme: 'shadow', icon: '✦', title: 'Black Mage · Void Blast!' };
+    case 'soulflayer':
+      return { theme: 'arcane', icon: '⚡', title: 'Soulflayer · Soul Rend!' };
+    case 'blue_mage':
+      return { theme: 'arcane', icon: '✦', title: 'Blue Mage · Arcane Surge!' };
+    case 'oathbreaker':
+      return { theme: 'martial', icon: '⚔', title: 'Oathbreaker · Ruin Cleave!' };
+    case 'veteran':
+      return { theme: 'martial', icon: '🛡', title: 'Veteran · Battle Combo!' };
+    default:
+      return { theme: 'arcane', icon: '✦', title: `${className || 'Class'} · Special Strike!` };
+  }
+}
+
+function spawnTransientVfx(className, x, y, text, durationMs, popupList) {
+  const el = document.createElement('div');
+  el.className = className;
+  if (text) el.textContent = text;
+  el.style.left = `${x.toFixed(1)}px`;
+  el.style.top = `${y.toFixed(1)}px`;
+  document.body.appendChild(el);
+  if (popupList) popupList.push(el);
+  const cleanup = () => {
+    if (el.parentNode) el.parentNode.removeChild(el);
+  };
+  el.addEventListener('animationend', cleanup, { once: true });
+  setTimeout(cleanup, durationMs + 160);
+  return el;
+}
+
 function startAttackResolveAnim(resolved) {
   cancelResolveAnim();
   if (!resolved) return;
@@ -348,22 +383,27 @@ function startAttackResolveAnim(resolved) {
   const hitDice = diceList.filter(d => d.face === 'hit');
   const blockDice = diceList.filter(d => d.face === 'block');
   const unblockedCount = Math.max(0, resolved.unblockedInjuries || 0);
-  if (hitDice.length === 0 && blockDice.length === 0 && unblockedCount === 0) return;
+  const special = resolved.classBonusDamage > 0 ? resolved.classSpecial || { classId: 'unknown', className: 'Class', damage: resolved.classBonusDamage, diceIndices: [] } : null;
+  if (hitDice.length === 0 && blockDice.length === 0 && unblockedCount === 0 && !special) return;
 
   const reduced = prefersReducedMotion();
   const isFast = ui.botSpeed === 'fast';
   const staggerMs = reduced ? 35 : isFast ? 65 : 110;
   const flightMs = reduced ? 120 : isFast ? 220 : 390;
+  const specialFlightMs = reduced ? 150 : isFast ? 280 : 480;
   const blockOffsetMs = hitDice.length > 0 ? (reduced ? 20 : isFast ? 35 : 55) : 0;
   const injStaggerMs = reduced ? 40 : isFast ? 85 : 155;
   const injFlightMs = reduced ? 120 : isFast ? 210 : 370;
   const now = performance.now();
 
   const steps = [];
+  let lastHitLandMs = now;
   hitDice.forEach((d, orderIdx) => {
     const src = cached.dice?.[String(d.idx)] || cached.attackTray;
     if (!src) return;
     const launchAtMs = now + orderIdx * staggerMs;
+    const landAtMs = launchAtMs + flightMs;
+    if (landAtMs > lastHitLandMs) lastHitLandMs = landAtMs;
     steps.push({
       kind: 'hit',
       orderIdx,
@@ -377,12 +417,72 @@ function startAttackResolveAnim(resolved) {
       arcHeight: 38 + (orderIdx % 3) * 10,
       flightMs,
       launchAtMs,
-      landAtMs: launchAtMs + flightMs,
+      landAtMs,
       launched: false,
       landed: false,
       tokenEl: null,
     });
   });
+
+  if (special) {
+    const vfxMeta = getClassSpecialVfxMeta(special.classId, special.className);
+    const specialStartMs = hitDice.length > 0 ? lastHitLandMs + (reduced ? 20 : isFast ? 40 : 80) : now + 15;
+    const triggerSources = (special.diceIndices || [])
+      .map(i => cached.dice?.[String(i)])
+      .filter(Boolean);
+    const avgSrc =
+      triggerSources.length > 0
+        ? {
+            cx: triggerSources.reduce((a, r) => a + r.cx, 0) / triggerSources.length,
+            cy: triggerSources.reduce((a, r) => a + r.cy, 0) / triggerSources.length,
+          }
+        : cached.attackTray || cached.enemyCard;
+
+    if (avgSrc) {
+      // Secondary sparks zipping from each triggering combo die into the strike path
+      triggerSources.forEach((src, sIdx) => {
+        steps.push({
+          kind: 'class_special_spark',
+          orderIdx: sIdx,
+          theme: vfxMeta.theme,
+          sx: src.cx,
+          sy: src.cy,
+          tx: 0,
+          ty: 0,
+          arcHeight: 24 + sIdx * 14,
+          flightMs: Math.round(specialFlightMs * 0.85),
+          launchAtMs: specialStartMs,
+          landAtMs: specialStartMs + Math.round(specialFlightMs * 0.85),
+          launched: false,
+          landed: false,
+          tokenEl: null,
+        });
+      });
+
+      steps.push({
+        kind: 'class_special',
+        orderIdx: 0,
+        classId: special.classId,
+        className: special.className,
+        damage: special.damage,
+        doubled: Boolean(special.doubled),
+        theme: vfxMeta.theme,
+        icon: vfxMeta.icon,
+        title: vfxMeta.title,
+        sx: avgSrc.cx,
+        sy: avgSrc.cy,
+        tx: 0,
+        ty: 0,
+        arcHeight: 54,
+        flightMs: specialFlightMs,
+        launchAtMs: specialStartMs,
+        landAtMs: specialStartMs + specialFlightMs,
+        launched: false,
+        landed: false,
+        tokenEl: null,
+      });
+    }
+  }
 
   let lastBlockLandMs = now;
   blockDice.forEach((d, orderIdx) => {
@@ -442,17 +542,24 @@ function startAttackResolveAnim(resolved) {
   const fallbackPlayerHp = ui.state.players[resolved.playerIndex]?.hp ?? 0;
   const playerHpBefore = typeof resolved.playerHpBefore === 'number' ? resolved.playerHpBefore : fallbackPlayerHp;
   const playerHpAfter = typeof resolved.playerHpAfter === 'number' ? resolved.playerHpAfter : fallbackPlayerHp;
+  const hasClassSpecial = Boolean(special);
+  const enemyHpAfterHits = hasClassSpecial
+    ? Math.max(resolved.enemyHpAfter, resolved.enemyHpBefore - (resolved.hitDamage || 0))
+    : resolved.enemyHpAfter;
 
   ui.diceAnim.resolveAnim = {
     resolveId: resolved.resolveId,
     battleEnemyUid: resolved.battleEnemyUid,
     playerIndex: resolved.playerIndex,
     enemyHpBefore: resolved.enemyHpBefore,
+    enemyHpAfterHits,
     enemyHpAfter: resolved.enemyHpAfter,
     enemyMaxHp: resolved.enemyMaxHp,
-    displayedHp: hitDice.length > 0 ? resolved.enemyHpBefore : resolved.enemyHpAfter,
+    displayedHp: hitDice.length > 0 || hasClassSpecial ? resolved.enemyHpBefore : resolved.enemyHpAfter,
     totalHitDice: hitDice.length,
     hitsLanded: 0,
+    hasClassSpecial,
+    classSpecialLanded: false,
     totalBlockDice: blockDice.length,
     blocksLanded: 0,
     pendingBefore: resolved.pendingBefore || 0,
@@ -466,6 +573,7 @@ function startAttackResolveAnim(resolved) {
     displayedPlayerHp: unblockedCount > 0 ? playerHpBefore : playerHpAfter,
     flightMs,
     fallbackHpRect: cached.enemyHpBar || cached.enemyCard || null,
+    fallbackEnemyCardRect: cached.enemyCard || cached.enemyHpBar || null,
     fallbackChipRect: cached.pendingChips?.[String(resolved.playerIndex)] || null,
     popups: [],
     steps,
@@ -479,7 +587,11 @@ function getDisplayedEnemyHp() {
   if (s.phase !== 'battle' || !b) return 0;
   const ra = ui.diceAnim.resolveAnim;
   const curUid = b.enemy?.uid || b.enemy?.id || null;
-  if (ra && ra.totalHitDice > 0 && ra.hitsLanded < ra.totalHitDice && ra.battleEnemyUid === curUid) {
+  if (
+    ra &&
+    ra.battleEnemyUid === curUid &&
+    ((ra.totalHitDice > 0 && ra.hitsLanded < ra.totalHitDice) || (ra.hasClassSpecial && !ra.classSpecialLanded))
+  ) {
     return ra.displayedHp;
   }
   return b.enemyHp;
@@ -597,19 +709,17 @@ const DICE_BOX_PAD = 6;
 
 function measureDiceBoxDims() {
   const tray = appEl.querySelector('.wooden-felt-tray .dice-tray');
-  if (tray && tray.clientWidth >= 180 && tray.clientHeight >= 90) {
+  if (tray && tray.clientWidth >= 180 && tray.clientHeight >= 110) {
     return { w: tray.clientWidth, h: tray.clientHeight };
   }
   const outer = appEl.querySelector('.wooden-felt-tray');
   if (outer && outer.clientWidth >= 200) {
     return {
-      w: Math.max(220, outer.clientWidth - 24),
-      h: Math.max(128, outer.clientHeight - 20),
+      w: Math.max(220, outer.clientWidth - 28),
+      h: Math.max(176, outer.clientHeight - 28),
     };
   }
-  const board = appEl.querySelector('.center-board');
-  const estW = board ? Math.max(280, Math.min(590, board.clientWidth - 290)) : 540;
-  return { w: estW, h: 132 };
+  return { w: 324, h: 196 };
 }
 
 function clampNum(v, lo, hi) {
@@ -1321,6 +1431,37 @@ function ensureDiceAnimLoop() {
                 document.body.appendChild(tok);
                 st.tokenEl = tok;
               }
+            } else if (st.kind === 'class_special_spark' || st.kind === 'class_special') {
+              const targetRect =
+                (sameBattle && rectCenter(appEl.querySelector('.enemy-card-frame'))) ||
+                ra.fallbackEnemyCardRect ||
+                ra.fallbackHpRect;
+              if (targetRect) {
+                st.tx = targetRect.cx;
+                st.ty = targetRect.cy;
+                if (st.kind === 'class_special_spark') {
+                  const tok = document.createElement('div');
+                  tok.className = `resolve-flight-special-spark theme-${st.theme}`;
+                  tok.dataset.flightKind = 'class_special_spark';
+                  tok.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) scale(1)`;
+                  document.body.appendChild(tok);
+                  st.tokenEl = tok;
+                } else {
+                  sfx.classSpecialLaunch(st.classId);
+                  const bannerText = `${st.icon} ${st.title}${st.doubled ? ' ×2!' : ''}`;
+                  const midX = (st.sx + st.tx) * 0.5;
+                  const midY = Math.min(st.sy, st.ty) - 34;
+                  spawnTransientVfx(`class-special-banner theme-${st.theme}`, midX, midY, bannerText, 1250, ra.popups);
+
+                  const tok = document.createElement('div');
+                  tok.className = `resolve-flight-special theme-${st.theme}`;
+                  tok.dataset.flightKind = 'class_special';
+                  tok.innerHTML = `<span class="special-orb-icon">${st.icon}</span><span class="special-orb-dmg">-${st.damage}</span>`;
+                  tok.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) scale(0.9)`;
+                  document.body.appendChild(tok);
+                  st.tokenEl = tok;
+                }
+              }
             } else {
               let targetRect = null;
               if (st.kind === 'hit') {
@@ -1367,6 +1508,18 @@ function ensureDiceAnimLoop() {
               const scale = 0.92 + Math.sin(t * Math.PI) * 0.42;
               const rot = t * 180 * (st.orderIdx % 2 === 0 ? 1 : -1);
               st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+            } else if (st.kind === 'class_special' || st.kind === 'class_special_spark') {
+              const arcY = -Math.sin(t * Math.PI) * st.arcHeight;
+              const x = st.sx + (st.tx - st.sx) * ease;
+              const y = st.sy + (st.ty - st.sy) * ease + arcY;
+              const scale =
+                st.kind === 'class_special'
+                  ? 0.95 + Math.sin(t * Math.PI) * 0.38
+                  : 1.0 + Math.sin(t * Math.PI) * 0.3 - ease * 0.35;
+              const rot = st.kind === 'class_special' ? t * 360 : t * 240;
+              const opacity = t > 0.88 ? Math.max(0, (1 - t) / 0.12) : 1;
+              st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+              st.tokenEl.style.opacity = opacity.toFixed(3);
             } else {
               const arcY = -Math.sin(t * Math.PI) * st.arcHeight;
               const x = st.sx + (st.tx - st.sx) * ease;
@@ -1388,9 +1541,10 @@ function ensureDiceAnimLoop() {
 
             if (st.kind === 'hit') {
               ra.hitsLanded++;
-              const drop = Math.max(0, ra.enemyHpBefore - ra.enemyHpAfter);
+              const hitTargetHp = ra.hasClassSpecial ? ra.enemyHpAfterHits : ra.enemyHpAfter;
+              const drop = Math.max(0, ra.enemyHpBefore - hitTargetHp);
               ra.displayedHp = Math.max(
-                ra.enemyHpAfter,
+                hitTargetHp,
                 ra.enemyHpBefore - Math.round((drop * ra.hitsLanded) / Math.max(1, ra.totalHitDice))
               );
               sfx.enemyHit();
@@ -1407,6 +1561,36 @@ function ensureDiceAnimLoop() {
                 if (hpPill) hpPill.textContent = `♥ ${ra.displayedHp}/${ra.enemyMaxHp}`;
                 pulseElementClass(hpWrap, 'hp-impact-hit', 340);
                 pulseElementClass(enemyFrame, 'enemy-card-hit', 280);
+              }
+            } else if (st.kind === 'class_special') {
+              ra.classSpecialLanded = true;
+              ra.displayedHp = ra.enemyHpAfter;
+              sfx.classSpecialImpact(st.classId);
+
+              if (st.tx || st.ty) {
+                spawnTransientVfx(`special-impact-burst theme-${st.theme}`, st.tx, st.ty, '', 540, ra.popups);
+                spawnTransientVfx(
+                  `special-dmg-float theme-${st.theme}`,
+                  st.tx,
+                  st.ty - 14,
+                  `-${st.damage} HP!`,
+                  950,
+                  ra.popups
+                );
+              }
+
+              if (sameBattle) {
+                const hpWrap = appEl.querySelector('.enemy-hp-bar-wrap');
+                const hpFill = hpWrap?.querySelector('.enemy-hp-fill');
+                const hpLabel = hpWrap?.querySelector('.enemy-hp-label');
+                const enemyFrame = appEl.querySelector('.enemy-card-frame');
+                const hpPill = enemyFrame?.querySelector('.stat-pill.hp');
+                const pct = Math.max(0, Math.min(100, (ra.displayedHp / Math.max(1, ra.enemyMaxHp)) * 100));
+                if (hpFill) hpFill.style.width = `${pct}%`;
+                if (hpLabel) hpLabel.textContent = `${ra.displayedHp} / ${ra.enemyMaxHp} HP`;
+                if (hpPill) hpPill.textContent = `♥ ${ra.displayedHp}/${ra.enemyMaxHp}`;
+                pulseElementClass(hpWrap, 'hp-impact-hit', 460);
+                pulseElementClass(enemyFrame, 'enemy-special-hit', 480);
               }
             } else if (st.kind === 'block') {
               ra.blocksLanded++;

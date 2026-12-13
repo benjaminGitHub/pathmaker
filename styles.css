@@ -5095,12 +5095,13 @@ body {
 .wooden-felt-tray {
   flex: 0 0 auto;
   width: 100%;
-  max-width: 620px;
-  height: 156px;
-  min-height: 148px;
-  max-height: 164px;
-  margin: 2px auto;
+  max-width: 356px;
+  height: 224px;
+  min-height: 210px;
+  max-height: 232px;
+  margin: 4px auto;
   padding: 10px 12px;
+  border-width: 4px;
   overflow: hidden;
   transition: background-image 0.35s ease, border-color 0.35s ease, box-shadow 0.16s ease;
 }
@@ -5109,8 +5110,8 @@ body {
   position: relative;
   display: block;
   width: 100%;
-  height: 132px;
-  min-height: 132px;
+  height: 196px;
+  min-height: 196px;
   padding: 0;
   overflow: hidden;
 }
@@ -5199,6 +5200,253 @@ body {
 
 .wooden-felt-tray.wall-bump-left {
   border-left-color: #b47746;
+}
+
+/* ---------- CLASS SPECIAL DAMAGE VFX ---------- */
+
+.resolve-flight-special-spark {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9996;
+  background: radial-gradient(circle, #fff 0%, #c084fc 45%, rgba(126, 34, 206, 0) 100%);
+  box-shadow: 0 0 18px rgba(192, 132, 252, 0.95);
+  will-change: transform, opacity;
+}
+
+.resolve-flight-special {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 900;
+  pointer-events: none;
+  z-index: 9999;
+  will-change: transform, opacity;
+}
+
+.resolve-flight-special .special-orb-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.resolve-flight-special .special-orb-dmg {
+  font-size: 13px;
+  line-height: 1;
+  margin-top: 2px;
+}
+
+.resolve-flight-special.theme-shadow {
+  color: #ffe8f7;
+  background: radial-gradient(circle at 35% 30%, #e066ff 0%, #7c1fa2 48%, #21072e 100%);
+  border: 2px solid #f6b3ff;
+  box-shadow: 0 0 26px rgba(212, 74, 255, 0.95), 0 0 48px rgba(134, 24, 180, 0.7);
+}
+
+.resolve-flight-special.theme-arcane {
+  color: #eaf6ff;
+  background: radial-gradient(circle at 35% 30%, #80d8ff 0%, #2563eb 50%, #121c54 100%);
+  border: 2px solid #bae6fd;
+  box-shadow: 0 0 26px rgba(82, 188, 255, 0.95), 0 0 48px rgba(37, 99, 235, 0.72);
+}
+
+.resolve-flight-special.theme-martial {
+  color: #fff6dc;
+  background: radial-gradient(circle at 35% 30%, #ffe082 0%, #d97706 50%, #5c2208 100%);
+  border: 2px solid #fef08a;
+  box-shadow: 0 0 26px rgba(250, 194, 72, 0.95), 0 0 48px rgba(217, 119, 6, 0.72);
+}
+
+.class-special-banner {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  z-index: 10002;
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: specialBannerPop 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.class-special-banner.theme-shadow {
+  color: #fff0fb;
+  background: linear-gradient(90deg, rgba(44, 10, 58, 0.96), rgba(124, 24, 146, 0.96), rgba(44, 10, 58, 0.96));
+  border: 1.5px solid #f0abfc;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.75), 0 0 22px rgba(216, 70, 239, 0.65);
+}
+
+.class-special-banner.theme-arcane {
+  color: #eef8ff;
+  background: linear-gradient(90deg, rgba(16, 30, 74, 0.96), rgba(37, 99, 235, 0.96), rgba(16, 30, 74, 0.96));
+  border: 1.5px solid #93c5fd;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.75), 0 0 22px rgba(59, 130, 246, 0.65);
+}
+
+.class-special-banner.theme-martial {
+  color: #fff8e1;
+  background: linear-gradient(90deg, rgba(66, 28, 10, 0.96), rgba(180, 96, 18, 0.96), rgba(66, 28, 10, 0.96));
+  border: 1.5px solid #fde68a;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.75), 0 0 22px rgba(245, 158, 11, 0.65);
+}
+
+@keyframes specialBannerPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -25%) scale(0.76);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, -56%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -72%) scale(0.95);
+  }
+}
+
+.special-impact-burst {
+  position: fixed;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 10000;
+  animation: specialBurstExpand 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.special-impact-burst.theme-shadow {
+  border: 3px solid #f5b4ff;
+  background:
+    linear-gradient(135deg, transparent 43%, rgba(255, 220, 255, 0.95) 49%, rgba(216, 70, 239, 0.85) 51%, transparent 57%),
+    linear-gradient(45deg, transparent 44%, rgba(240, 171, 252, 0.85) 50%, transparent 56%),
+    radial-gradient(circle, rgba(216, 70, 239, 0.5) 0%, rgba(88, 28, 135, 0) 70%);
+  box-shadow: 0 0 32px rgba(216, 70, 239, 0.9);
+}
+
+.special-impact-burst.theme-arcane {
+  border: 3px solid #bae6fd;
+  background: radial-gradient(circle, rgba(147, 197, 253, 0.85) 0%, rgba(59, 130, 246, 0.45) 45%, rgba(29, 78, 216, 0) 72%);
+  box-shadow: 0 0 36px rgba(96, 165, 250, 0.95);
+}
+
+.special-impact-burst.theme-martial {
+  border: 3px solid #fde68a;
+  background:
+    linear-gradient(135deg, transparent 43%, rgba(255, 248, 200, 0.95) 50%, transparent 57%),
+    radial-gradient(circle, rgba(251, 191, 36, 0.65) 0%, rgba(180, 83, 9, 0) 72%);
+  box-shadow: 0 0 32px rgba(245, 158, 11, 0.92);
+}
+
+@keyframes specialBurstExpand {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.32) rotate(-18deg);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.18) rotate(8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55) rotate(18deg);
+  }
+}
+
+.special-dmg-float {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  z-index: 10003;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.95), 0 0 18px currentColor;
+  animation: specialDmgFloatUp 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.special-dmg-float.theme-shadow {
+  color: #f5b4ff;
+}
+
+.special-dmg-float.theme-arcane {
+  color: #93e2ff;
+}
+
+.special-dmg-float.theme-martial {
+  color: #ffe28a;
+}
+
+@keyframes specialDmgFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -20%) scale(0.65);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -65%) scale(1.25);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -145%) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -210%) scale(0.95);
+  }
+}
+
+.enemy-card-frame.enemy-special-hit {
+  animation: enemySpecialShake 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes enemySpecialShake {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: brightness(1);
+  }
+  18% {
+    transform: translate3d(-8px, -3px, 0) scale(1.04);
+    filter: brightness(1.55);
+  }
+  38% {
+    transform: translate3d(7px, 2px, 0) scale(0.98);
+    filter: brightness(1.25);
+  }
+  58% {
+    transform: translate3d(-5px, 1px, 0) scale(1.02);
+    filter: brightness(1.15);
+  }
+  78% {
+    transform: translate3d(3px, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: brightness(1);
+  }
 }
 
 /* ---------- CAMP END-GAME REVEAL MODAL ---------- */

@@ -3089,13 +3089,59 @@ function finalizeAttackRoll(state, ctx) {
     else if (cls.id === 'snake_eyes' && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Black blank');
   }
 
-  // Record public attack resolution snapshot for Hit -> Enemy HP, Block -> Pending Injury, and Unblocked Injury -> Player HP animations
+  // Record public attack resolution snapshot for Hit -> Enemy HP, Class Special -> Enemy Card, Block -> Pending Injury, and Unblocked Injury -> Player HP animations
   const enemyHpBefore = b.enemyHp;
   const enemyHpAfter = Math.max(0, b.enemyHp - out.totalDamage);
   const pendingBefore = b.pendingInjuries[playerIndex] || 0;
   const playerHpBefore = p.hp;
   const unblockedInjuries = enemyHpAfter > 0 && !p.knockedOut ? Math.max(0, pendingBefore - out.effectiveBlocks) : 0;
   const playerHpAfter = Math.max(0, playerHpBefore - unblockedInjuries);
+  const rolledDiceSnap = (b.lastRoll?.dice || []).map((d, idx) => ({
+    idx,
+    color: d.color,
+    face: d.face,
+  }));
+
+  let classSpecial = null;
+  if (out.classBonusDamage > 0 && cls) {
+    const pickIndices = (predicate, limit) =>
+      rolledDiceSnap.filter(predicate).slice(0, limit).map(d => d.idx);
+    let diceIndices = [];
+    if (cls.id === 'assassin') {
+      diceIndices = [
+        ...pickIndices(d => d.face === 'blank' && d.color === 'purple', 1),
+        ...pickIndices(d => d.face === 'blank' && d.color === 'black', 1),
+      ];
+    } else if (cls.id === 'black_mage') {
+      diceIndices = [
+        ...pickIndices(d => d.face === 'blank' && d.color === 'purple', 1),
+        ...pickIndices(d => d.face === 'blank' && d.color === 'blue', 1),
+      ];
+    } else if (cls.id === 'oathbreaker') {
+      diceIndices = [
+        ...pickIndices(d => d.face === 'blank' && d.color === 'green', 1),
+        ...pickIndices(d => d.face === 'blank' && d.color === 'blue', 1),
+      ];
+    } else if (cls.id === 'blue_mage') {
+      diceIndices = pickIndices(d => d.face === 'blank' && d.color === 'blue', 2);
+    } else if (cls.id === 'soulflayer') {
+      diceIndices = pickIndices(d => d.face === 'blank' && d.color === 'blue', 3);
+    } else if (cls.id === 'veteran') {
+      diceIndices = [
+        ...pickIndices(d => d.face === 'hit', 1),
+        ...pickIndices(d => d.face === 'block', 1),
+      ];
+    }
+    classSpecial = {
+      classId: cls.id,
+      className: cls.name,
+      damage: out.classBonusDamage,
+      doubled: b.enemy.id === 'berserking_experiment',
+      label: out.triggers.find(t => t.kind === 'dmg')?.text || `${cls.name} Special`,
+      diceIndices,
+    };
+  }
+
   state.lastResolvedAttack = {
     resolveId: nextRollId(state),
     battleEnemyUid: b.enemy?.uid || b.enemy?.id || null,
@@ -3105,17 +3151,15 @@ function finalizeAttackRoll(state, ctx) {
     enemyMaxHp: b.enemyMaxHp,
     totalDamage: out.totalDamage,
     hitDamage: out.hitDamage,
+    classBonusDamage: out.classBonusDamage,
+    classSpecial,
     effectiveBlocks: out.effectiveBlocks,
     pendingBefore,
     canBlock: p.alignment !== 1,
     unblockedInjuries,
     playerHpBefore,
     playerHpAfter,
-    dice: (b.lastRoll?.dice || []).map((d, idx) => ({
-      idx,
-      color: d.color,
-      face: d.face,
-    })),
+    dice: rolledDiceSnap,
   };
 
   // Apply damage to Enemy FIRST (Rulebook: if Enemy HP reaches 0, combat is over immediately!)
