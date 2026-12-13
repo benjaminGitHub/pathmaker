@@ -310,22 +310,31 @@ function startInjuryAssignmentAnim(rollId, assignments, startMs) {
 
   const reduced = prefersReducedMotion();
   const isFast = ui.botSpeed === 'fast';
-  const staggerMs = reduced ? 45 : isFast ? 110 : 210;
-  const flightMs = reduced ? 80 : isFast ? 170 : 290;
+  const staggerMs = reduced ? 45 : isFast ? 115 : 220;
+  const flightMs = reduced ? 90 : isFast ? 190 : 340;
+  const seatAssignedCounts = [0, 0, 0, 0];
 
-  const steps = assignments.map((a, i) => ({
-    dieIdx: a.dieIdx,
-    playerIndex: a.playerIndex,
-    launchAtMs: startMs + i * staggerMs,
-    landAtMs: startMs + i * staggerMs + flightMs,
-    launched: false,
-    landed: false,
-    tokenEl: null,
-    sx: 0,
-    sy: 0,
-    tx: 0,
-    ty: 0,
-  }));
+  const steps = assignments.map((a, i) => {
+    const p = ui.state.players[a.playerIndex];
+    const hp = Math.max(0, p?.hp ?? 0);
+    const slotOrder = seatAssignedCounts[a.playerIndex] || 0;
+    seatAssignedCounts[a.playerIndex] = slotOrder + 1;
+    const targetHeartIdx = slotOrder < hp ? hp - 1 - slotOrder : -1;
+    return {
+      dieIdx: a.dieIdx,
+      playerIndex: a.playerIndex,
+      targetHeartIdx,
+      launchAtMs: startMs + i * staggerMs,
+      landAtMs: startMs + i * staggerMs + flightMs,
+      launched: false,
+      landed: false,
+      tokenEl: null,
+      sx: 0,
+      sy: 0,
+      tx: 0,
+      ty: 0,
+    };
+  });
 
   ui.diceAnim.injuryAnim = {
     rollId,
@@ -392,8 +401,8 @@ function startAttackResolveAnim(resolved) {
   const flightMs = reduced ? 120 : isFast ? 220 : 390;
   const specialFlightMs = reduced ? 150 : isFast ? 280 : 480;
   const blockOffsetMs = hitDice.length > 0 ? (reduced ? 20 : isFast ? 35 : 55) : 0;
-  const injStaggerMs = reduced ? 40 : isFast ? 85 : 155;
-  const injFlightMs = reduced ? 120 : isFast ? 210 : 370;
+  const injStaggerMs = reduced ? 45 : isFast ? 105 : 190;
+  const injFlightMs = reduced ? 90 : isFast ? 150 : 260;
   const now = performance.now();
 
   const steps = [];
@@ -561,6 +570,7 @@ function startAttackResolveAnim(resolved) {
     hasClassSpecial,
     classSpecialLanded: false,
     totalBlockDice: blockDice.length,
+    blocksLaunched: 0,
     blocksLanded: 0,
     pendingBefore: resolved.pendingBefore || 0,
     displayedPending: resolved.pendingBefore || 0,
@@ -635,10 +645,187 @@ function getDisplayedPendingInjury(playerIndex) {
   return b.pendingInjuries[playerIndex] || 0;
 }
 
-function updatePendingChipDisplay(playerIndex, stillPending, displayedPending) {
+const HEART_GEM_SVG = `<svg class="heart-gem-svg" viewBox="0 0 24 22" aria-hidden="true"><path class="heart-gem-body" d="M12 20.6C11.4 20.1 2 13.7 2 7.2 2 3.8 4.6 1.4 7.7 1.4c1.9 0 3.5 1 4.3 2.5.8-1.5 2.4-2.5 4.3-2.5C19.4 1.4 22 3.8 22 7.2c0 6.5-9.4 12.9-10 13.4z"/><path class="heart-gem-glint" d="M6.3 5.2c-.9.7-1.4 1.7-1.4 2.8 0 .5.4.8.8.7.5-.1.8-.5.8-1 0-.6.3-1.2.8-1.5.4-.3.5-.8.2-1.2-.3-.4-.8-.4-1.2.2z"/></svg>`;
+
+const HANGING_CLAW_SVG = `<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M5 3 C3.5 9, 4.5 15, 7 21 C7.4 15.5, 8 10.5, 9.2 5.2 Z" fill="#ef4444" stroke="#450a0a" stroke-width="1"/><path d="M6.4 13.5 C6.5 16.5, 6.7 18.8, 7 21 C7.4 18, 7.6 15.8, 7.8 13.5 Z" fill="#fecaca"/><path d="M11.6 1.5 C10.8 8.5, 11.4 15.5, 13.4 23.5 C14.5 16, 15.2 9.5, 15.6 2.5 Z" fill="#dc2626" stroke="#450a0a" stroke-width="1"/><path d="M12.3 13 C12.5 16.8, 12.9 20.2, 13.4 23.5 C14 19.6, 14.3 16.2, 14.4 13 Z" fill="#fecaca"/><path d="M18 3.5 C18.2 9.5, 19.2 15, 18.8 20.5 C21 15, 22 9.5, 21.6 4.8 Z" fill="#ef4444" stroke="#450a0a" stroke-width="1"/><path d="M18.9 13.8 C19.1 16.4, 19 18.5, 18.8 20.5 C19.8 18, 20.3 15.8, 20.5 13.8 Z" fill="#fecaca"/></svg>`;
+
+const CLAW_SLASH_SCAR_SVG = `<svg viewBox="0 0 30 30" aria-hidden="true"><path d="M4 3 L26 27 M10 2 L28 21 M2 10 L20 28" stroke="#ef4444" stroke-width="4.4" stroke-linecap="round" opacity="0.6"/><path d="M4 3 L26 27 M10 2 L28 21 M2 10 L20 28" stroke="#ffe4e6" stroke-width="2.1" stroke-linecap="round"/></svg>`;
+
+function formatThreatBadgeText(pendingCount, isLethal) {
+  if (pendingCount <= 0) return '';
+  return isLethal ? `☠ LETHAL ${pendingCount}✕` : `${pendingCount}✕`;
+}
+
+function renderHpPipsHtml(hp, maxHp, pendingCount = 0) {
+  const safeHp = Math.max(0, hp || 0);
+  const safeMax = Math.max(1, maxHp || 4);
+  const safePending = Math.max(0, pendingCount || 0);
+  const threatenedCount = Math.min(safeHp, safePending);
+  const firstThreatIdx = Math.max(0, safeHp - threatenedCount);
+  const isLethal = safeHp > 0 && safePending >= safeHp;
+  const overflow = Math.max(0, safePending - safeHp);
+
+  let html = '';
+  for (let i = 0; i < safeMax; i++) {
+    const filled = i < safeHp;
+    const isThreat = filled && i >= firstThreatIdx && i < safeHp;
+    html += `<span class="hp-pip heart-gem ${filled ? 'filled' : ''} ${isThreat ? 'is-threatened' : ''} ${
+      isThreat && isLethal ? 'is-lethal-heart' : ''
+    }" data-hp-idx="${i}">${isThreat ? `<span class="hanging-claw">${HANGING_CLAW_SVG}</span>` : ''}${HEART_GEM_SVG}</span>`;
+  }
+  if (overflow > 0) {
+    html += `<span class="hp-overflow-claw-badge" title="${overflow} extra pending injuries beyond current HP">+${overflow}✕</span>`;
+  }
+  return html;
+}
+
+function getSeatClawTargetRect(playerIndex, heartIdx = -1) {
+  const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${playerIndex}"]`);
+  const pipsWrap = seatCard?.querySelector(`[data-hp-pips="${playerIndex}"]`);
+  if (pipsWrap && heartIdx >= 0) {
+    const pipEl = pipsWrap.querySelector(`[data-hp-idx="${heartIdx}"]`);
+    if (pipEl) {
+      const r = pipEl.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        return {
+          cx: r.left + r.width / 2,
+          cy: r.top - 4,
+          heartCy: r.top + r.height / 2,
+          left: r.left,
+          top: r.top,
+          width: r.width,
+          height: r.height,
+        };
+      }
+    }
+  }
+  if (pipsWrap) {
+    const r = pipsWrap.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      return {
+        cx: r.right + 6,
+        cy: r.top + r.height / 2,
+        heartCy: r.top + r.height / 2,
+        left: r.left,
+        top: r.top,
+        width: r.width,
+        height: r.height,
+      };
+    }
+  }
+  const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${playerIndex}"]`);
+  const chipRc = rectCenter(dstChip);
+  if (chipRc) {
+    return {
+      ...chipRc,
+      cx: chipRc.left + Math.max(chipRc.width * 0.55, chipRc.width - 18),
+      heartCy: chipRc.cy,
+    };
+  }
+  return null;
+}
+
+function spawnTransientHeartOverlay(pipEl, className, svgHtml, durationMs = 440) {
+  if (!pipEl) return;
+  const fx = document.createElement('span');
+  fx.className = className;
+  fx.dataset.transientFx = '1';
+  fx.innerHTML = svgHtml;
+  pipEl.appendChild(fx);
+  setTimeout(() => {
+    if (fx.parentNode) fx.parentNode.removeChild(fx);
+  }, durationMs);
+}
+
+function syncSeatHpClawsDom(playerIndex, hp, pendingCount, opts = {}) {
+  const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${playerIndex}"]`);
+  if (!seatCard) return;
+  const pl = ui.state.players[playerIndex];
+  const safeHp = Math.max(0, hp ?? (pl?.hp || 0));
+  const safeMax = Math.max(1, pl?.maxHp || 4);
+  const safePending = Math.max(0, pendingCount || 0);
+  const threatenedCount = Math.min(safeHp, safePending);
+  const firstThreatIdx = Math.max(0, safeHp - threatenedCount);
+  const isLethal = safeHp > 0 && safePending >= safeHp;
+  const overflow = Math.max(0, safePending - safeHp);
+
+  seatCard.classList.toggle('has-pending-claws', safePending > 0);
+  seatCard.classList.toggle('is-lethal-threat', isLethal);
+
+  const threatTag = seatCard.querySelector(`[data-seat-threat="${playerIndex}"]`);
+  if (threatTag) {
+    if (safePending > 0) {
+      threatTag.style.display = '';
+      threatTag.classList.toggle('is-lethal', isLethal);
+      threatTag.textContent = formatThreatBadgeText(safePending, isLethal);
+    } else {
+      threatTag.style.display = 'none';
+      threatTag.classList.remove('is-lethal');
+    }
+  }
+
+  const pipsWrap = seatCard.querySelector(`[data-hp-pips="${playerIndex}"]`);
+  if (!pipsWrap) return;
+  pipsWrap.classList.toggle('has-claws', safePending > 0);
+
+  for (const pip of pipsWrap.querySelectorAll('[data-hp-idx]')) {
+    const idx = Number(pip.dataset.hpIdx);
+    const filled = idx < safeHp;
+    const isThreat = filled && idx >= firstThreatIdx && idx < safeHp;
+    pip.classList.toggle('filled', filled);
+    pip.classList.toggle('is-threatened', isThreat);
+    pip.classList.toggle('is-lethal-heart', isThreat && isLethal);
+
+    const existingClaw = pip.querySelector(':scope > .hanging-claw:not([data-transient-fx])');
+    if (isThreat) {
+      if (!existingClaw) {
+        const claw = document.createElement('span');
+        claw.className = 'hanging-claw';
+        claw.innerHTML = HANGING_CLAW_SVG;
+        pip.insertBefore(claw, pip.firstChild);
+        if (opts.justLatchedIdx === idx) {
+          pulseElementClass(claw, 'claw-just-latched', 360);
+        }
+      } else if (opts.justLatchedIdx === idx) {
+        pulseElementClass(existingClaw, 'claw-just-latched', 360);
+      }
+    } else if (existingClaw) {
+      existingClaw.remove();
+    }
+
+    if (opts.blockedIdx === idx) {
+      spawnTransientHeartOverlay(pip, 'hanging-claw is-blocked', HANGING_CLAW_SVG, 420);
+    }
+    if (opts.slashedIdx === idx) {
+      spawnTransientHeartOverlay(pip, 'hanging-claw is-slashing', HANGING_CLAW_SVG, 460);
+      spawnTransientHeartOverlay(pip, 'claw-slash-scar', CLAW_SLASH_SCAR_SVG, 500);
+    }
+  }
+
+  let overflowEl = pipsWrap.querySelector('.hp-overflow-claw-badge');
+  if (overflow > 0) {
+    if (!overflowEl) {
+      overflowEl = document.createElement('span');
+      overflowEl.className = 'hp-overflow-claw-badge';
+      pipsWrap.appendChild(overflowEl);
+    }
+    overflowEl.textContent = `+${overflow}✕`;
+    overflowEl.title = `${overflow} extra pending injuries beyond current HP`;
+  } else if (overflowEl) {
+    overflowEl.remove();
+  }
+
+  if (pipsWrap.parentElement) {
+    pipsWrap.parentElement.title = `Hit Points (${safeHp}/${safeMax})${
+      safePending > 0 ? ` · ${safePending} Pending ${safePending === 1 ? 'Injury' : 'Injuries'}${isLethal ? ' (LETHAL!)' : ''}` : ''
+    }`;
+  }
+}
+
+function updatePendingChipDisplay(playerIndex, stillPending, displayedPending, clawOpts = {}) {
   const b = ui.state.battle;
   const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${playerIndex}"]`);
-  const threatTag = appEl.querySelector(`[data-seat-threat="${playerIndex}"]`);
+  const shownHp = getDisplayedPlayerHp(playerIndex);
   if (stillPending) {
     if (dstChip) {
       const xEl = dstChip.querySelector('.pending-x');
@@ -649,14 +836,7 @@ function updatePendingChipDisplay(playerIndex, stillPending, displayedPending) {
       }
       dstChip.classList.toggle('has-injury', displayedPending > 0);
     }
-    if (threatTag) {
-      if (displayedPending > 0) {
-        threatTag.style.display = '';
-        threatTag.textContent = `${displayedPending}✕ Threat`;
-      } else {
-        threatTag.style.display = 'none';
-      }
-    }
+    syncSeatHpClawsDom(playerIndex, shownHp, displayedPending, clawOpts);
   } else {
     const doneThisRound = Boolean(b?.resolvedThisRound?.[playerIndex]);
     const initX = b?.initialInjuries?.[playerIndex] || 0;
@@ -677,14 +857,7 @@ function updatePendingChipDisplay(playerIndex, stillPending, displayedPending) {
         }
       }
     }
-    if (threatTag) {
-      if (!doneThisRound && curX > 0) {
-        threatTag.style.display = '';
-        threatTag.textContent = `${curX}✕ Threat`;
-      } else {
-        threatTag.style.display = 'none';
-      }
-    }
+    syncSeatHpClawsDom(playerIndex, shownHp, doneThisRound ? 0 : curX, clawOpts);
   }
 }
 
@@ -1279,7 +1452,7 @@ function ensureDiceAnimLoop() {
       }
     }
 
-    // Animate Pending Injury tokens flying clockwise from rolled Red Injury dice to player chips
+    // Animate Pending Injury claws flying clockwise from rolled Red Injury dice straight onto players' threatened HP hearts
     if (ui.diceAnim.injuryAnim) {
       const inj = ui.diceAnim.injuryAnim;
       let allInjLanded = true;
@@ -1293,21 +1466,20 @@ function ensureDiceAnimLoop() {
           if (now >= st.launchAtMs) {
             st.launched = true;
             const srcDie = dangerTray?.querySelector(`[data-die-idx="${st.dieIdx}"]`);
-            const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${st.playerIndex}"]`);
-            if (srcDie && dstChip) {
+            const dstRect = getSeatClawTargetRect(st.playerIndex, st.targetHeartIdx);
+            if (srcDie && dstRect) {
               sfx.injuryLaunch();
               const sr = srcDie.getBoundingClientRect();
-              const tr = dstChip.getBoundingClientRect();
               pulseElementClass(srcDie, 'injury-dispatch-pulse', 320);
               st.sx = sr.left + sr.width / 2;
               st.sy = sr.top + sr.height / 2;
-              st.tx = tr.left + tr.width - 18;
-              st.ty = tr.top + tr.height / 2;
+              st.tx = dstRect.cx;
+              st.ty = dstRect.cy;
 
               const tok = document.createElement('div');
-              tok.className = 'injury-flight-token';
-              tok.textContent = '✕';
-              tok.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) scale(0.85)`;
+              tok.className = 'injury-flight-token is-claw-flight';
+              tok.innerHTML = HANGING_CLAW_SVG;
+              tok.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) scale(0.9)`;
               document.body.appendChild(tok);
               st.tokenEl = tok;
             }
@@ -1318,11 +1490,13 @@ function ensureDiceAnimLoop() {
           const t = Math.min(1, Math.max(0, (now - st.launchAtMs) / inj.flightMs));
           if (st.tokenEl) {
             const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-            const arcY = -Math.sin(t * Math.PI) * 32;
+            const arcY = -Math.sin(t * Math.PI) * 46;
             const x = st.sx + (st.tx - st.sx) * ease;
             const y = st.sy + (st.ty - st.sy) * ease + arcY;
-            const scale = 0.85 + Math.sin(t * Math.PI) * 0.42;
-            st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+            const scale = 0.85 + Math.sin(t * Math.PI) * 0.45 - ease * 0.12;
+            const dir = st.tx >= st.sx ? 1 : -1;
+            const rot = Math.sin(t * Math.PI) * 26 * dir;
+            st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
           }
 
           if (t >= 1) {
@@ -1334,6 +1508,7 @@ function ensureDiceAnimLoop() {
 
             inj.displayed[st.playerIndex] = (inj.displayed[st.playerIndex] || 0) + 1;
             const count = inj.displayed[st.playerIndex];
+            const shownHp = getDisplayedPlayerHp(st.playerIndex);
             sfx.injuryImpact();
 
             const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${st.playerIndex}"]`);
@@ -1344,14 +1519,10 @@ function ensureDiceAnimLoop() {
               pulseElementClass(dstChip, 'injury-impact', 360);
             }
 
+            syncSeatHpClawsDom(st.playerIndex, shownHp, count, { justLatchedIdx: st.targetHeartIdx });
             const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
             if (seatCard) {
               pulseElementClass(seatCard, 'injury-impact', 360);
-              const threatTag = seatCard.querySelector(`[data-seat-threat="${st.playerIndex}"]`);
-              if (threatTag) {
-                threatTag.style.display = '';
-                threatTag.textContent = `${count}✕ Threat`;
-              }
             }
           } else {
             allInjLanded = false;
@@ -1377,7 +1548,7 @@ function ensureDiceAnimLoop() {
       }
     }
 
-    // Animate resolved Attack Dice: Hit dice -> Enemy HP bar, Block dice -> Pending Injuries chip, Unblocked Injuries -> Player HP
+    // Animate resolved Attack Dice: Hit dice -> Enemy HP bar, Block dice -> Hanging Claws, Unblocked Claws -> Downward Slash across HP Hearts
     if (ui.diceAnim.resolveAnim) {
       const ra = ui.diceAnim.resolveAnim;
       let allResolveLanded = true;
@@ -1395,45 +1566,60 @@ function ensureDiceAnimLoop() {
             st.launched = true;
             if (st.kind === 'unblocked') {
               ra.unblockedLaunched++;
+              const prevHp = ra.displayedPlayerHp;
+              const hitIdx = prevHp > 0 ? prevHp - 1 : -1;
               ra.displayedPending = Math.max(0, ra.displayedPending - 1);
+              ra.displayedPlayerHp = Math.max(ra.playerHpAfter, prevHp - 1);
+              const isFatalHit = ra.displayedPlayerHp === 0 && prevHp > 0;
+              sfx.playerDamage();
+
               const chipEl = sameBattle
                 ? appEl.querySelector(`.pending-chip[data-pending-player="${ra.playerIndex}"]`)
                 : null;
-              const srcRect = rectCenter(chipEl) || ra.fallbackChipRect;
               if (sameBattle) {
                 if (chipEl) pulseElementClass(chipEl, 'injury-impact', 320);
                 updatePendingChipDisplay(
                   ra.playerIndex,
                   ra.unblockedLaunched < ra.totalUnblocked,
-                  ra.displayedPending
+                  ra.displayedPending,
+                  hitIdx >= 0 ? { slashedIdx: hitIdx } : {}
+                );
+              } else {
+                syncSeatHpClawsDom(
+                  ra.playerIndex,
+                  ra.displayedPlayerHp,
+                  ra.displayedPending,
+                  hitIdx >= 0 ? { slashedIdx: hitIdx } : {}
                 );
               }
 
               const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${ra.playerIndex}"]`);
-              const targetPipIdx = Math.max(0, ra.playerHpBefore - 1 - st.orderIdx);
+              const pl = ui.state.players[ra.playerIndex];
               const pipEl =
-                seatCard?.querySelector(`[data-hp-pips="${ra.playerIndex}"] [data-hp-idx="${targetPipIdx}"]`) ||
-                seatCard?.querySelector(`[data-hp-pips="${ra.playerIndex}"]`) ||
-                seatCard;
-              const targetRect = rectCenter(pipEl);
+                hitIdx >= 0
+                  ? seatCard?.querySelector(`[data-hp-pips="${ra.playerIndex}"] [data-hp-idx="${hitIdx}"]`)
+                  : seatCard?.querySelector(`[data-hp-pips="${ra.playerIndex}"]`);
+              if (pipEl && ra.displayedPlayerHp < prevHp) {
+                pulseElementClass(pipEl, 'hp-pip-lost', 420);
+              }
+              if (seatCard) {
+                if (ra.displayedPlayerHp <= 0 && pl?.knockedOut) {
+                  seatCard.classList.add('is-ko');
+                  const koTag = seatCard.querySelector(`[data-seat-ko="${ra.playerIndex}"]`);
+                  if (koTag) koTag.style.display = '';
+                }
+                pulseElementClass(seatCard, 'seat-damage-hit', 380);
+              }
 
-              if (srcRect && targetRect) {
-                st.sx = srcRect.left + Math.max(srcRect.width * 0.55, srcRect.width - 22);
-                st.sy = srcRect.cy;
-                st.tx = targetRect.cx;
-                st.ty = targetRect.cy;
-                const dy = st.ty - st.sy;
-                st.arcY = dy >= 0 ? -38 : -24;
-                st.arcX = dy < 0 ? (st.sx <= st.tx ? -26 : 26) : st.orderIdx % 2 === 0 ? -18 : 18;
-
-                sfx.injuryLaunch();
-                const tok = document.createElement('div');
-                tok.className = 'injury-damage-token';
-                tok.dataset.flightKind = 'unblocked';
-                tok.textContent = '✕';
-                tok.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) scale(0.92)`;
-                document.body.appendChild(tok);
-                st.tokenEl = tok;
+              const targetRect = rectCenter(pipEl || seatCard);
+              if (targetRect && prevHp > 0) {
+                spawnHpDamageFloat(
+                  targetRect.cx,
+                  targetRect.cy - 10,
+                  isFatalHit ? 'K.O.!' : '-1 HP',
+                  isFatalHit,
+                  ra.popups
+                );
               }
             } else if (st.kind === 'class_special_spark' || st.kind === 'class_special') {
               const targetRect =
@@ -1476,11 +1662,16 @@ function ensureDiceAnimLoop() {
                   st.ty = targetRect.cy;
                 }
               } else {
-                targetRect =
-                  (sameBattle && rectCenter(appEl.querySelector(`.pending-chip[data-pending-player="${ra.playerIndex}"]`))) ||
-                  ra.fallbackChipRect;
+                ra.blocksLaunched++;
+                const pendingBeforeThis = Math.max(0, ra.pendingBefore - (ra.blocksLaunched - 1));
+                const blockHeartIdx =
+                  ra.canBlock && pendingBeforeThis > 0 && pendingBeforeThis <= ra.playerHpBefore
+                    ? ra.playerHpBefore - pendingBeforeThis
+                    : -1;
+                st.blockHeartIdx = blockHeartIdx;
+                targetRect = getSeatClawTargetRect(ra.playerIndex, blockHeartIdx) || ra.fallbackChipRect;
                 if (targetRect) {
-                  st.tx = targetRect.left + Math.max(targetRect.width * 0.55, targetRect.width - 24);
+                  st.tx = targetRect.cx;
                   st.ty = targetRect.cy;
                 }
               }
@@ -1506,13 +1697,7 @@ function ensureDiceAnimLoop() {
           const t = Math.min(1, Math.max(0, (now - st.launchAtMs) / stepDur));
           if (st.tokenEl) {
             const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-            if (st.kind === 'unblocked') {
-              const x = st.sx + (st.tx - st.sx) * ease + Math.sin(t * Math.PI) * st.arcX;
-              const y = st.sy + (st.ty - st.sy) * ease + Math.sin(t * Math.PI) * st.arcY;
-              const scale = 0.92 + Math.sin(t * Math.PI) * 0.42;
-              const rot = t * 180 * (st.orderIdx % 2 === 0 ? 1 : -1);
-              st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
-            } else if (st.kind === 'class_special' || st.kind === 'class_special_spark') {
+            if (st.kind === 'class_special' || st.kind === 'class_special_spark') {
               const arcY = -Math.sin(t * Math.PI) * st.arcHeight;
               const x = st.sx + (st.tx - st.sx) * ease;
               const y = st.sy + (st.ty - st.sy) * ease + arcY;
@@ -1603,48 +1788,22 @@ function ensureDiceAnimLoop() {
               }
               sfx.dieLand('block');
 
+              const clawOpts =
+                ra.canBlock && typeof st.blockHeartIdx === 'number' && st.blockHeartIdx >= 0
+                  ? { blockedIdx: st.blockHeartIdx }
+                  : {};
               if (sameBattle) {
                 const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${ra.playerIndex}"]`);
                 if (dstChip) pulseElementClass(dstChip, 'block-impact', 360);
                 const stillPending =
                   ra.pendingBefore > 0 &&
                   (ra.blocksLanded < ra.totalBlockDice || ra.unblockedLaunched < ra.totalUnblocked);
-                updatePendingChipDisplay(ra.playerIndex, stillPending, ra.displayedPending);
+                updatePendingChipDisplay(ra.playerIndex, stillPending, ra.displayedPending, clawOpts);
+              } else {
+                syncSeatHpClawsDom(ra.playerIndex, ra.displayedPlayerHp, ra.displayedPending, clawOpts);
               }
             } else if (st.kind === 'unblocked') {
               ra.unblockedLanded++;
-              const prevHp = ra.displayedPlayerHp;
-              ra.displayedPlayerHp = Math.max(ra.playerHpAfter, ra.playerHpBefore - ra.unblockedLanded);
-              sfx.playerDamage();
-
-              const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${ra.playerIndex}"]`);
-              const pl = ui.state.players[ra.playerIndex];
-              if (seatCard) {
-                const pipsWrap = seatCard.querySelector(`[data-hp-pips="${ra.playerIndex}"]`);
-                if (pipsWrap) {
-                  for (const pip of pipsWrap.querySelectorAll('[data-hp-idx]')) {
-                    const idx = Number(pip.dataset.hpIdx);
-                    pip.classList.toggle('filled', idx < ra.displayedPlayerHp);
-                    if (ra.displayedPlayerHp < prevHp && idx === ra.displayedPlayerHp) {
-                      pulseElementClass(pip, 'hp-pip-lost', 420);
-                    }
-                  }
-                  if (pipsWrap.parentElement && pl) {
-                    pipsWrap.parentElement.title = `Hit Points (${ra.displayedPlayerHp}/${pl.maxHp})`;
-                  }
-                }
-                if (ra.displayedPlayerHp <= 0 && pl?.knockedOut) {
-                  seatCard.classList.add('is-ko');
-                  const koTag = seatCard.querySelector(`[data-seat-ko="${ra.playerIndex}"]`);
-                  if (koTag) koTag.style.display = '';
-                }
-                pulseElementClass(seatCard, 'seat-damage-hit', 380);
-              }
-
-              const isFatalHit = ra.displayedPlayerHp === 0 && prevHp > 0;
-              if (st.tx || st.ty) {
-                spawnHpDamageFloat(st.tx, st.ty - 10, isFatalHit ? 'K.O.!' : '-1 HP', isFatalHit, ra.popups);
-              }
             }
           } else {
             allResolveLanded = false;
@@ -1670,12 +1829,7 @@ function ensureDiceAnimLoop() {
         const pl = ui.state.players[finishedPlayerIdx];
         const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${finishedPlayerIdx}"]`);
         if (pl && seatCard) {
-          const pipsWrap = seatCard.querySelector(`[data-hp-pips="${finishedPlayerIdx}"]`);
-          if (pipsWrap) {
-            for (const pip of pipsWrap.querySelectorAll('[data-hp-idx]')) {
-              pip.classList.toggle('filled', Number(pip.dataset.hpIdx) < pl.hp);
-            }
-          }
+          syncSeatHpClawsDom(finishedPlayerIdx, pl.hp, sameBattle ? getDisplayedPendingInjury(finishedPlayerIdx) : 0);
           seatCard.classList.toggle('is-ko', Boolean(pl.knockedOut));
           const koTag = seatCard.querySelector(`[data-seat-ko="${finishedPlayerIdx}"]`);
           if (koTag) koTag.style.display = pl.knockedOut ? '' : 'none';
@@ -2388,11 +2542,9 @@ function renderCharacterMat(p, isTopRow) {
 
   const shownHp = getDisplayedPlayerHp(p.index);
   const shownKo = Boolean(p.knockedOut && shownHp <= 0);
-  const heartSvg = `<svg class="heart-gem-svg" viewBox="0 0 24 22" aria-hidden="true"><path class="heart-gem-body" d="M12 20.6C11.4 20.1 2 13.7 2 7.2 2 3.8 4.6 1.4 7.7 1.4c1.9 0 3.5 1 4.3 2.5.8-1.5 2.4-2.5 4.3-2.5C19.4 1.4 22 3.8 22 7.2c0 6.5-9.4 12.9-10 13.4z"/><path class="heart-gem-glint" d="M6.3 5.2c-.9.7-1.4 1.7-1.4 2.8 0 .5.4.8.8.7.5-.1.8-.5.8-1 0-.6.3-1.2.8-1.5.4-.3.5-.8.2-1.2-.3-.4-.8-.4-1.2.2z"/></svg>`;
-  const hpPips = Array.from(
-    { length: p.maxHp },
-    (_, i) => `<span class="hp-pip heart-gem ${i < shownHp ? 'filled' : ''}" data-hp-idx="${i}">${heartSvg}</span>`
-  ).join('');
+  const pendingX = getDisplayedPendingInjury(p.index);
+  const isLethalThreat = shownHp > 0 && pendingX >= shownHp;
+  const hpPips = renderHpPipsHtml(shownHp, p.maxHp, pendingX);
   const alignPct = ((p.alignment - 1) / 4) * 100;
   const alignModeCls = p.alignment <= 2 ? 'is-dark' : p.alignment >= 4 ? 'is-light' : 'is-neutral';
   const alignPips = `
@@ -2416,7 +2568,6 @@ function renderCharacterMat(p, isTopRow) {
       ? `<span class="wooden-vote-chit chit-${s.votes[p.index]}" title="Voted Path ${s.votes[p.index]}">Path ${s.votes[p.index]}</span>`
       : '';
 
-  const pendingX = getDisplayedPendingInjury(p.index);
   const isMe = p.index === ui.mySeatIndex;
   const outsideBattle = s.status === 'playing' && s.phase !== 'battle';
   const classJustFlipped = ui.recentFlips?.classes?.has(p.index);
@@ -2478,7 +2629,7 @@ function renderCharacterMat(p, isTopRow) {
   }
 
   return `
-    <div class="seat-card ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${shownKo ? 'is-ko' : ''}"
+    <div class="seat-card ${s.phase === 'battle' ? 'in-battle-mat' : ''} ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${shownKo ? 'is-ko' : ''} ${pendingX > 0 ? 'has-pending-claws' : ''} ${isLethalThreat ? 'is-lethal-threat' : ''}"
          data-seat-index="${p.index}"
          data-drop-zone="heal-${p.index}">
       <div class="seat-header">
@@ -2494,11 +2645,11 @@ function renderCharacterMat(p, isTopRow) {
             }
             ${onlineBadge}
             <span class="tag tag-ko" data-seat-ko="${p.index}" style="${shownKo ? '' : 'display:none'}">K.O.</span>
-            <span class="wound-token-badge" data-seat-threat="${p.index}" style="${pendingX > 0 ? '' : 'display:none'}">${pendingX}✕ Threat</span>
+            <span class="wound-token-badge ${isLethalThreat ? 'is-lethal' : ''}" data-seat-threat="${p.index}" style="${pendingX > 0 ? '' : 'display:none'}">${formatThreatBadgeText(pendingX, isLethalThreat)}</span>
             ${voteChip}
           </div>
           <div class="seat-stats-row">
-            <span class="hp-stat-wrap" title="Hit Points (${shownHp}/${p.maxHp})"><span class="hp-pips" data-hp-pips="${p.index}">${hpPips}</span></span>
+            <span class="hp-stat-wrap" title="Hit Points (${shownHp}/${p.maxHp})${pendingX > 0 ? ` · ${pendingX} Pending ${pendingX === 1 ? 'Injury' : 'Injuries'}${isLethalThreat ? ' (LETHAL!)' : ''}` : ''}"><span class="hp-pips ${pendingX > 0 ? 'has-claws' : ''}" data-hp-pips="${p.index}">${hpPips}</span></span>
             <span class="favor-stat-wrap" title="Favor / Alignment (1–5)">${alignPips}</span>
           </div>
         </div>

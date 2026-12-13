@@ -5531,6 +5531,286 @@ body {
   }
 }
 
+/* ==========================================================================
+   OPTION B: HANGING CRIMSON CLAWS OVER HP HEARTS & COMBAT CLAW ANIMATIONS
+   ========================================================================== */
+
+.seat-card {
+  overflow: visible;
+}
+
+.seat-card.is-lethal-threat {
+  border-color: rgba(242, 88, 88, 0.88);
+  box-shadow: 0 8px 22px rgba(132, 16, 20, 0.45), 0 0 0 1px rgba(245, 98, 98, 0.36);
+}
+
+.seat-stats-row {
+  transition: padding-top 0.18s ease, margin-top 0.18s ease;
+}
+
+.seat-card.in-battle-mat .seat-stats-row,
+.seat-card.has-pending-claws .seat-stats-row {
+  padding-top: 12px;
+}
+
+.hp-pips {
+  overflow: visible;
+  gap: 4px;
+}
+
+.hp-pip.heart-gem {
+  position: relative;
+  width: 17px;
+  height: 16px;
+  overflow: visible;
+}
+
+.hp-pip.heart-gem .heart-gem-svg {
+  width: 17px;
+  height: 16px;
+}
+
+.hp-pip.heart-gem.is-threatened .heart-gem-svg {
+  animation: hpHeartTremble 1.15s ease-in-out infinite;
+}
+
+.hp-pip.heart-gem.is-threatened.is-lethal-heart .heart-gem-svg {
+  animation: hpHeartLethalPulse 0.68s ease-in-out infinite;
+}
+
+.hp-pip.heart-gem.hp-pip-lost {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 0 9px rgba(255, 86, 86, 0.95));
+  animation: hp-pip-shatter 420ms ease-out both;
+}
+
+@keyframes hpHeartTremble {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(0.8px) scale(0.95);
+    filter: drop-shadow(0 0 6px rgba(255, 70, 70, 0.9));
+  }
+}
+
+@keyframes hpHeartLethalPulse {
+  0%, 100% {
+    transform: translateX(0) scale(1);
+    filter: drop-shadow(0 0 8px rgba(255, 50, 50, 1));
+  }
+  25% {
+    transform: translateX(-1.2px) scale(0.94);
+  }
+  75% {
+    transform: translateX(1.2px) scale(0.94);
+  }
+}
+
+/* Hanging crimson beast claw hovering over threatened ruby heart */
+.hanging-claw {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 6;
+  filter: drop-shadow(0 2px 4px rgba(215, 22, 32, 0.88));
+  animation: hpClawHover 1.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.hanging-claw svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.hanging-claw.claw-just-latched {
+  animation: hpClawLatch 340ms cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+}
+
+.hanging-claw.is-blocked {
+  z-index: 9;
+  animation: hpClawBlockedShatter 400ms ease-out forwards;
+}
+
+.hanging-claw.is-slashing {
+  z-index: 9;
+  animation: hpClawSlashDown 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes hpClawHover {
+  0%, 100% {
+    transform: translateX(-50%) translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateX(-50%) translateY(2.6px) rotate(3deg);
+  }
+}
+
+@keyframes hpClawLatch {
+  0% {
+    transform: translateX(-50%) translateY(-10px) scale(1.38) rotate(-14deg);
+    filter: drop-shadow(0 0 10px rgba(255, 96, 96, 1));
+  }
+  55% {
+    transform: translateX(-50%) translateY(3px) scale(0.94) rotate(4deg);
+  }
+  100% {
+    transform: translateX(-50%) translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes hpClawBlockedShatter {
+  0% {
+    transform: translateX(-50%) translateY(0) scale(1);
+    opacity: 1;
+  }
+  35% {
+    transform: translateX(-50%) translateY(-8px) scale(1.22) rotate(-18deg);
+    filter: drop-shadow(0 0 10px #6ee7b7);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-50%) translateY(-18px) scale(0.38) rotate(28deg);
+    opacity: 0;
+  }
+}
+
+@keyframes hpClawSlashDown {
+  0% {
+    transform: translateX(-50%) translateY(-4px) scale(1.1) rotate(-14deg);
+    opacity: 1;
+  }
+  45% {
+    transform: translateX(-50%) translateY(15px) scale(1.28) rotate(12deg);
+    filter: drop-shadow(0 0 10px rgba(255, 160, 160, 1));
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-50%) translateY(21px) scale(0.88) rotate(18deg);
+    opacity: 0;
+  }
+}
+
+.claw-slash-scar {
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  z-index: 10;
+  animation: hpClawScarFlash 480ms ease-out forwards;
+}
+
+.claw-slash-scar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@keyframes hpClawScarFlash {
+  0% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-12deg);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.2) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.32) rotate(6deg);
+  }
+}
+
+/* Overflow +N✕ badge beside HP hearts when pending injuries exceed current HP */
+.hp-overflow-claw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 3px;
+  padding: 0 5px;
+  height: 16px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffe4e4;
+  background: linear-gradient(180deg, #dc2626 0%, #7f1d1d 100%);
+  border: 1px solid #fca5a5;
+  box-shadow: 0 2px 7px rgba(220, 38, 38, 0.58);
+  white-space: nowrap;
+}
+
+/* Option B Compact Tally / LETHAL Badge in seat name row */
+.wound-token-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #ffe8e8;
+  background: linear-gradient(180deg, #d92d2d 0%, #7f161b 100%);
+  border: 1px solid #fca5a5;
+  box-shadow: 0 2px 7px rgba(190, 24, 32, 0.55), inset 0 1px 0 rgba(255, 215, 215, 0.3);
+  white-space: nowrap;
+}
+
+.wound-token-badge.is-lethal {
+  color: #fff6d6;
+  background: linear-gradient(180deg, #ef2b2b 0%, #780d12 100%);
+  border-color: #fde68a;
+  box-shadow: 0 0 12px rgba(239, 43, 43, 0.85), inset 0 1px 0 rgba(255, 244, 200, 0.45);
+  animation: lethalBadgePulse 0.9s ease-in-out infinite;
+}
+
+@keyframes lethalBadgePulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 10px rgba(239, 43, 43, 0.78);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 16px rgba(255, 92, 92, 0.98);
+  }
+}
+
+/* Upgraded flying crimson beast claw token during Danger assignment */
+.injury-flight-token.is-claw-flight {
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  filter: drop-shadow(0 0 9px rgba(239, 68, 68, 0.95)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.75));
+}
+
+.injury-flight-token.is-claw-flight svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hp-pip.heart-gem.is-threatened .heart-gem-svg,
+  .hp-pip.heart-gem.is-threatened.is-lethal-heart .heart-gem-svg,
+  .hanging-claw,
+  .wound-token-badge.is-lethal {
+    animation: none !important;
+  }
+}
+
+
 
 
 
