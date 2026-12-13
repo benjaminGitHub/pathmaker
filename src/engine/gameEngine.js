@@ -1166,6 +1166,17 @@ export function useLighteater(state, playerIndex) {
   return true;
 }
 
+export function useMahaginsStaff(state, playerIndex) {
+  const p = state.players[playerIndex];
+  if (state.phase !== 'battle' || !state.battle || !p.equipment || p.equipment.id !== 'mahagins_staff') return false;
+  if (p.alignment <= 1 || p.nextAttackBonusDice.mahaginsStaffUsed) return false;
+  deltaAlignment(state, playerIndex, -1, "Mahagin's Staff");
+  p.nextAttackBonusDice.blue = (p.nextAttackBonusDice.blue || 0) + 2;
+  p.nextAttackBonusDice.mahaginsStaffUsed = true;
+  addLog(state, 'combat', `${p.name} overcharges Mahagin's Staff (-1 Favor) → +2 Blue dice!`);
+  return true;
+}
+
 export function useIgnoreInjuryAbility(state, playerIndex) {
   const p = state.players[playerIndex];
   if (state.phase !== 'battle' || !state.battle) return false;
@@ -2084,8 +2095,6 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     if (triggerKind === 'priest_align' && optionId.startsWith('target_')) {
       const tIdx = Number(optionId.split('_')[1]);
       deltaAlignment(state, tIdx, 1, `${p.name}'s Priest Yellow Blank`);
-    } else if (triggerKind === 'staff') {
-      deltaAlignment(state, p.index, optionId === 'up' ? 1 : -1, "Mahagin's Staff (2 Blue Blanks)");
     } else if (triggerKind === 'flute' && optionId.startsWith('target_')) {
       const b = state.battle;
       const tIdx = Number(optionId.split('_')[1]);
@@ -2625,8 +2634,20 @@ export function rollEnemyDangerDice(state) {
     }
   }
   if (enemy.id === 'red_dragon' && blanks >= 4) {
+    const hpBefore = state.players.map(pl => pl.hp);
+    const targets = [0, 1, 2, 3]
+      .map(off => (state.leaderIndex + off) % 4)
+      .filter(i => !state.players[i].knockedOut && state.players[i].hp > 0);
     addLog(state, 'warn', `Red Dragon rolled ${blanks} Red Blanks! Fire breath hits everyone for 1 HP!`);
     for (let i = 0; i < 4; i++) damagePlayer(state, i, 1, 'Red Dragon breath');
+    state.lastRedDragonBreath = {
+      breathId: nextRollId(state),
+      rollId: b.dangerRollId,
+      blanks,
+      hpBefore,
+      hpAfter: state.players.map(pl => pl.hp),
+      targets,
+    };
   }
   if (enemy.id === 'smarmy_vizir' && blanks >= 2) {
     addLog(state, 'warn', `Smarmy Vizir rolled ${blanks} Red Blanks! All players flip their Class cards!`);
@@ -2747,7 +2768,9 @@ export function getPlayerAttackDicePool(state, playerIndex) {
 
   // Temporary next-attack bonus dice (Lighteater, Lady of the Night, Antihero, Firebrand)
   for (const [col, n] of Object.entries(p.nextAttackBonusDice || {})) {
-    if (col !== 'autoHits' && n > 0) pool[col] = (pool[col] || 0) + n;
+    if (['black', 'blue', 'yellow', 'green', 'purple'].includes(col) && typeof n === 'number' && n > 0) {
+      pool[col] = (pool[col] || 0) + n;
+    }
   }
 
   return pool;
@@ -2878,9 +2901,6 @@ export function previewRollOutcome(state) {
   if (eq && eq.id === 'dracips_flute' && bb.blue >= 1) {
     triggers.push({ kind: 'flute', count: bb.blue, text: `Dracip's Flute: Reroll ${bb.blue} threatening injury!` });
   }
-  if (eq && eq.id === 'mahagins_staff' && bb.blue >= 2) {
-    triggers.push({ kind: 'staff', text: "Mahagin's Staff: 2 Blue blanks → Increase or decrease Favor by 1!" });
-  }
   if (eq && eq.id === 'mimic' && bb.purple >= 1) {
     triggers.push({ kind: 'mimic_bite', text: 'Mimic (Purple Blank): Bites you for 1 HP!' });
   }
@@ -3008,22 +3028,6 @@ function continueAttackTriggers(state, triggers, ctx) {
       return;
     } else if (tr.kind === 'mage_align') {
       deltaAlignment(state, playerIndex, tr.amount, 'Mage Blue Blank');
-    } else if (tr.kind === 'staff') {
-      state.pendingPrompt = {
-        type: 'combat_trigger_choice',
-        triggerKind: 'staff',
-        playerIndex,
-        card: p.equipment,
-        remainingTriggers: triggers,
-        ctx,
-        title: "Mahagin's Staff (2 Blue Blanks): Shift Favor",
-        subtitle: 'Increase or decrease your Favor by 1.',
-        options: [
-          { id: 'up', label: '+1 Favor', desc: `Move Favor ${p.alignment} → ${Math.min(5, p.alignment + 1)}` },
-          { id: 'down', label: '-1 Favor', desc: `Move Favor ${p.alignment} → ${Math.max(1, p.alignment - 1)}` },
-        ],
-      };
-      return;
     } else if (tr.kind === 'flute') {
       // If this attack already defeats the Enemy, combat ends immediately before injuries apply
       if (b.enemyHp - (ctx.out?.totalDamage || 0) <= 0) continue;

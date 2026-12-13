@@ -395,6 +395,20 @@ class SoundEngine {
     this._playTone(ctx, { duration: 0.18, type: 'triangle', freq: 98, freqEnd: 65, gain: 0.2, attack: 0.008, lpFreq: 420 });
   }
 
+  dragonBreath() {
+    const ctx = this._ready('dragonBreath', 250);
+    if (!ctx) return;
+    // 1. Deep guttural dragon roar swell
+    this._playTone(ctx, { duration: 0.56, type: 'sawtooth', freq: 132, freqEnd: 58, gain: 0.28, attack: 0.03, lpFreq: 680 });
+    this._playTone(ctx, { when: 0.04, duration: 0.52, type: 'triangle', freq: 92, freqEnd: 40, gain: 0.34, attack: 0.025, lpFreq: 420 });
+    // 2. Sweeping roaring flame torrent
+    this._playNoise(ctx, { duration: 0.62, filterType: 'bandpass', freq: 380, freqEnd: 2400, q: 0.9, gain: 0.34 });
+    this._playNoise(ctx, { when: 0.12, duration: 0.54, filterType: 'bandpass', freq: 1850, freqEnd: 460, q: 1.1, gain: 0.28 });
+    // 3. Crackling fire embers
+    this._playCrunchBurst(ctx, { when: 0.06, duration: 0.14, drive: 4.5, filterType: 'highpass', freq: 1800, freqEnd: 900, q: 1.4, gain: 0.22 });
+    this._playCrunchBurst(ctx, { when: 0.18, duration: 0.16, drive: 5.2, filterType: 'bandpass', freq: 2400, freqEnd: 750, q: 1.5, gain: 0.2 });
+  }
+
   enemyHit() {
     const ctx = this._ready('enemyHit', 80);
     if (!ctx) return;

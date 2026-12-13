@@ -63,11 +63,13 @@ const ui = {
     seenAttackRollId: null,
     seenEventRollId: null,
     seenResolveAttackId: null,
+    seenDragonBreathId: null,
     seenModSeqs: new Set(),
     recentModSeqs: new Map(),
     active: {},
     injuryAnim: null,
     resolveAnim: null,
+    dragonBreathAnim: null,
     cachedBattleRects: null,
     rafId: null,
     eventToast: null,
@@ -267,10 +269,74 @@ function captureBattleAnimRects() {
   ui.diceAnim.cachedBattleRects = next;
 }
 
+function cancelDragonBreathAnim() {
+  const db = ui.diceAnim.dragonBreathAnim;
+  if (!db) return;
+  for (const st of db.steps) {
+    if (st.tokenEl && st.tokenEl.parentNode) st.tokenEl.parentNode.removeChild(st.tokenEl);
+    st.tokenEl = null;
+  }
+  for (const el of db.popups || []) {
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+  ui.diceAnim.dragonBreathAnim = null;
+}
+
+function startDragonBreathAnim(breath, startMs) {
+  cancelDragonBreathAnim();
+  if (!breath) return startMs;
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const roarLeadMs = reduced ? 30 : isFast ? 80 : 160;
+  const staggerMs = reduced ? 30 : isFast ? 50 : 85;
+  const flightMs = reduced ? 110 : isFast ? 210 : 370;
+  const targets = Array.isArray(breath.targets) ? breath.targets : [];
+
+  let maxEndMs = startMs + roarLeadMs + flightMs;
+  const steps = targets.map((playerIndex, idx) => {
+    const launchAtMs = startMs + roarLeadMs + idx * staggerMs;
+    const landAtMs = launchAtMs + flightMs;
+    if (landAtMs > maxEndMs) maxEndMs = landAtMs;
+    return {
+      playerIndex,
+      orderIdx: idx,
+      launchAtMs,
+      landAtMs,
+      flightMs,
+      launched: false,
+      landed: false,
+      tokenEl: null,
+      sx: 0,
+      sy: 0,
+      tx: 0,
+      ty: 0,
+      arcX: 0,
+      arcY: 0,
+    };
+  });
+
+  ui.diceAnim.dragonBreathAnim = {
+    breathId: breath.breathId,
+    rollId: breath.rollId,
+    blanks: breath.blanks || 4,
+    startMs,
+    roared: false,
+    targets,
+    hpBefore: [...(breath.hpBefore || [4, 4, 4, 4])],
+    hpAfter: [...(breath.hpAfter || [3, 3, 3, 3])],
+    displayedHp: [...(breath.hpBefore || [4, 4, 4, 4])],
+    steps,
+    popups: [],
+  };
+  ensureDiceAnimLoop();
+  return maxEndMs;
+}
+
 function resetDiceAnim() {
   const da = ui.diceAnim;
   cancelInjuryAnim();
   cancelResolveAnim();
+  cancelDragonBreathAnim();
   if (da.rafId) {
     cancelAnimationFrame(da.rafId);
     da.rafId = null;
@@ -288,6 +354,7 @@ function resetDiceAnim() {
   da.seenAttackRollId = null;
   da.seenEventRollId = null;
   da.seenResolveAttackId = null;
+  da.seenDragonBreathId = null;
   da.cachedBattleRects = null;
   da.seenModSeqs.clear();
   da.recentModSeqs.clear();
@@ -613,6 +680,10 @@ function getDisplayedEnemyHp() {
 function getDisplayedPlayerHp(playerIndex) {
   const p = ui.state.players[playerIndex];
   if (!p) return 0;
+  const db = ui.diceAnim.dragonBreathAnim;
+  if (db && db.displayedHp && typeof db.displayedHp[playerIndex] === 'number') {
+    return db.displayedHp[playerIndex];
+  }
   const ra = ui.diceAnim.resolveAnim;
   if (ra && ra.playerIndex === playerIndex && ra.totalUnblocked > 0 && ra.unblockedLanded < ra.totalUnblocked) {
     return ra.displayedPlayerHp;
@@ -1313,6 +1384,14 @@ function getRemainingBattleDiceAnimMs() {
       if (rem > maxRem) maxRem = rem;
     }
   }
+  const db = ui.diceAnim.dragonBreathAnim;
+  if (db) {
+    for (const st of db.steps) {
+      if (st.landed) continue;
+      const rem = st.landAtMs - now;
+      if (rem > maxRem) maxRem = rem;
+    }
+  }
   const ia = ui.diceAnim.injuryAnim;
   if (ia) {
     for (const st of ia.steps) {
@@ -1346,9 +1425,19 @@ function syncDiceAnimationsBeforeRender() {
     if (da.seenDangerRollId !== b.dangerRollId) {
       da.seenDangerRollId = b.dangerRollId;
       const dangerEndMs = startDiceAnimation('danger', b.dangerRollId, b.redDice);
+      const beatMs = prefersReducedMotion() ? 40 : ui.botSpeed === 'fast' ? 75 : 120;
+      let afterDangerMs = dangerEndMs;
+      if (
+        s.lastRedDragonBreath?.breathId &&
+        s.lastRedDragonBreath.rollId === b.dangerRollId &&
+        s.lastRedDragonBreath.breathId !== da.seenDragonBreathId &&
+        ui.activeModal !== 'setup'
+      ) {
+        da.seenDragonBreathId = s.lastRedDragonBreath.breathId;
+        afterDangerMs = startDragonBreathAnim(s.lastRedDragonBreath, dangerEndMs + beatMs);
+      }
       if (b.injuryAssignments?.length > 0 && b.substep === 'attacker_prep') {
-        const beatMs = prefersReducedMotion() ? 40 : ui.botSpeed === 'fast' ? 75 : 120;
-        startInjuryAssignmentAnim(b.dangerRollId, b.injuryAssignments, dangerEndMs + beatMs);
+        startInjuryAssignmentAnim(b.dangerRollId, b.injuryAssignments, afterDangerMs + beatMs);
       } else {
         cancelInjuryAnim();
       }
@@ -1357,6 +1446,18 @@ function syncDiceAnimationsBeforeRender() {
     delete da.active.danger;
     cancelInjuryAnim();
     if (!b) da.seenDangerRollId = null;
+  }
+
+  // Fallback: trigger Red Dragon Fire Breath even if it caused a party K.O. or arrived outside the danger roll frame
+  if (!s.lastRedDragonBreath) {
+    da.seenDragonBreathId = null;
+  } else if (
+    s.lastRedDragonBreath.breathId &&
+    s.lastRedDragonBreath.breathId !== da.seenDragonBreathId &&
+    ui.activeModal !== 'setup'
+  ) {
+    da.seenDragonBreathId = s.lastRedDragonBreath.breathId;
+    startDragonBreathAnim(s.lastRedDragonBreath, now + 60);
   }
 
   // If the player moved on (rolled attack / modified injuries early / left battle), snap injury animation cleanly
@@ -1594,7 +1695,7 @@ function ensureDiceAnimLoop() {
 
       if (allLanded) {
         delete ui.diceAnim.active[key];
-        if (key === 'danger' && !ui.diceAnim.injuryAnim) {
+        if (key === 'danger' && !ui.diceAnim.injuryAnim && !ui.diceAnim.dragonBreathAnim) {
           // Zero injuries rolled: hold landed blanks briefly so player can see them, then switch tray to attacker
           const holdMs = prefersReducedMotion() ? 120 : ui.botSpeed === 'fast' ? 220 : 480;
           ui.diceAnim.dangerHoldUntilMs = performance.now() + holdMs;
@@ -1619,6 +1720,170 @@ function ensureDiceAnimLoop() {
             const resEl = toast.querySelector('.dice-event-toast-result');
             if (resEl) resEl.textContent = ui.diceAnim.eventToast.resultText;
           }
+        }
+      }
+    }
+
+    // Animate Red Dragon Fire Breath (4+ Red Blanks -> sweeping flame jets to every living player!)
+    if (ui.diceAnim.dragonBreathAnim) {
+      const db = ui.diceAnim.dragonBreathAnim;
+      let allBreathLanded = true;
+
+      if (now >= db.startMs && !db.roared) {
+        db.roared = true;
+        sfx.dragonBreath();
+
+        const enemyFrame = appEl.querySelector('.enemy-card-frame');
+        if (enemyFrame) {
+          pulseElementClass(enemyFrame, 'enemy-dragon-breath', 850);
+          const er = rectCenter(enemyFrame);
+          if (er) {
+            spawnTransientVfx(
+              'dragon-breath-banner',
+              er.cx,
+              Math.max(44, er.top - 10),
+              `🔥 RED DRAGON · FIRE BREATH! (-1 HP ALL)`,
+              1350,
+              db.popups
+            );
+          }
+        } else {
+          spawnTransientVfx(
+            'dragon-breath-banner',
+            window.innerWidth * 0.5,
+            window.innerHeight * 0.38,
+            `🔥 RED DRAGON · FIRE BREATH! (-1 HP ALL)`,
+            1350,
+            db.popups
+          );
+        }
+
+        // Heat-wash vignette flash
+        const vig = document.createElement('div');
+        vig.className = 'dragon-breath-vignette';
+        document.body.appendChild(vig);
+        db.popups.push(vig);
+        setTimeout(() => {
+          if (vig.parentNode) vig.parentNode.removeChild(vig);
+        }, 980);
+
+        // Flare the 4+ Red Blank dice in the tray
+        const dangerTray = appEl.querySelector('[data-dice-tray="danger"]');
+        if (dangerTray && ui.state.battle?.redDice) {
+          ui.state.battle.redDice.forEach((d, idx) => {
+            if (d.face === 'blank') {
+              const dieEl = dangerTray.querySelector(`[data-die-idx="${idx}"]`);
+              if (dieEl) pulseElementClass(dieEl, 'die-dragon-blank-flare', 820);
+            }
+          });
+        }
+      }
+
+      for (const st of db.steps) {
+        if (st.landed) continue;
+
+        if (!st.launched) {
+          allBreathLanded = false;
+          if (now >= st.launchAtMs) {
+            st.launched = true;
+            const enemyFrame = appEl.querySelector('.enemy-card-frame');
+            const sr = rectCenter(enemyFrame);
+            const sx = sr ? sr.cx : window.innerWidth * 0.22;
+            const sy = sr ? sr.top + sr.height * 0.4 : window.innerHeight * 0.45;
+
+            const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+            const hpBefore = db.hpBefore[st.playerIndex] || 1;
+            const hitPipIdx = Math.max(0, hpBefore - 1);
+            const pipEl =
+              seatCard?.querySelector(`[data-hp-pips="${st.playerIndex}"] [data-hp-idx="${hitPipIdx}"]`) ||
+              seatCard?.querySelector(`[data-hp-pips="${st.playerIndex}"]`) ||
+              seatCard;
+            const tr = rectCenter(pipEl);
+            if (tr) {
+              st.sx = sx;
+              st.sy = sy;
+              st.tx = tr.cx;
+              st.ty = tr.cy;
+              st.arcY = st.ty < st.sy ? -42 : 28;
+              st.arcX = (st.orderIdx % 2 === 0 ? -1 : 1) * 28;
+
+              const jet = document.createElement('div');
+              jet.className = 'dragon-breath-jet';
+              const initAngle = Math.atan2(st.ty - st.sy, st.tx - st.sx) * (180 / Math.PI);
+              jet.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) rotate(${initAngle.toFixed(1)}deg) scale(0.85)`;
+              document.body.appendChild(jet);
+              st.tokenEl = jet;
+            }
+          }
+        }
+
+        if (st.launched && !st.landed) {
+          const t = Math.min(1, Math.max(0, (now - st.launchAtMs) / st.flightMs));
+          if (st.tokenEl) {
+            const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+            const x = st.sx + (st.tx - st.sx) * ease + Math.sin(t * Math.PI) * st.arcX;
+            const y = st.sy + (st.ty - st.sy) * ease + Math.sin(t * Math.PI) * st.arcY;
+            const tPrev = Math.max(0, t - 0.04);
+            const easePrev = tPrev < 0.5 ? 2 * tPrev * tPrev : 1 - Math.pow(-2 * tPrev + 2, 2) / 2;
+            const xPrev = st.sx + (st.tx - st.sx) * easePrev + Math.sin(tPrev * Math.PI) * st.arcX;
+            const yPrev = st.sy + (st.ty - st.sy) * easePrev + Math.sin(tPrev * Math.PI) * st.arcY;
+            const angle = Math.atan2(y - yPrev, x - xPrev) * (180 / Math.PI);
+            const scale = 0.85 + Math.sin(t * Math.PI) * 0.45;
+            st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${angle.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+          }
+
+          if (t >= 1) {
+            st.landed = true;
+            if (st.tokenEl && st.tokenEl.parentNode) {
+              st.tokenEl.parentNode.removeChild(st.tokenEl);
+            }
+            st.tokenEl = null;
+
+            const prevHp = db.displayedHp[st.playerIndex];
+            const nextHp = db.hpAfter[st.playerIndex];
+            db.displayedHp[st.playerIndex] = nextHp;
+            const isFatalHit = nextHp <= 0 && prevHp > 0;
+            sfx.playerDamage(1, { isKo: isFatalHit, totalDamage: Math.max(1, db.steps.length) });
+
+            if (st.tx || st.ty) {
+              spawnTransientVfx('dragon-fire-burst', st.tx, st.ty, '', 500, db.popups);
+              const fl = spawnHpDamageFloat(st.tx, st.ty - 10, isFatalHit ? 'K.O.!' : '-1 HP', isFatalHit, db.popups);
+              if (fl && !isFatalHit) fl.classList.add('is-fire-float');
+            }
+
+            syncSeatHpClawsDom(st.playerIndex, nextHp, getDisplayedPendingInjury(st.playerIndex));
+            const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+            const pl = ui.state.players[st.playerIndex];
+            if (seatCard) {
+              const lostPip = seatCard.querySelector(`[data-hp-pips="${st.playerIndex}"] [data-hp-idx="${Math.max(0, prevHp - 1)}"]`);
+              if (lostPip && nextHp < prevHp) pulseElementClass(lostPip, 'hp-pip-lost', 420);
+              if (nextHp <= 0 && pl?.knockedOut) {
+                seatCard.classList.add('is-ko');
+                const koTag = seatCard.querySelector(`[data-seat-ko="${st.playerIndex}"]`);
+                if (koTag) koTag.style.display = '';
+              }
+              pulseElementClass(seatCard, 'seat-damage-hit', 420);
+              pulseElementClass(seatCard, 'seat-fire-scorch', 540);
+            }
+          } else {
+            allBreathLanded = false;
+          }
+        }
+      }
+
+      if (allBreathLanded && db.roared) {
+        ui.diceAnim.dragonBreathAnim = null;
+        if (!ui.diceAnim.injuryAnim && ui.state.phase === 'battle' && ui.state.battle?.substep === 'attacker_prep') {
+          const holdMs = prefersReducedMotion() ? 80 : ui.botSpeed === 'fast' ? 140 : 280;
+          ui.diceAnim.dangerHoldUntilMs = performance.now() + holdMs;
+          if (ui.diceAnim.dangerClearTimer) clearTimeout(ui.diceAnim.dangerClearTimer);
+          ui.diceAnim.dangerClearTimer = setTimeout(() => {
+            ui.diceAnim.dangerClearTimer = null;
+            ui.diceAnim.dangerHoldUntilMs = 0;
+            if (ui.state.phase === 'battle' && ui.state.battle?.substep === 'attacker_prep') {
+              render();
+            }
+          }, holdMs);
         }
       }
     }
@@ -2026,7 +2291,12 @@ function ensureDiceAnimLoop() {
       }
     }
 
-    if (Object.keys(ui.diceAnim.active).length > 0 || ui.diceAnim.injuryAnim || ui.diceAnim.resolveAnim) {
+    if (
+      Object.keys(ui.diceAnim.active).length > 0 ||
+      ui.diceAnim.dragonBreathAnim ||
+      ui.diceAnim.injuryAnim ||
+      ui.diceAnim.resolveAnim
+    ) {
       ui.diceAnim.rafId = requestAnimationFrame(tick);
     } else {
       ui.diceAnim.rafId = null;
@@ -2092,9 +2362,12 @@ function syncAudioFromState() {
     ui.diceAnim.resolveAnim && ui.diceAnim.resolveAnim.totalUnblocked > 0
       ? ui.diceAnim.resolveAnim.playerIndex
       : -1;
+  const dragonBreathTargetSet = ui.diceAnim.dragonBreathAnim
+    ? new Set(ui.diceAnim.dragonBreathAnim.targets || [])
+    : null;
   for (let i = 0; i < cur.hps.length; i++) {
     if (cur.hps[i] < prev.hps[i]) {
-      if (i !== animDmgPlayer) {
+      if (i !== animDmgPlayer && !(dragonBreathTargetSet && dragonBreathTargetSet.has(i))) {
         const drop = prev.hps[i] - cur.hps[i];
         totalPartyDmg += drop;
         if (drop > maxSingleDmg) maxSingleDmg = drop;
@@ -3366,6 +3639,7 @@ function renderBattleArena() {
             (b.substep === 'attacker_prep' &&
               !b.lastRoll &&
               (Boolean(ui.diceAnim.active.danger) ||
+                Boolean(ui.diceAnim.dragonBreathAnim) ||
                 Boolean(ui.diceAnim.injuryAnim) ||
                 performance.now() < (ui.diceAnim.dangerHoldUntilMs || 0)));
           const redInj = b.redDice.filter(d => d.face === 'injury').length;
@@ -3400,6 +3674,7 @@ function renderBattleArena() {
                     isMyAttackPrep
                       ? `
                         ${me.equipment?.id === 'lighteater' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="use-lighteater">Lighteater (-1 Favor → +1 Purple)</button>` : ''}
+                        ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="Overcharge Mahagin's Staff: lower Favor by 1 to add 2 Blue dice to this attack">✦ Mahagin's Staff (-1 Favor → +2 Blue)</button>` : ''}
                         ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">Ignore 1✕ (-1 Favor)</button>` : ''}
                         ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Red Mage Heal (-1 Favor)</button>` : ''}
                         <button id="btn-roll-attack" class="btn btn-primary btn-sm" data-action="roll-attack">🎲 Roll Your Attack Dice</button>
@@ -5222,6 +5497,10 @@ appEl.addEventListener('click', e => {
 
     case 'use-lighteater':
       dispatchAction('lighteater');
+      break;
+
+    case 'use-mahagins-staff':
+      dispatchAction('mahagins-staff');
       break;
 
     case 'use-ignore-injury':

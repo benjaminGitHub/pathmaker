@@ -26,6 +26,7 @@ import {
   useDarkAcolyteAscend,
   useIgnoreInjuryAbility,
   useLighteater,
+  useMahaginsStaff,
   useRedMageHeal,
 } from './gameEngine.js';
 
@@ -455,7 +456,7 @@ function scoreEquipment(eq) {
     invisibility_cloak: 6.5,
     great_axe: 6.5,
     ring_of_protection: 6,
-    mahagins_staff: 6,
+    mahagins_staff: 8.5,
     phantom_kings_crooked_steel: 5.5,
   };
   return table[eq.id] ?? 5;
@@ -517,6 +518,15 @@ function handleBotBattlePrepAndRoll(state, botIdx) {
   if (bot.equipment && bot.equipment.id === 'lighteater' && b.enemyHp >= 8) {
     while (bot.alignment >= 3 && (b.enemyHp >= 12 || bot.alignment >= 4)) {
       useLighteater(state, botIdx);
+    }
+  }
+
+  // Mahagin's Staff: overcharge (-1 Favor → +2 Blue dice) for Blue-synergy classes or tough enemies when safe
+  if (bot.equipment && bot.equipment.id === 'mahagins_staff' && !bot.nextAttackBonusDice?.mahaginsStaffUsed) {
+    const blueSynergy = ['blue_mage', 'soulflayer', 'black_mage', 'white_mage', 'mage', 'oathbreaker'].includes(bot.classId);
+    const safeToSpend = bot.alignment >= 3 || (bot.alignment === 2 && (b.pendingInjuries[botIdx] || 0) === 0 && (b.enemy.isBoss || blueSynergy));
+    if (safeToSpend && (blueSynergy || b.enemy.isBoss || b.enemyHp >= 8)) {
+      useMahaginsStaff(state, botIdx);
     }
   }
 
@@ -673,11 +683,6 @@ function handleBotPrompt(state, botIdx) {
           ? `Raising own Favor (${bot.alignment} → ${bot.alignment + 1}) toward Paladin.`
           : `Helping ${target.name} with lowest Favor (${target.alignment}).`
       );
-    }
-    if (prompt.triggerKind === 'staff') {
-      const wantsDark = bot.classId === 'dark_knight' || bot.classId === 'black_mage' || bot.classId === 'oathbreaker';
-      const dir = wantsDark ? (bot.alignment > 2 ? 'down' : 'up') : bot.alignment < 5 ? 'up' : 'down';
-      return resolvePendingPrompt(state, dir, wantsDark ? 'Dark class prefers lower Favor.' : 'Pushing Favor toward 5 (+1 Yellow die).');
     }
     if (prompt.triggerKind === 'flute') {
       const b = state.battle;

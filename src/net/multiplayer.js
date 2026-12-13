@@ -20,6 +20,7 @@ import {
   useDarkAcolyteAscend,
   useIgnoreInjuryAbility,
   useLighteater,
+  useMahaginsStaff,
   useRedMageHeal,
 } from '../engine/gameEngine.js';
 
@@ -165,6 +166,7 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     lastRevealedCard: state.lastRevealedCard ? JSON.parse(JSON.stringify(state.lastRevealedCard)) : null,
     lastDiceEvent: state.lastDiceEvent ? JSON.parse(JSON.stringify(state.lastDiceEvent)) : null,
     lastResolvedAttack: state.lastResolvedAttack ? JSON.parse(JSON.stringify(state.lastResolvedAttack)) : null,
+    lastRedDragonBreath: state.lastRedDragonBreath ? JSON.parse(JSON.stringify(state.lastRedDragonBreath)) : null,
   };
 }
 
@@ -240,6 +242,9 @@ export function executePlayerAction(state, seatIndex, action, payload = {}) {
 
     case 'lighteater':
       return useLighteater(state, seatIndex);
+
+    case 'mahagins-staff':
+      return useMahaginsStaff(state, seatIndex);
 
     case 'ignore-injury':
       return useIgnoreInjuryAbility(state, seatIndex);

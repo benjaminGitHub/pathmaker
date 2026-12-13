@@ -764,7 +764,7 @@ export const TREASURE_DEFS = [
     copies: 1,
     img: 'assets/treasures/mahagins_staff.webp',
     dice: { blue: 1 },
-    effect: 'Add 1 blue die to attack rolls. When you roll 2 blue blanks, increase or decrease your alignment by 1.',
+    effect: 'Add 1 Blue die to your attack rolls. Before rolling, you may lower your alignment by 1 to add 2 Blue dice to this attack.',
   },
   {
     id: 'dracips_flute',
