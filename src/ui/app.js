@@ -940,13 +940,15 @@ function generateDiceBoxTrajectories(count, w, h) {
     finals.push(chosen);
   }
 
-  // 2. Build a right-side entry path with 0, 1, or 2 wall bounces to each resting spot
+  // 2. Build a right-side entry path with 1, 2, or 3 wall bounces to each resting spot
   return finals.map(({ fx, fy, finalRot }) => {
-    const bounces = Math.floor(Math.random() * 3); // 0, 1, or 2 wall bounces
+    const bounces = 1 + Math.floor(Math.random() * 3); // 1, 2, or 3 wall bounces
     const sx = w + 24 + Math.random() * 34;
     const sy = minY + Math.random() * (maxY - minY);
     const waypoints = [{ x: sx, y: sy, wall: null }];
     const xMargin = Math.min(18, (maxX - minX) * 0.12);
+    const spanX = maxX - minX;
+    const spanY = maxY - minY;
 
     if (bounces === 1) {
       const walls = ['top', 'bottom', 'left'];
@@ -969,8 +971,6 @@ function generateDiceBoxTrajectories(count, w, h) {
     } else if (bounces === 2) {
       const patterns = ['top_left', 'bottom_left', 'top_bottom', 'bottom_top'];
       const pat = patterns[Math.floor(Math.random() * patterns.length)];
-      const spanX = maxX - minX;
-      const spanY = maxY - minY;
       if (pat === 'top_left') {
         const bx1 = clampNum(minX + spanX * (0.38 + Math.random() * 0.34), minX + xMargin, maxX - xMargin);
         const by2 = clampNum(minY + spanY * (0.28 + Math.random() * 0.52), minY + 4, maxY - 4);
@@ -991,6 +991,60 @@ function generateDiceBoxTrajectories(count, w, h) {
         const bx2 = clampNum(Math.min(bx1 - 40, minX + spanX * (0.14 + Math.random() * 0.36)), minX + xMargin, maxX - xMargin);
         waypoints.push({ x: bx1, y: maxY, wall: 'bottom' });
         waypoints.push({ x: bx2, y: minY, wall: 'top' });
+      }
+    } else {
+      // 3 wall bounces with energetic multi-cushion rebounds
+      const patterns = [
+        'top_left_bottom',
+        'bottom_left_top',
+        'left_top_right',
+        'left_bottom_right',
+        'top_bottom_left',
+        'bottom_top_left',
+      ];
+      const pat = patterns[Math.floor(Math.random() * patterns.length)];
+      if (pat === 'top_left_bottom') {
+        const bx1 = clampNum(minX + spanX * (0.52 + Math.random() * 0.3), minX + xMargin, maxX - xMargin);
+        const by2 = clampNum(minY + spanY * (0.22 + Math.random() * 0.38), minY + 4, maxY - 4);
+        const bx3 = clampNum(minX + spanX * (0.24 + Math.random() * 0.38), minX + xMargin, maxX - xMargin);
+        waypoints.push({ x: bx1, y: minY, wall: 'top' });
+        waypoints.push({ x: minX, y: by2, wall: 'left' });
+        waypoints.push({ x: bx3, y: maxY, wall: 'bottom' });
+      } else if (pat === 'bottom_left_top') {
+        const bx1 = clampNum(minX + spanX * (0.52 + Math.random() * 0.3), minX + xMargin, maxX - xMargin);
+        const by2 = clampNum(minY + spanY * (0.4 + Math.random() * 0.38), minY + 4, maxY - 4);
+        const bx3 = clampNum(minX + spanX * (0.24 + Math.random() * 0.38), minX + xMargin, maxX - xMargin);
+        waypoints.push({ x: bx1, y: maxY, wall: 'bottom' });
+        waypoints.push({ x: minX, y: by2, wall: 'left' });
+        waypoints.push({ x: bx3, y: minY, wall: 'top' });
+      } else if (pat === 'left_top_right') {
+        const by1 = clampNum(minY + spanY * (0.45 + Math.random() * 0.38), minY + 4, maxY - 4);
+        const bx2 = clampNum(minX + spanX * (0.34 + Math.random() * 0.34), minX + xMargin, maxX - xMargin);
+        const by3 = clampNum(minY + spanY * (0.24 + Math.random() * 0.44), minY + 4, maxY - 4);
+        waypoints.push({ x: minX, y: by1, wall: 'left' });
+        waypoints.push({ x: bx2, y: minY, wall: 'top' });
+        waypoints.push({ x: maxX, y: by3, wall: 'right' });
+      } else if (pat === 'left_bottom_right') {
+        const by1 = clampNum(minY + spanY * (0.18 + Math.random() * 0.38), minY + 4, maxY - 4);
+        const bx2 = clampNum(minX + spanX * (0.34 + Math.random() * 0.34), minX + xMargin, maxX - xMargin);
+        const by3 = clampNum(minY + spanY * (0.32 + Math.random() * 0.44), minY + 4, maxY - 4);
+        waypoints.push({ x: minX, y: by1, wall: 'left' });
+        waypoints.push({ x: bx2, y: maxY, wall: 'bottom' });
+        waypoints.push({ x: maxX, y: by3, wall: 'right' });
+      } else if (pat === 'top_bottom_left') {
+        const bx1 = clampNum(minX + spanX * (0.62 + Math.random() * 0.24), minX + xMargin, maxX - xMargin);
+        const bx2 = clampNum(minX + spanX * (0.26 + Math.random() * 0.28), minX + xMargin, maxX - xMargin);
+        const by3 = clampNum(minY + spanY * (0.2 + Math.random() * 0.42), minY + 4, maxY - 4);
+        waypoints.push({ x: bx1, y: minY, wall: 'top' });
+        waypoints.push({ x: bx2, y: maxY, wall: 'bottom' });
+        waypoints.push({ x: minX, y: by3, wall: 'left' });
+      } else {
+        const bx1 = clampNum(minX + spanX * (0.62 + Math.random() * 0.24), minX + xMargin, maxX - xMargin);
+        const bx2 = clampNum(minX + spanX * (0.26 + Math.random() * 0.28), minX + xMargin, maxX - xMargin);
+        const by3 = clampNum(minY + spanY * (0.38 + Math.random() * 0.42), minY + 4, maxY - 4);
+        waypoints.push({ x: bx1, y: maxY, wall: 'bottom' });
+        waypoints.push({ x: bx2, y: minY, wall: 'top' });
+        waypoints.push({ x: minX, y: by3, wall: 'left' });
       }
     }
 
@@ -1100,7 +1154,7 @@ function startDiceAnimation(key, rollId, dice) {
     };
   }
 
-  const baseDur = reduced ? 110 : isDiceBox ? (isFast ? 350 : 690) : isFast ? 280 : 540;
+  const baseDur = reduced ? 110 : isDiceBox ? (isFast ? 330 : 630) : isFast ? 280 : 540;
   const stagger = reduced ? 0 : isDiceBox ? (isFast ? 28 : 56) : isFast ? 28 : 58;
 
   let maxEndMs = now;
@@ -1112,7 +1166,7 @@ function startDiceAnimation(key, rollId, dice) {
     const xStart = dir * (14 + ((idx * 11 + rollId * 7) % 18));
     const delayMs = Math.min(idx * stagger, isFast ? 140 : 280);
     const box = boxTrajs ? boxTrajs[idx] : null;
-    const bounceExtra = !reduced && box ? box.bounces * (isFast ? 65 : 115) : 0;
+    const bounceExtra = !reduced && box ? box.bounces * (isFast ? 58 : 102) : 0;
     const durationMs = baseDur + bounceExtra + (reduced ? 0 : ((idx * 37 + rollId * 13) % 70));
     const endMs = now + delayMs + durationMs;
     if (endMs > maxEndMs) maxEndMs = endMs;
@@ -3454,6 +3508,7 @@ function renderPlayerDock() {
                               ${outsideBattle ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (or drag to Camp)">Camp</button>` : ''}
                               ${outsideBattle && m.canCompanion && !me.companion ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (or drag to Companion socket)">Comp</button>` : ''}
                               ${canInstantPlay ? `<button class="btn btn-xs btn-primary" data-action="maiden-play" data-uid="${esc(m.uid)}">Play</button>` : ''}
+                              ${s.status === 'playing' && me.classId === 'dark_acolyte' ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend" data-uid="${esc(m.uid)}" title="Dark Acolyte: Discard this Maiden to flip into Dark Knight">Sacrifice</button>` : ''}
                             </div>
                           </div>
                         </div>
@@ -4976,11 +5031,13 @@ appEl.addEventListener('click', e => {
       if (mp.mode === 'guest') render();
       break;
 
-    case 'dark-acolyte-ascend':
-      if (me.maidenHand[0]) {
-        dispatchAction('dark-acolyte-ascend', { uid: me.maidenHand[0].uid });
+    case 'dark-acolyte-ascend': {
+      const maidenUid = target.dataset.uid || me.maidenHand[0]?.uid;
+      if (maidenUid) {
+        dispatchAction('dark-acolyte-ascend', { uid: maidenUid });
       }
       break;
+    }
 
     case 'open-red-mage-heal':
       pauseBotTimer();
