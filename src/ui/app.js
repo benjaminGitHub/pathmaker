@@ -1593,9 +1593,6 @@ function render3dDieFacesHtml(color, topFace, { rerolled = false, bonusFromBlueM
     </div>
   `;
   return `
-    <div class="die-3d-core core-xy" aria-hidden="true"></div>
-    <div class="die-3d-core core-xz" aria-hidden="true"></div>
-    <div class="die-3d-core core-yz" aria-hidden="true"></div>
     <div class="die-3d-face face-top">
       ${rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
       ${bonusFromBlueMage ? `<span class="die-bonus-badge" title="Additional Blue die from Blue Mage">✦</span>` : ''}

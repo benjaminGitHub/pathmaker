@@ -6921,33 +6921,10 @@ button.prompt-card-action-tag:active {
   will-change: transform;
 }
 
-/* Solid beveled inner core so rounded d6 corners never show hollow gaps mid-tumble */
-.die-3d-core {
-  position: absolute;
-  inset: 1.5px;
-  border-radius: 9px;
-  background-color: var(--die-bg, #2b292c);
-  filter: brightness(0.68);
-  pointer-events: none;
-  backface-visibility: visible;
-}
-
-.die-3d-core.core-xy {
-  transform: translateZ(0);
-}
-
-.die-3d-core.core-xz {
-  transform: rotateX(90deg);
-}
-
-.die-3d-core.core-yz {
-  transform: rotateY(90deg);
-}
-
 .die-3d-face {
   position: absolute;
   inset: 0;
-  border-radius: 9px;
+  border-radius: 1px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -6956,10 +6933,31 @@ button.prompt-card-action-tag:active {
   font-size: 10px;
   background-color: var(--die-bg, #2b292c);
   color: var(--die-fg, #f3ede2);
-  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(0, 0, 0, 0.34);
   backface-visibility: hidden;
   box-sizing: border-box;
   user-select: none;
+}
+
+/* Soft rounded inner face dish painted inside the airtight cube edge */
+.die-3d-face::before {
+  content: '';
+  position: absolute;
+  inset: 2.5px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: radial-gradient(
+    circle at 32% 24%,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.03) 48%,
+    rgba(0, 0, 0, 0.16) 100%
+  );
+  pointer-events: none;
+}
+
+.die-3d-face > * {
+  position: relative;
+  z-index: 1;
 }
 
 .die-3d-face.face-top {
