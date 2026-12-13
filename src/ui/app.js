@@ -1433,7 +1433,7 @@ function renderTopBar() {
   return `
     <header class="top-bar">
       <div class="brand-group">
-        <h1 class="brand-title">PATHMAKER</h1>
+        <h1 class="brand-title">TREASURES AND MAIDENS</h1>
         <span class="phase-badge ${s.phase === 'battle' ? 'phase-battle' : ''}">${esc(phaseLabel)}</span>
         ${
           mp.mode !== 'solo' && mp.roomCode
@@ -2491,7 +2491,7 @@ function renderModals() {
     } else {
       bodyHtml = `
         <p style="color:var(--text-muted)">
-          Enter your friend's <strong>Room Code</strong> (or open their invite link) to join their Pathmaker table with your own private hand.
+          Enter your friend's <strong>Room Code</strong> (or open their invite link) to join their Treasures and Maidens table with your own private hand.
         </p>
         ${mp.statusText ? `<div class="mp-status-bar ${statusClass}">${esc(mp.statusText)}</div>` : ''}
         ${
@@ -2529,7 +2529,7 @@ function renderModals() {
       <div class="modal-backdrop">
         <div class="modal-card" style="max-width:860px">
           <div class="modal-header">
-            <h2>PATHMAKER — Tabletop Lobby</h2>
+            <h2>TREASURES AND MAIDENS — Tabletop Lobby</h2>
             <span class="phase-badge">Online Co-op + AI Bots</span>
           </div>
           <div class="modal-body">
@@ -2866,7 +2866,7 @@ function renderModals() {
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-card" style="max-width:740px">
           <div class="modal-header">
-            <h2>Pathmaker — Quick Rules Reference (Dec 6 Rulebook)</h2>
+            <h2>Treasures and Maidens — Quick Rules Reference</h2>
             <button class="btn btn-sm" data-action="close-modal">Close ✕</button>
           </div>
           <div class="modal-body">

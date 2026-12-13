@@ -94,10 +94,11 @@ button:disabled {
 }
 
 .brand-title {
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--brass-bright);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
 .phase-badge {
@@ -2436,8 +2437,8 @@ body.is-dragging-path-card * {
   }
 
   .brand-title {
-    font-size: 14px;
-    letter-spacing: 0.08em;
+    font-size: 12.5px;
+    letter-spacing: 0.05em;
   }
 
   .phase-badge {
