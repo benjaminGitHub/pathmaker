@@ -4833,6 +4833,65 @@ body {
   box-shadow: 0 0 0 2px rgba(230, 88, 88, 0.45), 0 8px 20px rgba(0, 0, 0, 0.55);
 }
 
+.prompt-card-choice.is-split-choice {
+  cursor: default;
+}
+
+.prompt-card-choice.is-split-choice:hover {
+  transform: translateY(-3px);
+}
+
+.prompt-card-inspect-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  cursor: zoom-in;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
+}
+
+.prompt-card-inspect-btn:hover {
+  transform: translateY(-2px) scale(1.015);
+  filter: brightness(1.06);
+}
+
+.prompt-card-inspect-hint {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #fff7e2;
+  background: rgba(18, 10, 7, 0.86);
+  border: 1px solid rgba(235, 198, 118, 0.65);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  pointer-events: none;
+}
+
+.prompt-card-inspect-btn:hover .prompt-card-inspect-hint,
+.prompt-card-inspect-btn:focus-visible .prompt-card-inspect-hint {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.prompt-card-live.is-clickable-inspect {
+  cursor: zoom-in;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.prompt-card-live.is-clickable-inspect:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
 .prompt-card-choice-inner {
   width: 100%;
   pointer-events: none;
@@ -4843,7 +4902,7 @@ body {
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding: 4px 8px;
+  padding: 5px 8px;
   border-radius: 6px;
   font-family: 'Cinzel', Georgia, serif;
   font-size: 10.5px;
@@ -4853,9 +4912,24 @@ body {
   background: linear-gradient(180deg, #f7dd9c 0%, #cfa042 100%);
   border: 1px solid #ffefc2;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 0.12s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 
-.prompt-card-choice:hover .prompt-card-action-tag {
+button.prompt-card-action-tag {
+  cursor: pointer;
+}
+
+button.prompt-card-action-tag:hover {
+  background: linear-gradient(180deg, #ffefc2 0%, #e4b554 100%);
+  box-shadow: 0 3px 10px rgba(235, 194, 104, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  transform: translateY(-1px);
+}
+
+button.prompt-card-action-tag:active {
+  transform: translateY(0);
+}
+
+.prompt-card-choice:not(.is-split-choice):hover .prompt-card-action-tag {
   background: linear-gradient(180deg, #ffebb8 0%, #e1b252 100%);
 }
 

@@ -1248,7 +1248,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/magic_tower.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Each player may spend 1 Treasure (repeatable) to become a Wand class or Peek 1 Path card.',
+    effect: 'Each player may spend 1 Treasure to become a Wand class or Peek 1 Path card.',
   },
   {
     id: 'abandoned_cart',

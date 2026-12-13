@@ -2020,9 +2020,9 @@ function promptNextGroupEventPlayer(state, card, queue) {
         const c = CLASS_BY_ID[cid];
         options.push({ id: `class_${cid}`, label: `Spend 1 Treasure → ${c.name} (Wand)`, desc: `${c.effect1} ${c.effect2}` });
       }
-      options.push({ id: 'peek', label: 'Spend 1 Treasure → Peek Top Path Card', desc: 'Inspect the next card in the Path Deck (repeatable).' });
+      options.push({ id: 'peek', label: 'Spend 1 Treasure → Peek Top Path Card', desc: 'Inspect the next card in the Path Deck.' });
     }
-    options.push({ id: 'skip', label: 'Leave Magic Tower', desc: 'Spend nothing further.' });
+    options.push({ id: 'skip', label: 'Leave Magic Tower', desc: 'Spend nothing.' });
   } else if (card.id === 'back_alley') {
     if (payable.length > 0) {
       options.push({ id: 'swap_treasure', label: 'Discard 1 Treasure → Draw 1 Treasure', desc: 'Swap a held Treasure for a new one.' });
@@ -2275,11 +2275,6 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         const top = state.pathDeck[state.pathDeck.length - 1];
         p.peekedTopPath = top || null;
         addLog(state, 'event', `Magic Tower: ${p.name} peeks at top Path card${!p.isBot && top ? ` (${top.name})` : ''}.`);
-      }
-      // Magic Tower is repeatable "any amount of times" while player still has payable Treasure!
-      if (getPayableTreasures(p).length > 0) {
-        promptNextGroupEventPlayer(state, card, [p.index, ...queue]);
-        return true;
       }
     } else if (card.id === 'back_alley' && optionId !== 'skip') {
       if (optionId === 'swap_treasure') {

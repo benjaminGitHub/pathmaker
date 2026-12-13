@@ -40,6 +40,7 @@ const ui = {
   loadedDieActiveUid: null,
   loadedDieSelectedIndex: null,
   inspectedCard: null, // { card, kind }
+  promptCardInspectMap: {}, // optionId -> { card, kind } for active event prompt previews
   activeModal: 'setup', // 'setup' | 'codex' | 'rules' | 'heal_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
   discardViewerKind: null, // 'path' | 'maiden' | 'treasure' | null
   pendingItemAction: null,
@@ -3949,6 +3950,72 @@ function renderModals() {
     `;
   }
 
+  // 1.8. Card Inspector Modal (renders above event prompts & modals so preview cards can be inspected cleanly)
+  if (ui.inspectedCard) {
+    const { card, kind } = ui.inspectedCard;
+    const blocks = [];
+    if (kind === 'enemy') {
+      blocks.push(['Stats (Spreadsheet)', `HP: ${card.hp} · Danger: ${card.danger} Red Dice · Maidens: ${card.maidens} · Treasures: ${card.treasures}`]);
+      if (card.lightEffect) blocks.push(['Light Effect (Favor ≥ 3)', card.lightEffect]);
+      if (card.darkEffect) blocks.push(['Dark Effect (Favor ≤ 3)', card.darkEffect]);
+      if (card.special) blocks.push(['Special Rules', card.special]);
+    } else if (kind === 'event') {
+      if (card.lightEffect) blocks.push(['Light Effect (Favor ≥ 3)', card.lightEffect]);
+      if (card.darkEffect) blocks.push(['Dark Effect (Favor ≤ 3)', card.darkEffect]);
+      if (card.effect) blocks.push(['Event Effect', card.effect]);
+    } else if (kind === 'maiden') {
+      blocks.push(['Type', card.isWitch ? 'WITCH (Dangerous in Camp!)' : 'Maiden (Safe for Camp)']);
+      blocks.push(['Instant Play Effect', card.playEffect]);
+      blocks.push(['Companion Effect', card.companionEffect]);
+    } else if (kind === 'treasure') {
+      blocks.push(['Type', card.type]);
+      blocks.push(['Spreadsheet Effect', card.effect]);
+    } else if (kind === 'class') {
+      const other = CLASS_BY_ID[card.flipTo];
+      blocks.push(['Category', `${categoryIcon(card.category)} ${card.category}`]);
+      blocks.push(['Effect 1', card.effect1]);
+      if (card.effect2) blocks.push(['Effect 2', card.effect2]);
+      if (card.condition) blocks.push(['Flip Condition', card.condition]);
+      if (other) blocks.push(['Opposite Side', `${other.name} (${other.category}): ${other.effect1} ${other.effect2}`]);
+    } else if (kind === 'background') {
+      blocks.push(['Base Bonus', '+1 Black die to all attack rolls.']);
+      blocks.push(['Once-Per-Game Ability', card.ability]);
+    }
+
+    return `
+      <div class="modal-backdrop" data-action="close-inspector">
+        <div class="modal-card" style="max-width:680px">
+          <div class="modal-header">
+            <h2>${esc(card.name)}</h2>
+            <button class="btn btn-sm" data-action="close-inspector">Close ✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="inspector-grid">
+              <div class="inspector-card-live">
+                ${renderGameCard(card, kind, { mode: 'full' })}
+              </div>
+              <div>
+                <div style="font-size:11px;color:var(--brass);margin-bottom:8px;font-weight:600">
+                  Authoritative Rules (Master Spreadsheet)
+                </div>
+                ${blocks
+                  .map(
+                    ([label, val]) => `
+                    <div class="rule-block">
+                      <div class="rule-block-label">${esc(label)}</div>
+                      <div class="pm-band-dark" style="background:transparent;border:none;padding:0;color:var(--text-main)">${formatCardRulesHtml(val)}</div>
+                    </div>
+                  `
+                  )
+                  .join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   // 2. Human Pending Prompt (Event / Alignment / Reward choice — ONLY for the seat being prompted!)
   if (s.pendingPrompt && s.pendingPrompt.playerIndex === myIdx && !s.players[myIdx].isBot && s.pendingPrompt.options?.length > 0) {
     const pr = s.pendingPrompt;
@@ -4023,10 +4090,18 @@ function renderModals() {
 
     const cardChoices = [];
     const textChoices = [];
+    ui.promptCardInspectMap = {};
+    if (pr.card) {
+      ui.promptCardInspectMap.__event__ = { card: pr.card, kind: pr.card?.cardType || 'event' };
+    }
     for (const o of pr.options) {
       const resolved = resolvePromptCard(o);
-      if (resolved) cardChoices.push({ opt: o, ...resolved });
-      else textChoices.push(o);
+      if (resolved) {
+        ui.promptCardInspectMap[o.id] = { card: resolved.card, kind: resolved.kind };
+        cardChoices.push({ opt: o, ...resolved });
+      } else {
+        textChoices.push(o);
+      }
     }
 
     const hasCardChoices = cardChoices.length > 0;
@@ -4042,7 +4117,7 @@ function renderModals() {
             <div class="prompt-layout ${isWideCardPicker ? 'prompt-layout-stacked' : ''}">
               ${
                 pr.card
-                  ? `<div class="prompt-card-live ${isWideCardPicker ? 'prompt-card-mini-header' : ''}">
+                  ? `<div class="prompt-card-live is-clickable-inspect ${isWideCardPicker ? 'prompt-card-mini-header' : ''}" data-action="inspect-prompt-card" data-option="__event__" title="Click to inspect ${esc(pr.card.name)}">
                       ${renderGameCard(pr.card, pr.card?.cardType, { mode: isWideCardPicker ? 'compact' : 'full' })}
                     </div>`
                   : ''
@@ -4055,13 +4130,16 @@ function renderModals() {
                         ${cardChoices
                           .map(
                             ({ opt, card, kind, badge, stealWarn }) => `
-                              <button type="button" class="prompt-card-choice ${stealWarn ? 'is-steal-warning' : ''}" data-action="resolve-prompt" data-option="${esc(opt.id)}" title="${esc(stealWarn ? `${stealWarn} — ${opt.desc}` : `${opt.label} — ${opt.desc}`)}">
+                              <div class="prompt-card-choice is-split-choice ${stealWarn ? 'is-steal-warning' : ''}">
                                 ${stealWarn ? `<span class="steal-warn-ribbon">${esc(stealWarn)}</span>` : ''}
-                                <div class="prompt-card-choice-inner">
-                                  ${renderGameCard(card, kind, { mode: 'full' })}
-                                </div>
-                                <span class="prompt-card-action-tag ${stealWarn ? 'is-warn' : ''}">${esc(badge)}</span>
-                              </button>
+                                <button type="button" class="prompt-card-inspect-btn" data-action="inspect-prompt-card" data-option="${esc(opt.id)}" title="Click to inspect ${esc(card.name)}">
+                                  <div class="prompt-card-choice-inner">
+                                    ${renderGameCard(card, kind, { mode: 'full' })}
+                                  </div>
+                                  <span class="prompt-card-inspect-hint">🔍 Inspect</span>
+                                </button>
+                                <button type="button" class="prompt-card-action-tag ${stealWarn ? 'is-warn' : ''}" data-action="resolve-prompt" data-option="${esc(opt.id)}" title="${esc(stealWarn ? `${stealWarn} — ${opt.desc}` : `${opt.label} — ${opt.desc}`)}">${esc(badge)}</button>
+                              </div>
                             `
                           )
                           .join('')}
@@ -4235,73 +4313,7 @@ function renderModals() {
     `;
   }
 
-  // 4. Card Inspector Modal
-  if (ui.inspectedCard) {
-    const { card, kind } = ui.inspectedCard;
-    const blocks = [];
-    if (kind === 'enemy') {
-      blocks.push(['Stats (Spreadsheet)', `HP: ${card.hp} · Danger: ${card.danger} Red Dice · Maidens: ${card.maidens} · Treasures: ${card.treasures}`]);
-      if (card.lightEffect) blocks.push(['Light Effect (Favor ≥ 3)', card.lightEffect]);
-      if (card.darkEffect) blocks.push(['Dark Effect (Favor ≤ 3)', card.darkEffect]);
-      if (card.special) blocks.push(['Special Rules', card.special]);
-    } else if (kind === 'event') {
-      if (card.lightEffect) blocks.push(['Light Effect (Favor ≥ 3)', card.lightEffect]);
-      if (card.darkEffect) blocks.push(['Dark Effect (Favor ≤ 3)', card.darkEffect]);
-      if (card.effect) blocks.push(['Event Effect', card.effect]);
-    } else if (kind === 'maiden') {
-      blocks.push(['Type', card.isWitch ? 'WITCH (Dangerous in Camp!)' : 'Maiden (Safe for Camp)']);
-      blocks.push(['Instant Play Effect', card.playEffect]);
-      blocks.push(['Companion Effect', card.companionEffect]);
-    } else if (kind === 'treasure') {
-      blocks.push(['Type', card.type]);
-      blocks.push(['Spreadsheet Effect', card.effect]);
-    } else if (kind === 'class') {
-      const other = CLASS_BY_ID[card.flipTo];
-      blocks.push(['Category', `${categoryIcon(card.category)} ${card.category}`]);
-      blocks.push(['Effect 1', card.effect1]);
-      if (card.effect2) blocks.push(['Effect 2', card.effect2]);
-      if (card.condition) blocks.push(['Flip Condition', card.condition]);
-      if (other) blocks.push(['Opposite Side', `${other.name} (${other.category}): ${other.effect1} ${other.effect2}`]);
-    } else if (kind === 'background') {
-      blocks.push(['Base Bonus', '+1 Black die to all attack rolls.']);
-      blocks.push(['Once-Per-Game Ability', card.ability]);
-    }
-
-    return `
-      <div class="modal-backdrop" data-action="close-inspector">
-        <div class="modal-card" style="max-width:680px">
-          <div class="modal-header">
-            <h2>${esc(card.name)}</h2>
-            <button class="btn btn-sm" data-action="close-inspector">Close ✕</button>
-          </div>
-          <div class="modal-body">
-            <div class="inspector-grid">
-              <div class="inspector-card-live">
-                ${renderGameCard(card, kind, { mode: 'full' })}
-              </div>
-              <div>
-                <div style="font-size:11px;color:var(--brass);margin-bottom:8px;font-weight:600">
-                  Authoritative Rules (Master Spreadsheet)
-                </div>
-                ${blocks
-                  .map(
-                    ([label, val]) => `
-                    <div class="rule-block">
-                      <div class="rule-block-label">${esc(label)}</div>
-                      <div class="pm-band-dark" style="background:transparent;border:none;padding:0;color:var(--text-main)">${formatCardRulesHtml(val)}</div>
-                    </div>
-                  `
-                  )
-                  .join('')}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  // 5. Class Codex Modal
+  // 4. Class Codex Modal
   if (ui.activeModal === 'codex') {
     return `
       <div class="modal-backdrop" data-action="close-modal">
@@ -4892,6 +4904,16 @@ appEl.addEventListener('click', e => {
     case 'reveal-path':
       dispatchAction('reveal-path');
       break;
+
+    case 'inspect-prompt-card': {
+      const optKey = target.dataset.option;
+      const entry = optKey ? ui.promptCardInspectMap?.[optKey] : null;
+      if (entry?.card) {
+        ui.inspectedCard = { card: entry.card, kind: entry.kind };
+        render();
+      }
+      break;
+    }
 
     case 'resolve-prompt': {
       const optionId = target.dataset.option;
