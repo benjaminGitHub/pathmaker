@@ -6,6 +6,7 @@ import {
   BACKGROUNDS,
   BACKS,
   CLASS_BY_ID,
+  CLASS_PAIR_BY_FACE,
   CLASS_PAIRS,
   DICE_DEFS,
 } from '../data/cards.js';
@@ -42,6 +43,7 @@ const ui = {
   activeModal: 'setup', // 'setup' | 'codex' | 'rules' | 'heal_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
   discardViewerKind: null, // 'path' | 'maiden' | 'treasure' | null
   pendingItemAction: null,
+  pendingClassStealConfirm: null, // { optionId, targetClass, victimIndex, victimName, victimClass }
   evasiveSelected: [],
   seenRevealId: null,
   revealedCardNotice: null,
@@ -81,6 +83,13 @@ const ui = {
     campSlots: new Set(),
     classes: new Set(),
   },
+  drawTracker: {
+    initialized: false,
+    playerHands: null,
+    allKnownUids: new Set(),
+    campCount: 0,
+  },
+  pendingDrawAnims: [],
 };
 
 const mp = new MultiplayerManager({
@@ -283,8 +292,12 @@ function resetDiceAnim() {
   ui.audioPrev = null;
   ui.seenRevealId = null;
   ui.revealedCardNotice = null;
+  ui.pendingClassStealConfirm = null;
   ui.flipTracker = { initialized: false, pathFaceUp: new Set(), campFaceUp: new Set(), classes: [null, null, null, null] };
   ui.recentFlips = { pathSlots: new Set(), campSlots: new Set(), classes: new Set() };
+  ui.drawTracker = { initialized: false, playerHands: null, allKnownUids: new Set(), campCount: 0 };
+  ui.pendingDrawAnims = [];
+  document.querySelectorAll('.draw-flight-card').forEach(el => el.remove());
 }
 
 function startInjuryAssignmentAnim(rollId, assignments, startMs) {
@@ -1333,7 +1346,27 @@ function dispatchAction(action, payload = {}) {
 const PAUSE_BOT_MODALS = new Set(['setup', 'astrologist', 'evasive', 'heal_target', 'smoke_bomb', 'camp_viewer', 'discard_viewer']);
 
 function isBotPausedByUI() {
-  return Boolean(PAUSE_BOT_MODALS.has(ui.activeModal) || ui.revealedCardNotice);
+  return Boolean(PAUSE_BOT_MODALS.has(ui.activeModal) || ui.revealedCardNotice || ui.pendingClassStealConfirm);
+}
+
+function findClassStealVictim(state, myIdx, optionId) {
+  if (!optionId || typeof optionId !== 'string' || !optionId.startsWith('class_')) return null;
+  const base = optionId.split('__')[0];
+  const cid = base.slice('class_'.length);
+  const targetClass = CLASS_BY_ID[cid];
+  const targetPair = CLASS_PAIR_BY_FACE[cid];
+  if (!targetClass || !targetPair) return null;
+  const victim = state.players.find(
+    other => other.index !== myIdx && other.classId && CLASS_PAIR_BY_FACE[other.classId] === targetPair
+  );
+  if (!victim) return null;
+  return {
+    optionId,
+    targetClass,
+    victimIndex: victim.index,
+    victimName: victim.name,
+    victimClass: CLASS_BY_ID[victim.classId],
+  };
 }
 
 function pauseBotTimer() {
@@ -1399,6 +1432,237 @@ function syncCardFlipsBeforeRender() {
   ft.campFaceUp = curCamp;
   ft.classes = curClasses;
   ui.recentFlips = { pathSlots: recentPath, campSlots: recentCamp, classes: recentClasses };
+}
+
+function collectPlayerOwnedUids(state) {
+  const set = new Set();
+  for (const pl of state.players) {
+    for (const c of pl.pathHand) if (c?.uid) set.add(c.uid);
+    for (const c of pl.maidenHand) if (c?.uid) set.add(c.uid);
+    for (const c of pl.treasureHand) if (c?.uid) set.add(c.uid);
+    if (pl.equipment?.uid) set.add(pl.equipment.uid);
+    if (pl.companion?.uid) set.add(pl.companion.uid);
+  }
+  for (const m of state.camp) if (m?.uid) set.add(m.uid);
+  return set;
+}
+
+function syncCardDrawsBeforeRender() {
+  const s = ui.state;
+  const dt = ui.drawTracker;
+  const myIdx = ui.mySeatIndex;
+  const curHands = s.players.map(pl => ({
+    pathCount: pl.pathHand.length,
+    maidenCount: pl.maidenHand.length,
+    treasureCount: pl.treasureHand.length,
+  }));
+  const curKnownUids = collectPlayerOwnedUids(s);
+  const anims = [];
+
+  if (dt.initialized && ui.activeModal !== 'setup' && dt.playerHands) {
+    const me = s.players[myIdx];
+    const handKinds = [
+      { kind: 'path', prop: 'pathHand', countKey: 'pathCount' },
+      { kind: 'maiden', prop: 'maidenHand', countKey: 'maidenCount' },
+      { kind: 'treasure', prop: 'treasureHand', countKey: 'treasureCount' },
+    ];
+
+    // 1. Local player's drawn cards (exact UID matching prevents false triggers on swaps/transfers)
+    if (me) {
+      for (const { kind, prop } of handKinds) {
+        for (const c of me[prop]) {
+          if (c?.uid && !dt.allKnownUids.has(c.uid)) {
+            anims.push({ deckKind: kind, targetSeat: myIdx, targetUid: c.uid, isLocal: true });
+          }
+        }
+      }
+    }
+
+    // 2. Other players' drawn cards (works in both Solo/Host and sanitized Guest views)
+    for (const pl of s.players) {
+      if (pl.index === myIdx) continue;
+      const prevH = dt.playerHands[pl.index];
+      if (!prevH) continue;
+      for (const { kind, prop, countKey } of handKinds) {
+        const cards = pl[prop];
+        const hasVisibleUids = cards.length > 0 && cards.every(c => c?.uid && !c.hidden);
+        let drawCount = 0;
+        if (hasVisibleUids) {
+          drawCount = cards.filter(c => !dt.allKnownUids.has(c.uid)).length;
+        } else {
+          drawCount = Math.max(0, cards.length - prevH[countKey]);
+        }
+        for (let k = 0; k < drawCount; k++) {
+          anims.push({ deckKind: kind, targetSeat: pl.index, targetUid: null, isLocal: false });
+        }
+      }
+    }
+
+    // 3. Maiden dealt directly from deck into Camp (e.g., Reward overflow)
+    if (s.camp.length > dt.campCount) {
+      for (let i = dt.campCount; i < s.camp.length; i++) {
+        const m = s.camp[i];
+        const isNewFromDeck = m?.uid ? !dt.allKnownUids.has(m.uid) : true;
+        if (isNewFromDeck) {
+          anims.push({ deckKind: 'maiden', targetCampIdx: i, isCamp: true });
+        }
+      }
+    }
+  }
+
+  dt.initialized = ui.activeModal !== 'setup';
+  dt.playerHands = curHands;
+  dt.allKnownUids = curKnownUids;
+  dt.campCount = s.camp.length;
+  ui.pendingDrawAnims = anims.slice(0, 8);
+}
+
+function getDeckPileSourceRect(deckKind) {
+  const matPile = appEl.querySelector(`[data-deck-pile="${deckKind}"]`);
+  if (matPile) {
+    const r = matPile.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return { el: matPile, rect: r };
+  }
+  const hudChip = appEl.querySelector(`[data-deck-pile-hud="${deckKind}"]`);
+  if (hudChip) {
+    const r = hudChip.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return { el: hudChip, rect: r };
+  }
+  return null;
+}
+
+function launchPendingDrawAnims() {
+  const queue = ui.pendingDrawAnims;
+  if (!queue || queue.length === 0) return;
+  ui.pendingDrawAnims = [];
+
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const staggerMs = reduced ? 20 : isFast ? 65 : 105;
+  const flightMs = reduced ? 120 : isFast ? 240 : 380;
+
+  queue.forEach((item, idx) => {
+    const src = getDeckPileSourceRect(item.deckKind);
+    let destEl = null;
+    if (item.isLocal && item.targetUid) {
+      destEl =
+        appEl.querySelector(`.hand-card[data-hand-uid="${CSS.escape(item.targetUid)}"]`) ||
+        appEl.querySelector(`[data-hand-row="${item.deckKind}"]`);
+    } else if (item.isCamp) {
+      destEl =
+        appEl.querySelector(`[data-camp-slot="${item.targetCampIdx}"]`) ||
+        appEl.querySelector('.camp-zone-box');
+    } else if (item.targetSeat !== undefined) {
+      destEl =
+        appEl.querySelector(`[data-bot-hand-pile="${item.targetSeat}:${item.deckKind}"]`) ||
+        appEl.querySelector(`.seat-card[data-seat-index="${item.targetSeat}"]`);
+    }
+
+    if (!src || !destEl) return;
+    const destRect = destEl.getBoundingClientRect();
+    if (destRect.width === 0 && destRect.height === 0) return;
+
+    const delay = idx * staggerMs;
+
+    if (reduced) {
+      if (item.isLocal) {
+        destEl.classList.add('draw-card-arrived');
+        setTimeout(() => destEl.classList.remove('draw-card-arrived'), 280);
+      }
+      return;
+    }
+
+    // Hide the newly drawn local card cleanly until the flying card arrives
+    if (item.isLocal && destEl.classList.contains('hand-card')) {
+      destEl.classList.add('draw-card-incoming');
+    }
+
+    const startW = Math.max(36, Math.min(62, src.rect.width || 54));
+    const startH = Math.round(startW * 1.4);
+    const startX = src.rect.left + src.rect.width / 2 - startW / 2;
+    const startY = src.rect.top + src.rect.height / 2 - startH / 2;
+
+    const endX = destRect.left + destRect.width / 2 - startW / 2;
+    const endY = destRect.top + destRect.height / 2 - startH / 2;
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const midX = dx * 0.48;
+    const midY = dy * 0.42 - Math.min(46, Math.max(18, Math.hypot(dx, dy) * 0.12));
+    const endScale = item.isLocal ? 1.18 : 0.48;
+    const tiltDeg = dx >= 0 ? 7 : -7;
+
+    const fly = document.createElement('div');
+    fly.className = `draw-flight-card draw-kind-${item.deckKind}`;
+    fly.style.width = `${startW}px`;
+    fly.style.height = `${startH}px`;
+    fly.style.left = `${Math.round(startX)}px`;
+    fly.style.top = `${Math.round(startY)}px`;
+    fly.innerHTML = `<img src="${artUrl(BACKS[item.deckKind] || BACKS.path)}" alt="" draggable="false" />`;
+
+    const startLaunch = () => {
+      document.body.appendChild(fly);
+      // Subtle recoil pulse on source deck pile
+      src.el.classList.remove('deck-pile-draw-pulse');
+      void src.el.offsetWidth;
+      src.el.classList.add('deck-pile-draw-pulse');
+      setTimeout(() => src.el.classList.remove('deck-pile-draw-pulse'), 280);
+
+      if (idx === 0 || idx === 1) {
+        try {
+          sfx.cardPlace?.();
+        } catch (_) {}
+      }
+
+      const anim = fly.animate(
+        [
+          {
+            transform: 'translate3d(0px, 0px, 0) scale(1) rotate(0deg)',
+            opacity: 0.96,
+          },
+          {
+            transform: `translate3d(${Math.round(midX)}px, ${Math.round(midY)}px, 0) scale(1.12) rotate(${tiltDeg}deg)`,
+            opacity: 1,
+            offset: 0.5,
+          },
+          {
+            transform: `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${endScale}) rotate(0deg)`,
+            opacity: item.isLocal ? 0.92 : 0.72,
+          },
+        ],
+        {
+          duration: flightMs,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'forwards',
+        }
+      );
+
+      let cleaned = false;
+      const finish = () => {
+        if (cleaned) return;
+        cleaned = true;
+        fly.remove();
+        const liveDest =
+          item.isLocal && item.targetUid
+            ? appEl.querySelector(`.hand-card[data-hand-uid="${CSS.escape(item.targetUid)}"]`) || destEl
+            : destEl;
+        if (item.isLocal && liveDest?.classList.contains('hand-card')) {
+          liveDest.classList.remove('draw-card-incoming');
+          liveDest.classList.add('draw-card-arrived');
+          setTimeout(() => liveDest.classList.remove('draw-card-arrived'), 360);
+        } else if (liveDest) {
+          liveDest.classList.add('draw-target-bump');
+          setTimeout(() => liveDest.classList.remove('draw-target-bump'), 280);
+        }
+      };
+
+      anim.addEventListener('finish', finish, { once: true });
+      anim.addEventListener('cancel', finish, { once: true });
+      setTimeout(finish, flightMs + 140);
+    };
+
+    if (delay > 0) setTimeout(startLaunch, delay);
+    else startLaunch();
+  });
 }
 
 function scheduleBotIfNeeded() {
@@ -1581,9 +1845,9 @@ function renderTopBar() {
       </div>
 
       <div class="hud-counters">
-        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="path" title="Path Deck (${s.pathDeck.length} left · ${s.pathDiscard.length} discarded) — click to browse discard">Path <strong>${s.pathDeck.length}</strong></button>
-        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="maiden" title="Maiden Deck (${s.maidenDeck.length} left · ${s.maidenDiscard.length} discarded) — click to browse discard">Maidens <strong>${s.maidenDeck.length}</strong></button>
-        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="treasure" title="Treasure Deck (${s.treasureDeck.length} left · ${s.treasureDiscard.length} discarded) — click to browse discard">Treasures <strong>${s.treasureDeck.length}</strong></button>
+        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="path" data-deck-pile-hud="path" title="Path Deck (${s.pathDeck.length} left · ${s.pathDiscard.length} discarded) — click to browse discard">Path <strong>${s.pathDeck.length}</strong></button>
+        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="maiden" data-deck-pile-hud="maiden" title="Maiden Deck (${s.maidenDeck.length} left · ${s.maidenDiscard.length} discarded) — click to browse discard">Maidens <strong>${s.maidenDeck.length}</strong></button>
+        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="treasure" data-deck-pile-hud="treasure" title="Treasure Deck (${s.treasureDeck.length} left · ${s.treasureDiscard.length} discarded) — click to browse discard">Treasures <strong>${s.treasureDeck.length}</strong></button>
         <button type="button" class="counter-chip camp-chip" data-action="open-camp" style="cursor:pointer" title="View Camp (${s.camp.length}/4 Maidens — click to inspect anytime, even in Battle)">Camp <strong>${s.camp.length}/4</strong>${s.camp.some(m => m.faceUpInCamp) ? ' 👁' : ''}</button>
         <span class="counter-chip danger-chip" title="Escaped Bosses (3 to Lose)">Escaped Bosses <strong>${s.escapedBosses.length}/3</strong></span>
       </div>
@@ -1689,9 +1953,9 @@ function renderCharacterMat(p, isTopRow) {
       handHtml = `
         <div class="bot-hand-strip">
           <div class="bot-hand-hidden">
-            <span class="mini-back-stack"><img class="mini-back-img" src="${artUrl(BACKS.path)}" alt="" /> Path: <strong>${p.pathHand.length}</strong></span>
-            <span class="mini-back-stack"><img class="mini-back-img" src="${artUrl(BACKS.maiden)}" alt="" /> Maiden: <strong>${p.maidenHand.length}</strong></span>
-            <span class="mini-back-stack"><img class="mini-back-img" src="${artUrl(BACKS.treasure)}" alt="" /> Treasure: <strong>${p.treasureHand.length}</strong></span>
+            <span class="mini-back-stack" data-bot-hand-pile="${p.index}:path"><img class="mini-back-img" src="${artUrl(BACKS.path)}" alt="" /> Path: <strong>${p.pathHand.length}</strong></span>
+            <span class="mini-back-stack" data-bot-hand-pile="${p.index}:maiden"><img class="mini-back-img" src="${artUrl(BACKS.maiden)}" alt="" /> Maiden: <strong>${p.maidenHand.length}</strong></span>
+            <span class="mini-back-stack" data-bot-hand-pile="${p.index}:treasure"><img class="mini-back-img" src="${artUrl(BACKS.treasure)}" alt="" /> Treasure: <strong>${p.treasureHand.length}</strong></span>
           </div>
         </div>
       `;
@@ -2062,6 +2326,7 @@ function renderDeckPiles() {
             <div class="deck-station">
               <div class="deck-stack-wrap" title="${sp.label} Deck: ${count} remaining">
                 <div class="physical-deck-card ${count === 0 ? 'is-empty' : ''}"
+                     data-deck-pile="${sp.key}"
                      style="box-shadow:${shadow};transform:translateY(${liftY}px)">
                   ${
                     count > 0
@@ -2109,12 +2374,12 @@ function renderSideZones() {
           ${[0, 1, 2, 3]
             .map(i => {
               const m = s.camp[i];
-              if (!m) return `<div class="camp-slot">Slot ${i + 1}</div>`;
+              if (!m) return `<div class="camp-slot" data-camp-slot="${i}">Slot ${i + 1}</div>`;
               if ((m.faceUpInCamp || isGodmodeOn()) && !m.hidden) {
                 const borderCol = m.isWitch ? '#d95353' : m.faceUpInCamp ? '#6cc291' : 'var(--amber-god)';
                 const justFlipped = ui.recentFlips?.campSlots?.has(`${i}:${m.uid || m.name}`);
                 return `
-                  <div class="camp-slot ${justFlipped ? 'card-just-flipped' : ''}" style="border-style:solid;border-color:${borderCol}">
+                  <div class="camp-slot ${justFlipped ? 'card-just-flipped' : ''}" data-camp-slot="${i}" style="border-style:solid;border-color:${borderCol}">
                     ${renderGameCard(m, 'maiden', {
                       mode: 'mini',
                       attrs: `data-action="inspect-camp" data-index="${i}" title="Inspect ${esc(m.name)}"`,
@@ -2125,7 +2390,7 @@ function renderSideZones() {
                 `;
               }
               return `
-                <div class="camp-slot" style="border-style:solid">
+                <div class="camp-slot" data-camp-slot="${i}" style="border-style:solid">
                   <img class="slot-card-img" src="${artUrl(BACKS.maiden)}" alt="Face-down Maiden in Camp" />
                   <div class="slot-card-overlay">Face-Down</div>
                 </div>
@@ -2482,7 +2747,7 @@ function renderPlayerDock() {
       <div class="hand-groups">
         <div class="hand-group">
           <div class="hand-group-label">Path Hand (${me.pathHand.length}/3)</div>
-          <div class="hand-cards-row fanned-row">
+          <div class="hand-cards-row fanned-row" data-hand-row="path">
             ${
               me.pathHand.length === 0
                 ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Path cards</div>`
@@ -2495,6 +2760,7 @@ function renderPlayerDock() {
                       const isMobileSelected = Boolean(isMyPlacement && ui.mobileSelectedPathUid === c.uid);
                       return `
                         <div class="hand-card fanned-card ${isMyPlacement ? 'draggable-path-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isMobileSelected ? 'selected' : ''}"
+                             data-hand-uid="${esc(c.uid)}"
                              style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
                              ${isMyPlacement ? `data-drag-kind="path" data-drag-uid="${esc(c.uid)}" data-drag-path-uid="${esc(c.uid)}"` : ''}>
                           <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">
@@ -2521,7 +2787,7 @@ function renderPlayerDock() {
 
         <div class="hand-group">
           <div class="hand-group-label">Maiden (${me.maidenHand.length}/1)</div>
-          <div class="hand-cards-row fanned-row">
+          <div class="hand-cards-row fanned-row" data-hand-row="maiden">
             ${
               me.maidenHand.length === 0
                 ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Maiden</div>`
@@ -2535,6 +2801,7 @@ function renderPlayerDock() {
                       const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === m.uid);
                       return `
                         <div class="hand-card fanned-card ${m.isWitch ? 'witch-card' : ''} ${outsideBattle ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''}"
+                             data-hand-uid="${esc(m.uid)}"
                              style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
                              ${outsideBattle ? `data-drag-kind="maiden" data-drag-uid="${esc(m.uid)}" title="Drag to Camp or Companion socket"` : ''}>
                           <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}">
@@ -2558,7 +2825,7 @@ function renderPlayerDock() {
 
         <div class="hand-group">
           <div class="hand-group-label">Treasures (${me.treasureHand.length}/2)</div>
-          <div class="hand-cards-row fanned-row">
+          <div class="hand-cards-row fanned-row" data-hand-row="treasure">
             ${
               me.treasureHand.length === 0
                 ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Treasures</div>`
@@ -2583,6 +2850,7 @@ function renderPlayerDock() {
                           (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb', 'muleta'].includes(t.id)));
                       return `
                         <div class="hand-card fanned-card ${dragKind ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''}"
+                             data-hand-uid="${esc(t.uid)}"
                              style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
                              ${dragKind ? `data-drag-kind="${dragKind}" data-drag-uid="${esc(t.uid)}" title="${dragKind === 'equip' ? 'Drag to your Equip socket' : 'Drag onto any player to heal'}"` : ''}>
                           <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}">
@@ -2892,6 +3160,48 @@ function renderModals() {
     `;
   }
 
+  // 1.75. Class-Steal Confirmation Warning Modal
+  if (ui.pendingClassStealConfirm) {
+    const info = ui.pendingClassStealConfirm;
+    const isFlippedFace = info.victimClass && info.victimClass.id !== info.targetClass.id;
+    return `
+      <div class="modal-backdrop" data-action="cancel-class-steal">
+        <div class="modal-card modal-steal-warn" style="max-width:580px">
+          <div class="modal-header modal-header-warn">
+            <h2>⚠ Steal Class from ${esc(info.victimName)}?</h2>
+          </div>
+          <div class="modal-body">
+            <p class="prompt-subtitle" style="margin-bottom:10px">
+              Class cards are <strong>unique double-sided cards</strong>.
+              Equipping <strong style="color:var(--brass-bright)">${esc(info.targetClass.name)}</strong> will take
+              <strong style="color:#ff9b9b">${esc(info.victimClass?.name || info.targetClass.name)}</strong>${isFlippedFace ? ' (the opposite side of the same card)' : ''} away from
+              <strong>${esc(info.victimName)}</strong>, leaving them <strong>Classless</strong>!
+            </p>
+            <div class="steal-compare-row">
+              <div class="steal-compare-col">
+                <div class="steal-compare-label is-victim">${esc(info.victimName)} Loses</div>
+                <div class="steal-compare-card">
+                  ${renderGameCard(info.victimClass || info.targetClass, 'class', { mode: 'full' })}
+                </div>
+              </div>
+              <div class="steal-compare-arrow">➜</div>
+              <div class="steal-compare-col">
+                <div class="steal-compare-label is-gain">You Equip</div>
+                <div class="steal-compare-card">
+                  ${renderGameCard(info.targetClass, 'class', { mode: 'full' })}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" class="btn btn-sm" data-action="cancel-class-steal">Cancel</button>
+            <button type="button" class="btn btn-sm btn-danger" data-action="confirm-class-steal">Steal Class Anyway</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   // 2. Human Pending Prompt (Event / Alignment / Reward choice — ONLY for the seat being prompted!)
   if (s.pendingPrompt && s.pendingPrompt.playerIndex === myIdx && !s.players[myIdx].isBot && s.pendingPrompt.options?.length > 0) {
     const pr = s.pendingPrompt;
@@ -2919,7 +3229,11 @@ function renderModals() {
           else if (pr.eventId === 'dark_shrine') {
             badge = suffix === 'comp' ? 'Sacrifice Comp · -1 Favor' : 'Sacrifice Maiden · -1 Favor';
           }
-          return { card: clsCard, kind: 'class', badge };
+          const stealInfo = findClassStealVictim(s, myIdx, opt.id);
+          const stealWarn = stealInfo
+            ? `⚠ Steals from ${stealInfo.victimName} (${stealInfo.victimClass?.name || clsCard.name})`
+            : null;
+          return { card: clsCard, kind: 'class', badge, stealWarn };
         }
       }
       // Chapel purge held Maiden or revealed Camp Maiden
@@ -2993,12 +3307,13 @@ function renderModals() {
                     ? `<div class="prompt-card-grid">
                         ${cardChoices
                           .map(
-                            ({ opt, card, kind, badge }) => `
-                              <button type="button" class="prompt-card-choice" data-action="resolve-prompt" data-option="${esc(opt.id)}" title="${esc(opt.label)} — ${esc(opt.desc)}">
+                            ({ opt, card, kind, badge, stealWarn }) => `
+                              <button type="button" class="prompt-card-choice ${stealWarn ? 'is-steal-warning' : ''}" data-action="resolve-prompt" data-option="${esc(opt.id)}" title="${esc(stealWarn ? `${stealWarn} — ${opt.desc}` : `${opt.label} — ${opt.desc}`)}">
+                                ${stealWarn ? `<span class="steal-warn-ribbon">${esc(stealWarn)}</span>` : ''}
                                 <div class="prompt-card-choice-inner">
                                   ${renderGameCard(card, kind, { mode: 'full' })}
                                 </div>
-                                <span class="prompt-card-action-tag">${esc(badge)}</span>
+                                <span class="prompt-card-action-tag ${stealWarn ? 'is-warn' : ''}">${esc(badge)}</span>
                               </button>
                             `
                           )
@@ -3425,9 +3740,16 @@ function render() {
   syncDiceAnimationsBeforeRender();
   syncRevealedCardBeforeRender();
   syncCardFlipsBeforeRender();
+  syncCardDrawsBeforeRender();
   syncAudioFromState();
   syncMusicPhase();
   const s = ui.state;
+  if (
+    ui.pendingClassStealConfirm &&
+    (!s.pendingPrompt || s.pendingPrompt.playerIndex !== ui.mySeatIndex)
+  ) {
+    ui.pendingClassStealConfirm = null;
+  }
   const isPathingSingle = s.phase === 'pathing' && Boolean(s.chosenPath);
   const centerContent =
     s.phase === 'battle' && s.battle
@@ -3536,6 +3858,8 @@ function render() {
       setHoveredDropSlot(findDropSlotAt(ui.dragState.lastX, ui.dragState.lastY));
     }
   }
+
+  launchPendingDrawAnims();
 }
 
 // ---------- INTERACTION HANDLER ----------
@@ -3811,9 +4135,36 @@ appEl.addEventListener('click', e => {
       dispatchAction('reveal-path');
       break;
 
-    case 'resolve-prompt':
-      dispatchAction('resolve-prompt', { optionId: target.dataset.option });
+    case 'resolve-prompt': {
+      const optionId = target.dataset.option;
+      const stealInfo = findClassStealVictim(s, myIdx, optionId);
+      if (stealInfo && s.pendingPrompt && s.pendingPrompt.playerIndex === myIdx) {
+        pauseBotTimer();
+        ui.pendingClassStealConfirm = stealInfo;
+        render();
+        break;
+      }
+      dispatchAction('resolve-prompt', { optionId });
       break;
+    }
+
+    case 'cancel-class-steal':
+      if (target.classList.contains('modal-backdrop') && e.target !== target) break;
+      ui.pendingClassStealConfirm = null;
+      render();
+      scheduleBotIfNeeded();
+      break;
+
+    case 'confirm-class-steal': {
+      const info = ui.pendingClassStealConfirm;
+      ui.pendingClassStealConfirm = null;
+      if (info?.optionId) {
+        dispatchAction('resolve-prompt', { optionId: info.optionId });
+      } else {
+        render();
+      }
+      break;
+    }
 
     case 'equip-treasure':
       dispatchAction('equip-treasure', { uid: target.dataset.uid });
