@@ -653,6 +653,34 @@ const HANGING_CLAW_SVG = `<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M
 
 const CLAW_SLASH_SCAR_SVG = `<svg viewBox="0 0 30 30" aria-hidden="true"><path d="M4 3 L26 27 M10 2 L28 21 M2 10 L20 28" stroke="#ef4444" stroke-width="4.4" stroke-linecap="round" opacity="0.6"/><path d="M4 3 L26 27 M10 2 L28 21 M2 10 L20 28" stroke="#ffe4e6" stroke-width="2.1" stroke-linecap="round"/></svg>`;
 
+const PARRY_SPARK_SVG = `<svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 2 L25 18 L42 22 L25 26 L22 42 L19 26 L2 22 L19 18 Z" fill="#fff7d6" stroke="#6ee7b7" stroke-width="1.6"/><path d="M8 8 L18 18 M36 8 L26 18 M8 36 L18 26 M36 36 L26 26" stroke="#a7f3d0" stroke-width="2" stroke-linecap="round"/></svg>`;
+
+function spawnClawParryKnockback(x, y, dir = 1, popupList = null) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const spark = document.createElement('div');
+  spark.className = 'claw-parry-spark';
+  spark.innerHTML = PARRY_SPARK_SVG;
+  spark.style.left = `${x.toFixed(1)}px`;
+  spark.style.top = `${y.toFixed(1)}px`;
+  document.body.appendChild(spark);
+  if (popupList) popupList.push(spark);
+  setTimeout(() => {
+    if (spark.parentNode) spark.parentNode.removeChild(spark);
+  }, 360);
+
+  const knocked = document.createElement('div');
+  knocked.className = 'claw-parry-knockback';
+  knocked.innerHTML = HANGING_CLAW_SVG;
+  knocked.style.left = `${x.toFixed(1)}px`;
+  knocked.style.top = `${y.toFixed(1)}px`;
+  knocked.style.setProperty('--knock-dir', String(dir >= 0 ? 1 : -1));
+  document.body.appendChild(knocked);
+  if (popupList) popupList.push(knocked);
+  setTimeout(() => {
+    if (knocked.parentNode) knocked.parentNode.removeChild(knocked);
+  }, 560);
+}
+
 function formatThreatBadgeText(pendingCount, isLethal) {
   if (pendingCount <= 0) return '';
   return isLethal ? `☠ LETHAL ${pendingCount}✕` : `${pendingCount}✕`;
@@ -796,7 +824,7 @@ function syncSeatHpClawsDom(playerIndex, hp, pendingCount, opts = {}) {
     }
 
     if (opts.blockedIdx === idx) {
-      spawnTransientHeartOverlay(pip, 'hanging-claw is-blocked', HANGING_CLAW_SVG, 420);
+      pulseElementClass(pip, 'heart-parry-shield', 360);
     }
     if (opts.slashedIdx === idx) {
       spawnTransientHeartOverlay(pip, 'hanging-claw is-slashing', HANGING_CLAW_SVG, 460);
@@ -1929,13 +1957,20 @@ function ensureDiceAnimLoop() {
               }
             } else if (st.kind === 'block') {
               ra.blocksLanded++;
-              if (ra.canBlock && ra.displayedPending > 0) {
+              const didParry = Boolean(ra.canBlock && ra.displayedPending > 0);
+              if (didParry) {
                 ra.displayedPending = Math.max(0, ra.displayedPending - 1);
+                sfx.shieldParry();
+                const knockDir = st.tx >= st.sx ? 1 : -1;
+                if (st.tx || st.ty) {
+                  spawnClawParryKnockback(st.tx, st.ty, knockDir, ra.popups);
+                }
+              } else {
+                sfx.dieLand('block');
               }
-              sfx.dieLand('block');
 
               const clawOpts =
-                ra.canBlock && typeof st.blockHeartIdx === 'number' && st.blockHeartIdx >= 0
+                didParry && typeof st.blockHeartIdx === 'number' && st.blockHeartIdx >= 0
                   ? { blockedIdx: st.blockHeartIdx }
                   : {};
               if (sameBattle) {

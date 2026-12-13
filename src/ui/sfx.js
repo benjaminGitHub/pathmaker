@@ -311,6 +311,34 @@ class SoundEngine {
     this._playNoise(ctx, { duration: 0.055, filterType: 'bandpass', freq: 820, freqEnd: 360, q: 1.8, gain: 0.2 });
   }
 
+  shieldParry() {
+    const ctx = this._ready('shieldParry', 50);
+    if (!ctx) return;
+    // 1. Solid shield boss thump on collision
+    this._playTone(ctx, { duration: 0.11, type: 'triangle', freq: 270, freqEnd: 125, gain: 0.26, attack: 0.002, lpFreq: 1400 });
+    // 2. Crisp steel-on-claw spark scrape
+    this._playNoise(ctx, { duration: 0.075, filterType: 'highpass', freq: 2800, freqEnd: 6200, q: 2.2, gain: 0.24 });
+    // 3. Inharmonic metallic parry clang + bright deflection ring
+    const partials = [
+      { freq: 1180, freqEnd: 1150, dur: 0.22, gain: 0.14, type: 'triangle' },
+      { freq: 1840, freqEnd: 1890, dur: 0.28, gain: 0.11, type: 'sine' },
+      { freq: 2760, freqEnd: 2690, dur: 0.24, gain: 0.09, type: 'sine' },
+      { freq: 3680, freqEnd: 3560, dur: 0.16, gain: 0.06, type: 'sine' },
+    ];
+    partials.forEach((p, idx) => {
+      this._playTone(ctx, {
+        when: idx * 0.006,
+        duration: p.dur,
+        type: p.type,
+        freq: p.freq,
+        freqEnd: p.freqEnd,
+        gain: p.gain,
+        attack: 0.002,
+        lpFreq: 6800,
+      });
+    });
+  }
+
   classSpecialLaunch(classId = 'assassin') {
     const ctx = this._ready('classSpecialLaunch', 80);
     if (!ctx) return;
