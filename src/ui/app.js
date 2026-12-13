@@ -27,6 +27,7 @@ import {
 import { sfx } from './sfx.js';
 import { music } from './music.js';
 import { renderGameCard, formatCardRulesHtml, cleanArtUrl } from './cardRenderer.js';
+import { WebGLDiceBoxRenderer } from './dice3d.js';
 
 const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const initialJoinCode = (urlParams.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -1992,6 +1993,8 @@ function syncDiceAnimationsBeforeRender() {
       if (d.modSeq && !da.seenModSeqs.has(d.modSeq)) {
         da.seenModSeqs.add(d.modSeq);
         da.recentModSeqs.set(d.modSeq, now + 460);
+        da.glHoldUntilMs = Math.max(da.glHoldUntilMs || 0, now + 500);
+        ensureDiceAnimLoop();
         sfx.loadedDieFlip();
       }
     }
@@ -2122,18 +2125,183 @@ function pulseElementClass(el, cls, ms) {
   }, ms);
 }
 
+let diceBoxGL = null;
+function getDiceBoxGL() {
+  if (!diceBoxGL && typeof document !== 'undefined') {
+    diceBoxGL = new WebGLDiceBoxRenderer();
+  }
+  return diceBoxGL;
+}
+
+function syncWebGLDiceBoxFrame(now = performance.now()) {
+  const gl = getDiceBoxGL();
+  if (!gl || !gl.supported) return false;
+  const s = ui.state;
+  const b = s?.battle;
+  const tray = appEl.querySelector('.wooden-felt-tray .dice-tray.is-dice-box');
+  if (!tray || !b || s.phase !== 'battle') return false;
+
+  const trayKey = tray.dataset.diceTray;
+  if (trayKey !== 'danger' && trayKey !== 'attack') return false;
+
+  const dice = trayKey === 'danger' ? b.redDice : b.lastRoll?.dice;
+  const rollId = trayKey === 'danger' ? b.dangerRollId : b.lastRoll?.rollId;
+  if (!Array.isArray(dice) || dice.length === 0) return false;
+
+  const liveW = tray.clientWidth;
+  const liveH = tray.clientHeight;
+  if (liveW < 20 || liveH < 20) return false;
+
+  gl.attachToTray(tray);
+
+  const anim = ui.diceAnim.active[trayKey];
+  const layoutKey = rollId != null ? `${trayKey}:${rollId}` : anim ? `${trayKey}:${anim.rollId}` : null;
+  const layout = layoutKey ? ui.diceAnim.settledLayouts[layoutKey] : null;
+  const dieSize = typeof window !== 'undefined' && window.innerWidth <= 760 ? 36 : DICE_BOX_DIE_SIZE;
+  const ds = ui.diceAnim.dangerSpecialAnim;
+
+  const items = [];
+  for (let idx = 0; idx < dice.length; idx++) {
+    const d = dice[idx];
+    const color = trayKey === 'danger' ? 'red' : d.color || 'black';
+    const meta = anim?.meta?.[idx];
+    const dieEl = tray.querySelector(`[data-die-idx="${idx}"]`);
+
+    // Hold Infinite Purity's rerolled dice on 'blank' until the golden reroll triggers
+    let effectiveFace = d.face;
+    if (trayKey === 'danger' && ds && ds.kind === 'infinite_purity' && ds.rerolledSet?.has(idx) && !ds.flippedSet?.has(idx)) {
+      effectiveFace = ds.initialRedDice?.[idx]?.face || 'blank';
+    }
+
+    let x = 12 + idx * (dieSize + 8);
+    let y = Math.max(10, (liveH - dieSize) * 0.5);
+    let yaw = 0;
+    let rx = 0;
+    let ry = 0;
+    let hopZ = 0;
+    let opacity = 1;
+    let scale = 1;
+
+    if (anim && meta && !meta.landed && meta.box) {
+      const elapsed = now - anim.startMs;
+      const pose = sampleDiceBoxPose(meta, elapsed, liveW, liveH);
+      if (pose) {
+        x = pose.x;
+        y = pose.y;
+        yaw = pose.yaw;
+        rx = pose.rx;
+        ry = pose.ry;
+        hopZ = pose.hopZ;
+        opacity = pose.opacity;
+      }
+    } else if (layout?.positions?.[idx]) {
+      const pos = layout.positions[idx];
+      const sc = scaleBoxCoord(pos.fx, pos.fy, layout.refW, layout.refH, liveW, liveH);
+      x = sc.x;
+      y = sc.y;
+      yaw = pos.finalRot || 0;
+    }
+
+    // Transient special glows & 3D flips (Loaded Die, Infinite Purity, landing pops, boss flares, hover)
+    let glowColor = [0, 0, 0];
+    let glowStrength = 0;
+
+    const modExp = d.modSeq ? ui.diceAnim.recentModSeqs.get(d.modSeq) || 0 : 0;
+    if (modExp > now) {
+      const t = clampNum(1 - (modExp - now) / 460, 0, 1);
+      ry += t * 360;
+      hopZ += Math.sin(t * Math.PI) * 24;
+      glowColor = [1.0, 0.88, 0.42];
+      glowStrength = Math.sin(t * Math.PI) * 0.65;
+    }
+
+    if (dieEl) {
+      if (dieEl.classList.contains('die-purity-reroll')) {
+        const st = ds?.steps?.find(s2 => s2.dieIdx === idx);
+        const t = st?.flipStartMs ? clampNum((now - st.flipStartMs) / 480, 0, 1) : 0.5;
+        rx += t * 360;
+        ry += t * 360;
+        hopZ += Math.sin(t * Math.PI) * 32;
+        glowColor = [1.0, 0.92, 0.52];
+        glowStrength = Math.max(glowStrength, 0.62);
+      } else if (dieEl.classList.contains('die-dragon-blank-flare')) {
+        glowColor = [1.0, 0.48, 0.14];
+        glowStrength = Math.max(glowStrength, 0.65);
+      } else if (dieEl.classList.contains('die-demon-blank-flare')) {
+        glowColor = [0.76, 0.36, 1.0];
+        glowStrength = Math.max(glowStrength, 0.62);
+      } else if (dieEl.classList.contains('die-despot-blank-flare')) {
+        glowColor = [1.0, 0.82, 0.28];
+        glowStrength = Math.max(glowStrength, 0.62);
+      } else if (dieEl.classList.contains('die-vizir-blank-flare')) {
+        glowColor = [0.22, 0.92, 0.76];
+        glowStrength = Math.max(glowStrength, 0.62);
+      } else if (dieEl.classList.contains('injury-dispatch-pulse')) {
+        glowColor = [1.0, 0.32, 0.32];
+        glowStrength = Math.max(glowStrength, 0.65);
+        scale = 1.07;
+      } else if (dieEl.classList.contains('just-landed')) {
+        const age = meta?.landedAtMs ? clampNum((now - meta.landedAtMs) / 380, 0, 1) : 0.4;
+        const env = Math.max(0, 1 - age);
+        if (effectiveFace === 'hit') {
+          glowColor = [1.0, 0.86, 0.36];
+          glowStrength = Math.max(glowStrength, env * 0.55);
+        } else if (effectiveFace === 'block') {
+          glowColor = [0.36, 0.92, 0.62];
+          glowStrength = Math.max(glowStrength, env * 0.55);
+        } else if (effectiveFace === 'injury') {
+          glowColor = [1.0, 0.36, 0.36];
+          glowStrength = Math.max(glowStrength, env * 0.58);
+        }
+      }
+      if (dieEl.classList.contains('clickable') && dieEl.matches(':hover')) {
+        glowColor = [1.0, 0.9, 0.52];
+        glowStrength = Math.max(glowStrength, 0.42);
+        scale = Math.max(scale, 1.06);
+      }
+    }
+
+    items.push({
+      x,
+      y,
+      hopZ,
+      rx,
+      ry,
+      yaw,
+      opacity,
+      scale,
+      dieSize,
+      color,
+      faces: getDieCubeFaces(color, effectiveFace),
+      rerolled: Boolean(d.rerolled),
+      bonusFromBlueMage: Boolean(d.bonusFromBlueMage),
+      modified: Boolean(d.modified),
+      glowColor,
+      glowStrength,
+    });
+  }
+
+  return gl.renderFrame(liveW, liveH, items);
+}
+
 function ensureDiceAnimLoop() {
   if (ui.diceAnim.rafId) return;
   const tick = () => {
+    const now = performance.now();
     const activeEntries = Object.entries(ui.diceAnim.active);
     const ia = ui.diceAnim.injuryAnim;
     const raCheck = ui.diceAnim.resolveAnim;
-    if (activeEntries.length === 0 && !ia && !raCheck) {
+    const hasSpecials =
+      Boolean(ui.diceAnim.dragonBreathAnim) ||
+      Boolean(ui.diceAnim.dangerSpecialAnim) ||
+      (ui.diceAnim.enemyFxAnims?.length || 0) > 0 ||
+      now < (ui.diceAnim.glHoldUntilMs || 0);
+    if (activeEntries.length === 0 && !ia && !raCheck && !hasSpecials) {
+      syncWebGLDiceBoxFrame(now);
       ui.diceAnim.rafId = null;
       return;
     }
 
-    const now = performance.now();
     for (const [key, anim] of activeEntries) {
       const elapsed = now - anim.startMs;
       let allLanded = true;
@@ -2151,6 +2319,8 @@ function ensureDiceAnimLoop() {
         const shadowEl = dieEl?.querySelector('.die-3d-shadow');
         if (elapsed >= meta.delayMs + meta.durationMs) {
           meta.landed = true;
+          meta.landedAtMs = now;
+          ui.diceAnim.glHoldUntilMs = Math.max(ui.diceAnim.glHoldUntilMs || 0, now + 420);
           sfx.dieLand(die.face);
           if (dieEl) {
             const iconEl = dieEl.querySelector('.die-face-icon');
@@ -3252,13 +3422,16 @@ function ensureDiceAnimLoop() {
       ui.diceAnim.enemyFxAnims = remainingFx;
     }
 
+    syncWebGLDiceBoxFrame(now);
+
     if (
       Object.keys(ui.diceAnim.active).length > 0 ||
       ui.diceAnim.dragonBreathAnim ||
       ui.diceAnim.dangerSpecialAnim ||
       ui.diceAnim.injuryAnim ||
       ui.diceAnim.resolveAnim ||
-      ui.diceAnim.enemyFxAnims.length > 0
+      ui.diceAnim.enemyFxAnims.length > 0 ||
+      now < (ui.diceAnim.glHoldUntilMs || 0)
     ) {
       ui.diceAnim.rafId = requestAnimationFrame(tick);
     } else {
@@ -6171,6 +6344,17 @@ function render() {
   }
 
   launchPendingDrawAnims();
+  syncWebGLDiceBoxFrame();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('resize', () => syncWebGLDiceBoxFrame());
+  appEl.addEventListener('pointerover', e => {
+    if (e.target.closest('.die-cube.is-box-die.clickable')) syncWebGLDiceBoxFrame();
+  });
+  appEl.addEventListener('pointerout', e => {
+    if (e.target.closest('.die-cube.is-box-die.clickable')) syncWebGLDiceBoxFrame();
+  });
 }
 
 // ---------- INTERACTION HANDLER ----------

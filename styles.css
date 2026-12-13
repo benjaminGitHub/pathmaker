@@ -7195,6 +7195,92 @@ button.prompt-card-action-tag:active {
   }
 }
 
+/* ============================================================
+   UPGRADED HEIRLOOM WOODEN DICE BOX & WEBGL 3D ROUNDED D6
+   ============================================================ */
+
+.wooden-felt-tray {
+  position: relative;
+  width: min(100%, clamp(350px, 35vw, 520px), calc(clamp(176px, 23vh, 272px) * 1.66));
+  aspect-ratio: 1.66 / 1;
+  min-height: 176px;
+  max-height: 272px;
+  margin: 2px auto;
+  padding: 5px;
+  border-radius: 15px;
+  border: 7px solid #4e2517;
+  background-color: #143526;
+  background-image:
+    radial-gradient(ellipse 74% 68% at 48% 44%, rgba(84, 166, 122, 0.34) 0%, rgba(22, 68, 49, 0.62) 55%, rgba(7, 24, 17, 0.94) 100%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.018) 0px, rgba(255, 255, 255, 0.018) 1px, transparent 1px, transparent 3px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.04) 0px, rgba(0, 0, 0, 0.04) 1px, transparent 1px, transparent 4px);
+  box-shadow:
+    inset 0 12px 24px rgba(3, 12, 8, 0.78),
+    inset 0 -10px 18px rgba(3, 12, 8, 0.68),
+    inset 12px 0 22px rgba(3, 12, 8, 0.62),
+    inset -12px 0 22px rgba(3, 12, 8, 0.62),
+    inset 0 0 0 1.5px rgba(232, 194, 118, 0.36),
+    0 0 0 1px #271009,
+    0 2px 0 1px rgba(154, 92, 56, 0.38),
+    0 10px 24px rgba(8, 3, 2, 0.62);
+}
+
+/* Subtle brass inner rail beading */
+.wooden-felt-tray::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 9px;
+  border: 1px solid rgba(236, 200, 124, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 242, 204, 0.14);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.unified-dice-tray-section.is-danger-mode .wooden-felt-tray {
+  border-color: #6b241c;
+  background-color: #291111;
+  background-image:
+    radial-gradient(ellipse 74% 68% at 48% 44%, rgba(182, 54, 46, 0.34) 0%, rgba(52, 18, 18, 0.68) 55%, rgba(18, 6, 7, 0.95) 100%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.018) 0px, rgba(255, 255, 255, 0.018) 1px, transparent 1px, transparent 3px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.05) 0px, rgba(0, 0, 0, 0.05) 1px, transparent 1px, transparent 4px);
+  box-shadow:
+    inset 0 12px 24px rgba(14, 2, 2, 0.8),
+    inset 0 -10px 18px rgba(14, 2, 2, 0.7),
+    inset 12px 0 22px rgba(14, 2, 2, 0.64),
+    inset -12px 0 22px rgba(14, 2, 2, 0.64),
+    inset 0 0 0 1.5px rgba(242, 146, 124, 0.32),
+    0 0 0 1px #240907,
+    0 2px 0 1px rgba(176, 78, 62, 0.35),
+    0 10px 24px rgba(8, 2, 2, 0.65);
+}
+
+.wooden-felt-tray .dice-tray.is-dice-box {
+  min-height: 176px;
+}
+
+.dice-box-webgl-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* When WebGL renders the rounded 3D dice, keep DOM hitboxes transparent & pixel-aligned */
+.dice-tray.has-webgl-dice .die-cube.is-box-die {
+  z-index: 4 !important;
+}
+
+.dice-tray.has-webgl-dice .die-cube.is-box-die .die-3d-rotor,
+.dice-tray.has-webgl-dice .die-cube.is-box-die .die-3d-shadow {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+
 
 
 
