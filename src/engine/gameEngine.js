@@ -117,6 +117,9 @@ export function createInitialGame({
     rollCounter: 0,
     lastDiceEvent: null,
     lastResolvedAttack: null,
+    lastRedDragonBreath: null,
+    lastEnemyDangerSpecial: null,
+    enemyFxQueue: [],
   };
 
   addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, 3 Favor, 3 Path cards, 1 starting Treasure each, and 1 mystery Maiden in Camp.');
@@ -146,6 +149,17 @@ export function addLog(state, kind, text, aiReason = null) {
 function nextRollId(state) {
   state.rollCounter = (state.rollCounter || 0) + 1;
   return state.rollCounter;
+}
+
+function recordEnemyFx(state, payload) {
+  if (!Array.isArray(state.enemyFxQueue)) state.enemyFxQueue = [];
+  state.enemyFxQueue.push({
+    fxId: nextRollId(state),
+    ...payload,
+  });
+  if (state.enemyFxQueue.length > 10) {
+    state.enemyFxQueue.splice(0, state.enemyFxQueue.length - 10);
+  }
 }
 
 function recordDiceEvent(state, title, actorName, dice, resultText) {
@@ -363,15 +377,64 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
   if (lost > 0 && state.phase === 'battle' && state.battle) {
     const enemy = state.battle.enemy;
     const mode = state.battle.alignmentMode;
+    const favorBefore = p.alignment;
     if (enemy.id === 'black_dragon' && mode === 'dark') {
       deltaAlignment(state, playerIndex, -1, 'Black Dragon Dark effect');
+      recordEnemyFx(state, {
+        kind: 'hp_favor_shift',
+        enemyId: enemy.id,
+        enemyName: enemy.name,
+        playerIndex,
+        delta: -1,
+        favorBefore,
+        favorAfter: p.alignment,
+        theme: 'necrotic',
+        label: '☾ -1 Favor',
+      });
     }
     if (enemy.id === 'necrolyte' && mode === 'light') {
       deltaAlignment(state, playerIndex, -1, 'Necrolyte Light effect');
+      recordEnemyFx(state, {
+        kind: 'hp_favor_shift',
+        enemyId: enemy.id,
+        enemyName: enemy.name,
+        playerIndex,
+        delta: -1,
+        favorBefore,
+        favorAfter: p.alignment,
+        theme: 'necrotic',
+        label: '☾ -1 Favor',
+      });
     }
     if (enemy.id === 'spore_spewer') {
-      if (mode === 'light') deltaAlignment(state, playerIndex, -1, 'Spore Spewer Light effect');
-      if (mode === 'dark') deltaAlignment(state, playerIndex, 1, 'Spore Spewer Dark effect');
+      if (mode === 'light') {
+        deltaAlignment(state, playerIndex, -1, 'Spore Spewer Light effect');
+        recordEnemyFx(state, {
+          kind: 'hp_favor_shift',
+          enemyId: enemy.id,
+          enemyName: enemy.name,
+          playerIndex,
+          delta: -1,
+          favorBefore,
+          favorAfter: p.alignment,
+          theme: 'spore_dark',
+          label: '🍄 -1 Favor',
+        });
+      }
+      if (mode === 'dark') {
+        deltaAlignment(state, playerIndex, 1, 'Spore Spewer Dark effect');
+        recordEnemyFx(state, {
+          kind: 'hp_favor_shift',
+          enemyId: enemy.id,
+          enemyName: enemy.name,
+          playerIndex,
+          delta: 1,
+          favorBefore,
+          favorAfter: p.alignment,
+          theme: 'spore_light',
+          label: '🍄 +1 Favor',
+        });
+      }
     }
   }
 
@@ -2079,8 +2142,18 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
   if (prompt.type === 'warrior_princess_skip') {
     state.pendingPrompt = null;
     if (optionId === 'skip') {
+      const favorBefore = p.alignment;
       deltaAlignment(state, p.index, 1, 'Warrior Princess (Light)');
       addLog(state, 'event', `${p.name} parleys with Warrior Princess and skips combat (+1 Favor)!`);
+      recordEnemyFx(state, {
+        kind: 'light_blessing',
+        enemyId: 'warrior_princess',
+        enemyName: 'Warrior Princess',
+        playerIndex: p.index,
+        favorBefore,
+        favorAfter: p.alignment,
+        label: '☀ PARLEY · +1 FAVOR!',
+      });
       state.pathDiscard.push(prompt.card);
       finishCurrentPathCard(state);
     } else {
@@ -2142,6 +2215,14 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           sourceEnemyCard: prompt.card,
         };
         addLog(state, 'event', `${target.name} equips Living Weapon (+1 Black, +1 Blue)!`);
+        recordEnemyFx(state, {
+          kind: 'enemy_recruit',
+          enemyId: 'living_weapon',
+          enemyName: 'Living Weapon',
+          slot: 'equipment',
+          playerIndex: idx,
+          label: '⚔ LIVING WEAPON EQUIPPED!',
+        });
       } else {
         if (prompt.card) state.pathDiscard.push(prompt.card);
         addLog(state, 'event', 'Living Weapon is left behind and discarded.');
@@ -2157,6 +2238,14 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
             sourceEnemyCard: prompt.card,
           };
           addLog(state, 'event', `Warrior Princess joins ${target.name} as Companion (+1 Black, +1 Blue)!`);
+          recordEnemyFx(state, {
+            kind: 'enemy_recruit',
+            enemyId: 'warrior_princess',
+            enemyName: 'Warrior Princess',
+            slot: 'companion',
+            playerIndex: idx,
+            label: '♥ WARRIOR PRINCESS JOINED!',
+          });
         } else if (prompt.card) {
           state.pathDiscard.push(prompt.card);
         }
@@ -2537,8 +2626,18 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
 
   // Angel Light effect: auto-skip & set revealing player's alignment to 5
   if (enemy.id === 'angel' && alignmentMode === 'light') {
+    const favorBefore = revealer.alignment;
     setPlayerAlignment(state, revealer.index, 5, 'Angel (Light)');
     addLog(state, 'event', `Angel (Light): ${revealer.name} skips the battle and ascends to Favor 5!`);
+    recordEnemyFx(state, {
+      kind: 'light_blessing',
+      enemyId: 'angel',
+      enemyName: 'Angel',
+      playerIndex: revealer.index,
+      favorBefore,
+      favorAfter: revealer.alignment,
+      label: '☀ ANGEL BLESSING · FAVOR 5!',
+    });
     state.pathDiscard.push(enemy);
     finishCurrentPathCard(state);
     return;
@@ -2580,6 +2679,8 @@ function beginBattleState(state, enemy, alignmentMode) {
     redDice: [],
     dangerRollId: null,
     injuryAssignments: [],
+    injuryChunkSize: 1,
+    injuryTwinTheme: null,
     pendingInjuries: [0, 0, 0, 0],
     attackerOrder: [],
     attackerPos: 0,
@@ -2603,16 +2704,20 @@ export function rollEnemyDangerDice(state) {
   for (let i = 0; i < b.danger; i++) rolls.push(rollDie('red'));
 
   // Infinite Purity: Red Blank dice are rerolled once!
+  let purityInitialRolls = null;
+  let purityRerolledIndices = [];
   if (enemy.id === 'infinite_purity') {
-    let rerolled = 0;
-    rolls = rolls.map(d => {
+    purityInitialRolls = rolls.map(d => ({ ...d }));
+    rolls = rolls.map((d, idx) => {
       if (d.face === 'blank') {
-        rerolled++;
+        purityRerolledIndices.push(idx);
         return { ...rollDie('red'), rerolled: true };
       }
       return d;
     });
-    if (rerolled > 0) addLog(state, 'combat', `Infinite Purity rerolls ${rerolled} Red Blank(s)!`);
+    if (purityRerolledIndices.length > 0) {
+      addLog(state, 'combat', `Infinite Purity rerolls ${purityRerolledIndices.length} Red Blank(s)!`);
+    }
   }
 
   b.redDice = rolls;
@@ -2621,17 +2726,51 @@ export function rollEnemyDangerDice(state) {
   const blanks = rolls.filter(d => d.face === 'blank').length;
   addLog(state, 'combat', `Round ${b.round}: ${enemy.name} rolls ${b.danger} Red dice → ${injuries} ✕ Injuries, ${blanks} Blanks.`);
 
+  if (enemy.id === 'infinite_purity' && purityRerolledIndices.length > 0) {
+    state.lastEnemyDangerSpecial = {
+      specialId: nextRollId(state),
+      rollId: b.dangerRollId,
+      kind: 'infinite_purity',
+      rerolledIndices: purityRerolledIndices,
+      initialRedDice: purityInitialRolls,
+      finalRedDice: rolls.map(d => ({ ...d })),
+    };
+  }
+
   // Enemy Red-Blank Triggers
   if (enemy.id === 'eternal_demon' && blanks >= 2) {
     const times = Math.floor(blanks / 2);
+    const favorBefore = state.players.map(pl => pl.alignment);
+    const targets = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
     addLog(state, 'warn', `Eternal Demon rolled ${blanks} Red Blanks! Everyone loses ${times} Favor!`);
     for (let i = 0; i < 4; i++) deltaAlignment(state, i, -times, 'Eternal Demon');
+    state.lastEnemyDangerSpecial = {
+      specialId: nextRollId(state),
+      rollId: b.dangerRollId,
+      kind: 'eternal_demon',
+      blanks,
+      delta: -times,
+      favorBefore,
+      favorAfter: state.players.map(pl => pl.alignment),
+      targets,
+    };
   }
   if (enemy.id === 'unjust_despot' && blanks >= 4) {
+    const order = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
+    const stolen = order
+      .map(i => ({ playerIndex: i, count: state.players[i].treasureHand.length }))
+      .filter(s => s.count > 0);
     addLog(state, 'warn', `Unjust Despot rolled ${blanks} Red Blanks! Everyone discards their held Treasure cards!`);
     for (const pl of state.players) {
       while (pl.treasureHand.length > 0) discardTreasureCard(state, pl.treasureHand.pop());
     }
+    state.lastEnemyDangerSpecial = {
+      specialId: nextRollId(state),
+      rollId: b.dangerRollId,
+      kind: 'unjust_despot',
+      blanks,
+      stolen,
+    };
   }
   if (enemy.id === 'red_dragon' && blanks >= 4) {
     const hpBefore = state.players.map(pl => pl.hp);
@@ -2650,8 +2789,33 @@ export function rollEnemyDangerDice(state) {
     };
   }
   if (enemy.id === 'smarmy_vizir' && blanks >= 2) {
+    const beforeClasses = state.players.map(pl => ({
+      id: pl.classId,
+      name: getClassDef(pl)?.name || null,
+    }));
     addLog(state, 'warn', `Smarmy Vizir rolled ${blanks} Red Blanks! All players flip their Class cards!`);
     for (let i = 0; i < 4; i++) flipPlayerClass(state, i, 'Smarmy Vizir');
+    const order = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
+    const flips = order
+      .filter(i => Boolean(beforeClasses[i].id))
+      .map(i => {
+        const afterCls = getClassDef(state.players[i]);
+        return {
+          playerIndex: i,
+          fromId: beforeClasses[i].id,
+          fromName: beforeClasses[i].name,
+          toId: state.players[i].classId,
+          toName: afterCls?.name || beforeClasses[i].name,
+          bouncedBack: beforeClasses[i].id === state.players[i].classId,
+        };
+      });
+    state.lastEnemyDangerSpecial = {
+      specialId: nextRollId(state),
+      rollId: b.dangerRollId,
+      kind: 'smarmy_vizir',
+      blanks,
+      flips,
+    };
   }
 
   if (checkAllKnockedOut(state)) return true;
@@ -2669,9 +2833,13 @@ export function rollEnemyDangerDice(state) {
 
   const stepSize =
     enemy.id === 'voracious_wolves' || (enemy.id === 'blue_dragon' && b.alignmentMode === 'dark') ? 2 : 1;
+  b.injuryChunkSize = stepSize;
+  b.injuryTwinTheme =
+    stepSize === 2 ? (enemy.id === 'blue_dragon' ? 'lightning' : 'pack') : null;
 
   let remaining = injuries;
   let cursor = 0;
+  let pairGroupId = 0;
   // Pass 1: standard clockwise distribution (honoring Archer/Sniper -1 and Paladin/Soldier/Knight/Shield +1)
   const modApplied = [false, false, false, false];
   let safety = 0;
@@ -2692,12 +2860,17 @@ export function rollEnemyDangerDice(state) {
     if (actual < 0) actual = 0;
     actual = Math.min(remaining, actual);
     b.pendingInjuries[idx] += actual;
+    const isTwinBurst = stepSize === 2 && actual >= 2;
     for (let k = 0; k < actual; k++) {
+      const grp = isTwinBurst ? pairGroupId + Math.floor(k / 2) : null;
       injuryAssignments.push({
         dieIdx: injuryDieIndices[dieCursor++] ?? injuryDieIndices[0] ?? 0,
         playerIndex: idx,
+        pairGroup: grp,
+        pairSlot: isTwinBurst ? k % 2 : 0,
       });
     }
+    if (isTwinBurst) pairGroupId += Math.ceil(actual / 2);
     remaining -= actual;
     cursor++;
     // If everyone had negative mod and remaining stayed stuck, break deadlock by assigning 1 normally
@@ -2706,6 +2879,8 @@ export function rollEnemyDangerDice(state) {
       injuryAssignments.push({
         dieIdx: injuryDieIndices[dieCursor++] ?? injuryDieIndices[0] ?? 0,
         playerIndex: idx,
+        pairGroup: null,
+        pairSlot: 0,
       });
       remaining -= 1;
     }
@@ -3315,7 +3490,20 @@ function handleEnemyDefeated(state) {
     addLog(state, 'event', `${enemy.name} (Dark): +${extraT} bonus Treasure!`);
   }
   if (enemy.id === 'rabbit') {
-    for (let i = 0; i < 4; i++) healPlayer(state, i, 1, 'Rabbit defeated');
+    const hpBefore = state.players.map(pl => pl.hp);
+    const targets = [];
+    for (let i = 0; i < 4; i++) {
+      const gained = healPlayer(state, i, 1, 'Rabbit defeated');
+      if (gained > 0) targets.push(i);
+    }
+    recordEnemyFx(state, {
+      kind: 'rabbit_heal',
+      enemyId: 'rabbit',
+      enemyName: 'Rabbit',
+      targets,
+      hpBefore,
+      hpAfter: state.players.map(pl => pl.hp),
+    });
   }
 
   // Reward Maidens: fewest Maidens in hand first (ties clockwise from Leader), skipping hand limit (1); overflow → Camp!

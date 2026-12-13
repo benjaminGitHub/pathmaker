@@ -64,12 +64,16 @@ const ui = {
     seenEventRollId: null,
     seenResolveAttackId: null,
     seenDragonBreathId: null,
+    seenDangerSpecialId: null,
+    seenEnemyFxIds: new Set(),
     seenModSeqs: new Set(),
     recentModSeqs: new Map(),
     active: {},
     injuryAnim: null,
     resolveAnim: null,
     dragonBreathAnim: null,
+    dangerSpecialAnim: null,
+    enemyFxAnims: [],
     cachedBattleRects: null,
     rafId: null,
     eventToast: null,
@@ -332,11 +336,281 @@ function startDragonBreathAnim(breath, startMs) {
   return maxEndMs;
 }
 
+function cancelDangerSpecialAnim() {
+  const ds = ui.diceAnim.dangerSpecialAnim;
+  if (!ds) return;
+  for (const st of ds.steps || []) {
+    if (st.tokenEl && st.tokenEl.parentNode) st.tokenEl.parentNode.removeChild(st.tokenEl);
+    st.tokenEl = null;
+  }
+  for (const el of ds.popups || []) {
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+  ui.diceAnim.dangerSpecialAnim = null;
+}
+
+function startDangerSpecialAnim(spec, startMs) {
+  cancelDangerSpecialAnim();
+  if (!spec) return startMs;
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const leadMs = reduced ? 30 : isFast ? 85 : 170;
+  const staggerMs = reduced ? 28 : isFast ? 52 : 95;
+  const flightMs = reduced ? 110 : isFast ? 210 : 380;
+
+  let steps = [];
+  let maxEndMs = startMs + leadMs + flightMs;
+
+  if (spec.kind === 'infinite_purity') {
+    const indices = Array.isArray(spec.rerolledIndices) ? spec.rerolledIndices : [];
+    const flipStagger = reduced ? 20 : isFast ? 45 : 85;
+    const holdDur = reduced ? 90 : isFast ? 180 : 320;
+    steps = indices.map((dieIdx, idx) => {
+      const launchAtMs = startMs + leadMs + idx * flipStagger;
+      const landAtMs = launchAtMs + holdDur;
+      if (landAtMs > maxEndMs) maxEndMs = landAtMs;
+      return {
+        kind: 'purity_die',
+        dieIdx,
+        orderIdx: idx,
+        finalDie: spec.finalRedDice?.[dieIdx] || { color: 'red', face: 'blank' },
+        launchAtMs,
+        landAtMs,
+        flightMs: holdDur,
+        launched: false,
+        landed: false,
+        tokenEl: null,
+      };
+    });
+  } else if (spec.kind === 'eternal_demon') {
+    const targets = Array.isArray(spec.targets) ? spec.targets : [0, 1, 2, 3];
+    steps = targets.map((playerIndex, idx) => {
+      const launchAtMs = startMs + leadMs + idx * staggerMs;
+      const landAtMs = launchAtMs + flightMs;
+      if (landAtMs > maxEndMs) maxEndMs = landAtMs;
+      return {
+        kind: 'demon_tendril',
+        playerIndex,
+        orderIdx: idx,
+        launchAtMs,
+        landAtMs,
+        flightMs,
+        launched: false,
+        landed: false,
+        tokenEl: null,
+        sx: 0,
+        sy: 0,
+        tx: 0,
+        ty: 0,
+        arcX: 0,
+        arcY: 0,
+      };
+    });
+  } else if (spec.kind === 'unjust_despot') {
+    const stolen = Array.isArray(spec.stolen) ? spec.stolen : [];
+    let orderIdx = 0;
+    for (const entry of stolen) {
+      const cardsToPull = Math.min(2, Math.max(1, entry.count || 0));
+      for (let c = 0; c < cardsToPull; c++) {
+        const launchAtMs = startMs + leadMs + orderIdx * staggerMs;
+        const landAtMs = launchAtMs + flightMs;
+        if (landAtMs > maxEndMs) maxEndMs = landAtMs;
+        steps.push({
+          kind: 'despot_card',
+          playerIndex: entry.playerIndex,
+          stolenCount: entry.count,
+          isFirstForPlayer: c === 0,
+          orderIdx,
+          launchAtMs,
+          landAtMs,
+          flightMs,
+          launched: false,
+          landed: false,
+          tokenEl: null,
+          sx: 0,
+          sy: 0,
+          tx: 0,
+          ty: 0,
+          arcX: 0,
+          arcY: 0,
+        });
+        orderIdx++;
+      }
+    }
+    if (steps.length === 0) {
+      maxEndMs = startMs + (reduced ? 120 : isFast ? 260 : 480);
+    }
+  } else if (spec.kind === 'smarmy_vizir') {
+    const flips = Array.isArray(spec.flips) ? spec.flips : [];
+    const flipDur = reduced ? 90 : isFast ? 180 : 320;
+    steps = flips.map((f, idx) => {
+      const launchAtMs = startMs + leadMs + idx * staggerMs;
+      const landAtMs = launchAtMs + flipDur;
+      if (landAtMs > maxEndMs) maxEndMs = landAtMs;
+      return {
+        kind: 'vizir_flip',
+        playerIndex: f.playerIndex,
+        fromName: f.fromName,
+        toName: f.toName,
+        bouncedBack: Boolean(f.bouncedBack),
+        orderIdx: idx,
+        launchAtMs,
+        landAtMs,
+        flightMs: flipDur,
+        launched: false,
+        landed: false,
+        tokenEl: null,
+      };
+    });
+    if (steps.length === 0) {
+      maxEndMs = startMs + (reduced ? 120 : isFast ? 260 : 480);
+    }
+  }
+
+  ui.diceAnim.dangerSpecialAnim = {
+    specialId: spec.specialId,
+    rollId: spec.rollId,
+    kind: spec.kind,
+    blanks: spec.blanks || 0,
+    delta: spec.delta || 0,
+    rerolledSet: new Set(spec.rerolledIndices || []),
+    flippedSet: new Set(),
+    initialRedDice: spec.initialRedDice || null,
+    favorBefore: spec.favorBefore ? [...spec.favorBefore] : null,
+    favorAfter: spec.favorAfter ? [...spec.favorAfter] : null,
+    displayedFavor: spec.favorBefore ? [...spec.favorBefore] : null,
+    startMs,
+    endAtMs: maxEndMs,
+    announced: false,
+    steps,
+    popups: [],
+  };
+  ensureDiceAnimLoop();
+  return maxEndMs;
+}
+
+function cancelEnemyFxAnims() {
+  for (const fx of ui.diceAnim.enemyFxAnims || []) {
+    for (const st of fx.steps || []) {
+      if (st.tokenEl && st.tokenEl.parentNode) st.tokenEl.parentNode.removeChild(st.tokenEl);
+      st.tokenEl = null;
+    }
+    for (const el of fx.popups || []) {
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    }
+  }
+  ui.diceAnim.enemyFxAnims = [];
+}
+
+function startEnemyFxAnim(fx) {
+  if (!fx) return;
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const now = performance.now();
+  const flightMs = reduced ? 110 : isFast ? 210 : 370;
+  const staggerMs = reduced ? 24 : isFast ? 48 : 80;
+
+  // Delay HP-loss Favor shift slightly so it fires right as unblocked claw / dragon fire impacts
+  let startMs = now + 40;
+  if (fx.kind === 'hp_favor_shift') {
+    const rem = getRemainingBattleDiceAnimMs();
+    if (rem > 60) {
+      startMs = now + Math.min(rem, isFast ? 260 : 440);
+    }
+  }
+
+  const steps = [];
+  if (fx.kind === 'hp_favor_shift') {
+    steps.push({
+      kind: 'favor_wisp',
+      playerIndex: fx.playerIndex,
+      theme: fx.theme || 'necrotic',
+      label: fx.label || (fx.delta > 0 ? '+1 Favor' : '-1 Favor'),
+      delta: fx.delta || -1,
+      launchAtMs: startMs,
+      landAtMs: startMs + flightMs,
+      flightMs,
+      launched: false,
+      landed: false,
+      tokenEl: null,
+      sx: 0,
+      sy: 0,
+      tx: 0,
+      ty: 0,
+    });
+  } else if (fx.kind === 'rabbit_heal') {
+    const targets = Array.isArray(fx.targets) ? fx.targets : [];
+    targets.forEach((playerIndex, idx) => {
+      const launchAtMs = startMs + 90 + idx * staggerMs;
+      steps.push({
+        kind: 'rabbit_mote',
+        playerIndex,
+        orderIdx: idx,
+        launchAtMs,
+        landAtMs: launchAtMs + flightMs,
+        flightMs,
+        launched: false,
+        landed: false,
+        tokenEl: null,
+        sx: 0,
+        sy: 0,
+        tx: 0,
+        ty: 0,
+      });
+    });
+  } else if (fx.kind === 'light_blessing') {
+    steps.push({
+      kind: 'blessing_pulse',
+      playerIndex: fx.playerIndex,
+      label: fx.label || '☀ BLESSED!',
+      favorAfter: fx.favorAfter,
+      launchAtMs: startMs,
+      landAtMs: startMs + (reduced ? 160 : 420),
+      flightMs: reduced ? 160 : 420,
+      launched: false,
+      landed: false,
+      tokenEl: null,
+    });
+  } else if (fx.kind === 'enemy_recruit') {
+    steps.push({
+      kind: 'recruit_spark',
+      playerIndex: fx.playerIndex,
+      slot: fx.slot || 'equipment',
+      label: fx.label || (fx.slot === 'companion' ? '♥ JOINED!' : '⚔ EQUIPPED!'),
+      launchAtMs: startMs + 60,
+      landAtMs: startMs + 60 + flightMs,
+      flightMs,
+      launched: false,
+      landed: false,
+      tokenEl: null,
+      sx: 0,
+      sy: 0,
+      tx: 0,
+      ty: 0,
+    });
+  }
+
+  ui.diceAnim.enemyFxAnims.push({
+    fxId: fx.fxId,
+    kind: fx.kind,
+    enemyId: fx.enemyId,
+    label: fx.label || '',
+    slot: fx.slot || null,
+    startMs,
+    announced: false,
+    steps,
+    popups: [],
+  });
+  ensureDiceAnimLoop();
+}
+
 function resetDiceAnim() {
   const da = ui.diceAnim;
   cancelInjuryAnim();
   cancelResolveAnim();
   cancelDragonBreathAnim();
+  cancelDangerSpecialAnim();
+  cancelEnemyFxAnims();
   if (da.rafId) {
     cancelAnimationFrame(da.rafId);
     da.rafId = null;
@@ -355,6 +629,8 @@ function resetDiceAnim() {
   da.seenEventRollId = null;
   da.seenResolveAttackId = null;
   da.seenDragonBreathId = null;
+  da.seenDangerSpecialId = null;
+  da.seenEnemyFxIds.clear();
   da.cachedBattleRects = null;
   da.seenModSeqs.clear();
   da.recentModSeqs.clear();
@@ -382,19 +658,37 @@ function startInjuryAssignmentAnim(rollId, assignments, startMs) {
   const staggerMs = reduced ? 45 : isFast ? 115 : 220;
   const flightMs = reduced ? 90 : isFast ? 190 : 340;
   const seatAssignedCounts = [0, 0, 0, 0];
+  const twinTheme = ui.state.battle?.injuryTwinTheme || null;
+  const isTwinMode = (ui.state.battle?.injuryChunkSize || 1) === 2;
 
+  let waveIdx = -1;
+  let prevPairGroup = null;
   const steps = assignments.map((a, i) => {
     const p = ui.state.players[a.playerIndex];
     const hp = Math.max(0, p?.hp ?? 0);
     const slotOrder = seatAssignedCounts[a.playerIndex] || 0;
     seatAssignedCounts[a.playerIndex] = slotOrder + 1;
     const targetHeartIdx = slotOrder < hp ? hp - 1 - slotOrder : -1;
+
+    const isPaired = isTwinMode && a.pairGroup !== null && a.pairGroup !== undefined;
+    if (isPaired && a.pairGroup === prevPairGroup) {
+      // Launch simultaneously with its twin claw!
+    } else {
+      waveIdx++;
+      prevPairGroup = isPaired ? a.pairGroup : null;
+    }
+    const pairSlot = isPaired ? a.pairSlot || 0 : 0;
+    const launchAtMs = startMs + waveIdx * staggerMs + (isPaired ? pairSlot * 24 : 0);
     return {
       dieIdx: a.dieIdx,
       playerIndex: a.playerIndex,
       targetHeartIdx,
-      launchAtMs: startMs + i * staggerMs,
-      landAtMs: startMs + i * staggerMs + flightMs,
+      isTwin: isPaired,
+      pairSlot,
+      isTwinLead: isPaired && pairSlot === 0,
+      twinTheme: isPaired ? twinTheme || 'pack' : null,
+      launchAtMs,
+      landAtMs: launchAtMs + flightMs,
       launched: false,
       landed: false,
       tokenEl: null,
@@ -410,6 +704,8 @@ function startInjuryAssignmentAnim(rollId, assignments, startMs) {
     startMs,
     staggerMs,
     flightMs,
+    twinTheme,
+    twinBannerShown: false,
     steps,
     displayed: [0, 0, 0, 0],
   };
@@ -689,6 +985,33 @@ function getDisplayedPlayerHp(playerIndex) {
     return ra.displayedPlayerHp;
   }
   return p.hp;
+}
+
+function getDisplayedPlayerFavor(playerIndex) {
+  const p = ui.state.players[playerIndex];
+  if (!p) return 3;
+  const ds = ui.diceAnim.dangerSpecialAnim;
+  if (ds && ds.displayedFavor && typeof ds.displayedFavor[playerIndex] === 'number') {
+    return ds.displayedFavor[playerIndex];
+  }
+  return p.alignment;
+}
+
+function syncSeatFavorDom(playerIndex, favorVal) {
+  const slider = appEl.querySelector(`.favor-slider[data-favor-slider="${playerIndex}"]`);
+  if (!slider) return;
+  const v = Math.max(1, Math.min(5, Math.round(favorVal || 3)));
+  slider.classList.toggle('is-dark', v <= 2);
+  slider.classList.toggle('is-light', v >= 4);
+  slider.classList.toggle('is-neutral', v === 3);
+  const puck = slider.querySelector('.favor-puck');
+  if (puck) {
+    puck.style.left = `${((v - 1) / 4) * 100}%`;
+    puck.textContent = String(v);
+  }
+  slider.querySelectorAll('.favor-notch').forEach((n, idx) => {
+    n.classList.toggle('is-here', idx + 1 === v);
+  });
 }
 
 function isPendingChipAnimatingFor(playerIndex) {
@@ -1392,6 +1715,16 @@ function getRemainingBattleDiceAnimMs() {
       if (rem > maxRem) maxRem = rem;
     }
   }
+  const ds = ui.diceAnim.dangerSpecialAnim;
+  if (ds) {
+    const remEnd = (ds.endAtMs || 0) - now;
+    if (remEnd > maxRem) maxRem = remEnd;
+    for (const st of ds.steps || []) {
+      if (st.landed) continue;
+      const rem = st.landAtMs - now;
+      if (rem > maxRem) maxRem = rem;
+    }
+  }
   const ia = ui.diceAnim.injuryAnim;
   if (ia) {
     for (const st of ia.steps) {
@@ -1424,7 +1757,13 @@ function syncDiceAnimationsBeforeRender() {
   if (s.phase === 'battle' && b && b.dangerRollId && b.redDice.length > 0) {
     if (da.seenDangerRollId !== b.dangerRollId) {
       da.seenDangerRollId = b.dangerRollId;
-      const dangerEndMs = startDiceAnimation('danger', b.dangerRollId, b.redDice);
+      const isPuritySpecial =
+        s.lastEnemyDangerSpecial?.kind === 'infinite_purity' &&
+        s.lastEnemyDangerSpecial.rollId === b.dangerRollId &&
+        s.lastEnemyDangerSpecial.specialId !== da.seenDangerSpecialId &&
+        Array.isArray(s.lastEnemyDangerSpecial.initialRedDice);
+      const initialDangerDice = isPuritySpecial ? s.lastEnemyDangerSpecial.initialRedDice : b.redDice;
+      const dangerEndMs = startDiceAnimation('danger', b.dangerRollId, initialDangerDice);
       const beatMs = prefersReducedMotion() ? 40 : ui.botSpeed === 'fast' ? 75 : 120;
       let afterDangerMs = dangerEndMs;
       if (
@@ -1435,6 +1774,15 @@ function syncDiceAnimationsBeforeRender() {
       ) {
         da.seenDragonBreathId = s.lastRedDragonBreath.breathId;
         afterDangerMs = startDragonBreathAnim(s.lastRedDragonBreath, dangerEndMs + beatMs);
+      }
+      if (
+        s.lastEnemyDangerSpecial?.specialId &&
+        s.lastEnemyDangerSpecial.rollId === b.dangerRollId &&
+        s.lastEnemyDangerSpecial.specialId !== da.seenDangerSpecialId &&
+        ui.activeModal !== 'setup'
+      ) {
+        da.seenDangerSpecialId = s.lastEnemyDangerSpecial.specialId;
+        afterDangerMs = startDangerSpecialAnim(s.lastEnemyDangerSpecial, afterDangerMs + beatMs);
       }
       if (b.injuryAssignments?.length > 0 && b.substep === 'attacker_prep') {
         startInjuryAssignmentAnim(b.dangerRollId, b.injuryAssignments, afterDangerMs + beatMs);
@@ -1458,6 +1806,29 @@ function syncDiceAnimationsBeforeRender() {
   ) {
     da.seenDragonBreathId = s.lastRedDragonBreath.breathId;
     startDragonBreathAnim(s.lastRedDragonBreath, now + 60);
+  }
+
+  // Fallback for other Danger Specials
+  if (!s.lastEnemyDangerSpecial) {
+    da.seenDangerSpecialId = null;
+  } else if (
+    s.lastEnemyDangerSpecial.specialId &&
+    s.lastEnemyDangerSpecial.specialId !== da.seenDangerSpecialId &&
+    ui.activeModal !== 'setup'
+  ) {
+    da.seenDangerSpecialId = s.lastEnemyDangerSpecial.specialId;
+    startDangerSpecialAnim(s.lastEnemyDangerSpecial, now + 60);
+  }
+
+  // Trigger queued Tier 2 & 3 Enemy FX (HP-Loss Favor shifts, Rabbit heal, Light blessings, Enemy recruit)
+  if (Array.isArray(s.enemyFxQueue)) {
+    for (const fx of s.enemyFxQueue) {
+      if (!fx?.fxId || da.seenEnemyFxIds.has(fx.fxId)) continue;
+      da.seenEnemyFxIds.add(fx.fxId);
+      if (ui.activeModal !== 'setup') {
+        startEnemyFxAnim(fx);
+      }
+    }
   }
 
   // If the player moved on (rolled attack / modified injuries early / left battle), snap injury animation cleanly
@@ -1534,6 +1905,15 @@ function getDieRenderState(trayKey, idx, die, rollId = null) {
   const meta = anim?.meta?.[idx];
   const isDiceBox = trayKey === 'danger' || trayKey === 'attack';
 
+  // Hold Infinite Purity's rerolled dice at their initial 'blank' face until the golden reroll flips them!
+  let effectiveFace = die.face;
+  if (trayKey === 'danger') {
+    const ds = ui.diceAnim.dangerSpecialAnim;
+    if (ds && ds.kind === 'infinite_purity' && ds.rerolledSet?.has(idx) && !ds.flippedSet?.has(idx)) {
+      effectiveFace = ds.initialRedDice?.[idx]?.face || 'blank';
+    }
+  }
+
   if (isDiceBox) {
     const liveDims = measureDiceBoxDims();
     if (anim && meta && !meta.landed && meta.box) {
@@ -1558,14 +1938,14 @@ function getDieRenderState(trayKey, idx, die, rollId = null) {
       const sc = scaleBoxCoord(pos.fx, pos.fy, layout.refW, layout.refH, liveDims.w, liveDims.h);
       return {
         rolling: false,
-        face: die.face,
+        face: effectiveFace,
         extraClass: `is-box-die${isModFlip ? ' die-mod-flip' : ''}`,
         extraStyle: `transform:translate3d(${sc.x.toFixed(1)}px,${sc.y.toFixed(1)}px,0) rotate(${pos.finalRot.toFixed(1)}deg)`,
       };
     }
     return {
       rolling: false,
-      face: die.face,
+      face: effectiveFace,
       extraClass: isModFlip ? 'die-mod-flip' : '',
       extraStyle: '',
     };
@@ -1873,7 +2253,241 @@ function ensureDiceAnimLoop() {
 
       if (allBreathLanded && db.roared) {
         ui.diceAnim.dragonBreathAnim = null;
-        if (!ui.diceAnim.injuryAnim && ui.state.phase === 'battle' && ui.state.battle?.substep === 'attacker_prep') {
+        if (
+          !ui.diceAnim.dangerSpecialAnim &&
+          !ui.diceAnim.injuryAnim &&
+          ui.state.phase === 'battle' &&
+          ui.state.battle?.substep === 'attacker_prep'
+        ) {
+          const holdMs = prefersReducedMotion() ? 80 : ui.botSpeed === 'fast' ? 140 : 280;
+          ui.diceAnim.dangerHoldUntilMs = performance.now() + holdMs;
+          if (ui.diceAnim.dangerClearTimer) clearTimeout(ui.diceAnim.dangerClearTimer);
+          ui.diceAnim.dangerClearTimer = setTimeout(() => {
+            ui.diceAnim.dangerClearTimer = null;
+            ui.diceAnim.dangerHoldUntilMs = 0;
+            if (ui.state.phase === 'battle' && ui.state.battle?.substep === 'attacker_prep') {
+              render();
+            }
+          }, holdMs);
+        }
+      }
+    }
+
+    // Animate Tier-1 Enemy Danger-Roll Specials (Infinite Purity, Eternal Demon, Unjust Despot, Smarmy Vizir)
+    if (ui.diceAnim.dangerSpecialAnim) {
+      const ds = ui.diceAnim.dangerSpecialAnim;
+      let allSpecDone = true;
+
+      if (!ds.announced && now >= ds.startMs) {
+        ds.announced = true;
+        const enemyFrame = appEl.querySelector('.enemy-card-frame');
+        const er = rectCenter(enemyFrame);
+        const bx = er ? er.cx : window.innerWidth * 0.5;
+        const by = er ? Math.max(44, er.top - 10) : window.innerHeight * 0.34;
+        const dangerTray = appEl.querySelector('[data-dice-tray="danger"]');
+
+        const metaMap = {
+          infinite_purity: {
+            sfxFn: () => sfx.purityReroll(),
+            cardCls: 'enemy-purity-glow',
+            vigCls: 'is-purity',
+            banCls: 'is-purity',
+            banTxt: `☀ INFINITE PURITY · PURIFYING REROLL!`,
+            blankCls: null,
+          },
+          eternal_demon: {
+            sfxFn: () => sfx.demonCorrupt(),
+            cardCls: 'enemy-demon-corrupt',
+            vigCls: 'is-demon',
+            banCls: 'is-demon',
+            banTxt: `☾ ETERNAL DEMON · CORRUPT FAVOR (${ds.delta} ALL)`,
+            blankCls: 'die-demon-blank-flare',
+          },
+          unjust_despot: {
+            sfxFn: () => sfx.despotSeizure(),
+            cardCls: 'enemy-despot-seize',
+            vigCls: 'is-despot',
+            banCls: 'is-despot',
+            banTxt: `👑 UNJUST DESPOT · ROYAL SEIZURE!`,
+            blankCls: 'die-despot-blank-flare',
+          },
+          smarmy_vizir: {
+            sfxFn: () => sfx.vizirClassFlip(),
+            cardCls: 'enemy-vizir-flip',
+            vigCls: 'is-vizir',
+            banCls: 'is-vizir',
+            banTxt: `🎭 SMARMY VIZIR · CLASS FLIP!`,
+            blankCls: 'die-vizir-blank-flare',
+          },
+        };
+        const m = metaMap[ds.kind];
+        if (m) {
+          m.sfxFn();
+          if (enemyFrame) pulseElementClass(enemyFrame, m.cardCls, 760);
+          spawnTransientVfx(`enemy-special-banner ${m.banCls}`, bx, by, m.banTxt, 1340, ds.popups);
+          const vig = document.createElement('div');
+          vig.className = `enemy-special-vignette ${m.vigCls}`;
+          document.body.appendChild(vig);
+          ds.popups.push(vig);
+          setTimeout(() => {
+            if (vig.parentNode) vig.parentNode.removeChild(vig);
+          }, 960);
+
+          if (m.blankCls && dangerTray && ui.state.battle?.redDice) {
+            ui.state.battle.redDice.forEach((d, idx) => {
+              if (d.face === 'blank') {
+                const dieEl = dangerTray.querySelector(`[data-die-idx="${idx}"]`);
+                if (dieEl) pulseElementClass(dieEl, m.blankCls, 820);
+              }
+            });
+          }
+        }
+      }
+
+      if (!ds.announced) {
+        allSpecDone = false;
+      }
+
+      const dangerTray = appEl.querySelector('[data-dice-tray="danger"]');
+      for (const st of ds.steps || []) {
+        if (st.landed) continue;
+
+        if (!st.launched) {
+          allSpecDone = false;
+          if (now >= st.launchAtMs) {
+            st.launched = true;
+            if (st.kind === 'purity_die') {
+              ds.flippedSet.add(st.dieIdx);
+              const dieEl = dangerTray?.querySelector(`[data-die-idx="${st.dieIdx}"]`);
+              if (dieEl) {
+                const f = st.finalDie?.face || 'blank';
+                const iconEl = dieEl.querySelector('.die-face-icon');
+                const textEl = dieEl.querySelector('.die-face-text');
+                if (iconEl) iconEl.textContent = diceFaceIcon(f);
+                if (textEl) textEl.textContent = diceFaceLabel(f);
+                dieEl.title = `Red: ${diceFaceLabel(f)} (Rerolled)`;
+                pulseElementClass(dieEl, 'die-purity-reroll', 520);
+              }
+              sfx.dieLand('red');
+            } else if (st.kind === 'demon_tendril') {
+              const enemyFrame = appEl.querySelector('.enemy-card-frame');
+              const sr = rectCenter(enemyFrame);
+              const slider = appEl.querySelector(`.favor-slider[data-favor-slider="${st.playerIndex}"]`);
+              const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+              const tr = rectCenter(slider || seatCard);
+              if (tr) {
+                st.sx = sr ? sr.cx : window.innerWidth * 0.22;
+                st.sy = sr ? sr.top + sr.height * 0.42 : window.innerHeight * 0.44;
+                st.tx = tr.cx;
+                st.ty = tr.cy;
+                st.arcY = st.ty < st.sy ? -36 : 26;
+                st.arcX = (st.orderIdx % 2 === 0 ? -1 : 1) * 26;
+                const orb = document.createElement('div');
+                orb.className = 'enemy-special-orb is-demon';
+                const ang = Math.atan2(st.ty - st.sy, st.tx - st.sx) * (180 / Math.PI);
+                orb.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) rotate(${ang.toFixed(1)}deg)`;
+                document.body.appendChild(orb);
+                st.tokenEl = orb;
+              }
+            } else if (st.kind === 'despot_card') {
+              const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+              const pile =
+                seatCard?.querySelector(`[data-bot-hand-pile="${st.playerIndex}:treasure"]`) ||
+                (st.playerIndex === ui.mySeatIndex ? appEl.querySelector('.hand-group:last-child') : null) ||
+                seatCard;
+              const sr = rectCenter(pile);
+              const enemyFrame = appEl.querySelector('.enemy-card-frame');
+              const tr = rectCenter(enemyFrame) || { cx: window.innerWidth * 0.22, cy: window.innerHeight * 0.44 };
+              if (sr) {
+                st.sx = sr.cx;
+                st.sy = sr.cy;
+                st.tx = tr.cx;
+                st.ty = tr.cy;
+                st.arcY = -34;
+                st.arcX = (st.orderIdx % 2 === 0 ? -1 : 1) * 22;
+                if (st.isFirstForPlayer) {
+                  spawnTransientVfx(
+                    'enemy-fx-float is-despot',
+                    sr.cx,
+                    sr.cy - 14,
+                    `-${st.stolenCount} Treasure${st.stolenCount === 1 ? '' : 's'}!`,
+                    980,
+                    ds.popups
+                  );
+                }
+                const cardEl = document.createElement('div');
+                cardEl.className = 'despot-seize-card';
+                cardEl.textContent = '👑';
+                cardEl.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) scale(1)`;
+                document.body.appendChild(cardEl);
+                st.tokenEl = cardEl;
+              }
+            } else if (st.kind === 'vizir_flip') {
+              const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+              const clsBtn = seatCard?.querySelector('[data-slot="class"]') || seatCard;
+              if (clsBtn) {
+                pulseElementClass(clsBtn, 'vizir-class-flipping', 700);
+                const cr = rectCenter(clsBtn);
+                if (cr) {
+                  const lbl = st.bouncedBack
+                    ? `${st.fromName} ↻ ${st.toName}`
+                    : `${st.fromName} → ${st.toName}`;
+                  spawnTransientVfx('enemy-fx-float is-vizir', cr.cx, cr.cy - 16, lbl, 1080, ds.popups);
+                }
+              }
+            }
+          }
+        }
+
+        if (st.launched && !st.landed) {
+          const t = Math.min(1, Math.max(0, (now - st.launchAtMs) / st.flightMs));
+          if (st.tokenEl) {
+            const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+            const x = st.sx + (st.tx - st.sx) * ease + Math.sin(t * Math.PI) * st.arcX;
+            const y = st.sy + (st.ty - st.sy) * ease + Math.sin(t * Math.PI) * st.arcY;
+            if (st.kind === 'demon_tendril') {
+              const tPrev = Math.max(0, t - 0.04);
+              const easePrev = tPrev < 0.5 ? 2 * tPrev * tPrev : 1 - Math.pow(-2 * tPrev + 2, 2) / 2;
+              const xPrev = st.sx + (st.tx - st.sx) * easePrev + Math.sin(tPrev * Math.PI) * st.arcX;
+              const yPrev = st.sy + (st.ty - st.sy) * easePrev + Math.sin(tPrev * Math.PI) * st.arcY;
+              const ang = Math.atan2(y - yPrev, x - xPrev) * (180 / Math.PI);
+              st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${ang.toFixed(1)}deg) scale(${(0.85 + Math.sin(t * Math.PI) * 0.35).toFixed(3)})`;
+            } else if (st.kind === 'despot_card') {
+              const rot = (st.orderIdx % 2 === 0 ? 1 : -1) * t * 320;
+              const sc = 1.05 - t * 0.45;
+              const op = t > 0.8 ? Math.max(0, (1 - t) / 0.2) : 1;
+              st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+              st.tokenEl.style.opacity = op.toFixed(3);
+            }
+          }
+
+          if (t >= 1) {
+            st.landed = true;
+            if (st.tokenEl && st.tokenEl.parentNode) st.tokenEl.parentNode.removeChild(st.tokenEl);
+            st.tokenEl = null;
+
+            if (st.kind === 'demon_tendril' && ds.displayedFavor && ds.favorAfter) {
+              ds.displayedFavor[st.playerIndex] = ds.favorAfter[st.playerIndex];
+              syncSeatFavorDom(st.playerIndex, ds.favorAfter[st.playerIndex]);
+              const slider = appEl.querySelector(`.favor-slider[data-favor-slider="${st.playerIndex}"]`);
+              if (slider) pulseElementClass(slider, 'favor-corrupt-hit', 520);
+              if (st.tx || st.ty) {
+                spawnTransientVfx('enemy-fx-float is-demon', st.tx, st.ty - 14, `${ds.delta} Favor`, 960, ds.popups);
+              }
+            }
+          } else {
+            allSpecDone = false;
+          }
+        }
+      }
+
+      if (allSpecDone && ds.announced && now >= (ds.endAtMs || 0)) {
+        ui.diceAnim.dangerSpecialAnim = null;
+        if (
+          !ui.diceAnim.injuryAnim &&
+          ui.state.phase === 'battle' &&
+          ui.state.battle?.substep === 'attacker_prep'
+        ) {
           const holdMs = prefersReducedMotion() ? 80 : ui.botSpeed === 'fast' ? 140 : 280;
           ui.diceAnim.dangerHoldUntilMs = performance.now() + holdMs;
           if (ui.diceAnim.dangerClearTimer) clearTimeout(ui.diceAnim.dangerClearTimer);
@@ -1904,16 +2518,37 @@ function ensureDiceAnimLoop() {
             const srcDie = dangerTray?.querySelector(`[data-die-idx="${st.dieIdx}"]`);
             const dstRect = getSeatClawTargetRect(st.playerIndex, st.targetHeartIdx);
             if (srcDie && dstRect) {
-              sfx.injuryLaunch();
+              if (st.isTwin) {
+                if (st.isTwinLead) {
+                  sfx.twinClawStrike(st.twinTheme || 'pack');
+                  if (!inj.twinBannerShown) {
+                    inj.twinBannerShown = true;
+                    const tr = rectCenter(dangerTray);
+                    const isBolt = st.twinTheme === 'lightning';
+                    spawnTransientVfx(
+                      `twin-claw-banner ${isBolt ? 'is-lightning' : 'is-pack'}`,
+                      tr ? tr.cx : window.innerWidth * 0.5,
+                      tr ? Math.max(44, tr.top - 10) : window.innerHeight * 0.42,
+                      isBolt ? '⚡ ×2 TWIN STRIKE!' : '🐺 ×2 PACK RUSH!',
+                      980
+                    );
+                  }
+                }
+              } else {
+                sfx.injuryLaunch();
+              }
               const sr = srcDie.getBoundingClientRect();
               pulseElementClass(srcDie, 'injury-dispatch-pulse', 320);
               st.sx = sr.left + sr.width / 2;
               st.sy = sr.top + sr.height / 2;
               st.tx = dstRect.cx;
               st.ty = dstRect.cy;
+              st.twinSpread = st.isTwin ? (st.pairSlot === 0 ? -15 : 15) : 0;
 
               const tok = document.createElement('div');
-              tok.className = 'injury-flight-token is-claw-flight';
+              tok.className = `injury-flight-token is-claw-flight${
+                st.isTwin ? (st.twinTheme === 'lightning' ? ' is-twin-lightning' : ' is-twin-pack') : ''
+              }`;
               tok.innerHTML = HANGING_CLAW_SVG;
               tok.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) scale(0.9)`;
               document.body.appendChild(tok);
@@ -1927,7 +2562,8 @@ function ensureDiceAnimLoop() {
           if (st.tokenEl) {
             const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
             const arcY = -Math.sin(t * Math.PI) * 46;
-            const x = st.sx + (st.tx - st.sx) * ease;
+            const spreadX = Math.sin(t * Math.PI) * (st.twinSpread || 0);
+            const x = st.sx + (st.tx - st.sx) * ease + spreadX;
             const y = st.sy + (st.ty - st.sy) * ease + arcY;
             const scale = 0.85 + Math.sin(t * Math.PI) * 0.45 - ease * 0.12;
             const dir = st.tx >= st.sx ? 1 : -1;
@@ -2199,9 +2835,23 @@ function ensureDiceAnimLoop() {
               ra.classSpecialLanded = true;
               ra.displayedHp = ra.enemyHpAfter;
               sfx.classSpecialImpact(st.classId);
+              if (st.doubled) {
+                sfx.volatileOverload();
+              }
 
               if (st.tx || st.ty) {
                 spawnTransientVfx(`special-impact-burst theme-${st.theme}`, st.tx, st.ty, '', 540, ra.popups);
+                if (st.doubled) {
+                  spawnTransientVfx('volatile-overload-ring', st.tx, st.ty, '', 580, ra.popups);
+                  spawnTransientVfx(
+                    'enemy-special-banner is-overload',
+                    st.tx,
+                    Math.max(40, st.ty - 40),
+                    '⚡ ×2 VOLATILE OVERLOAD!',
+                    1180,
+                    ra.popups
+                  );
+                }
                 spawnTransientVfx(
                   `special-dmg-float theme-${st.theme}`,
                   st.tx,
@@ -2223,7 +2873,7 @@ function ensureDiceAnimLoop() {
                 if (hpLabel) hpLabel.textContent = `${ra.displayedHp} / ${ra.enemyMaxHp} HP`;
                 if (hpPill) hpPill.textContent = `♥ ${ra.displayedHp}/${ra.enemyMaxHp}`;
                 pulseElementClass(hpWrap, 'hp-impact-hit', 460);
-                pulseElementClass(enemyFrame, 'enemy-special-hit', 480);
+                pulseElementClass(enemyFrame, st.doubled ? 'enemy-volatile-overload' : 'enemy-special-hit', 540);
               }
             } else if (st.kind === 'block') {
               ra.blocksLanded++;
@@ -2291,11 +2941,185 @@ function ensureDiceAnimLoop() {
       }
     }
 
+    // Animate Tier 2 & 3 Enemy FX (HP-loss Favor shifts, Rabbit heal, Light blessings, Enemy recruit)
+    if (ui.diceAnim.enemyFxAnims.length > 0) {
+      const remainingFx = [];
+      for (const fx of ui.diceAnim.enemyFxAnims) {
+        let allFxDone = true;
+
+        if (!fx.announced && now >= fx.startMs) {
+          fx.announced = true;
+          const cx = window.innerWidth * 0.5;
+          const cy = window.innerHeight * 0.42;
+          if (fx.kind === 'rabbit_heal') {
+            sfx.rabbitHeal();
+            spawnTransientVfx('enemy-special-banner is-rabbit', cx, cy - 20, '🐇 RABBIT DEFEATED · +1 HP ALL!', 1260, fx.popups);
+          } else if (fx.kind === 'light_blessing') {
+            sfx.lightBlessing();
+            const vig = document.createElement('div');
+            vig.className = 'enemy-special-vignette is-blessing';
+            document.body.appendChild(vig);
+            fx.popups.push(vig);
+            setTimeout(() => {
+              if (vig.parentNode) vig.parentNode.removeChild(vig);
+            }, 960);
+            spawnTransientVfx('enemy-special-banner is-blessing', cx, cy - 20, fx.label || '☀ BLESSED!', 1320, fx.popups);
+          } else if (fx.kind === 'enemy_recruit') {
+            sfx.enemyRecruit(fx.slot || 'equipment');
+            spawnTransientVfx('enemy-special-banner is-recruit', cx, cy - 20, fx.label || '⚔ RECRUITED!', 1260, fx.popups);
+          }
+        }
+        if (!fx.announced) allFxDone = false;
+
+        for (const st of fx.steps || []) {
+          if (st.landed) continue;
+
+          if (!st.launched) {
+            allFxDone = false;
+            if (now >= st.launchAtMs) {
+              st.launched = true;
+              if (st.kind === 'favor_wisp') {
+                sfx.favorShiftFx(st.theme || 'necrotic');
+                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                const hpEl = seatCard?.querySelector(`[data-hp-pips="${st.playerIndex}"]`) || seatCard;
+                const sliderEl = seatCard?.querySelector(`.favor-slider[data-favor-slider="${st.playerIndex}"]`) || seatCard;
+                const sr = rectCenter(hpEl);
+                const tr = rectCenter(sliderEl);
+                if (sr && tr) {
+                  st.sx = sr.cx;
+                  st.sy = sr.cy;
+                  st.tx = tr.cx;
+                  st.ty = tr.cy;
+                  const orbCls =
+                    st.theme === 'spore_light'
+                      ? 'is-spore-light'
+                      : st.theme === 'spore_dark'
+                      ? 'is-spore-dark'
+                      : 'is-necrotic';
+                  const orb = document.createElement('div');
+                  orb.className = `enemy-special-orb ${orbCls}`;
+                  orb.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0)`;
+                  document.body.appendChild(orb);
+                  st.tokenEl = orb;
+                }
+              } else if (st.kind === 'rabbit_mote') {
+                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                const hpEl = seatCard?.querySelector(`[data-hp-pips="${st.playerIndex}"]`) || seatCard;
+                const tr = rectCenter(hpEl);
+                if (tr) {
+                  st.sx = window.innerWidth * 0.5;
+                  st.sy = window.innerHeight * 0.44;
+                  st.tx = tr.cx;
+                  st.ty = tr.cy;
+                  const orb = document.createElement('div');
+                  orb.className = 'enemy-special-orb is-rabbit-heal';
+                  orb.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0)`;
+                  document.body.appendChild(orb);
+                  st.tokenEl = orb;
+                }
+              } else if (st.kind === 'blessing_pulse') {
+                const sliderEl = appEl.querySelector(`.favor-slider[data-favor-slider="${st.playerIndex}"]`);
+                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                if (sliderEl) pulseElementClass(sliderEl, 'favor-bless-hit', 780);
+                const tr = rectCenter(sliderEl || seatCard);
+                if (tr) {
+                  spawnTransientVfx(
+                    'enemy-fx-float is-blessing',
+                    tr.cx,
+                    tr.cy - 14,
+                    `☀ Favor ${st.favorAfter ?? 5}!`,
+                    1040,
+                    fx.popups
+                  );
+                }
+              } else if (st.kind === 'recruit_spark') {
+                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                const slotEl = seatCard?.querySelector(`[data-slot="${st.slot}"]`) || seatCard;
+                const tr = rectCenter(slotEl);
+                if (tr) {
+                  st.sx = window.innerWidth * 0.5;
+                  st.sy = window.innerHeight * 0.44;
+                  st.tx = tr.cx;
+                  st.ty = tr.cy;
+                  const orb = document.createElement('div');
+                  orb.className = `enemy-special-orb ${st.slot === 'companion' ? 'is-recruit-comp' : 'is-recruit-equip'}`;
+                  orb.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0)`;
+                  document.body.appendChild(orb);
+                  st.tokenEl = orb;
+                }
+              }
+            }
+          }
+
+          if (st.launched && !st.landed) {
+            const t = Math.min(1, Math.max(0, (now - st.launchAtMs) / st.flightMs));
+            if (st.tokenEl) {
+              const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+              const arcY = -Math.sin(t * Math.PI) * 28;
+              const x = st.sx + (st.tx - st.sx) * ease;
+              const y = st.sy + (st.ty - st.sy) * ease + arcY;
+              const sc = 0.8 + Math.sin(t * Math.PI) * 0.45;
+              st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
+            }
+
+            if (t >= 1) {
+              st.landed = true;
+              if (st.tokenEl && st.tokenEl.parentNode) st.tokenEl.parentNode.removeChild(st.tokenEl);
+              st.tokenEl = null;
+
+              if (st.kind === 'favor_wisp') {
+                const sliderEl = appEl.querySelector(`.favor-slider[data-favor-slider="${st.playerIndex}"]`);
+                if (sliderEl) {
+                  pulseElementClass(sliderEl, st.delta > 0 ? 'favor-bless-hit' : 'favor-corrupt-hit', 520);
+                }
+                if (st.tx || st.ty) {
+                  const flCls =
+                    st.theme === 'spore_light'
+                      ? 'is-spore-light'
+                      : st.theme === 'spore_dark'
+                      ? 'is-spore-dark'
+                      : 'is-necrotic';
+                  spawnTransientVfx(`enemy-fx-float ${flCls}`, st.tx, st.ty - 14, st.label, 960, fx.popups);
+                }
+              } else if (st.kind === 'rabbit_mote') {
+                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                if (seatCard) pulseElementClass(seatCard, 'seat-heal-glow', 580);
+                if (st.tx || st.ty) {
+                  spawnTransientVfx('enemy-fx-float is-heal', st.tx, st.ty - 14, '+1 HP', 960, fx.popups);
+                }
+              } else if (st.kind === 'recruit_spark') {
+                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                const slotEl = seatCard?.querySelector(`[data-slot="${st.slot}"]`);
+                if (slotEl) pulseElementClass(slotEl, 'recruit-slot-flash', 660);
+                if (st.tx || st.ty) {
+                  spawnTransientVfx(
+                    'enemy-fx-float is-recruit',
+                    st.tx,
+                    st.ty - 14,
+                    st.slot === 'companion' ? '♥ JOINED!' : '⚔ EQUIPPED!',
+                    1020,
+                    fx.popups
+                  );
+                }
+              }
+            } else {
+              allFxDone = false;
+            }
+          }
+        }
+
+        if (!allFxDone) remainingFx.push(fx);
+      }
+      ui.diceAnim.enemyFxAnims = remainingFx;
+    }
+
     if (
       Object.keys(ui.diceAnim.active).length > 0 ||
       ui.diceAnim.dragonBreathAnim ||
+      ui.diceAnim.dangerSpecialAnim ||
       ui.diceAnim.injuryAnim ||
-      ui.diceAnim.resolveAnim
+      ui.diceAnim.resolveAnim ||
+      ui.diceAnim.enemyFxAnims.length > 0
     ) {
       ui.diceAnim.rafId = requestAnimationFrame(tick);
     } else {
@@ -3016,19 +3840,20 @@ function renderCharacterMat(p, isTopRow) {
   const pendingX = getDisplayedPendingInjury(p.index);
   const isLethalThreat = shownHp > 0 && pendingX >= shownHp;
   const hpPips = renderHpPipsHtml(shownHp, p.maxHp, pendingX);
-  const alignPct = ((p.alignment - 1) / 4) * 100;
-  const alignModeCls = p.alignment <= 2 ? 'is-dark' : p.alignment >= 4 ? 'is-light' : 'is-neutral';
+  const shownFavor = getDisplayedPlayerFavor(p.index);
+  const alignPct = ((shownFavor - 1) / 4) * 100;
+  const alignModeCls = shownFavor <= 2 ? 'is-dark' : shownFavor >= 4 ? 'is-light' : 'is-neutral';
   const alignPips = `
-    <span class="favor-slider ${alignModeCls}" title="${esc(ALIGNMENT_RULES[p.alignment].desc)}">
+    <span class="favor-slider ${alignModeCls}" data-favor-slider="${p.index}" title="${esc(ALIGNMENT_RULES[shownFavor].desc)}">
       <span class="favor-end favor-moon" title="Dark (1–2)">☾</span>
       <span class="favor-groove">
         ${[1, 2, 3, 4, 5]
           .map(
             v =>
-              `<span class="favor-notch ${p.alignment === v ? 'is-here' : ''}" title="${esc(ALIGNMENT_RULES[v].desc)}">${v}</span>`
+              `<span class="favor-notch ${shownFavor === v ? 'is-here' : ''}" title="${esc(ALIGNMENT_RULES[v].desc)}">${v}</span>`
           )
           .join('')}
-        <span class="favor-puck" style="left:${alignPct}%">${p.alignment}</span>
+        <span class="favor-puck" style="left:${alignPct}%">${shownFavor}</span>
       </span>
       <span class="favor-end favor-sun" title="Light (4–5)">☀</span>
     </span>
@@ -3640,6 +4465,7 @@ function renderBattleArena() {
               !b.lastRoll &&
               (Boolean(ui.diceAnim.active.danger) ||
                 Boolean(ui.diceAnim.dragonBreathAnim) ||
+                Boolean(ui.diceAnim.dangerSpecialAnim) ||
                 Boolean(ui.diceAnim.injuryAnim) ||
                 performance.now() < (ui.diceAnim.dangerHoldUntilMs || 0)));
           const redInj = b.redDice.filter(d => d.face === 'injury').length;

@@ -732,6 +732,151 @@ class SoundEngine {
     }
   }
 
+  // Infinite Purity: radiant holy chime swell + crisp dice re-tumble sparkle
+  purityReroll() {
+    const ctx = this._ready('purityReroll', 220);
+    if (!ctx) return;
+    const notes = [587.33, 880, 1174.66, 1479.98];
+    notes.forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.045, duration: 0.44, type: 'sine', freq: f, gain: 0.11, attack: 0.015, lpFreq: 5200 });
+      this._playTone(ctx, { when: i * 0.045 + 0.01, duration: 0.34, type: 'triangle', freq: f * 0.5, gain: 0.075, attack: 0.012, lpFreq: 2600 });
+    });
+    this._playNoise(ctx, { when: 0.04, duration: 0.28, filterType: 'bandpass', freq: 3400, freqEnd: 5600, q: 2.2, gain: 0.09 });
+  }
+
+  // Eternal Demon: resonant demonic sub-pulse + hollow dark corruption drain whoosh
+  demonCorrupt() {
+    const ctx = this._ready('demonCorrupt', 220);
+    if (!ctx) return;
+    this._playTone(ctx, { duration: 0.54, type: 'sawtooth', freq: 82, freqEnd: 41, gain: 0.19, attack: 0.025, lpFreq: 420 });
+    this._playTone(ctx, { when: 0.03, duration: 0.48, type: 'triangle', freq: 116.54, freqEnd: 61.74, gain: 0.14, attack: 0.02, lpFreq: 560 });
+    this._playNoise(ctx, { when: 0.04, duration: 0.52, filterType: 'bandpass', freq: 1050, freqEnd: 240, q: 1.4, gain: 0.22 });
+    this._playCrunchBurst(ctx, { when: 0.08, duration: 0.18, drive: 4.0, filterType: 'bandpass', freq: 920, freqEnd: 260, q: 1.5, gain: 0.14 });
+  }
+
+  // Unjust Despot: heavy iron gavel slam + scattering coin / treasure confiscation sweep
+  despotSeizure() {
+    const ctx = this._ready('despotSeizure', 220);
+    if (!ctx) return;
+    // Iron gavel slam
+    this._playTone(ctx, { duration: 0.22, type: 'triangle', freq: 148, freqEnd: 46, gain: 0.3, attack: 0.003, lpFreq: 640 });
+    this._playCrunchBurst(ctx, { duration: 0.09, drive: 5.2, filterType: 'bandpass', freq: 1100, freqEnd: 320, q: 1.2, gain: 0.22 });
+    // Confiscated gold/coins scattering
+    const clinks = [2180, 2640, 3120, 2420, 2940];
+    clinks.forEach((f, i) => {
+      this._playTone(ctx, {
+        when: 0.09 + i * 0.048,
+        duration: 0.14,
+        type: 'sine',
+        freq: f,
+        freqEnd: f * 0.94,
+        gain: 0.09,
+        attack: 0.002,
+        lpFreq: 5400,
+      });
+    });
+    this._playNoise(ctx, { when: 0.1, duration: 0.32, filterType: 'bandpass', freq: 2400, freqEnd: 900, q: 1.4, gain: 0.14 });
+  }
+
+  // Smarmy Vizir: mischievous arcane illusion swirl + crisp card-flip snap
+  vizirClassFlip() {
+    const ctx = this._ready('vizirClassFlip', 220);
+    if (!ctx) return;
+    const swirl = [440, 523.25, 659.25, 622.25, 493.88, 587.33];
+    swirl.forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.042, duration: 0.2, type: 'triangle', freq: f, gain: 0.11, attack: 0.006, lpFreq: 3200 });
+    });
+    this._playNoise(ctx, { when: 0.06, duration: 0.28, filterType: 'bandpass', freq: 1400, freqEnd: 3600, q: 2.0, gain: 0.12 });
+    // Crisp card-flip snap
+    this._playNoise(ctx, { when: 0.24, duration: 0.05, filterType: 'highpass', freq: 1800, freqEnd: 900, q: 1.6, gain: 0.2 });
+    this._playTone(ctx, { when: 0.24, duration: 0.07, type: 'triangle', freq: 340, freqEnd: 160, gain: 0.16, attack: 0.002, lpFreq: 1200 });
+  }
+
+  // Voracious Wolves ('pack') & Dark Blue Dragon ('lightning'): paired twin-claw strike
+  twinClawStrike(theme = 'pack') {
+    const ctx = this._ready(`twinClaw_${theme}`, 70);
+    if (!ctx) return;
+    if (theme === 'lightning') {
+      [0, 0.065].forEach(off => {
+        this._playCrunchBurst(ctx, { when: off, duration: 0.085, drive: 6.0, filterType: 'highpass', freq: 2400, freqEnd: 950, q: 1.6, gain: 0.2 });
+        this._playTone(ctx, { when: off, duration: 0.09, type: 'sawtooth', freq: 920, freqEnd: 240, gain: 0.11, attack: 0.002, lpFreq: 3400 });
+      });
+    } else {
+      // Wolf double-rake snarl
+      this._playTone(ctx, { duration: 0.16, type: 'sawtooth', freq: 145, freqEnd: 82, gain: 0.14, attack: 0.006, lpFreq: 580 });
+      [0, 0.06].forEach(off => {
+        this._playNoise(ctx, { when: off, duration: 0.075, filterType: 'bandpass', freq: 2200, freqEnd: 740, q: 1.4, gain: 0.2 });
+      });
+    }
+  }
+
+  // Black Dragon Dark / Necrolyte Light ('necrotic') & Spore Spewer ('spore_dark' / 'spore_light')
+  favorShiftFx(theme = 'necrotic') {
+    const ctx = this._ready(`favorShift_${theme}`, 90);
+    if (!ctx) return;
+    if (theme === 'spore_light') {
+      this._playTone(ctx, { duration: 0.18, type: 'sine', freq: 440, freqEnd: 660, gain: 0.13, attack: 0.008 });
+      this._playTone(ctx, { when: 0.06, duration: 0.22, type: 'triangle', freq: 659.25, freqEnd: 880, gain: 0.11, attack: 0.008 });
+      this._playNoise(ctx, { duration: 0.09, filterType: 'bandpass', freq: 1800, freqEnd: 3200, q: 2.2, gain: 0.09 });
+    } else if (theme === 'spore_dark') {
+      this._playNoise(ctx, { duration: 0.14, filterType: 'bandpass', freq: 1450, freqEnd: 480, q: 1.8, gain: 0.16 });
+      this._playTone(ctx, { when: 0.02, duration: 0.24, type: 'triangle', freq: 310, freqEnd: 155, gain: 0.14, attack: 0.006, lpFreq: 950 });
+    } else {
+      // Necrotic Favor drain
+      this._playNoise(ctx, { duration: 0.22, filterType: 'bandpass', freq: 1200, freqEnd: 340, q: 1.6, gain: 0.16 });
+      this._playTone(ctx, { duration: 0.28, type: 'sawtooth', freq: 196, freqEnd: 104, gain: 0.12, attack: 0.01, lpFreq: 680 });
+    }
+  }
+
+  // Berserking Experiment: volatile ×2 electric-green overload burst on Class Special hit
+  volatileOverload() {
+    const ctx = this._ready('volatileOverload', 120);
+    if (!ctx) return;
+    this._playCrunchBurst(ctx, { duration: 0.14, drive: 7.0, filterType: 'bandpass', freq: 2600, freqEnd: 520, q: 1.3, gain: 0.26 });
+    this._playTone(ctx, { duration: 0.18, type: 'sawtooth', freq: 640, freqEnd: 140, gain: 0.15, attack: 0.003, lpFreq: 3200 });
+    this._playTone(ctx, { when: 0.055, duration: 0.16, type: 'square', freq: 880, freqEnd: 290, gain: 0.1, attack: 0.002, lpFreq: 2600 });
+  }
+
+  // Rabbit defeat: warm cascading emerald healing harp chime
+  rabbitHeal() {
+    const ctx = this._ready('rabbitHeal', 200);
+    if (!ctx) return;
+    const notes = [392, 493.88, 587.33, 783.99, 987.77];
+    notes.forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.055, duration: 0.34, type: 'sine', freq: f, gain: 0.12, attack: 0.01 });
+    });
+    this._playNoise(ctx, { when: 0.04, duration: 0.24, filterType: 'bandpass', freq: 3200, freqEnd: 5200, q: 2.5, gain: 0.06 });
+  }
+
+  // Angel / Warrior Princess Light Skip: heavenly blessing chord
+  lightBlessing() {
+    const ctx = this._ready('lightBlessing', 220);
+    if (!ctx) return;
+    const chord = [523.25, 659.25, 783.99, 1046.5, 1174.66];
+    chord.forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.05, duration: 0.52, type: 'sine', freq: f, gain: 0.105, attack: 0.02 });
+    });
+    this._playTone(ctx, { duration: 0.56, type: 'triangle', freq: 261.63, gain: 0.11, attack: 0.03, lpFreq: 1400 });
+  }
+
+  // Living Weapon / Warrior Princess defeat recruit
+  enemyRecruit(slot = 'equipment') {
+    const ctx = this._ready(`enemyRecruit_${slot}`, 180);
+    if (!ctx) return;
+    if (slot === 'equipment') {
+      // Anvil / forged blade ring
+      this._playTone(ctx, { duration: 0.34, type: 'triangle', freq: 1180, freqEnd: 1120, gain: 0.15, attack: 0.002, lpFreq: 4800 });
+      this._playTone(ctx, { when: 0.01, duration: 0.28, type: 'sine', freq: 1760, freqEnd: 1720, gain: 0.1, attack: 0.002 });
+      this._playNoise(ctx, { duration: 0.08, filterType: 'highpass', freq: 2200, freqEnd: 1200, q: 1.5, gain: 0.16 });
+    } else {
+      // Noble companion fanfare
+      const notes = [587.33, 739.99, 880, 1174.66];
+      notes.forEach((f, i) => {
+        this._playTone(ctx, { when: i * 0.06, duration: 0.3, type: 'triangle', freq: f, gain: 0.12, attack: 0.008, lpFreq: 3400 });
+      });
+    }
+  }
+
   enemyHit() {
     const ctx = this._ready('enemyHit', 80);
     if (!ctx) return;

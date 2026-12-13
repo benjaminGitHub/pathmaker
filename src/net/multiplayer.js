@@ -167,6 +167,8 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     lastDiceEvent: state.lastDiceEvent ? JSON.parse(JSON.stringify(state.lastDiceEvent)) : null,
     lastResolvedAttack: state.lastResolvedAttack ? JSON.parse(JSON.stringify(state.lastResolvedAttack)) : null,
     lastRedDragonBreath: state.lastRedDragonBreath ? JSON.parse(JSON.stringify(state.lastRedDragonBreath)) : null,
+    lastEnemyDangerSpecial: state.lastEnemyDangerSpecial ? JSON.parse(JSON.stringify(state.lastEnemyDangerSpecial)) : null,
+    enemyFxQueue: Array.isArray(state.enemyFxQueue) ? JSON.parse(JSON.stringify(state.enemyFxQueue)) : [],
   };
 }
 

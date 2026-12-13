@@ -6215,6 +6215,455 @@ button.prompt-card-action-tag:active {
   }
 }
 
+/* ==========================================================================
+   ENEMY SPECIAL ABILITY VFX — TIERS 1, 2 & 3
+   (Infinite Purity, Eternal Demon, Unjust Despot, Smarmy Vizir, Twin Claws,
+    HP-Loss Favor Shifts, Berserking Experiment Overload, Rabbit Heal,
+    Light Blessings, & Living Weapon / Warrior Princess Recruit)
+   ========================================================================== */
+
+/* Shared Vignettes & Banners */
+.enemy-special-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9989;
+  animation: dragonVignetteSweep 940ms ease-out forwards;
+}
+
+.enemy-special-vignette.is-purity {
+  background: radial-gradient(ellipse at 32% 45%, rgba(254, 243, 199, 0.36) 0%, rgba(245, 196, 82, 0.2) 52%, rgba(92, 68, 18, 0.28) 100%);
+}
+
+.enemy-special-vignette.is-demon {
+  background: radial-gradient(ellipse at 28% 48%, rgba(168, 42, 214, 0.32) 0%, rgba(112, 18, 72, 0.26) 50%, rgba(28, 6, 38, 0.48) 100%);
+}
+
+.enemy-special-vignette.is-despot {
+  background: radial-gradient(ellipse at 28% 48%, rgba(245, 182, 54, 0.3) 0%, rgba(153, 27, 27, 0.24) 52%, rgba(56, 12, 12, 0.42) 100%);
+}
+
+.enemy-special-vignette.is-vizir {
+  background: radial-gradient(ellipse at 28% 48%, rgba(16, 185, 129, 0.26) 0%, rgba(202, 138, 4, 0.2) 52%, rgba(6, 46, 38, 0.38) 100%);
+}
+
+.enemy-special-vignette.is-blessing {
+  background: radial-gradient(ellipse at 50% 34%, rgba(255, 248, 200, 0.4) 0%, rgba(250, 204, 21, 0.22) 52%, rgba(113, 63, 18, 0.16) 100%);
+}
+
+.enemy-special-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10006;
+  animation: dragonBannerRise 1300ms cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
+}
+
+.enemy-special-banner.is-purity {
+  color: #3f2b06;
+  background: linear-gradient(135deg, #fffbeb 0%, #fde68a 52%, #f59e0b 100%);
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 6px 22px rgba(245, 180, 40, 0.8), 0 0 32px rgba(255, 245, 190, 0.85);
+}
+
+.enemy-special-banner.is-demon {
+  color: #fae8ff;
+  background: linear-gradient(135deg, #7e22ce 0%, #581c87 56%, #2e073f 100%);
+  border: 1.5px solid #e879f9;
+  box-shadow: 0 6px 22px rgba(126, 34, 206, 0.85), 0 0 30px rgba(217, 70, 239, 0.6);
+}
+
+.enemy-special-banner.is-despot {
+  color: #fef3c7;
+  background: linear-gradient(135deg, #b45309 0%, #991b1b 58%, #450a0a 100%);
+  border: 1.5px solid #fcd34d;
+  box-shadow: 0 6px 22px rgba(180, 83, 9, 0.8), 0 0 28px rgba(252, 211, 77, 0.65);
+}
+
+.enemy-special-banner.is-vizir {
+  color: #ecfdf5;
+  background: linear-gradient(135deg, #059669 0%, #0f766e 56%, #134e4a 100%);
+  border: 1.5px solid #fcd34d;
+  box-shadow: 0 6px 22px rgba(16, 185, 129, 0.78), 0 0 28px rgba(251, 191, 36, 0.55);
+}
+
+.enemy-special-banner.is-overload {
+  color: #ecfccb;
+  background: linear-gradient(135deg, #65a30d 0%, #15803d 56%, #14532d 100%);
+  border: 1.5px solid #bef264;
+  box-shadow: 0 6px 22px rgba(132, 204, 22, 0.85), 0 0 32px rgba(190, 242, 100, 0.75);
+}
+
+.enemy-special-banner.is-blessing {
+  color: #422006;
+  background: linear-gradient(135deg, #fefce8 0%, #fde047 55%, #eab308 100%);
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 6px 24px rgba(234, 179, 8, 0.85), 0 0 36px rgba(254, 249, 195, 0.9);
+}
+
+.enemy-special-banner.is-rabbit {
+  color: #ecfdf5;
+  background: linear-gradient(135deg, #10b981 0%, #047857 60%, #064e3b 100%);
+  border: 1.5px solid #a7f3d0;
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.75), 0 0 26px rgba(110, 231, 183, 0.65);
+}
+
+.enemy-special-banner.is-recruit {
+  color: #eff6ff;
+  background: linear-gradient(135deg, #2563eb 0%, #1e40af 58%, #1e1b4b 100%);
+  border: 1.5px solid #fde68a;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.78), 0 0 26px rgba(253, 230, 138, 0.65);
+}
+
+/* Enemy Card Special Flares */
+.enemy-card-frame.enemy-purity-glow {
+  border-color: #fef08a !important;
+  box-shadow: 0 0 28px rgba(254, 240, 138, 0.95), 0 0 54px rgba(245, 158, 11, 0.68) !important;
+  animation: dragonBreathRoar 700ms ease-out both;
+}
+
+.enemy-card-frame.enemy-demon-corrupt {
+  border-color: #e879f9 !important;
+  box-shadow: 0 0 28px rgba(192, 38, 211, 0.92), 0 0 52px rgba(88, 28, 135, 0.75) !important;
+  animation: dragonBreathRoar 720ms ease-out both;
+}
+
+.enemy-card-frame.enemy-despot-seize {
+  border-color: #fcd34d !important;
+  box-shadow: 0 0 28px rgba(245, 158, 11, 0.9), 0 0 52px rgba(185, 28, 28, 0.75) !important;
+  animation: dragonBreathRoar 720ms ease-out both;
+}
+
+.enemy-card-frame.enemy-vizir-flip {
+  border-color: #34d399 !important;
+  box-shadow: 0 0 26px rgba(16, 185, 129, 0.9), 0 0 48px rgba(250, 204, 21, 0.55) !important;
+  animation: dragonBreathRoar 700ms ease-out both;
+}
+
+.enemy-card-frame.enemy-volatile-overload {
+  border-color: #bef264 !important;
+  box-shadow: 0 0 32px rgba(163, 230, 53, 0.95), 0 0 56px rgba(34, 197, 94, 0.75) !important;
+  animation: dragonBreathRoar 560ms ease-out both;
+}
+
+/* Blank Dice Flares & Infinite Purity Re-Tumble */
+.die-cube.die-purity-reroll {
+  border-color: #fef08a !important;
+  box-shadow: 0 0 20px rgba(254, 240, 138, 0.95), 0 0 34px rgba(245, 158, 11, 0.85) !important;
+  filter: brightness(1.32);
+  animation: purityDieHop 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes purityDieHop {
+  0% { filter: brightness(1.6); }
+  45% { filter: brightness(2.0); }
+  100% { filter: brightness(1.15); }
+}
+
+.die-cube.die-demon-blank-flare {
+  border-color: #e879f9 !important;
+  box-shadow: 0 0 18px rgba(192, 38, 211, 0.95), 0 0 30px rgba(107, 33, 168, 0.8) !important;
+  filter: brightness(1.22);
+}
+
+.die-cube.die-despot-blank-flare {
+  border-color: #fcd34d !important;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.95), 0 0 30px rgba(185, 28, 28, 0.8) !important;
+  filter: brightness(1.22);
+}
+
+.die-cube.die-vizir-blank-flare {
+  border-color: #6ee7b7 !important;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.95), 0 0 28px rgba(250, 204, 21, 0.7) !important;
+  filter: brightness(1.22);
+}
+
+/* Arcing Special Projectiles (Demon Tendrils, Rabbit Heal Motes, Recruit Sparks, Favor Wisps) */
+.enemy-special-orb {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 10004;
+  will-change: transform, opacity;
+}
+
+.enemy-special-orb.is-demon {
+  width: 44px;
+  height: 18px;
+  margin: -9px 0 0 -34px;
+  transform-origin: 34px 9px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(88, 28, 135, 0) 0%, rgba(147, 51, 234, 0.78) 45%, #e879f9 88%, #ffffff 100%);
+  box-shadow: 0 0 16px rgba(192, 38, 211, 0.92), 0 0 28px rgba(88, 28, 135, 0.8);
+}
+
+.enemy-special-orb.is-rabbit-heal {
+  background: radial-gradient(circle, #ffffff 0%, #a7f3d0 42%, #10b981 74%, rgba(16, 185, 129, 0) 100%);
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.95), 0 0 30px rgba(250, 204, 21, 0.65);
+}
+
+.enemy-special-orb.is-recruit-equip {
+  background: radial-gradient(circle, #ffffff 0%, #bfdbfe 42%, #3b82f6 76%, rgba(37, 99, 235, 0) 100%);
+  box-shadow: 0 0 20px rgba(96, 165, 250, 0.95), 0 0 32px rgba(253, 224, 71, 0.7);
+}
+
+.enemy-special-orb.is-recruit-comp {
+  background: radial-gradient(circle, #ffffff 0%, #fde68a 42%, #f43f5e 76%, rgba(225, 29, 72, 0) 100%);
+  box-shadow: 0 0 20px rgba(251, 113, 133, 0.95), 0 0 32px rgba(253, 224, 71, 0.75);
+}
+
+.enemy-special-orb.is-necrotic {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  background: radial-gradient(circle, #f5d0fe 0%, #9333ea 52%, rgba(59, 7, 100, 0) 100%);
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.9);
+}
+
+.enemy-special-orb.is-spore-dark {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  background: radial-gradient(circle, #d9f99d 0%, #7e22ce 58%, rgba(88, 28, 135, 0) 100%);
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.85);
+}
+
+.enemy-special-orb.is-spore-light {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  background: radial-gradient(circle, #fef9c3 0%, #84cc16 55%, rgba(22, 163, 74, 0) 100%);
+  box-shadow: 0 0 14px rgba(163, 230, 53, 0.95);
+}
+
+/* Unjust Despot Confiscated Treasure Card Silhouette */
+.despot-seize-card {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 34px;
+  height: 46px;
+  margin: -23px 0 0 -17px;
+  border-radius: 5px;
+  border: 1.5px solid #fcd34d;
+  background: linear-gradient(150deg, #92400e 0%, #7f1d1d 55%, #2a0a0a 100%);
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.85), 0 0 22px rgba(220, 38, 38, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  color: #fef3c7;
+  pointer-events: none;
+  z-index: 10005;
+  will-change: transform, opacity;
+}
+
+/* Smarmy Vizir 3D Class Card Flip */
+.gear-pill.vizir-class-flipping {
+  border-color: #34d399 !important;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.9), 0 0 28px rgba(250, 204, 21, 0.65) !important;
+  animation: vizirClassFlip3D 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes vizirClassFlip3D {
+  0% { transform: perspective(260px) rotateY(0deg) scale(1); }
+  45% { transform: perspective(260px) rotateY(180deg) scale(1.16); filter: brightness(1.45); }
+  100% { transform: perspective(260px) rotateY(360deg) scale(1); filter: brightness(1); }
+}
+
+/* Twin-Claw Flight Styling (Voracious Wolves & Dark Blue Dragon) */
+.injury-flight-token.is-twin-pack {
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.95)) drop-shadow(0 0 16px rgba(220, 38, 38, 0.9));
+}
+
+.injury-flight-token.is-twin-lightning {
+  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.98)) drop-shadow(0 0 18px rgba(59, 130, 246, 0.95));
+}
+
+.twin-claw-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10006;
+  animation: dragonBannerRise 980ms cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
+}
+
+.twin-claw-banner.is-pack {
+  color: #fef3c7;
+  background: linear-gradient(135deg, #b91c1c 0%, #7c2d12 100%);
+  border: 1.5px solid #fbbf24;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.8);
+}
+
+.twin-claw-banner.is-lightning {
+  color: #e0f2fe;
+  background: linear-gradient(135deg, #0284c7 0%, #1e3a8a 100%);
+  border: 1.5px solid #7dd3fc;
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.85);
+}
+
+/* Berserking Experiment Volatile ×2 Overload Ring */
+.volatile-overload-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  border-radius: 50%;
+  border: 3px solid #bef264;
+  background: radial-gradient(circle, rgba(217, 249, 157, 0.85) 0%, rgba(132, 204, 22, 0.45) 48%, rgba(22, 163, 74, 0) 100%);
+  box-shadow: 0 0 26px rgba(163, 230, 53, 0.95), 0 0 46px rgba(34, 197, 94, 0.78);
+  pointer-events: none;
+  z-index: 10005;
+  animation: volatileRingExpand 560ms cubic-bezier(0.18, 0.88, 0.32, 1) forwards;
+}
+
+@keyframes volatileRingExpand {
+  0% { transform: scale(0.25); opacity: 1; }
+  45% { transform: scale(1.45); opacity: 0.95; }
+  100% { transform: scale(2.3); opacity: 0; }
+}
+
+/* Favor Slider & Seat Pulses */
+.favor-slider.favor-corrupt-hit {
+  box-shadow: 0 0 18px rgba(192, 38, 211, 0.95), inset 0 0 10px rgba(147, 51, 234, 0.55) !important;
+  border-color: #e879f9 !important;
+}
+
+.favor-slider.favor-bless-hit {
+  box-shadow: 0 0 20px rgba(250, 204, 21, 0.95), inset 0 0 10px rgba(254, 249, 195, 0.65) !important;
+  border-color: #fef08a !important;
+}
+
+.seat-card.seat-heal-glow {
+  border-color: #34d399 !important;
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.78), inset 0 0 14px rgba(52, 211, 153, 0.32) !important;
+}
+
+.gear-pill.recruit-slot-flash {
+  border-color: #fde047 !important;
+  box-shadow: 0 0 20px rgba(250, 204, 21, 0.92), 0 0 32px rgba(59, 130, 246, 0.7) !important;
+  animation: recruitSlotPop 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes recruitSlotPop {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.18); filter: brightness(1.4); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+/* Floating Status Callouts */
+.enemy-fx-float {
+  position: fixed;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10006;
+  animation: hpDamageFloatRise 980ms cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
+}
+
+.enemy-fx-float.is-demon,
+.enemy-fx-float.is-necrotic {
+  background: linear-gradient(135deg, #7e22ce 0%, #3b0764 100%);
+  border: 1.5px solid #f0abfc;
+  color: #fae8ff;
+  box-shadow: 0 3px 12px rgba(126, 34, 206, 0.85);
+}
+
+.enemy-fx-float.is-spore-dark {
+  background: linear-gradient(135deg, #6b21a8 0%, #365314 100%);
+  border: 1.5px solid #d9f99d;
+  color: #f7fee7;
+  box-shadow: 0 3px 12px rgba(107, 33, 168, 0.8);
+}
+
+.enemy-fx-float.is-spore-light {
+  background: linear-gradient(135deg, #65a30d 0%, #166534 100%);
+  border: 1.5px solid #fef08a;
+  color: #fefce8;
+  box-shadow: 0 3px 12px rgba(101, 163, 13, 0.85);
+}
+
+.enemy-fx-float.is-despot {
+  background: linear-gradient(135deg, #b45309 0%, #7f1d1d 100%);
+  border: 1.5px solid #fcd34d;
+  color: #fef3c7;
+  box-shadow: 0 3px 12px rgba(180, 83, 9, 0.85);
+}
+
+.enemy-fx-float.is-vizir {
+  background: linear-gradient(135deg, #047857 0%, #115e59 100%);
+  border: 1.5px solid #fde047;
+  color: #ecfdf5;
+  box-shadow: 0 3px 12px rgba(16, 185, 129, 0.85);
+}
+
+.enemy-fx-float.is-heal {
+  background: linear-gradient(135deg, #059669 0%, #065f46 100%);
+  border: 1.5px solid #a7f3d0;
+  color: #ecfdf5;
+  box-shadow: 0 3px 12px rgba(16, 185, 129, 0.85);
+}
+
+.enemy-fx-float.is-blessing {
+  background: linear-gradient(135deg, #eab308 0%, #a16207 100%);
+  border: 1.5px solid #fef9c3;
+  color: #fffbeb;
+  box-shadow: 0 3px 14px rgba(234, 179, 8, 0.9);
+}
+
+.enemy-fx-float.is-recruit {
+  background: linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%);
+  border: 1.5px solid #fde68a;
+  color: #eff6ff;
+  box-shadow: 0 3px 14px rgba(37, 99, 235, 0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enemy-special-vignette,
+  .enemy-card-frame.enemy-purity-glow,
+  .enemy-card-frame.enemy-demon-corrupt,
+  .enemy-card-frame.enemy-despot-seize,
+  .enemy-card-frame.enemy-vizir-flip,
+  .enemy-card-frame.enemy-volatile-overload,
+  .die-cube.die-purity-reroll,
+  .gear-pill.vizir-class-flipping,
+  .gear-pill.recruit-slot-flash {
+    animation: none !important;
+  }
+}
+
 
 
 
