@@ -1304,7 +1304,7 @@ function spawnHpDamageFloat(x, y, label, isKo = false, popupList = null) {
   return el;
 }
 
-const DICE_BOX_DIE_SIZE = 48;
+const DICE_BOX_DIE_SIZE = 40;
 const DICE_BOX_PAD = 10;
 
 function measureDiceBoxDims() {
@@ -1569,13 +1569,13 @@ function sampleDiceHopHeight(localT, bounces) {
 }
 
 function formatDieRotorTransform(yaw, rx, ry, hopZ = 0) {
-  const zExpr = hopZ > 0.05 ? `calc(var(--die-half, 24px) + ${hopZ.toFixed(1)}px)` : `var(--die-half, 24px)`;
+  const zExpr = hopZ > 0.05 ? `calc(var(--die-half, 20px) + ${hopZ.toFixed(1)}px)` : `var(--die-half, 20px)`;
   return `translate3d(0,0,${zExpr}) rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg) rotateZ(${yaw.toFixed(1)}deg)`;
 }
 
 function formatDieShadowTransform(yaw, hopZ = 0) {
-  const sx = 2.5 + hopZ * 0.34;
-  const sy = 4 + hopZ * 0.44;
+  const sx = 2.2 + hopZ * 0.32;
+  const sy = 3.5 + hopZ * 0.42;
   const sc = 1 + hopZ * 0.008;
   return `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) rotateZ(${yaw.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
 }
@@ -1593,6 +1593,9 @@ function render3dDieFacesHtml(color, topFace, { rerolled = false, bonusFromBlueM
     </div>
   `;
   return `
+    <div class="die-3d-core core-xy" aria-hidden="true"></div>
+    <div class="die-3d-core core-xz" aria-hidden="true"></div>
+    <div class="die-3d-core core-yz" aria-hidden="true"></div>
     <div class="die-3d-face face-top">
       ${rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
       ${bonusFromBlueMage ? `<span class="die-bonus-badge" title="Additional Blue die from Blue Mage">✦</span>` : ''}
