@@ -719,7 +719,11 @@ function measureDiceBoxDims() {
       h: Math.max(176, outer.clientHeight - 28),
     };
   }
-  return { w: 324, h: 196 };
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1366;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const estH = Math.max(204, Math.min(312, Math.round(vh * 0.31) - 24));
+  const estW = Math.max(324, Math.min(528, Math.round(Math.min(vw * 0.38, estH * 1.58)) - 24));
+  return { w: estW, h: estH };
 }
 
 function clampNum(v, lo, hi) {
