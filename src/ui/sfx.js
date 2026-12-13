@@ -98,6 +98,59 @@ class SoundEngine {
     return buf;
   }
 
+  _getDragonNoiseBuffers(ctx) {
+    if (this._dragonNoise && this._dragonNoise.sampleRate === ctx.sampleRate) {
+      return this._dragonNoise;
+    }
+    const len = Math.floor(ctx.sampleRate * 2.0);
+    const white = ctx.createBuffer(1, len, ctx.sampleRate);
+    const w = white.getChannelData(0);
+    for (let i = 0; i < len; i++) w[i] = Math.random() * 2 - 1;
+
+    // Paul Kellet pink noise (warm roaring flame body & throat aspiration)
+    const pink = ctx.createBuffer(1, len, ctx.sampleRate);
+    const p = pink.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < len; i++) {
+      const wn = w[i];
+      b0 = 0.99886 * b0 + wn * 0.0555179;
+      b1 = 0.99332 * b1 + wn * 0.0750759;
+      b2 = 0.96900 * b2 + wn * 0.1538520;
+      b3 = 0.86650 * b3 + wn * 0.3104856;
+      b4 = 0.55000 * b4 + wn * 0.5329522;
+      b5 = -0.7616 * b5 - wn * 0.0168980;
+      p[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + b3 + b4 + b5 + b6 + wn * 0.5362) * 0.18));
+      b6 = wn * 0.115926;
+    }
+
+    // Brown noise (deep furnace pressure rumble & vocal-cord jitter)
+    const brown = ctx.createBuffer(1, len, ctx.sampleRate);
+    const br = brown.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      last = (last + 0.04 * w[i]) / 1.04;
+      br[i] = Math.max(-1, Math.min(1, last * 3.8));
+    }
+
+    this._dragonNoise = { sampleRate: ctx.sampleRate, white, pink, brown };
+    return this._dragonNoise;
+  }
+
+  _makeAsymDriveCurve(drive = 3.5, asym = 0.18) {
+    const key = `${Math.round(drive * 10)}_${Math.round(asym * 100)}`;
+    if (!this._asymCurves) this._asymCurves = new Map();
+    if (this._asymCurves.has(key)) return this._asymCurves.get(key);
+    const n = 512;
+    const curve = new Float32Array(n);
+    const offset = Math.tanh(asym * drive);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      curve[i] = Math.tanh((x + asym) * drive) - offset;
+    }
+    this._asymCurves.set(key, curve);
+    return curve;
+  }
+
   _playNoise(ctx, { when = 0, duration = 0.06, filterType = 'bandpass', freq = 1200, freqEnd = null, q = 2.0, gain = 0.25 } = {}) {
     const t0 = ctx.currentTime + when;
     const src = ctx.createBufferSource();
@@ -398,15 +451,285 @@ class SoundEngine {
   dragonBreath() {
     const ctx = this._ready('dragonBreath', 250);
     if (!ctx) return;
-    // 1. Deep guttural dragon roar swell
-    this._playTone(ctx, { duration: 0.56, type: 'sawtooth', freq: 132, freqEnd: 58, gain: 0.28, attack: 0.03, lpFreq: 680 });
-    this._playTone(ctx, { when: 0.04, duration: 0.52, type: 'triangle', freq: 92, freqEnd: 40, gain: 0.34, attack: 0.025, lpFreq: 420 });
-    // 2. Sweeping roaring flame torrent
-    this._playNoise(ctx, { duration: 0.62, filterType: 'bandpass', freq: 380, freqEnd: 2400, q: 0.9, gain: 0.34 });
-    this._playNoise(ctx, { when: 0.12, duration: 0.54, filterType: 'bandpass', freq: 1850, freqEnd: 460, q: 1.1, gain: 0.28 });
-    // 3. Crackling fire embers
-    this._playCrunchBurst(ctx, { when: 0.06, duration: 0.14, drive: 4.5, filterType: 'highpass', freq: 1800, freqEnd: 900, q: 1.4, gain: 0.22 });
-    this._playCrunchBurst(ctx, { when: 0.18, duration: 0.16, drive: 5.2, filterType: 'bandpass', freq: 2400, freqEnd: 750, q: 1.5, gain: 0.2 });
+
+    const { white, pink, brown } = this._getDragonNoiseBuffers(ctx);
+    const tNow = ctx.currentTime;
+
+    // Dedicated sub-bus calibrated so Dragon Roar + Fire sits comfortably alongside enemyHit / playerDamage
+    const breathBus = ctx.createGain();
+    breathBus.gain.value = 0.48;
+    breathBus.connect(this.master);
+
+    // ---- PART 1: Gravelly Vocal-Tract Dragon Roar (0.00s -> 0.62s) ----
+    {
+      const t0 = tNow;
+      const dur = 0.62;
+      const pitchScale = 1.02;
+      const intensity = 0.82;
+
+      const v1 = ctx.createOscillator();
+      v1.type = 'sawtooth';
+      v1.frequency.setValueAtTime(76 * pitchScale, t0);
+      v1.frequency.exponentialRampToValueAtTime(116 * pitchScale, t0 + 0.13);
+      v1.frequency.exponentialRampToValueAtTime(84 * pitchScale, t0 + 0.42);
+      v1.frequency.exponentialRampToValueAtTime(48 * pitchScale, t0 + dur);
+
+      const v2 = ctx.createOscillator();
+      v2.type = 'sawtooth';
+      v2.frequency.setValueAtTime(57 * pitchScale, t0);
+      v2.frequency.exponentialRampToValueAtTime(86 * pitchScale, t0 + 0.14);
+      v2.frequency.exponentialRampToValueAtTime(38 * pitchScale, t0 + dur);
+
+      // Vocal-cord FM growl rattle
+      const growlLfo = ctx.createOscillator();
+      growlLfo.type = 'triangle';
+      growlLfo.frequency.setValueAtTime(31, t0);
+      growlLfo.frequency.exponentialRampToValueAtTime(17, t0 + dur);
+      const growlDepth = ctx.createGain();
+      growlDepth.gain.setValueAtTime(38 * pitchScale, t0);
+      growlDepth.gain.linearRampToValueAtTime(22 * pitchScale, t0 + dur);
+      growlLfo.connect(growlDepth);
+      growlDepth.connect(v1.frequency);
+      growlDepth.connect(v2.frequency);
+
+      // Chaotic brown-noise pitch jitter for organic animal rasp
+      const jitterSrc = ctx.createBufferSource();
+      jitterSrc.buffer = brown;
+      const jitterLp = ctx.createBiquadFilter();
+      jitterLp.type = 'lowpass';
+      jitterLp.frequency.value = 65;
+      const jitterGain = ctx.createGain();
+      jitterGain.gain.value = 52 * pitchScale;
+      jitterSrc.connect(jitterLp);
+      jitterLp.connect(jitterGain);
+      jitterGain.connect(v1.frequency);
+
+      // Breath aspiration mixed into throat before saturation
+      const breathSrc = ctx.createBufferSource();
+      breathSrc.buffer = pink;
+      const breathGain = ctx.createGain();
+      breathGain.gain.setValueAtTime(0.01, t0);
+      breathGain.gain.linearRampToValueAtTime(0.85, t0 + 0.11);
+      breathGain.gain.exponentialRampToValueAtTime(0.2, t0 + dur);
+
+      const throatBus = ctx.createGain();
+      throatBus.gain.value = 0.65;
+      const v1g = ctx.createGain();
+      v1g.gain.value = 0.55;
+      const v2g = ctx.createGain();
+      v2g.gain.value = 0.48;
+      v1.connect(v1g);
+      v2.connect(v2g);
+      v1g.connect(throatBus);
+      v2g.connect(throatBus);
+      breathSrc.connect(breathGain);
+      breathGain.connect(throatBus);
+
+      const shaper = ctx.createWaveShaper();
+      shaper.curve = this._makeAsymDriveCurve(4.2, 0.22);
+      shaper.oversample = '2x';
+      throatBus.connect(shaper);
+
+      const roarEnv = ctx.createGain();
+      roarEnv.gain.setValueAtTime(0.001, t0);
+      roarEnv.gain.linearRampToValueAtTime(0.86 * intensity, t0 + 0.085);
+      roarEnv.gain.setValueAtTime(0.76 * intensity, t0 + dur * 0.52);
+      roarEnv.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+
+      const amLfo = ctx.createOscillator();
+      amLfo.type = 'sine';
+      amLfo.frequency.setValueAtTime(28, t0);
+      amLfo.frequency.linearRampToValueAtTime(16, t0 + dur);
+      const amGain = ctx.createGain();
+      amGain.gain.value = 0.14 * intensity;
+      amLfo.connect(amGain);
+      amGain.connect(roarEnv.gain);
+
+      const formants = [
+        { fStart: 310, fPeak: 510, fEnd: 230, q: 2.6, g: 0.72 },
+        { fStart: 860, fPeak: 1380, fEnd: 620, q: 2.9, g: 0.54 },
+        { fStart: 1950, fPeak: 2550, fEnd: 1350, q: 1.9, g: 0.24 },
+      ];
+      for (const fm of formants) {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(fm.fStart * pitchScale, t0);
+        bp.frequency.exponentialRampToValueAtTime(fm.fPeak * pitchScale, t0 + 0.16);
+        bp.frequency.exponentialRampToValueAtTime(fm.fEnd * pitchScale, t0 + dur);
+        bp.Q.value = fm.q;
+        const fg = ctx.createGain();
+        fg.gain.value = fm.g;
+        shaper.connect(bp);
+        bp.connect(fg);
+        fg.connect(roarEnv);
+      }
+
+      const subLp = ctx.createBiquadFilter();
+      subLp.type = 'lowpass';
+      subLp.frequency.value = 180;
+      const subG = ctx.createGain();
+      subG.gain.value = 0.45;
+      shaper.connect(subLp);
+      subLp.connect(subG);
+      subG.connect(roarEnv);
+
+      roarEnv.connect(breathBus);
+
+      v1.start(t0);
+      v1.stop(t0 + dur + 0.05);
+      v2.start(t0);
+      v2.stop(t0 + dur + 0.05);
+      growlLfo.start(t0);
+      growlLfo.stop(t0 + dur + 0.05);
+      amLfo.start(t0);
+      amLfo.stop(t0 + dur + 0.05);
+      jitterSrc.start(t0, Math.random() * 0.4, dur + 0.05);
+      jitterSrc.stop(t0 + dur + 0.06);
+      breathSrc.start(t0, Math.random() * 0.4, dur + 0.05);
+      breathSrc.stop(t0 + dur + 0.06);
+    }
+
+    // ---- PART 2: Billowing Turbulent Fire Breath Torrent (0.12s -> 1.10s) ----
+    {
+      const t0 = tNow + 0.12;
+      const dur = 0.98;
+      const intensity = 0.92;
+
+      // Ignition "FOOM!" combustion bloom
+      const foomSrc = ctx.createBufferSource();
+      foomSrc.buffer = brown;
+      const foomLp = ctx.createBiquadFilter();
+      foomLp.type = 'lowpass';
+      foomLp.frequency.setValueAtTime(620, t0);
+      foomLp.frequency.exponentialRampToValueAtTime(95, t0 + 0.28);
+      foomLp.Q.value = 1.6;
+      const foomGain = ctx.createGain();
+      foomGain.gain.setValueAtTime(0.001, t0);
+      foomGain.gain.linearRampToValueAtTime(0.95 * intensity, t0 + 0.032);
+      foomGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.34);
+      foomSrc.connect(foomLp);
+      foomLp.connect(foomGain);
+      foomGain.connect(breathBus);
+      foomSrc.start(t0, Math.random() * 0.4, 0.38);
+      foomSrc.stop(t0 + 0.4);
+
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(98, t0);
+      sub.frequency.exponentialRampToValueAtTime(34, t0 + 0.22);
+      const subG = ctx.createGain();
+      subG.gain.setValueAtTime(0.001, t0);
+      subG.gain.linearRampToValueAtTime(0.42 * intensity, t0 + 0.015);
+      subG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
+      sub.connect(subG);
+      subG.connect(breathBus);
+      sub.start(t0);
+      sub.stop(t0 + 0.26);
+
+      // Roaring billowing pink-noise flame stream with dual turbulence LFOs
+      const jetSrc = ctx.createBufferSource();
+      jetSrc.buffer = pink;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(320, t0);
+      bp.frequency.exponentialRampToValueAtTime(1250, t0 + 0.16);
+      bp.frequency.exponentialRampToValueAtTime(760, t0 + dur * 0.7);
+      bp.frequency.exponentialRampToValueAtTime(280, t0 + dur);
+      bp.Q.value = 0.72;
+
+      const lfo1 = ctx.createOscillator();
+      lfo1.type = 'triangle';
+      lfo1.frequency.setValueAtTime(15.5, t0);
+      lfo1.frequency.linearRampToValueAtTime(9.2, t0 + dur);
+      const lfo1Depth = ctx.createGain();
+      lfo1Depth.gain.value = 290;
+      lfo1.connect(lfo1Depth);
+      lfo1Depth.connect(bp.frequency);
+
+      const lfo2 = ctx.createOscillator();
+      lfo2.type = 'sine';
+      lfo2.frequency.setValueAtTime(22.7, t0);
+      const lfo2Amp = ctx.createGain();
+      lfo2Amp.gain.value = 0.15 * intensity;
+
+      const jetEnv = ctx.createGain();
+      jetEnv.gain.setValueAtTime(0.001, t0);
+      jetEnv.gain.linearRampToValueAtTime(0.74 * intensity, t0 + 0.08);
+      jetEnv.gain.setValueAtTime(0.66 * intensity, t0 + dur * 0.58);
+      jetEnv.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      lfo2.connect(lfo2Amp);
+      lfo2Amp.connect(jetEnv.gain);
+
+      const warmDrive = ctx.createWaveShaper();
+      warmDrive.curve = this._makeAsymDriveCurve(2.2, 0.08);
+
+      jetSrc.connect(bp);
+      bp.connect(warmDrive);
+      warmDrive.connect(jetEnv);
+      jetEnv.connect(breathBus);
+
+      jetSrc.start(t0, Math.random() * 0.5, dur + 0.05);
+      jetSrc.stop(t0 + dur + 0.06);
+      lfo1.start(t0);
+      lfo1.stop(t0 + dur + 0.05);
+      lfo2.start(t0);
+      lfo2.stop(t0 + dur + 0.05);
+
+      // Deep furnace roar bed
+      const bedSrc = ctx.createBufferSource();
+      bedSrc.buffer = brown;
+      const bedLp = ctx.createBiquadFilter();
+      bedLp.type = 'lowpass';
+      bedLp.frequency.setValueAtTime(240, t0);
+      bedLp.frequency.linearRampToValueAtTime(150, t0 + dur);
+      const bedEnv = ctx.createGain();
+      bedEnv.gain.setValueAtTime(0.001, t0);
+      bedEnv.gain.linearRampToValueAtTime(0.64 * intensity, t0 + 0.07);
+      bedEnv.gain.exponentialRampToValueAtTime(0.001, t0 + dur * 1.05);
+      bedSrc.connect(bedLp);
+      bedLp.connect(bedEnv);
+      bedEnv.connect(breathBus);
+      bedSrc.start(t0, Math.random() * 0.5, dur + 0.08);
+      bedSrc.stop(t0 + dur + 0.1);
+
+      // High-heat hiss & crackling embers
+      const hissSrc = ctx.createBufferSource();
+      hissSrc.buffer = white;
+      const hissHp = ctx.createBiquadFilter();
+      hissHp.type = 'bandpass';
+      hissHp.frequency.setValueAtTime(2800, t0);
+      hissHp.frequency.exponentialRampToValueAtTime(1400, t0 + dur);
+      hissHp.Q.value = 0.9;
+      const hissEnv = ctx.createGain();
+      hissEnv.gain.setValueAtTime(0.001, t0 + 0.03);
+      hissEnv.gain.linearRampToValueAtTime(0.2 * intensity, t0 + 0.12);
+      hissEnv.gain.exponentialRampToValueAtTime(0.001, t0 + dur * 0.92);
+      hissSrc.connect(hissHp);
+      hissHp.connect(hissEnv);
+      hissEnv.connect(breathBus);
+      hissSrc.start(t0 + 0.03, Math.random() * 0.4, dur);
+      hissSrc.stop(t0 + dur + 0.05);
+
+      for (let k = 0; k < 10; k++) {
+        const dt = 0.07 + (k / 10) * (dur * 0.82) + Math.random() * 0.04;
+        const cSrc = ctx.createBufferSource();
+        cSrc.buffer = white;
+        const cF = ctx.createBiquadFilter();
+        cF.type = 'bandpass';
+        cF.frequency.value = 1800 + Math.random() * 2600;
+        cF.Q.value = 2.4;
+        const cG = ctx.createGain();
+        const ct = t0 + dt;
+        cG.gain.setValueAtTime(0.001, ct);
+        cG.gain.linearRampToValueAtTime((0.11 + Math.random() * 0.13) * intensity, ct + 0.003);
+        cG.gain.exponentialRampToValueAtTime(0.001, ct + 0.022 + Math.random() * 0.02);
+        cSrc.connect(cF);
+        cF.connect(cG);
+        cG.connect(breathBus);
+        cSrc.start(ct, Math.random() * 1.2, 0.05);
+        cSrc.stop(ct + 0.06);
+      }
+    }
   }
 
   enemyHit() {
