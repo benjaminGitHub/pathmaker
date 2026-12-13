@@ -118,14 +118,16 @@ export function createInitialGame({
     lastResolvedAttack: null,
   };
 
-  addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, 3 Favor, 1 starting Treasure each, and 1 mystery Maiden in Camp.');
+  addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, 3 Favor, 3 Path cards, 1 starting Treasure each, and 1 mystery Maiden in Camp.');
   for (const p of state.players) {
     const t = drawFromTreasureDeck(state);
     if (t) p.treasureHand.push(t);
   }
   const setupMaiden = drawFromMaidenDeck(state);
   if (setupMaiden) addMaidenToCamp(state, setupMaiden, 'Setup');
-  drawPathToHandLimit(state, 0);
+  for (let i = 0; i < 4; i++) {
+    drawPathToHandLimit(state, i);
+  }
   return state;
 }
 
@@ -530,6 +532,9 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex) {
 
   // Check if player placed both A and B this turn
   if (state.placedAThisTurn && state.placedBThisTurn) {
+    // Immediately redraw back up to 3 Path cards so the player can plan ahead
+    drawPathToHandLimit(state, playerIndex);
+
     const aFull = state.pathA.every(s => s !== null);
     const bFull = state.pathB.every(s => s !== null);
     if (aFull && bFull) {
@@ -545,6 +550,7 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex) {
       state.activePlayerIndex = (state.activePlayerIndex + 1) % 4;
       state.placedAThisTurn = false;
       state.placedBThisTurn = false;
+      // Safety top-up if the next player discarded Path cards mid-round (no-op if already at 3)
       drawPathToHandLimit(state, state.activePlayerIndex);
     }
   }

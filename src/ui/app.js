@@ -2793,11 +2793,11 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Setup &amp; Recovery</div>
-              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>3 Favor</strong>, 1 Background, and <strong>1 Treasure</strong> card, and <strong>1 Maiden</strong> starts face down in Camp. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
+              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>3 Favor</strong>, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card, and <strong>1 Maiden</strong> starts face down in Camp. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop</div>
-              <div><strong>1. Placement:</strong> Starting with the Leader and going clockwise, each player draws to 3 Path cards and places 1 on Path A (Slot 1 Face-Up) and 1 on Path B (Slot 4 Face-Up) until both paths are full. Leadership does not change during Placement.</div>
+              <div><strong>1. Placement:</strong> Starting with the Leader and going clockwise, each player places 1 Path card on Path A (Slot 1 Face-Up) and 1 on Path B (Slot 4 Face-Up), then immediately redraws back up to 3 Path cards as soon as their Placement turn ends (also topping up to 3 first if below 3 from mid-round discards). Leadership does not change during Placement.</div>
               <div style="margin-top:4px"><strong>2. Pathing:</strong> All 4 players vote on Path A or Path B (Leader breaks ties). The unchosen Path is discarded immediately (Bosses go to Escaped Bosses). Leader reveals Slot 1, then each clockwise player reveals Slots 2–4 using their own Favor for Light/Dark effects. When all 4 cards are resolved, pass Leadership clockwise once for the next Round!</div>
               <div style="margin-top:4px"><strong>3. Battle:</strong> The Round Leader rolls Red Danger dice equal to Danger Value, takes first Pending Injury clockwise, attacks first clockwise, and starts loot distribution clockwise. Hits reduce Enemy HP (0 = victory!); Shields block Pending Injuries (unless Favor = 1).</div>
             </div>
