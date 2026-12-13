@@ -525,7 +525,7 @@ function startAttackResolveAnim(resolved) {
   if (unblockedCount > 0) {
     const unblockedStartMs =
       blockDice.length > 0
-        ? lastBlockLandMs + (reduced ? 30 : isFast ? 50 : 95)
+        ? lastBlockLandMs + (reduced ? 10 : isFast ? 15 : 22)
         : now + (reduced ? 20 : isFast ? 40 : 70);
     for (let k = 0; k < unblockedCount; k++) {
       const launchAtMs = unblockedStartMs + k * injStaggerMs;
@@ -1965,7 +1965,10 @@ function ensureDiceAnimLoop() {
               const didParry = Boolean(ra.canBlock && ra.displayedPending > 0);
               if (didParry) {
                 ra.displayedPending = Math.max(0, ra.displayedPending - 1);
-                sfx.shieldParry({ strained: ra.isPartialBlock && ra.blocksLanded >= ra.totalBlockDice });
+                // On the final block before unblocked damage breaks through, let shieldBreakClash carry the single cohesive clash sound
+                if (!(ra.isPartialBlock && ra.blocksLanded >= ra.totalBlockDice)) {
+                  sfx.shieldParry();
+                }
                 const knockDir = st.tx >= st.sx ? 1 : -1;
                 if (st.tx || st.ty) {
                   spawnClawParryKnockback(st.tx, st.ty, knockDir, ra.popups);
