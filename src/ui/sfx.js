@@ -124,6 +124,59 @@ class SoundEngine {
     src.stop(t0 + duration + 0.03);
   }
 
+  _getCrunchCurve(drive = 3) {
+    const key = Math.round(drive * 10);
+    if (!this._crunchCurves) this._crunchCurves = new Map();
+    if (this._crunchCurves.has(key)) return this._crunchCurves.get(key);
+    const n = 512;
+    const curve = new Float32Array(n);
+    const k = Math.max(1, drive);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      // Asymmetric saturation + crisp bit-edge crunch for woody/armor impact crackle
+      const shaped = Math.tanh(x * k);
+      const grit = k >= 5 ? Math.round(shaped * 14) / 14 : shaped;
+      curve[i] = shaped * 0.65 + grit * 0.35;
+    }
+    this._crunchCurves.set(key, curve);
+    return curve;
+  }
+
+  _playCrunchBurst(ctx, { when = 0, duration = 0.08, drive = 3.5, filterType = 'bandpass', freq = 1400, freqEnd = 420, q = 1.6, gain = 0.24 } = {}) {
+    const t0 = ctx.currentTime + when;
+    const src = ctx.createBufferSource();
+    src.buffer = this._getNoiseBuffer(ctx);
+
+    const preGain = ctx.createGain();
+    preGain.gain.value = Math.min(4.5, 0.9 + drive * 0.28);
+
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = this._getCrunchCurve(drive);
+    shaper.oversample = '2x';
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freq, t0);
+    if (freqEnd) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(45, freqEnd), t0 + duration);
+    }
+    filter.Q.value = q;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.linearRampToValueAtTime(gain, t0 + Math.min(0.004, duration * 0.18));
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+    src.connect(preGain);
+    preGain.connect(shaper);
+    shaper.connect(filter);
+    filter.connect(env);
+    env.connect(this.master);
+
+    src.start(t0, Math.random() * 0.25, duration + 0.02);
+    src.stop(t0 + duration + 0.03);
+  }
+
   _playTone(ctx, { when = 0, duration = 0.16, type = 'triangle', freq = 440, freqEnd = null, gain = 0.22, attack = 0.008, lpFreq = 4200 } = {}) {
     const t0 = ctx.currentTime + when;
     const osc = ctx.createOscillator();
@@ -321,11 +374,114 @@ class SoundEngine {
     this._playTone(ctx, { duration: 0.14, type: 'triangle', freq: 260, freqEnd: 88, gain: 0.24, attack: 0.003, lpFreq: 950 });
   }
 
-  playerDamage() {
-    const ctx = this._ready('playerDamage', 90);
+  playerDamage(damageAmount = 1, { isKo = false, totalDamage = null } = {}) {
+    const ctx = this._ready('playerDamage', 55);
     if (!ctx) return;
-    this._playTone(ctx, { duration: 0.22, type: 'sawtooth', freq: 138, freqEnd: 58, gain: 0.22, attack: 0.005, lpFreq: 480 });
-    this._playNoise(ctx, { duration: 0.09, filterType: 'lowpass', freq: 620, q: 1.0, gain: 0.22 });
+    const rawDmg = Math.max(1, Number(damageAmount) || 1);
+    const total = Math.max(rawDmg, Number(totalDamage) || rawDmg);
+    // Blend hit severity with overall burst severity, plus an extra crunch bump on K.O.
+    const tier = Math.min(5, rawDmg + (total > rawDmg ? 0.45 : 0) + (isKo ? 1.1 : 0));
+    const drive = 1.8 + (tier - 1) * 2.65; // ~1.8 (1 dmg) -> ~4.5 (2 dmg) -> ~7.1 (3 dmg) -> ~12+ (4 dmg / KO)
+
+    // 1. Sub-body impact punch (deeper & heavier at higher damage)
+    const bodyStart = Math.max(82, 152 - (tier - 1) * 16);
+    const bodyEnd = Math.max(28, 56 - (tier - 1) * 7);
+    const bodyDur = 0.17 + Math.min(0.22, (tier - 1) * 0.055);
+    const bodyGain = Math.min(0.4, 0.24 + (tier - 1) * 0.045);
+    this._playTone(ctx, {
+      duration: bodyDur,
+      type: tier >= 2 ? 'sawtooth' : 'triangle',
+      freq: bodyStart,
+      freqEnd: bodyEnd,
+      gain: bodyGain,
+      attack: 0.003,
+      lpFreq: 420 + tier * 240,
+    });
+
+    // 2. Primary crunchy claw/armor crack (WaveShaper-saturated transient)
+    this._playCrunchBurst(ctx, {
+      when: 0,
+      duration: 0.07 + Math.min(0.09, (tier - 1) * 0.022),
+      drive,
+      filterType: 'bandpass',
+      freq: 1350 + tier * 280,
+      freqEnd: Math.max(240, 560 - tier * 65),
+      q: 1.5,
+      gain: Math.min(0.36, 0.2 + (tier - 1) * 0.042),
+    });
+
+    // 3. Sharp high-frequency slash / bone-snap transient
+    this._playNoise(ctx, {
+      when: 0.004,
+      duration: 0.045 + Math.min(0.06, (tier - 1) * 0.014),
+      filterType: 'highpass',
+      freq: Math.max(1600, 2800 - tier * 240),
+      freqEnd: 850,
+      q: 1.6,
+      gain: Math.min(0.26, 0.12 + (tier - 1) * 0.036),
+    });
+
+    // 4. Escalating secondary bone/armor splinter crunch layers for 2+ damage
+    if (tier >= 1.8) {
+      this._playCrunchBurst(ctx, {
+        when: 0.032,
+        duration: 0.085 + (tier - 1.8) * 0.02,
+        drive: drive * 1.25,
+        filterType: 'bandpass',
+        freq: 2100 + tier * 220,
+        freqEnd: 420,
+        q: 1.8,
+        gain: Math.min(0.32, 0.16 + (tier - 1.8) * 0.05),
+      });
+    }
+
+    // 5. Heavy splinter tail + low grit growl for 3+ damage or K.O.
+    if (tier >= 2.8) {
+      this._playCrunchBurst(ctx, {
+        when: 0.068,
+        duration: 0.12,
+        drive: drive * 1.4,
+        filterType: 'bandpass',
+        freq: 1650,
+        freqEnd: 260,
+        q: 1.3,
+        gain: Math.min(0.34, 0.2 + (tier - 2.8) * 0.06),
+      });
+      this._playTone(ctx, {
+        when: 0.02,
+        duration: 0.26,
+        type: 'square',
+        freq: 92,
+        freqEnd: 34,
+        gain: Math.min(0.22, 0.11 + (tier - 2.8) * 0.04),
+        attack: 0.004,
+        lpFreq: 380,
+      });
+    }
+
+    // 6. K.O. shattering slam accent
+    if (isKo) {
+      this._playCrunchBurst(ctx, {
+        when: 0.095,
+        duration: 0.16,
+        drive: 14,
+        filterType: 'lowpass',
+        freq: 2400,
+        freqEnd: 180,
+        q: 1.1,
+        gain: 0.34,
+      });
+      this._playTone(ctx, {
+        when: 0.04,
+        duration: 0.38,
+        type: 'sawtooth',
+        freq: 110,
+        freqEnd: 36,
+        gain: 0.22,
+        attack: 0.006,
+        lpFreq: 340,
+      });
+    }
   }
 
   enemyDefeated() {

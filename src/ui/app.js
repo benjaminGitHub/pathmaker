@@ -1713,7 +1713,11 @@ function ensureDiceAnimLoop() {
               ra.displayedPending = Math.max(0, ra.displayedPending - 1);
               ra.displayedPlayerHp = Math.max(ra.playerHpAfter, prevHp - 1);
               const isFatalHit = ra.displayedPlayerHp === 0 && prevHp > 0;
-              sfx.playerDamage();
+              if (ra.displayedPlayerHp < prevHp) {
+                const dmgSoFar = Math.max(1, ra.playerHpBefore - ra.displayedPlayerHp);
+                const totalDmg = Math.max(1, ra.playerHpBefore - ra.playerHpAfter);
+                sfx.playerDamage(dmgSoFar, { isKo: isFatalHit, totalDamage: totalDmg });
+              }
 
               const chipEl = sameBattle
                 ? appEl.querySelector(`.pending-chip[data-pending-player="${ra.playerIndex}"]`)
@@ -2037,7 +2041,9 @@ function syncAudioFromState() {
     }
   }
 
-  let anyDmg = false;
+  let maxSingleDmg = 0;
+  let totalPartyDmg = 0;
+  let anyKo = false;
   let anyHeal = false;
   const animDmgPlayer =
     ui.diceAnim.resolveAnim && ui.diceAnim.resolveAnim.totalUnblocked > 0
@@ -2045,13 +2051,20 @@ function syncAudioFromState() {
       : -1;
   for (let i = 0; i < cur.hps.length; i++) {
     if (cur.hps[i] < prev.hps[i]) {
-      if (i !== animDmgPlayer) anyDmg = true;
+      if (i !== animDmgPlayer) {
+        const drop = prev.hps[i] - cur.hps[i];
+        totalPartyDmg += drop;
+        if (drop > maxSingleDmg) maxSingleDmg = drop;
+        if (cur.hps[i] <= 0 && prev.hps[i] > 0) anyKo = true;
+      }
     } else if (cur.hps[i] > prev.hps[i]) {
       anyHeal = true;
     }
   }
-  if (anyDmg) sfx.playerDamage();
-  else if (anyHeal && !(prev.phase === 'battle' && cur.phase !== 'battle')) sfx.heal();
+  if (maxSingleDmg > 0) {
+    const scaledAmt = Math.max(maxSingleDmg, totalPartyDmg >= 4 ? 3 : totalPartyDmg >= 2 ? 2 : 1);
+    sfx.playerDamage(scaledAmt, { isKo: anyKo, totalDamage: totalPartyDmg });
+  } else if (anyHeal && !(prev.phase === 'battle' && cur.phase !== 'battle')) sfx.heal();
 
   if (cur.pathPlaced > prev.pathPlaced && cur.turnNumber === prev.turnNumber) {
     sfx.cardPlace();
