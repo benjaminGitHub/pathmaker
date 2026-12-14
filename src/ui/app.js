@@ -720,11 +720,11 @@ function getClassSpecialVfxMeta(classId, className) {
     case 'assassin':
       return { theme: 'shadow', icon: '🗡', title: 'Assassin · Shadow Strike!' };
     case 'black_mage':
-      return { theme: 'shadow', icon: '✦', title: 'Black Mage · Void Blast!' };
+      return { theme: 'shadow', icon: '✦', title: 'Duskweaver · Void Blast!' };
     case 'soulflayer':
       return { theme: 'arcane', icon: '⚡', title: 'Soulflayer · Soul Rend!' };
     case 'blue_mage':
-      return { theme: 'arcane', icon: '✦', title: 'Blue Mage · Arcane Surge!' };
+      return { theme: 'arcane', icon: '✦', title: 'Mystic · Arcane Surge!' };
     case 'oathbreaker':
       return { theme: 'martial', icon: '⚔', title: 'Oathbreaker · Ruin Cleave!' };
     case 'veteran':
@@ -1600,7 +1600,7 @@ function render3dDieFacesHtml(color, topFace, { rerolled = false, bonusFromBlueM
   return `
     <div class="die-3d-face face-top">
       ${rerolled ? `<span class="die-reroll-badge" title="Rerolled by Infinite Purity">↻</span>` : ''}
-      ${bonusFromBlueMage ? `<span class="die-bonus-badge" title="Additional Blue die from Blue Mage">✦</span>` : ''}
+      ${bonusFromBlueMage ? `<span class="die-bonus-badge" title="Additional Blue die from Mystic">✦</span>` : ''}
       <span class="die-face-icon">${diceFaceIcon(faces.top)}</span>
       <span class="die-face-text">${diceFaceLabel(faces.top)}</span>
     </div>
@@ -5054,7 +5054,7 @@ function renderBattleArena() {
                         ${me.equipment?.id === 'lighteater' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="use-lighteater">Lighteater (-1 Favor → +1 Purple)</button>` : ''}
                         ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="Overcharge Mahagin's Staff: lower Favor by 1 to add 2 Blue dice to this attack">✦ Mahagin's Staff (-1 Favor → +2 Blue)</button>` : ''}
                         ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">Ignore 1✕ (-1 Favor)</button>` : ''}
-                        ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Red Mage Heal (-1 Favor)</button>` : ''}
+                        ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver Heal (-1 Favor)</button>` : ''}
                         <button id="btn-roll-attack" class="btn btn-primary btn-sm" data-action="roll-attack">🎲 Roll Your Attack Dice</button>
                       `
                       : ''
@@ -5245,7 +5245,7 @@ function renderPlayerDock() {
           }
           ${
             me.classId === 'red_mage' && me.alignment > 1
-              ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Red Mage: -1 Favor → Heal 1</button>`
+              ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver: -1 Favor → Heal 1</button>`
               : ''
           }
         </div>

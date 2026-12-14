@@ -117,7 +117,7 @@ export const CLASS_PAIRS = [
     pairId: 'whitemage_blackmage',
     front: {
       id: 'white_mage',
-      name: 'White Mage',
+      name: 'Dawnmender',
       category: 'Star',
       img: 'assets/classes/white_mage.webp',
       dice: { yellow: 1 },
@@ -128,7 +128,7 @@ export const CLASS_PAIRS = [
     },
     back: {
       id: 'black_mage',
-      name: 'Black Mage',
+      name: 'Duskweaver',
       category: 'Crescent',
       img: 'assets/classes/black_mage.webp',
       dice: { purple: 1 },
@@ -283,7 +283,7 @@ export const CLASS_PAIRS = [
     },
     back: {
       id: 'red_mage',
-      name: 'Red Mage',
+      name: 'Graceweaver',
       category: 'None',
       img: 'assets/classes/red_mage.webp',
       dice: { blue: 1 },
@@ -297,7 +297,7 @@ export const CLASS_PAIRS = [
     pairId: 'bluemage_soulflayer',
     front: {
       id: 'blue_mage',
-      name: 'Blue Mage',
+      name: 'Mystic',
       category: 'Wand',
       img: 'assets/classes/blue_mage.webp',
       dice: { blue: 1 },

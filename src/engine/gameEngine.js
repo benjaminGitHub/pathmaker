@@ -1327,8 +1327,8 @@ export function useRedMageHeal(state, playerIndex, targetIdx) {
   if (p.classId !== 'red_mage' || p.alignment <= 1) return false;
   const target = state.players[targetIdx];
   if (!target || target.hp >= target.maxHp || target.classId === 'undead') return false;
-  deltaAlignment(state, playerIndex, -1, 'Red Mage Heal');
-  healPlayer(state, targetIdx, 1, `${p.name}'s Red Mage`);
+  deltaAlignment(state, playerIndex, -1, 'Graceweaver Heal');
+  healPlayer(state, targetIdx, 1, `${p.name}'s Graceweaver`);
   return true;
 }
 
@@ -3318,11 +3318,11 @@ export function previewRollOutcome(state) {
 
   if (cls) {
     if (cls.id === 'white_mage' && bb.yellow >= 1 && bb.blue >= 1) {
-      triggers.push({ kind: 'heal_all', amount: 1, text: 'White Mage: Yellow+Blue blank → Party heals 1 HP!' });
+      triggers.push({ kind: 'heal_all', amount: 1, text: 'Dawnmender: Yellow+Blue blank → Party heals 1 HP!' });
     }
     if (cls.id === 'black_mage' && bb.purple >= 1 && bb.blue >= 1) {
       classBonusDamage += 8;
-      triggers.push({ kind: 'dmg', text: 'Black Mage: Purple+Blue blank → +8 damage!' });
+      triggers.push({ kind: 'dmg', text: 'Duskweaver: Purple+Blue blank → +8 damage!' });
     }
     if (cls.id === 'priest' && bb.yellow >= 1) {
       triggers.push({ kind: 'priest_align', text: 'Priest: Yellow blank → +1 Favor to an ally!' });
@@ -3343,8 +3343,8 @@ export function previewRollOutcome(state) {
       triggers.push({
         kind: 'dmg',
         text: b.lastRoll?.blueMageBonusRolled
-          ? 'Blue Mage: 2+ Blue blanks → +3 damage (bonus Blue die rolled)!'
-          : 'Blue Mage: 2+ Blue blanks → +3 damage & roll an additional Blue die!',
+          ? 'Mystic: 2+ Blue blanks → +3 damage (bonus Blue die rolled)!'
+          : 'Mystic: 2+ Blue blanks → +3 damage & roll an additional Blue die!',
       });
     }
     if (cls.id === 'soulflayer' && bb.blue >= 3) {
@@ -3397,18 +3397,18 @@ export function getForcedExtraRollInfo(state) {
   const p = state.players[playerIndex];
   const cls = getClassDef(p);
 
-  // Blue Mage: When you roll 2 blue blanks, deal 3 damage and roll an additional blue die
+  // Mystic: When you roll 2 blue blanks, deal 3 damage and roll an additional blue die
   if (cls && cls.id === 'blue_mage' && !b.lastRoll.blueMageBonusRolled) {
     const blueBlanks = dice.filter(d => d.color === 'blue' && d.face === 'blank').length;
     if (blueBlanks >= 2) {
       return {
         kind: 'blue_mage_bonus_blue',
-        source: 'Blue Mage',
+        source: 'Mystic',
         dieColor: 'blue',
-        buttonLabel: '✦ Blue Mage: Roll Additional Blue Die',
+        buttonLabel: '✦ Mystic: Roll Additional Blue Die',
         buttonClass: 'btn-arcane',
         buttonTitle: '2+ Blue Blanks triggered! Roll 1 additional Blue die before resolving (+3 bonus damage).',
-        bannerText: 'Blue Mage triggered (2+ Blue Blanks)! Roll your additional Blue die before resolving.',
+        bannerText: 'Mystic triggered (2+ Blue Blanks)! Roll your additional Blue die before resolving.',
       };
     }
   }
@@ -3422,7 +3422,7 @@ export function resolveActiveAttackRoll(state) {
   const { playerIndex, dice } = b.lastRoll;
   const p = state.players[playerIndex];
 
-  // If a forced additional roll is pending (e.g. Blue Mage 2+ Blue Blanks), perform it right into the tray and stay in post_roll!
+  // If a forced additional roll is pending (e.g. Mystic 2+ Blue Blanks), perform it right into the tray and stay in post_roll!
   const forcedExtra = getForcedExtraRollInfo(state);
   if (forcedExtra) {
     if (forcedExtra.kind === 'blue_mage_bonus_blue') {
@@ -3442,7 +3442,7 @@ export function resolveActiveAttackRoll(state) {
       addLog(
         state,
         'combat',
-        `Blue Mage (2+ Blue Blanks): ${p.name} rolls an additional Blue die → ${bonusBlue.face.toUpperCase()}!${outcomeHint}`
+        `Mystic (2+ Blue Blanks): ${p.name} rolls an additional Blue die → ${bonusBlue.face.toUpperCase()}!${outcomeHint}`
       );
       return true;
     }
@@ -3472,7 +3472,7 @@ function continueAttackTriggers(state, triggers, ctx) {
     if (tr.text) addLog(state, 'event', tr.text);
 
     if (tr.kind === 'heal_all') {
-      for (let i = 0; i < 4; i++) healPlayer(state, i, tr.amount, 'White Mage');
+      for (let i = 0; i < 4; i++) healPlayer(state, i, tr.amount, 'Dawnmender');
     } else if (tr.kind === 'mimic_bite') {
       damagePlayer(state, playerIndex, 1, 'Mimic Purple Blank');
     } else if (tr.kind === 'priest_align') {
