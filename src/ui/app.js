@@ -5522,8 +5522,8 @@ function renderModals() {
     }
 
     return `
-      <div class="modal-backdrop">
-        <div class="modal-card" style="max-width:860px">
+      <div class="modal-backdrop is-setup-lobby">
+        <div class="modal-card is-setup-lobby-card" style="max-width:860px">
           <div class="modal-header">
             <h2>TREASURES AND MAIDENS — Tabletop Lobby</h2>
             <span class="phase-badge">Online Co-op + AI Bots</span>
