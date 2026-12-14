@@ -7533,18 +7533,519 @@ body {
   border-color: rgba(218, 180, 110, 0.52);
 }
 
+/* =====================================================================
+   SCENIC BOARD-GAME PATH LAYOUT (Mapping · Voting · Travel)
+   ===================================================================== */
+.paths-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
 
+.scenic-path-board {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 310px;
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: #211a13;
+  background-image: url('assets/tabletop/playmat_map.webp');
+  background-size: cover;
+  background-position: center;
+  border: 2px solid rgba(206, 166, 98, 0.58);
+  box-shadow:
+    inset 0 0 36px rgba(10, 7, 4, 0.58),
+    0 8px 22px rgba(6, 3, 2, 0.52);
+}
 
+.scenic-board-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(255, 240, 200, 0.02) 38%, rgba(16, 11, 7, 0.42) 100%),
+    linear-gradient(180deg, rgba(14, 10, 6, 0.14) 0%, rgba(14, 10, 6, 0.02) 30%, rgba(14, 10, 6, 0.22) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
 
+.scenic-board-stitch {
+  position: absolute;
+  inset: 5px;
+  border-radius: 8px;
+  border: 1px dashed rgba(232, 202, 142, 0.28);
+  pointer-events: none;
+  z-index: 2;
+}
 
+.scenic-roads-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
 
+.scenic-trail-line {
+  fill: none;
+  stroke-linecap: round;
+  transition: opacity 0.3s ease;
+}
 
+.scenic-trail-line.trail-main {
+  stroke: rgba(248, 220, 152, 0.8);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 6;
+}
 
+.scenic-trail-line.trail-shortcut {
+  stroke: rgba(186, 236, 218, 0.8);
+  stroke-width: 2.3;
+  stroke-dasharray: 4 7;
+}
 
+.scenic-trail-line.is-dimmed {
+  opacity: 0.18;
+}
 
+/* Carved Wooden Crossroads Signpost Planks */
+.scenic-signpost {
+  position: absolute;
+  padding: 4px 16px 4px 10px;
+  background: linear-gradient(180deg, #5e3f24 0%, #3a2312 100%);
+  border: 1.5px solid #b88f54;
+  color: #f8ebd0;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 9px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 228, 178, 0.28);
+  clip-path: polygon(0 0, 88% 0, 100% 50%, 88% 100%, 0 100%);
+  z-index: 14;
+  cursor: default;
+  white-space: nowrap;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.28s ease;
+}
 
+.scenic-signpost.plank-main {
+  left: 14.2%;
+  top: 37%;
+  transform: rotate(-11deg);
+}
 
+.scenic-signpost.plank-shortcut {
+  left: 14.2%;
+  top: 51%;
+  transform: rotate(12deg);
+  background: linear-gradient(180deg, #2d3a35 0%, #192220 100%);
+  border-color: #8cb2a4;
+  color: #e2f2eb;
+}
 
+.scenic-signpost.is-dimmed {
+  opacity: 0.34;
+}
 
+@keyframes scenicSignPulse {
+  0%, 100% { box-shadow: 0 4px 9px rgba(0, 0, 0, 0.68), 0 0 10px rgba(244, 198, 98, 0.35); }
+  50% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.68), 0 0 18px rgba(250, 214, 118, 0.72); }
+}
 
+.scenic-signpost.is-vote-clickable {
+  cursor: pointer;
+  border-color: #f4d284;
+  animation: scenicSignPulse 1.9s ease-in-out infinite;
+}
 
+.scenic-signpost.is-vote-clickable:hover {
+  filter: brightness(1.15);
+}
+
+.scenic-signpost.plank-main.is-my-vote {
+  border-color: #fae096;
+  background: linear-gradient(180deg, #7c522a 0%, #4d3017 100%);
+  box-shadow: 0 0 16px rgba(248, 202, 96, 0.62);
+}
+
+.scenic-signpost.plank-shortcut.is-my-vote {
+  border-color: #adead5;
+  background: linear-gradient(180deg, #35584b 0%, #1d352c 100%);
+  box-shadow: 0 0 16px rgba(138, 222, 192, 0.55);
+}
+
+/* Physical Wooden Hero Portrait Vote Tokens */
+@keyframes scenicTokenDrop {
+  0% { transform: scale(1.4) translateY(-10px); opacity: 0; }
+  75% { transform: scale(0.95) translateY(1px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.scenic-vote-cluster {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.scenic-vote-cluster.cluster-main {
+  left: 14.2%;
+  top: 26%;
+}
+
+.scenic-vote-cluster.cluster-shortcut {
+  left: 14.2%;
+  top: 61.5%;
+}
+
+.scenic-vote-token {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid #e6c27c;
+  box-shadow: 0 3px 7px rgba(0, 0, 0, 0.74), inset 0 0 0 1px rgba(45, 25, 10, 0.85);
+  overflow: hidden;
+  background: #2b1d12;
+  animation: scenicTokenDrop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.scenic-vote-token.token-shortcut {
+  border-color: #9be2c8;
+}
+
+.scenic-vote-token img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  display: block;
+}
+
+/* Active Travel floating status ribbon */
+.scenic-travel-pill {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgba(18, 12, 8, 0.82);
+  border: 1px solid rgba(226, 188, 114, 0.52);
+  color: #f6e7c8;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  z-index: 22;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Physical Map Card Anchors */
+.scenic-slots-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+
+.scenic-slot-anchor {
+  position: absolute;
+  height: clamp(106px, 37%, 176px);
+  aspect-ratio: 5 / 7;
+  width: auto;
+  transform: translate(-50%, -50%);
+  z-index: 10;
+  transition: opacity 0.3s ease, filter 0.3s ease;
+}
+
+.scenic-slot-anchor:hover {
+  z-index: 28;
+}
+
+.scenic-slot-anchor.is-dimmed {
+  opacity: 0.34;
+  filter: saturate(0.42) brightness(0.74);
+}
+
+.scenic-slot-anchor.anchor-m1 { left: 35.5%; top: 30.5%; }
+.scenic-slot-anchor.anchor-m2 { left: 51.5%; top: 33.5%; }
+.scenic-slot-anchor.anchor-m3 { left: 67.2%; top: 30.5%; }
+.scenic-slot-anchor.anchor-s1 { left: 51.5%; top: 76.5%; }
+.scenic-slot-anchor.anchor-dest { left: 85.2%; top: 44.5%; }
+
+.scenic-slot-anchor .path-slot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  max-width: none;
+  margin: 0;
+  border-radius: 8px;
+}
+
+/* Debossed linen-and-brass empty card spaces */
+.scenic-slot-anchor .path-slot.scenic-deboss-slot {
+  background: rgba(24, 17, 10, 0.52);
+  border: 1.5px solid rgba(234, 202, 136, 0.56);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(1px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.scenic-slot-anchor .path-slot.scenic-deboss-slot.shortcut-slot {
+  background: rgba(14, 19, 20, 0.64);
+  border-color: rgba(182, 218, 206, 0.54);
+}
+
+.scenic-slot-anchor .path-slot.scenic-deboss-slot.drop-ready {
+  border-color: rgba(250, 218, 136, 0.94);
+  background: rgba(212, 168, 88, 0.24);
+  box-shadow: inset 0 0 18px rgba(244, 198, 98, 0.28), 0 0 16px rgba(244, 198, 98, 0.45);
+  cursor: pointer;
+}
+
+.scenic-slot-anchor .path-slot.scenic-deboss-slot.drop-ready.drag-over,
+.scenic-slot-anchor .path-slot.scenic-deboss-slot.drop-ready:hover {
+  background: rgba(235, 190, 96, 0.34);
+  border-color: #fff0be;
+  transform: scale(1.05);
+  box-shadow: inset 0 0 22px rgba(255, 224, 140, 0.36), 0 0 22px rgba(248, 206, 108, 0.68);
+}
+
+.deboss-corner {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: rgba(244, 212, 146, 0.82);
+  pointer-events: none;
+}
+.deboss-corner.dc-tl { top: 4px; left: 4px; border-top: 1.5px solid; border-left: 1.5px solid; }
+.deboss-corner.dc-tr { top: 4px; right: 4px; border-top: 1.5px solid; border-right: 1.5px solid; }
+.deboss-corner.dc-bl { bottom: 4px; left: 4px; border-bottom: 1.5px solid; border-left: 1.5px solid; }
+.deboss-corner.dc-br { bottom: 4px; right: 4px; border-bottom: 1.5px solid; border-right: 1.5px solid; }
+
+.scenic-deboss-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px;
+  text-align: center;
+}
+
+.deboss-numeral {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(16px, 2.2vh, 22px);
+  line-height: 1;
+  color: rgba(246, 216, 154, 0.88);
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
+}
+
+.shortcut-slot .deboss-numeral {
+  color: rgba(196, 238, 226, 0.9);
+}
+
+.scenic-deboss-inner strong {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  color: #f4e2bc;
+  text-shadow: 0 1px 3px #000;
+}
+
+.scenic-deboss-inner span {
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(235, 214, 174, 0.78);
+}
+
+/* Placed Storybook Cards with natural hand-placed rotation */
+.scenic-slot-anchor .path-slot.scenic-placed-slot {
+  background: transparent;
+  border: none;
+  overflow: visible;
+  transform: rotate(var(--slot-rot, 0deg));
+  box-shadow: 0 8px 18px rgba(6, 4, 2, 0.72), 0 2px 5px rgba(6, 4, 2, 0.58);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.scenic-slot-anchor .path-slot.scenic-placed-slot:hover {
+  transform: rotate(0deg) scale(1.07);
+  box-shadow: 0 14px 28px rgba(4, 2, 1, 0.82), 0 0 14px rgba(235, 194, 108, 0.36);
+}
+
+.scenic-slot-anchor .path-slot.scenic-placed-slot .pm-card,
+.scenic-slot-anchor .path-slot.scenic-placed-slot .slot-card-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+
+.scenic-slot-anchor .path-slot.scenic-placed-slot.current-step {
+  box-shadow: 0 0 0 2px rgba(250, 216, 122, 0.92), 0 0 24px rgba(248, 198, 86, 0.65), 0 10px 20px rgba(0, 0, 0, 0.72);
+}
+
+/* Destination stone-circle halo & crimson wax seal */
+.scenic-dest-halo {
+  position: absolute;
+  inset: -5px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(244, 206, 124, 0.66);
+  box-shadow: 0 0 18px rgba(235, 180, 82, 0.35);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.scenic-wax-seal {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #cf3d3d 0%, #8f1d1d 65%, #5b1010 100%);
+  border: 1.5px solid #e67262;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7), inset 0 1px 2px rgba(255, 210, 190, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #f9d8b8;
+  font-size: 10.5px;
+  z-index: 16;
+  pointer-events: none;
+}
+
+.scenic-dest-ribbon {
+  position: absolute;
+  left: 50%;
+  bottom: -20px;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(18, 12, 7, 0.78);
+  border: 1px solid rgba(226, 188, 118, 0.48);
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #f6e2b4;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+/* Physical Brass Party Lantern Pawn */
+@keyframes scenicLanternPulse {
+  0%, 100% { box-shadow: 0 0 14px 4px rgba(255, 204, 92, 0.68), 0 4px 8px rgba(0, 0, 0, 0.78); }
+  50% { box-shadow: 0 0 22px 7px rgba(255, 216, 122, 0.94), 0 4px 8px rgba(0, 0, 0, 0.78); }
+}
+
+.scenic-lantern-pawn {
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fff5c8 0%, #eab144 48%, #7a4b14 100%);
+  border: 2px solid #f9e2a4;
+  color: #3b2006;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 25;
+  pointer-events: none;
+  animation: scenicLanternPulse 2.1s ease-in-out infinite;
+}
+
+.scenic-lantern-pawn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.scenic-cleared-seal {
+  position: absolute;
+  bottom: -7px;
+  right: -7px;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e8c166 0%, #9b7024 80%);
+  border: 1.5px solid #fff0c2;
+  color: #291a08;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.68);
+  z-index: 18;
+  pointer-events: none;
+}
+
+/* Mobile & Narrow Tablet Responsive Fallback */
+@media (max-width: 900px) {
+  .scenic-path-board {
+    min-height: 0;
+    padding: 12px 10px 18px;
+  }
+
+  .scenic-roads-svg,
+  .scenic-dest-ribbon {
+    display: none;
+  }
+
+  .scenic-signpost {
+    position: static;
+    transform: none !important;
+    display: inline-block;
+    margin: 0 6px 8px 0;
+  }
+
+  .scenic-vote-cluster {
+    position: static;
+    display: inline-flex;
+    margin: 0 8px 8px 0;
+    vertical-align: middle;
+  }
+
+  .scenic-travel-pill {
+    position: static;
+    transform: none;
+    display: inline-block;
+    margin-bottom: 8px;
+  }
+
+  .scenic-slots-layer {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    justify-items: center;
+  }
+
+  .scenic-slot-anchor {
+    position: relative;
+    left: auto !important;
+    top: auto !important;
+    transform: none;
+    width: 100%;
+    max-width: 126px;
+    height: auto;
+    aspect-ratio: 5 / 7;
+  }
+}

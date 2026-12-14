@@ -4460,10 +4460,12 @@ function renderSingleMapSlot({
   pathKey,
   slotIdx,
   slotTitle,
+  numeral = '',
   isFaceUpRule = false,
   canDropHere = false,
   isCurrentStep = false,
   isDestinationSlot = false,
+  isShortcutSlot = false,
   flipKeyPrefix = pathKey,
 }) {
   const s = ui.state;
@@ -4473,12 +4475,17 @@ function renderSingleMapSlot({
   if (!slot) {
     const isTapPlaceReady = canDropHere && Boolean(ui.mobileSelectedPathUid);
     return `
-      <div class="path-slot ${isFaceUpRule ? 'face-up-slot' : ''} ${isDestinationSlot ? 'destination-slot' : ''} ${canDropHere ? 'drop-ready' : ''} ${isTapPlaceReady ? 'tap-ready' : ''}"
+      <div class="path-slot scenic-deboss-slot ${isFaceUpRule ? 'face-up-slot' : ''} ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${canDropHere ? 'drop-ready' : ''} ${isTapPlaceReady ? 'tap-ready' : ''}"
            ${canDropHere ? `data-drop-path="${pathKey}" data-drop-slot="${slotIdx}"` : ''}
            ${isTapPlaceReady ? `data-action="tap-place-slot" data-path="${pathKey}" data-slot="${slotIdx}"` : ''}>
-        <div class="slot-placeholder">
+        <span class="deboss-corner dc-tl" aria-hidden="true"></span>
+        <span class="deboss-corner dc-tr" aria-hidden="true"></span>
+        <span class="deboss-corner dc-bl" aria-hidden="true"></span>
+        <span class="deboss-corner dc-br" aria-hidden="true"></span>
+        <div class="slot-placeholder scenic-deboss-inner">
+          ${numeral ? `<span class="deboss-numeral">${esc(numeral)}</span>` : ''}
           <strong>${esc(slotTitle)}</strong>
-          <span>${isFaceUpRule ? 'FACE-UP' : 'Face-Down'}</span>
+          <span>${isFaceUpRule ? 'FACE-UP' : 'Hidden'}</span>
           ${canDropHere ? `<div class="slot-drop-hint">${isTapPlaceReady ? 'Tap to Place' : 'Drop Card'}</div>` : ''}
         </div>
       </div>
@@ -4493,9 +4500,15 @@ function renderSingleMapSlot({
   const justFlipped = ui.recentFlips?.pathSlots?.has(`${flipKeyPrefix}:${slotIdx}:${card?.uid || ''}`);
 
   return `
-    <div class="path-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isCurrentStep ? 'current-step' : ''} ${isResolved ? 'resolved-step' : ''} ${justFlipped ? 'card-just-flipped' : ''}">
-      ${isCurrentStep ? `<div class="party-lantern-pawn" title="Party Caravan is currently here">🏮 PARTY</div>` : ''}
-      ${isDestinationSlot && !isCurrentStep ? `<div class="destination-crown-badge">★ DESTINATION</div>` : ''}
+    <div class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isCurrentStep ? 'current-step' : ''} ${isResolved ? 'resolved-step' : ''} ${justFlipped ? 'card-just-flipped' : ''}">
+      ${isDestinationSlot ? `<div class="scenic-dest-halo" aria-hidden="true"></div><div class="scenic-wax-seal" title="Destination Seal" aria-hidden="true">✦</div>` : ''}
+      ${
+        isCurrentStep
+          ? `<div class="scenic-lantern-pawn" title="Party Lantern is currently here">
+               <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3h6v2h1a1 1 0 0 1 1 1v2h-1.2l1.2 9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2l1.2-9H7V6a1 1 0 0 1 1-1h1V3zm1.3 6-.9 7h5.2l-.9-7h-3.4zM12 10.5c1 1.1 1.4 2 1.4 2.8a1.4 1.4 0 0 1-2.8 0c0-.8.4-1.7 1.4-2.8z"/></svg>
+             </div>`
+          : ''
+      }
       ${
         canSee
           ? renderGameCard(card, card.cardType, {
@@ -4509,14 +4522,15 @@ function renderSingleMapSlot({
             <div class="slot-card-overlay">Face-Down (${esc(s.players[slot.placedBy]?.name || '?')})</div>
           `
       }
+      ${isResolved ? `<div class="scenic-cleared-seal" title="Encounter Cleared">✓</div>` : ''}
     </div>
   `;
 }
 
-function renderConvergingMap() {
+function renderScenicPathBoard({ isTravel = false } = {}) {
   const s = ui.state;
   const myIdx = ui.mySeatIndex;
-  const myTurnToMap = isMyPlacementTurn() && s.players[myIdx].pathHand.length > 0;
+  const myTurnToMap = !isTravel && isMyPlacementTurn() && s.players[myIdx].pathHand.length > 0;
   const iAmLeader = myIdx === s.leaderIndex;
 
   const canDropMain0 = myTurnToMap && iAmLeader && !s.leaderPlacedMain1 && s.mainRoad[0] === null;
@@ -4525,120 +4539,189 @@ function renderConvergingMap() {
   const canDropMain2 = myTurnToMap && !iAmLeader && s.mainRoad[2] === null;
   const canDropShortcut = myTurnToMap && !iAmLeader && s.shortcut[0] === null;
 
-  const votesMain = s.phase === 'voting' ? s.players.filter((_, i) => s.votes[i] === 'main').map(p => p.name) : [];
-  const votesShort = s.phase === 'voting' ? s.players.filter((_, i) => s.votes[i] === 'shortcut').map(p => p.name) : [];
+  const isVoting = s.phase === 'voting';
+  const myVote = isVoting ? s.votes[myIdx] : null;
+  const canClickSignpost = isVoting && !myVote && !s.players[myIdx]?.isBot;
+  const votersMain = isVoting ? s.players.filter((_, i) => s.votes[i] === 'main') : [];
+  const votersShort = isVoting ? s.players.filter((_, i) => s.votes[i] === 'shortcut') : [];
+
+  const chosenRoad = isTravel ? s.chosenPath : null;
+  const activeSlots = isTravel ? s.activePath || [] : [];
+  const isMainTravel = chosenRoad === 'main';
+  const isShortTravel = chosenRoad === 'shortcut';
+
+  // Resolve slot data for each physical landmark space across Mapping, Voting, and Travel
+  const m1Slot = isMainTravel ? activeSlots[0] : s.mainRoad[0];
+  const m2Slot = isMainTravel ? activeSlots[1] : s.mainRoad[1];
+  const m3Slot = isMainTravel ? activeSlots[2] : s.mainRoad[2];
+  const s1Slot = isShortTravel ? activeSlots[0] : s.shortcut[0];
+  const destSlot = isTravel ? activeSlots[activeSlots.length - 1] : s.destination;
+
+  const destIdx = isTravel ? activeSlots.length - 1 : 0;
 
   return `
-    <div class="converging-map">
-      <div class="converging-branches">
-        <div class="path-track branch-main">
-          <div class="path-track-header">
-            <div class="path-track-title">
-              MAIN ROAD
-              <span class="branch-subtitle">3 Cards → Destination (4 Total · Slot 1 Face-Up)</span>
-            </div>
-            ${
-              votesMain.length > 0
-                ? `<div class="vote-chits-group">${votesMain
-                    .map(name => `<span class="wooden-vote-chit chit-main">✓ ${esc(name)}</span>`)
-                    .join('')}</div>`
-                : ''
-            }
-          </div>
-          <div class="path-slots slots-3">
-            ${renderSingleMapSlot({
-              slot: s.mainRoad[0],
-              pathKey: 'main',
-              slotIdx: 0,
-              slotTitle: 'Main 1',
-              isFaceUpRule: true,
-              canDropHere: canDropMain0,
-              flipKeyPrefix: 'main',
-            })}
-            ${renderSingleMapSlot({
-              slot: s.mainRoad[1],
-              pathKey: 'main',
-              slotIdx: 1,
-              slotTitle: 'Main 2',
-              isFaceUpRule: false,
-              canDropHere: canDropMain1,
-              flipKeyPrefix: 'main',
-            })}
-            ${renderSingleMapSlot({
-              slot: s.mainRoad[2],
-              pathKey: 'main',
-              slotIdx: 2,
-              slotTitle: 'Main 3',
-              isFaceUpRule: false,
-              canDropHere: canDropMain2,
-              flipKeyPrefix: 'main',
-            })}
-          </div>
-        </div>
+    <div class="scenic-path-board ${isTravel ? `is-travel-mode travel-${chosenRoad}` : ''} ${isVoting ? 'is-voting-mode' : ''}">
+      <div class="scenic-board-vignette" aria-hidden="true"></div>
+      <div class="scenic-board-stitch" aria-hidden="true"></div>
 
-        <div class="path-track branch-shortcut">
-          <div class="path-track-header">
-            <div class="path-track-title">
-              SHORTCUT
-              <span class="branch-subtitle">1 Hidden Card → Destination (2 Total)</span>
-            </div>
-            ${
-              votesShort.length > 0
-                ? `<div class="vote-chits-group">${votesShort
-                    .map(name => `<span class="wooden-vote-chit chit-shortcut">✓ ${esc(name)}</span>`)
-                    .join('')}</div>`
-                : ''
-            }
-          </div>
-          <div class="path-slots slots-1">
-            ${renderSingleMapSlot({
-              slot: s.shortcut[0],
-              pathKey: 'shortcut',
-              slotIdx: 0,
-              slotTitle: 'Shortcut',
-              isFaceUpRule: false,
-              canDropHere: canDropShortcut,
-              flipKeyPrefix: 'shortcut',
-            })}
-          </div>
-        </div>
-      </div>
+      <!-- Subtle cartographer trail dots tracing the painted mountain road & thorny bramble canyon -->
+      <svg class="scenic-roads-svg" viewBox="0 0 760 378" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <filter id="scenicTrailShadow" x="-10%" y="-10%" width="120%" height="120%">
+            <feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#0f0904" flood-opacity="0.88" />
+          </filter>
+        </defs>
+        <path class="scenic-trail-line trail-main ${isShortTravel ? 'is-dimmed' : ''}"
+              d="M 134 176 C 194 148, 232 118, 266 116 C 324 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168"
+              filter="url(#scenicTrailShadow)" />
+        <path class="scenic-trail-line trail-shortcut ${isMainTravel ? 'is-dimmed' : ''}"
+              d="M 134 182 C 198 228, 286 286, 392 292 C 496 298, 574 252, 646 176"
+              filter="url(#scenicTrailShadow)" />
+        <g class="scenic-crossroads-post" transform="translate(112, 178)" filter="url(#scenicTrailShadow)">
+          <ellipse cx="0" cy="40" rx="13" ry="4.5" fill="rgba(0,0,0,0.55)" />
+          <rect x="-3.5" y="-34" width="7" height="74" rx="2" fill="#4f331c" stroke="#a67c46" stroke-width="1.2" />
+          <circle cx="0" cy="-35" r="4.5" fill="#734c28" stroke="#d4aa68" stroke-width="1.2" />
+        </g>
+      </svg>
 
-      <div class="converging-junction" aria-hidden="true">
-        <svg viewBox="0 0 42 220" preserveAspectRatio="none">
-          <path d="M 0 55 C 20 55, 18 110, 36 110" class="junction-line junction-main" />
-          <path d="M 0 165 C 20 165, 18 110, 36 110" class="junction-line junction-shortcut" />
-          <polygon points="33,104 42,110 33,116" class="junction-arrow" />
-        </svg>
-      </div>
+      <!-- Carved Wooden Crossroads Signpost Planks (clickable to vote during Voting phase) -->
+      <button type="button"
+              class="scenic-signpost plank-main ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'main' ? 'is-my-vote' : ''} ${isShortTravel ? 'is-dimmed' : ''}"
+              ${canClickSignpost ? `data-action="vote" data-path="main" title="Point to Main Road (4 encounters)"` : 'tabindex="-1"'}>
+        Main Road
+      </button>
+      <button type="button"
+              class="scenic-signpost plank-shortcut ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'shortcut' ? 'is-my-vote' : ''} ${isMainTravel ? 'is-dimmed' : ''}"
+              ${canClickSignpost ? `data-action="vote" data-path="shortcut" title="Point to Shortcut (2 encounters)"` : 'tabindex="-1"'}>
+        ☾ Shortcut
+      </button>
 
-      <div class="path-track converging-destination">
-        <div class="path-track-header">
-          <div class="path-track-title">
-            ★ DESTINATION
-            <span class="branch-subtitle">Shared · Face-Up</span>
-          </div>
-        </div>
-        <div class="path-slots slots-dest">
+      <!-- Physical Wooden Hero Portrait Vote Tokens beside each signpost -->
+      ${
+        votersMain.length > 0
+          ? `<div class="scenic-vote-cluster cluster-main" aria-label="Votes for Main Road">
+               ${votersMain
+                 .map(
+                   p => `<div class="scenic-vote-token" title="${esc(p.name)} pointed to Main Road">
+                           <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
+                         </div>`
+                 )
+                 .join('')}
+             </div>`
+          : ''
+      }
+      ${
+        votersShort.length > 0
+          ? `<div class="scenic-vote-cluster cluster-shortcut" aria-label="Votes for Shortcut">
+               ${votersShort
+                 .map(
+                   p => `<div class="scenic-vote-token token-shortcut" title="${esc(p.name)} pointed to Shortcut">
+                           <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
+                         </div>`
+                 )
+                 .join('')}
+             </div>`
+          : ''
+      }
+
+      ${
+        isTravel
+          ? `<div class="scenic-travel-pill">
+               🏮 ${esc(getRouteLabel(chosenRoad))} · Step ${Math.min(Math.max(1, activeSlots.length), s.pathProgress + 1)} / ${Math.max(1, activeSlots.length)}
+             </div>`
+          : ''
+      }
+
+      <!-- Physical Map Card Spaces anchored to painted landmarks -->
+      <div class="scenic-slots-layer">
+        <div class="scenic-slot-anchor anchor-m1 ${isShortTravel ? 'is-dimmed' : ''}" style="--slot-rot:-1.5deg">
           ${renderSingleMapSlot({
-            slot: s.destination,
-            pathKey: 'dest',
+            slot: m1Slot,
+            pathKey: isMainTravel ? 'active' : 'main',
             slotIdx: 0,
+            slotTitle: 'Main 1',
+            numeral: 'I',
+            isFaceUpRule: true,
+            canDropHere: canDropMain0,
+            isCurrentStep: isMainTravel && s.pathProgress === 0,
+            flipKeyPrefix: isMainTravel ? 'active' : 'main',
+          })}
+        </div>
+
+        <div class="scenic-slot-anchor anchor-m2 ${isShortTravel ? 'is-dimmed' : ''}" style="--slot-rot:1.2deg">
+          ${renderSingleMapSlot({
+            slot: m2Slot,
+            pathKey: isMainTravel ? 'active' : 'main',
+            slotIdx: 1,
+            slotTitle: 'Main 2',
+            numeral: 'II',
+            isFaceUpRule: false,
+            canDropHere: canDropMain1,
+            isCurrentStep: isMainTravel && s.pathProgress === 1,
+            flipKeyPrefix: isMainTravel ? 'active' : 'main',
+          })}
+        </div>
+
+        <div class="scenic-slot-anchor anchor-m3 ${isShortTravel ? 'is-dimmed' : ''}" style="--slot-rot:-1.0deg">
+          ${renderSingleMapSlot({
+            slot: m3Slot,
+            pathKey: isMainTravel ? 'active' : 'main',
+            slotIdx: 2,
+            slotTitle: 'Main 3',
+            numeral: 'III',
+            isFaceUpRule: false,
+            canDropHere: canDropMain2,
+            isCurrentStep: isMainTravel && s.pathProgress === 2,
+            flipKeyPrefix: isMainTravel ? 'active' : 'main',
+          })}
+        </div>
+
+        <div class="scenic-slot-anchor anchor-s1 ${isMainTravel ? 'is-dimmed' : ''}" style="--slot-rot:1.4deg">
+          ${renderSingleMapSlot({
+            slot: s1Slot,
+            pathKey: isShortTravel ? 'active' : 'shortcut',
+            slotIdx: 0,
+            slotTitle: 'Shortcut',
+            numeral: '☾',
+            isFaceUpRule: false,
+            canDropHere: canDropShortcut,
+            isCurrentStep: isShortTravel && s.pathProgress === 0,
+            isShortcutSlot: true,
+            flipKeyPrefix: isShortTravel ? 'active' : 'shortcut',
+          })}
+        </div>
+
+        <div class="scenic-slot-anchor anchor-dest" style="--slot-rot:-0.7deg">
+          ${renderSingleMapSlot({
+            slot: destSlot,
+            pathKey: isTravel ? 'active' : 'dest',
+            slotIdx: destIdx,
             slotTitle: 'Destination',
+            numeral: '✦',
             isFaceUpRule: true,
             canDropHere: canDropDest,
+            isCurrentStep: isTravel && s.pathProgress === destIdx,
             isDestinationSlot: true,
-            flipKeyPrefix: 'dest',
+            flipKeyPrefix: isTravel ? 'active' : 'dest',
           })}
+          <span class="scenic-dest-ribbon">Destination</span>
         </div>
       </div>
     </div>
   `;
 }
 
+function renderConvergingMap() {
+  return renderScenicPathBoard({ isTravel: false });
+}
+
 function renderActiveTravelTrack() {
   const s = ui.state;
   const slots = s.activePath || [];
+  const expectedLen = s.chosenPath === 'shortcut' ? 2 : 4;
+  if (slots.length === expectedLen) {
+    return renderScenicPathBoard({ isTravel: true });
+  }
   const totalSteps = Math.max(1, slots.length);
   const routeLabel = getRouteLabel(s.chosenPath);
   const discardedLabel = s.chosenPath === 'main' ? 'Shortcut' : 'Main Road';
