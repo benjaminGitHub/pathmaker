@@ -7336,7 +7336,7 @@ body {
 .center-board.playmat-felt {
   background-color: #183024;
   background-image:
-    radial-gradient(ellipse 84% 76% at 50% 46%, rgba(22, 46, 35, 0.44) 0%, rgba(14, 33, 24, 0.68) 64%, rgba(8, 20, 15, 0.88) 100%),
+    radial-gradient(ellipse 84% 76% at 50% 46%, rgba(18, 38, 28, 0.28) 0%, rgba(12, 28, 20, 0.54) 64%, rgba(7, 17, 12, 0.82) 100%),
     url('assets/tabletop/playmat_map.webp');
   background-size: cover;
   background-position: center;
@@ -7345,7 +7345,7 @@ body {
     0 20px 44px rgba(8, 3, 2, 0.72),
     0 4px 14px rgba(8, 3, 2, 0.52),
     inset 0 0 0 1.5px rgba(216, 178, 108, 0.42),
-    inset 0 0 36px rgba(6, 16, 11, 0.62);
+    inset 0 0 36px rgba(6, 16, 11, 0.58);
 }
 
 .center-board.playmat-felt::after {
@@ -7358,20 +7358,47 @@ body {
 .workspace[data-phase="placement"] .center-board.playmat-felt,
 .workspace[data-phase="voting"] .center-board.playmat-felt {
   background-image:
-    radial-gradient(ellipse 78% 68% at 50% 46%, rgba(196, 148, 76, 0.16) 0%, rgba(16, 35, 25, 0.64) 62%, rgba(8, 19, 14, 0.88) 100%),
+    radial-gradient(ellipse 78% 68% at 50% 46%, rgba(196, 148, 76, 0.14) 0%, rgba(14, 31, 22, 0.52) 62%, rgba(7, 17, 12, 0.82) 100%),
     url('assets/tabletop/playmat_map.webp');
 }
 
 .workspace[data-phase="pathing"] .center-board.playmat-felt {
   background-image:
-    radial-gradient(ellipse 80% 72% at 50% 45%, rgba(44, 92, 68, 0.24) 0%, rgba(13, 32, 24, 0.68) 64%, rgba(7, 18, 14, 0.9) 100%),
+    radial-gradient(ellipse 80% 72% at 50% 45%, rgba(36, 78, 56, 0.18) 0%, rgba(12, 28, 20, 0.56) 64%, rgba(7, 16, 12, 0.84) 100%),
     url('assets/tabletop/playmat_map.webp');
 }
 
 .workspace[data-phase="battle"] .center-board.playmat-felt {
   background-image:
-    radial-gradient(ellipse 76% 68% at 50% 46%, rgba(138, 42, 34, 0.22) 0%, rgba(17, 29, 23, 0.74) 62%, rgba(9, 14, 12, 0.92) 100%),
+    radial-gradient(ellipse 76% 68% at 50% 46%, rgba(128, 36, 28, 0.2) 0%, rgba(15, 25, 20, 0.62) 62%, rgba(8, 13, 11, 0.88) 100%),
     url('assets/tabletop/playmat_map.webp');
+}
+
+/* Keep Godmode bot hands compact on one scrollable line so Battle stays above fold on 1366x800 */
+.godmode-hand {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px 4px;
+}
+
+.godmode-hand::-webkit-scrollbar {
+  display: none;
+}
+
+.god-mini-card {
+  flex-shrink: 0;
+}
+
+/* Responsive deck-rail pile sizing so Path / Maidens / Treasures / Discard labels never overlap */
+.physical-deck-card,
+.physical-discard-slot {
+  width: clamp(42px, 5vh, 56px);
+}
+
+.deck-rail {
+  gap: 4px;
+  padding: 4px 6px 4px 2px;
 }
 
 /* Storybook wood & antique brass player mats */
@@ -7401,7 +7428,7 @@ body {
 .path-track,
 .zone-box,
 .battle-section {
-  background: rgba(13, 26, 20, 0.62);
+  background: rgba(13, 26, 20, 0.58);
   border-color: rgba(214, 176, 106, 0.36);
   backdrop-filter: blur(1.5px);
 }
@@ -7412,7 +7439,7 @@ body {
 }
 
 .zone-box.camp-zone-box {
-  background: radial-gradient(circle at 50% 20%, rgba(232, 168, 82, 0.18), rgba(14, 28, 21, 0.68));
+  background: radial-gradient(circle at 50% 20%, rgba(232, 168, 82, 0.18), rgba(14, 28, 21, 0.64));
   border-color: rgba(218, 178, 108, 0.46);
 }
 
@@ -7505,6 +7532,7 @@ body {
   background: linear-gradient(180deg, #4b2d1d 0%, #311c12 100%);
   border-color: rgba(218, 180, 110, 0.52);
 }
+
 
 
 
