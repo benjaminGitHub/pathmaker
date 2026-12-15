@@ -321,11 +321,13 @@ function drawVectorFaceSymbol(ctx, cx, cy, face, fgColor, isLightBody) {
     ctx.lineTo(54, -22);
     ctx.stroke();
     ctx.restore();
-  } else if (face === 'injury') {
-    // Dead-centered bold 3-talon beast claw icon (matches HP pending-injury claws)
-    const drawClaws = (ox, oy, col) => {
+  } else if (face === 'injury' || face === 'injury2') {
+    // 3-talon beast claw icon (matches HP pending-injury claws)
+    const drawSingleClaw = (tx, ty, sc, rot, col) => {
       ctx.save();
-      ctx.translate(cx + ox, cy + oy);
+      ctx.translate(cx + tx, cy + ty);
+      if (rot) ctx.rotate(rot);
+      if (sc !== 1) ctx.scale(sc, sc);
       ctx.fillStyle = col;
 
       // Left talon
@@ -354,8 +356,18 @@ function drawVectorFaceSymbol(ctx, cx, cy, face, fgColor, isLightBody) {
 
       ctx.restore();
     };
-    drawClaws(0, 7, shadowCol);
-    drawClaws(0, 0, fgColor);
+
+    if (face === 'injury2') {
+      // Double Claw: two unmistakable side-by-side 3-talon slashes with warm gilded-ivory highlight
+      const dblColor = '#ffe9a8';
+      drawSingleClaw(-78, -4, 0.68, -0.14, shadowCol);
+      drawSingleClaw(78, 10, 0.68, 0.14, shadowCol);
+      drawSingleClaw(-78, -11, 0.68, -0.14, dblColor);
+      drawSingleClaw(78, 3, 0.68, 0.14, dblColor);
+    } else {
+      drawSingleClaw(0, 7, 1, 0, shadowCol);
+      drawSingleClaw(0, 0, 1, 0, fgColor);
+    }
   } else {
     // Blank face: clean empty tabletop die face with a whisper-subtle centered dimple
     ctx.save();

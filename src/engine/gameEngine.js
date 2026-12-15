@@ -1097,6 +1097,7 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
     state.battle.pendingInjuries = [0, 0, 0, 0];
+    state.battle.pendingDice = [[], [], [], []];
     addLog(state, 'combat', `${p.name} triggers Trick Room! All Pending Injuries are removed!`);
     return true;
   }
@@ -1165,6 +1166,7 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
     if (state.phase === 'battle' && state.battle && (state.battle.pendingInjuries[playerIndex] || 0) > 0) {
       cleared = state.battle.pendingInjuries[playerIndex];
       state.battle.pendingInjuries[playerIndex] = 0;
+      if (state.battle.pendingDice) state.battle.pendingDice[playerIndex] = [];
     }
     let discardedNames = [];
     if (targetArg === 'all') {
@@ -1296,10 +1298,24 @@ export function useIgnoreInjuryAbility(state, playerIndex) {
   if (isRogue) {
     removed = before;
     state.battle.pendingInjuries[playerIndex] = 0;
+    if (state.battle.pendingDice) state.battle.pendingDice[playerIndex] = [];
     src = 'Rogue';
   } else {
     removed = Math.min(2, before);
     state.battle.pendingInjuries[playerIndex] = Math.max(0, before - 2);
+    if (state.battle.pendingDice?.[playerIndex]?.length) {
+      let toDrop = removed;
+      const list = state.battle.pendingDice[playerIndex];
+      list.sort((a, c) => c - a);
+      while (toDrop > 0 && list.length > 0) {
+        if (list[0] <= toDrop) {
+          toDrop -= list.shift();
+        } else {
+          list[0] -= toDrop;
+          toDrop = 0;
+        }
+      }
+    }
     src = 'Invisibility Cloak';
   }
   addLog(state, 'combat', `${p.name} uses ${src} (Curse) to ignore ${removed} Pending Injur${removed === 1 ? 'y' : 'ies'}!`);
@@ -1820,7 +1836,7 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'dark_forest') {
     const r = rollDie('red');
-    if (r.face === 'injury') {
+    if (r.face === 'injury' || r.face === 'injury2') {
       addLog(state, 'warn', `Dark Forest: ${leader.name} rolled Red INJURY!`);
       recordDiceEvent(state, 'Dark Forest', leader.name, [r], 'Red INJURY → Discard a Maiden!');
       const hasHand = leader.maidenHand.length > 0;
@@ -2475,14 +2491,30 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       const tIdx = Number(optionId.split('_')[1]);
       const target = state.players[tIdx];
       if (b && target && !target.knockedOut && !b.resolvedThisRound?.[tIdx] && (b.pendingInjuries[tIdx] || 0) > 0) {
+        if (!b.pendingDice) b.pendingDice = [[], [], [], []];
+        const diceList = b.pendingDice[tIdx];
+        let oldVal = 1;
+        if (diceList.length > 0) {
+          diceList.sort((a, c) => c - a); // Reroll a Double Claw die first if present!
+          oldVal = diceList.shift();
+        }
         const r = rollDie('red');
-        if (r.face === 'blank') {
-          b.pendingInjuries[tIdx]--;
-          addLog(state, 'combat', `Dracip's Flute rerolled injury on ${target.name} → BLANK (Cancelled! ${b.pendingInjuries[tIdx]} remaining).`);
-          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Cancelled 1 Pending Injury on ${target.name}!`);
+        const newVal = r.face === 'injury2' ? 2 : r.face === 'injury' ? 1 : 0;
+        if (newVal > 0) diceList.push(newVal);
+        b.pendingInjuries[tIdx] =
+          diceList.length > 0 ? diceList.reduce((a, c) => a + c, 0) : Math.max(0, b.pendingInjuries[tIdx] - oldVal + newVal);
+        if (newVal === 0) {
+          addLog(state, 'combat', `Dracip's Flute rerolled ${oldVal === 2 ? 'Double Claw' : 'Red'} die on ${target.name} → BLANK (Cancelled ${oldVal}! ${b.pendingInjuries[tIdx]} remaining).`);
+          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Cancelled ${oldVal} Pending ${oldVal === 1 ? 'Injury' : 'Injuries'} on ${target.name}!`);
+        } else if (newVal < oldVal) {
+          addLog(state, 'combat', `Dracip's Flute rerolled Double Claw on ${target.name} → Single Claw (${b.pendingInjuries[tIdx]} remaining).`);
+          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Reduced Double Claw → 1 Claw on ${target.name}!`);
+        } else if (newVal > oldVal) {
+          addLog(state, 'warn', `Dracip's Flute rerolled Single Claw on ${target.name} → DOUBLE CLAW! (${b.pendingInjuries[tIdx]} remaining).`);
+          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Rerolled into DOUBLE CLAW on ${target.name}!`);
         } else {
-          addLog(state, 'combat', `Dracip's Flute rerolled injury on ${target.name} → still INJURY (not reassigned).`);
-          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Rerolled Red INJURY on ${target.name} — stays.`);
+          addLog(state, 'combat', `Dracip's Flute rerolled Red die on ${target.name} → still ${newVal} Claw${newVal > 1 ? 's' : ''} (not reassigned).`);
+          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Rerolled Red die on ${target.name} — stays ${newVal}✕.`);
         }
       }
     }
@@ -3156,7 +3188,7 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
       subtitle: 'Skip encounter to Bless yourself, or fight to recruit her as a +1 Black / +1 Blue Companion!',
       options: [
         { id: 'skip', label: 'Skip Encounter (☀ Bless Yourself)', desc: `Avoid combat and move Status ${statusLabel(revealer.alignment)} → ${statusLabel(Math.min(3, revealer.alignment + 1))}.` },
-        { id: 'fight', label: 'Fight Warrior Princess', desc: '12 HP, Danger 7. Defeat to recruit her as a Companion!' },
+        { id: 'fight', label: 'Fight Warrior Princess', desc: '12 HP, Danger 5. Defeat to recruit her as a Companion!' },
       ],
     };
     return;
@@ -3185,6 +3217,7 @@ function beginBattleState(state, enemy, alignmentMode) {
     injuryChunkSize: 1,
     injuryTwinTheme: null,
     pendingInjuries: [0, 0, 0, 0],
+    pendingDice: [[], [], [], []],
     attackerOrder: [],
     attackerPos: 0,
     rageStacks: [0, 0, 0, 0],
@@ -3225,9 +3258,12 @@ export function rollEnemyDangerDice(state) {
 
   b.redDice = rolls;
   b.dangerRollId = nextRollId(state);
-  const injuries = rolls.filter(d => d.face === 'injury').length;
+  const doubles = rolls.filter(d => d.face === 'injury2').length;
+  const singles = rolls.filter(d => d.face === 'injury').length;
+  const injuries = doubles * 2 + singles;
   const blanks = rolls.filter(d => d.face === 'blank').length;
-  addLog(state, 'combat', `Round ${b.round}: ${enemy.name} rolls ${b.danger} Red dice → ${injuries} ✕ Injuries, ${blanks} Blanks.`);
+  const clawDetail = doubles > 0 ? `${injuries} Claws (${doubles}× Double, ${singles}× Single)` : `${injuries} Claws`;
+  addLog(state, 'combat', `Round ${b.round}: ${enemy.name} rolls ${b.danger} Red dice → ${clawDetail}, ${blanks} Blanks.`);
 
   if (enemy.id === 'infinite_purity' && purityRerolledIndices.length > 0) {
     state.lastEnemyDangerSpecial = {
@@ -3257,7 +3293,7 @@ export function rollEnemyDangerDice(state) {
       targets,
     };
   }
-  if (enemy.id === 'unjust_despot' && blanks >= 4) {
+  if (enemy.id === 'unjust_despot' && blanks >= 3) {
     const order = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
     const stolen = order
       .map(i => ({ playerIndex: i, count: state.players[i].treasureHand.length }))
@@ -3274,7 +3310,7 @@ export function rollEnemyDangerDice(state) {
       stolen,
     };
   }
-  if (enemy.id === 'red_dragon' && blanks >= 4) {
+  if (enemy.id === 'red_dragon' && blanks >= 3) {
     const hpBefore = state.players.map(pl => pl.hp);
     const targets = [0, 1, 2, 3]
       .map(off => (state.leaderIndex + off) % 4)
@@ -3322,12 +3358,16 @@ export function rollEnemyDangerDice(state) {
 
   if (checkAllKnockedOut(state)) return true;
 
-  // Assign Pending Injuries clockwise starting from Leader
+  // Assign rolled Red Claw DICE clockwise starting from Leader (Double Claws first, then Single Claws)
   b.pendingInjuries = [0, 0, 0, 0];
-  const injuryDieIndices = rolls
-    .map((d, i) => (d.face === 'injury' ? i : -1))
-    .filter(i => i >= 0);
-  let dieCursor = 0;
+  b.pendingDice = [[], [], [], []];
+  const doubleDice = [];
+  const singleDice = [];
+  rolls.forEach((d, i) => {
+    if (d.face === 'injury2') doubleDice.push({ dieIdx: i, val: 2 });
+    else if (d.face === 'injury') singleDice.push({ dieIdx: i, val: 1 });
+  });
+
   const injuryAssignments = [];
   const aliveOrder = [0, 1, 2, 3]
     .map(off => (state.leaderIndex + off) % 4)
@@ -3339,53 +3379,96 @@ export function rollEnemyDangerDice(state) {
   b.injuryTwinTheme =
     stepSize === 2 ? (enemy.id === 'blue_dragon' ? 'lightning' : 'pack') : null;
 
-  let remaining = injuries;
-  let cursor = 0;
   let pairGroupId = 0;
-  // Pass 1: standard clockwise distribution (honoring Archer/Sniper -1 and Paladin/Soldier/Knight/Shield +1)
-  const modApplied = [false, false, false, false];
-  let safety = 0;
-  while (remaining > 0 && aliveOrder.length > 0 && safety < 50) {
-    safety++;
-    const idx = aliveOrder[cursor % aliveOrder.length];
+  const assignDie = (dieObj, playerIdx, forcedPairGroup = null, forcedPairSlot = 0) => {
+    b.pendingDice[playerIdx].push(dieObj.val);
+    b.pendingInjuries[playerIdx] += dieObj.val;
+    if (dieObj.val === 2) {
+      const grp = forcedPairGroup !== null ? forcedPairGroup : pairGroupId++;
+      injuryAssignments.push({
+        dieIdx: dieObj.dieIdx,
+        playerIndex: playerIdx,
+        pairGroup: grp,
+        pairSlot: 0,
+        isDouble: true,
+      });
+      injuryAssignments.push({
+        dieIdx: dieObj.dieIdx,
+        playerIndex: playerIdx,
+        pairGroup: grp,
+        pairSlot: 1,
+        isDouble: true,
+      });
+    } else {
+      injuryAssignments.push({
+        dieIdx: dieObj.dieIdx,
+        playerIndex: playerIdx,
+        pairGroup: forcedPairGroup,
+        pairSlot: forcedPairSlot,
+        isDouble: false,
+      });
+    }
+  };
+
+  const isTank = idx => {
     const pl = state.players[idx];
     const cls = getClassDef(pl);
-    let mod = 0;
-    if (!modApplied[idx]) {
-      if (cls && cls.injuryMod) mod += cls.injuryMod;
-      if (pl.equipment && pl.equipment.injuryMod) mod += pl.equipment.injuryMod;
-      modApplied[idx] = true;
-    }
+    return Boolean((cls && cls.injuryMod > 0) || (pl.equipment && pl.equipment.injuryMod > 0));
+  };
+  const isEvasive = idx => {
+    const pl = state.players[idx];
+    const cls = getClassDef(pl);
+    return Boolean(cls && cls.injuryMod < 0);
+  };
 
-    const baseAssign = Math.min(remaining, stepSize);
-    let actual = baseAssign + mod;
-    if (actual < 0) actual = 0;
-    actual = Math.min(remaining, actual);
-    b.pendingInjuries[idx] += actual;
-    const isTwinBurst = stepSize === 2 && actual >= 2;
-    for (let k = 0; k < actual; k++) {
-      const grp = isTwinBurst ? pairGroupId + Math.floor(k / 2) : null;
-      injuryAssignments.push({
-        dieIdx: injuryDieIndices[dieCursor++] ?? injuryDieIndices[0] ?? 0,
-        playerIndex: idx,
-        pairGroup: grp,
-        pairSlot: isTwinBurst ? k % 2 : 0,
-      });
+  const dealtInPass1 = new Set();
+
+  // Step 1: Tanks (Soldier, Knight, Paladin, Shield — clockwise from Leader, non-stacking, max 1 Double Claw each, no double-dip in Pass 1!)
+  const tankSoakers = [];
+  for (const idx of aliveOrder) {
+    if (doubleDice.length === 0) break;
+    if (isTank(idx)) {
+      assignDie(doubleDice.shift(), idx);
+      dealtInPass1.add(idx);
+      tankSoakers.push(state.players[idx].name);
     }
-    if (isTwinBurst) pairGroupId += Math.ceil(actual / 2);
-    remaining -= actual;
+  }
+  if (tankSoakers.length > 0) {
+    addLog(state, 'combat', `Frontline soak: ${tankSoakers.join(', ')} claimed Double Claw dice first!`);
+  }
+
+  // Remaining queue: Double Claws first, then Single Claws
+  const queue = [...doubleDice, ...singleDice];
+
+  // Step 2: Pass 1 clockwise from Leader for players not yet dealt a die (Archer/Sniper skips their first assignment if possible)
+  const evasiveSkipped = new Set();
+  for (const idx of aliveOrder) {
+    if (queue.length === 0) break;
+    if (dealtInPass1.has(idx)) continue;
+    if (isEvasive(idx) && !evasiveSkipped.has(idx)) {
+      evasiveSkipped.add(idx);
+      continue;
+    }
+    const take = Math.min(stepSize, queue.length);
+    const twinGrp = stepSize === 2 && take === 2 && queue[0].val === 1 && queue[1].val === 1 ? pairGroupId++ : null;
+    for (let k = 0; k < take; k++) {
+      assignDie(queue.shift(), idx, twinGrp, k);
+    }
+    dealtInPass1.add(idx);
+  }
+
+  // Step 3: Wrap-around Pass 2+ clockwise from Leader until all remaining Claw dice are assigned
+  let cursor = 0;
+  let safety = 0;
+  while (queue.length > 0 && aliveOrder.length > 0 && safety < 50) {
+    safety++;
+    const idx = aliveOrder[cursor % aliveOrder.length];
+    const take = Math.min(stepSize, queue.length);
+    const twinGrp = stepSize === 2 && take === 2 && queue[0].val === 1 && queue[1].val === 1 ? pairGroupId++ : null;
+    for (let k = 0; k < take; k++) {
+      assignDie(queue.shift(), idx, twinGrp, k);
+    }
     cursor++;
-    // If everyone had negative mod and remaining stayed stuck, break deadlock by assigning 1 normally
-    if (safety > aliveOrder.length * 2 && remaining > 0) {
-      b.pendingInjuries[idx] += 1;
-      injuryAssignments.push({
-        dieIdx: injuryDieIndices[dieCursor++] ?? injuryDieIndices[0] ?? 0,
-        playerIndex: idx,
-        pairGroup: null,
-        pairSlot: 0,
-      });
-      remaining -= 1;
-    }
   }
 
   b.injuryAssignments = injuryAssignments;
@@ -3509,8 +3592,8 @@ export function previewRollOutcome(state) {
       counts.totalBlocks++;
     } else if (d.face === 'blank') {
       counts.blanksByColor[d.color] = (counts.blanksByColor[d.color] || 0) + 1;
-    } else if (d.face === 'injury' && d.color === 'red') {
-      counts.redInjuries++;
+    } else if ((d.face === 'injury' || d.face === 'injury2') && d.color === 'red') {
+      counts.redInjuries += d.face === 'injury2' ? 2 : 1;
     }
   }
 
@@ -3580,7 +3663,7 @@ export function previewRollOutcome(state) {
 
   // Equipment blank specials
   if (eq && eq.id === 'dracips_flute' && bb.blue >= 1) {
-    triggers.push({ kind: 'flute', count: bb.blue, text: `Dracip's Flute: Reroll ${bb.blue} threatening injury!` });
+    triggers.push({ kind: 'flute', count: bb.blue, text: `Dracip's Flute: Reroll ${bb.blue} assigned Red ${bb.blue === 1 ? 'die' : 'dice'}!` });
   }
 
   // Shield blocking (all statuses can block; Red attack-die ✕ adds 1 Pending Injury to self)
@@ -3744,9 +3827,9 @@ function continueAttackTriggers(state, triggers, ctx) {
         card: p.equipment,
         remainingTriggers: triggers,
         ctx,
-        title: `Dracip's Flute — Reroll a Pending Injury${stepLabel}`,
+        title: `Dracip's Flute — Reroll an Assigned Red Die${stepLabel}`,
         subtitle:
-          'Choose an eligible party member (not yet resolved this round) to reroll 1 Red Danger die. On Blank, 1 Pending Injury is cancelled; on Injury, it stays (not reassigned).',
+          'Choose an eligible party member (not yet resolved this round) to reroll 1 assigned Red die (Double Claw first). Blank cancels it; Claw stays (not reassigned).',
         options: eligible.map(pl => {
           const pending = b.pendingInjuries[pl.index] || 0;
           const isSelf = pl.index === playerIndex;
@@ -3875,6 +3958,7 @@ function finalizeAttackRoll(state, ctx) {
   const remainingPending = (b.pendingInjuries[playerIndex] || 0) + redInjuries;
   const selfDmg = Math.max(0, remainingPending - out.effectiveBlocks);
   b.pendingInjuries[playerIndex] = 0;
+  if (b.pendingDice) b.pendingDice[playerIndex] = [];
   if (b.resolvedThisRound) b.resolvedThisRound[playerIndex] = true;
 
   if (selfDmg > 0) {
@@ -3971,8 +4055,8 @@ function handleEnemyDefeated(state) {
     return;
   }
 
-  // Soldier -> Veteran upgrade on Dangerous enemy (Danger >= 6)
-  if (enemy.danger >= 6) {
+  // Soldier -> Veteran upgrade on Dangerous enemy (Danger >= 4)
+  if (enemy.danger >= 4) {
     for (const pl of state.players) {
       if (pl.classId === 'soldier') {
         flipPlayerClass(state, pl.index, `Defeated dangerous enemy (${enemy.name})`);

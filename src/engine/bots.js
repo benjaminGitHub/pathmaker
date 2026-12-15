@@ -99,21 +99,21 @@ function evaluateCardForParty(state, card) {
     return -5.5; // Not geared enough yet to fight Boss safely
   }
 
-  if (card.hp <= 4 && card.danger <= 4) return 4.0; // Easy loot (Rabbit, Golden Mushroom)
-  if (card.hp <= 8 && card.danger <= 5) {
+  if (card.hp <= 4 && card.danger <= 2) return 4.0; // Easy loot (Rabbit, Golden Mushroom)
+  if (card.hp <= 8 && card.danger <= 4) {
     return diceTotal >= 6 && hpTotal >= 10 ? 2.6 : 0.6; // Early fights (Bandit, Bandit Gang, Murder)
   }
-  if (card.hp <= 10 && card.danger <= 6) {
+  if (card.hp <= 10 && card.danger <= 4) {
     return diceTotal >= 8 && hpTotal >= 12 ? 2.4 + (card.maidens || 0) * 0.6 : -1.8; // Orc, Spore Spewer
   }
   if (card.id === 'red_dragon') {
     return diceTotal >= 14 && hpTotal >= 14 ? 3.0 + (card.maidens || 0) * 0.7 : -4.8;
   }
-  if (card.hp <= 13 && card.danger <= 7) {
+  if (card.hp <= 13 && card.danger <= 5) {
     // Tier 2 Mid-Heavy: Berserking Experiment, Voracious Wolves, Living Weapon, Warrior Princess, Angel, Blue Dragon
     return diceTotal >= 10 && hpTotal >= 13 ? 2.6 + (card.maidens || 0) * 0.7 : -3.4;
   }
-  // Tier 3 Late Monsters: Black Dragon (16/9), Smarmy Vizir (18/8)
+  // Tier 3 Late Monsters: Black Dragon (16/6), Smarmy Vizir (18/5)
   if (diceTotal >= 13 && hpTotal >= 14) return 3.0 + (card.maidens || 0) * 0.8;
   return -4.6;
 }
@@ -343,7 +343,7 @@ function isHealingCard(card) {
 function isMaidenCard(card) {
   if (!card) return false;
   if (['romantic_vista', 'wingman', 'sirens_song'].includes(card.id)) return true;
-  return card.cardType === 'enemy' && (card.maidens || 0) > 0 && (card.danger || 0) <= 6;
+  return card.cardType === 'enemy' && (card.maidens || 0) > 0 && (card.danger || 0) <= 4;
 }
 
 function isUpgradeCard(card) {
@@ -743,13 +743,15 @@ function handleBotBattlePostRoll(state, botIdx) {
   const loaded = bot.treasureHand.find(t => t.id === 'loaded_die');
   if (loaded && b.lastRoll) {
     const nonRedBlankIdx = b.lastRoll.dice.findIndex(d => d.face === 'blank' && d.color !== 'red');
-    const redInjIdx = b.lastRoll.dice.findIndex(d => d.color === 'red' && d.face === 'injury');
+    const redInj2Idx = b.lastRoll.dice.findIndex(d => d.color === 'red' && d.face === 'injury2');
+    const redInj1Idx = b.lastRoll.dice.findIndex(d => d.color === 'red' && d.face === 'injury');
+    const redInjIdx = redInj2Idx >= 0 ? redInj2Idx : redInj1Idx;
     if (nonRedBlankIdx >= 0 && out.totalDamage < b.enemyHp && out.totalDamage + 1 >= b.enemyHp) {
       addLog(state, 'bot', `${bot.name} uses Loaded Die for lethal blow!`, `Turns Blank → Hit to finish ${b.enemy.name}.`);
       playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: nonRedBlankIdx, newFace: 'hit' });
     } else if (out.selfDamage >= bot.hp) {
       if (redInjIdx >= 0) {
-        addLog(state, 'bot', `${bot.name} uses Loaded Die to cancel self-injury!`, 'Turns Red Injury → Blank to prevent K.O.');
+        addLog(state, 'bot', `${bot.name} uses Loaded Die to cancel self-injury!`, `Turns Red ${redInj2Idx >= 0 ? 'Double Claw' : 'Claw'} → Blank to prevent K.O.`);
         playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: redInjIdx, newFace: 'blank' });
       } else if (nonRedBlankIdx >= 0) {
         addLog(state, 'bot', `${bot.name} uses Loaded Die to survive!`, 'Turns Blank → Block to prevent K.O.');

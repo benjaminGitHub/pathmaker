@@ -335,6 +335,10 @@ class SoundEngine {
     } else if (face === 'block') {
       this._playTone(ctx, { duration: 0.12, type: 'triangle', freq: 310, freqEnd: 420, gain: 0.18, attack: 0.004, lpFreq: 1800 });
       this._playNoise(ctx, { duration: 0.04, filterType: 'bandpass', freq: 1100, q: 3.0, gain: 0.14 });
+    } else if (face === 'injury2') {
+      this._playTone(ctx, { duration: 0.19, type: 'sawtooth', freq: 148, freqEnd: 74, gain: 0.18, attack: 0.005, lpFreq: 480 });
+      this._playTone(ctx, { when: 0.055, duration: 0.18, type: 'sawtooth', freq: 130, freqEnd: 66, gain: 0.15, attack: 0.005, lpFreq: 440 });
+      this._playNoise(ctx, { duration: 0.06, filterType: 'bandpass', freq: 620, q: 2.2, gain: 0.16 });
     } else if (face === 'injury') {
       this._playTone(ctx, { duration: 0.15, type: 'sawtooth', freq: 165, freqEnd: 92, gain: 0.15, attack: 0.005, lpFreq: 520 });
       this._playNoise(ctx, { duration: 0.045, filterType: 'bandpass', freq: 680, q: 2.5, gain: 0.14 });
