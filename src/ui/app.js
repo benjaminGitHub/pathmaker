@@ -6311,9 +6311,13 @@ function renderModals() {
           }
         }
       }
-      // Tropical Paradise Companion Play Effect
-      if (pr.eventId === 'tropical_paradise' && opt.id === 'activate_comp' && me.companion && !me.companion.hidden) {
-        return { card: me.companion, kind: 'maiden', badge: 'Activate Play Effect' };
+      // Spooky Graveyard: pick 1 Equipment from Treasure Discard pile
+      if (pr.eventId === 'spooky_graveyard_equip' && opt.id.startsWith('equip_')) {
+        const uid = opt.id.slice('equip_'.length);
+        const item = s.treasureDiscard.find(t => t.uid === uid);
+        if (item && !item.hidden) {
+          return { card: item, kind: 'treasure', badge: 'Reclaim Equipment' };
+        }
       }
       // Dark Forest event search (when cards are visible)
       if (pr.eventId === 'dark_forest_search') {

@@ -390,20 +390,6 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
         label: '☾ -1 Favor',
       });
     }
-    if (enemy.id === 'necrolyte' && mode === 'light') {
-      deltaAlignment(state, playerIndex, -1, 'Necrolyte Light effect');
-      recordEnemyFx(state, {
-        kind: 'hp_favor_shift',
-        enemyId: enemy.id,
-        enemyName: enemy.name,
-        playerIndex,
-        delta: -1,
-        favorBefore,
-        favorAfter: p.alignment,
-        theme: 'necrotic',
-        label: '☾ -1 Favor',
-      });
-    }
     if (enemy.id === 'spore_spewer') {
       if (mode === 'light') {
         deltaAlignment(state, playerIndex, -1, 'Spore Spewer Light effect');
@@ -1610,15 +1596,6 @@ function resolveEventCard(state, card, mode) {
   };
 
   if (id === 'romantic_vista') {
-    if (leader.companion && leader.companion.canPlay) {
-      playMaidenInstant(state, leader.index, null, true);
-    } else {
-      addLog(state, 'event', `${leader.name} gazes at the Romantic Vista, but has no playable Companion.`);
-    }
-    return done();
-  }
-
-  if (id === 'tropical_paradise') {
     const maiden = drawFromMaidenDeck(state);
     if (maiden) {
       let given = false;
@@ -1626,16 +1603,16 @@ function resolveEventCard(state, card, mode) {
         const pl = state.players[(leader.index + off) % 4];
         if (pl.maidenHand.length < 1) {
           pl.maidenHand.push(maiden);
-          addLog(state, 'event', `Tropical Paradise: ${pl.name} receives 1 Maiden card!`);
+          addLog(state, 'event', `Romantic Vista: ${pl.name} receives 1 Maiden card!`);
           given = true;
           break;
         }
       }
       if (!given) {
-        addMaidenToCamp(state, maiden, 'Overflow from Tropical Paradise (all hands full)');
+        addMaidenToCamp(state, maiden, 'Overflow from Romantic Vista (all hands full)');
       }
     } else {
-      addLog(state, 'event', 'Tropical Paradise: Maiden Deck is empty.');
+      addLog(state, 'event', 'Romantic Vista: Maiden Deck is empty.');
     }
     return done();
   }
@@ -1749,23 +1726,33 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'spooky_graveyard') {
-    if (mode === 'dark') {
-      const r = rollDie('purple');
-      if (r.face === 'hit') {
-        const t = drawFromTreasureDeck(state);
-        if (t && leader.treasureHand.length < 2) leader.treasureHand.push(t);
-        else if (t) state.treasureDiscard.push(t);
-        addLog(state, 'event', `Spooky Graveyard (Dark): ${leader.name} rolled Purple HIT → +1 Treasure!`);
-        recordDiceEvent(state, 'Spooky Graveyard (Dark)', leader.name, [r], 'Purple HIT → +1 Treasure!');
-      } else {
-        addLog(state, 'warn', `Spooky Graveyard (Dark): ${leader.name} rolled Purple BLANK → -2 Favor!`);
-        deltaAlignment(state, leader.index, -2, 'Spooky Graveyard');
-        recordDiceEvent(state, 'Spooky Graveyard (Dark)', leader.name, [r], 'Purple BLANK → -2 Favor!');
-      }
-    } else {
-      addLog(state, 'event', 'Spooky Graveyard (Light): The spirits stay quiet.');
+    const discardEquips = state.treasureDiscard.filter(t => t.type === 'Equipment');
+    const eligible = state.players.filter(pl => pl.classId !== 'undead');
+    if (eligible.length === 0) {
+      addLog(state, 'event', 'Spooky Graveyard: No eligible player can become Undead.');
+      return done();
     }
-    return done();
+    const eqSummary =
+      discardEquips.length > 0
+        ? `${discardEquips.length} Equipment in Discard (${discardEquips.map(e => e.name).join(', ')}).`
+        : 'No Equipment currently in Treasure Discard pile.';
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: 'spooky_graveyard',
+      card,
+      playerIndex: leader.index,
+      title: 'Spooky Graveyard: Become Undead & Reclaim Equipment?',
+      subtitle: `Any 1 player may become Undead and take 1 Equipment from the Treasure Discard pile. ${eqSummary}`,
+      options: [
+        ...eligible.map(pl => ({
+          id: `pick_${pl.index}`,
+          label: `${pl.name} becomes Undead`,
+          desc: `${pl.classId ? `Replaces ${CLASS_BY_ID[pl.classId].name}` : 'No current class'} · ${pl.alignment >= 3 ? 'Favor ≥ 3 (will flip to Reborn!)' : 'Stays Undead (+1 Purple, cannot heal)'} · ${pl.treasureHand.length}/2 Tr`,
+        })),
+        { id: 'skip', label: 'No One', desc: 'Leave the graveyard undisturbed.' },
+      ],
+    };
+    return;
   }
 
   if (id === 'conscription') {
@@ -2169,16 +2156,7 @@ function promptNextGroupEventPlayer(state, card, queue) {
   const payable = getPayableTreasures(p);
   const options = [];
 
-  if (card.id === 'tropical_paradise') {
-    if (p.companion && p.companion.canPlay) {
-      options.push({
-        id: 'activate_comp',
-        label: `Activate ${p.companion.name}'s Play Effect`,
-        desc: p.companion.playEffect,
-      });
-    }
-    options.push({ id: 'skip', label: 'Skip', desc: 'Do not activate Companion effect.' });
-  } else if (card.id === 'council') {
+  if (card.id === 'council') {
     const others = state.players.filter(o => o.index !== p.index);
     for (const o of others) {
       if (p.treasureHand.length > 0 && o.treasureHand.length < 2) {
@@ -2591,9 +2569,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     const chosenOpt = prompt.options?.find(o => o.id === optionId) || null;
     state.pendingPrompt = null;
 
-    if (card.id === 'tropical_paradise' && optionId === 'activate_comp') {
-      playMaidenInstant(state, p.index, null, true);
-    } else if (card.id === 'council' && optionId.startsWith('pass_')) {
+    if (card.id === 'council' && optionId.startsWith('pass_')) {
       const parts = optionId.split('_');
       const kind = parts[1];
       const targetIdx = Number(parts[parts.length - 1]);
@@ -2983,6 +2959,47 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     } else if (eventId === 'mountains' && optionId !== 'skip') {
       const [cls, idxStr] = optionId.split('_');
       grantPlayerClass(state, Number(idxStr), cls);
+    } else if (eventId === 'spooky_graveyard' && optionId.startsWith('pick_')) {
+      const targetIdx = Number(optionId.split('_')[1]);
+      const target = state.players[targetIdx];
+      if (target) {
+        grantPlayerClass(state, targetIdx, 'undead');
+        const discardEquips = state.treasureDiscard.filter(t => t.type === 'Equipment');
+        if (discardEquips.length > 0 && target.treasureHand.length < 2) {
+          if (discardEquips.length === 1) {
+            const eq = discardEquips[0];
+            const dIdx = state.treasureDiscard.findIndex(t => t.uid === eq.uid);
+            if (dIdx >= 0) state.treasureDiscard.splice(dIdx, 1);
+            target.treasureHand.push(eq);
+            addLog(state, 'event', `Spooky Graveyard: ${target.name} reclaims ${eq.name} from the Treasure Discard pile!`);
+          } else {
+            state.pendingPrompt = {
+              type: 'event_choice',
+              eventId: 'spooky_graveyard_equip',
+              card,
+              playerIndex: targetIdx,
+              title: `Spooky Graveyard — ${target.name}: Choose 1 Discarded Equipment`,
+              subtitle: 'Take 1 Equipment from the Treasure Discard pile into your hand.',
+              options: discardEquips.map(eq => ({
+                id: `equip_${eq.uid}`,
+                label: `Take ${eq.name}`,
+                desc: eq.effect,
+              })),
+            };
+            return true;
+          }
+        } else if (discardEquips.length > 0 && target.treasureHand.length >= 2) {
+          addLog(state, 'event', `Spooky Graveyard: ${target.name}'s Treasure hand is full (2/2) — no Equipment reclaimed.`);
+        }
+      }
+    } else if (eventId === 'spooky_graveyard_equip' && optionId.startsWith('equip_')) {
+      const uid = optionId.slice('equip_'.length);
+      const dIdx = state.treasureDiscard.findIndex(t => t.uid === uid && t.type === 'Equipment');
+      if (dIdx >= 0 && p.treasureHand.length < 2) {
+        const [eq] = state.treasureDiscard.splice(dIdx, 1);
+        p.treasureHand.push(eq);
+        addLog(state, 'event', `Spooky Graveyard: ${p.name} reclaims ${eq.name} from the Treasure Discard pile!`);
+      }
     } else if (eventId === 'dark_forest_search') {
       const idx = state.pathDeck.findIndex(c => c.uid === optionId);
       if (idx >= 0) {
@@ -3936,14 +3953,14 @@ function handleEnemyDefeated(state) {
   // Calculate rewards
   let maidenRewards = enemy.maidens || 0;
   let treasureRewards = enemy.treasures || 0;
-  const isBanditLight = ['goblin', 'bandit', 'bandit_gang'].includes(enemy.id) && mode === 'light';
+  const isBanditLight = ['bandit', 'bandit_gang'].includes(enemy.id) && mode === 'light';
   const isOrcDark = enemy.id === 'orc' && mode === 'dark';
 
   if (enemy.id === 'angel' && mode === 'dark') {
     for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Defeated Angel (Dark)');
     treasureRewards += 4;
   }
-  if (['goblin', 'bandit', 'bandit_gang'].includes(enemy.id) && mode === 'dark') {
+  if (['bandit', 'bandit_gang'].includes(enemy.id) && mode === 'dark') {
     const extraT = enemy.id === 'bandit_gang' ? 2 : 1;
     treasureRewards += extraT;
     addLog(state, 'event', `${enemy.name} (Dark): +${extraT} bonus Treasure!`);

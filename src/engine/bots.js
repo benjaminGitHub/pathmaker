@@ -73,8 +73,7 @@ function evaluateCardForParty(state, card) {
       back_alley: 3.2,
       shore: 2.5,
       mountains: 2.5,
-      tropical_paradise: 3.5,
-      romantic_vista: 2.0,
+      romantic_vista: 3.5,
       abandoned_cart: 2.0,
       conscription: 2.0,
       dark_shrine: 1.5,
@@ -84,7 +83,7 @@ function evaluateCardForParty(state, card) {
       betrothal: 0.5,
       gift: 1.5,
       sirens_song: 0.5,
-      spooky_graveyard: 0.5,
+      spooky_graveyard: 2.2,
       dark_forest: 0.5,
       separation: -2.0,
       trailblaze: 2.2,
@@ -100,9 +99,9 @@ function evaluateCardForParty(state, card) {
     return -5.5; // Not geared enough yet to fight Boss safely
   }
 
-  if (card.hp <= 4 && card.danger <= 4) return 4.0; // Easy loot (Rabbit, Golden Mushroom, Necrolyte)
+  if (card.hp <= 4 && card.danger <= 4) return 4.0; // Easy loot (Rabbit, Golden Mushroom)
   if (card.hp <= 8 && card.danger <= 5) {
-    return diceTotal >= 6 && hpTotal >= 10 ? 2.6 : 0.6; // Early fights (Goblin, Bandit Gang, Inescapable Tower)
+    return diceTotal >= 6 && hpTotal >= 10 ? 2.6 : 0.6; // Early fights (Bandit, Bandit Gang, Murder)
   }
   if (card.hp <= 10 && card.danger <= 6) {
     return diceTotal >= 8 && hpTotal >= 12 ? 2.4 + (card.maidens || 0) * 0.6 : -1.8; // Orc, Spore Spewer
@@ -738,8 +737,8 @@ function handleBotPrompt(state, botIdx) {
       );
     }
     // Smart Light vs Dark choice
-    const preferDark = new Set(['sirens_song', 'spooky_graveyard', 'orc']);
-    const preferLight = new Set(['angel', 'warrior_princess', 'black_dragon', 'brief_respite', 'conscription', 'goblin', 'bandit', 'bandit_gang', 'traveling_merchant']);
+    const preferDark = new Set(['sirens_song', 'orc']);
+    const preferLight = new Set(['angel', 'warrior_princess', 'black_dragon', 'brief_respite', 'conscription', 'bandit', 'bandit_gang', 'traveling_merchant']);
     let pick = 'light';
     let reason = 'Defaulting to Light effect.';
     if (preferDark.has(card.id)) {
@@ -823,18 +822,6 @@ function handleBotPrompt(state, botIdx) {
 
   if (prompt.type === 'group_event_choice') {
     const id = prompt.eventId;
-    if (id === 'tropical_paradise') {
-      const comp = bot.companion;
-      const shouldActivate =
-        comp &&
-        comp.canPlay &&
-        !['young_witch', 'selfless_heroine'].includes(comp.id) &&
-        !(comp.id === 'lady_of_the_night' && bot.alignment <= 2);
-      if (shouldActivate && opts.some(o => o.id === 'activate_comp')) {
-        return resolvePendingPrompt(state, 'activate_comp', `Activating helpful Companion (${comp.name}).`);
-      }
-      return resolvePendingPrompt(state, 'skip', 'Declining Tropical Paradise to avoid unwanted Companion side effect.');
-    }
     if (id === 'council') {
       // 1. Prefer passing spare Equipment to an unequipped teammate
       const spareEquip = opts.find(o => {
@@ -1046,6 +1033,34 @@ function handleBotPrompt(state, botIdx) {
         needy ? `berserker_${needy.index}` : 'skip',
         needy ? `${needy.name} claims unclaimed Berserker.` : 'Everyone already has Classes (or Berserker/Monk already taken).'
       );
+    }
+    if (id === 'spooky_graveyard') {
+      const hasDiscardedEquip = state.treasureDiscard.some(t => t.type === 'Equipment');
+      const pairFree = !isClassPairTaken(state, 'undead');
+      // Favor a classless player (especially one with Favor >= 3 who flips straight to Reborn, or one needing Equipment!)
+      const candidate =
+        (pairFree && state.players.find(pl => !pl.classId && pl.alignment >= 3 && pl.treasureHand.length < 2)) ||
+        (pairFree && state.players.find(pl => !pl.classId && pl.alignment >= 3)) ||
+        (hasDiscardedEquip && pairFree && state.players.find(pl => !pl.classId && pl.treasureHand.length < 2)) ||
+        null;
+      const opt = candidate ? opts.find(o => o.id === `pick_${candidate.index}`) : null;
+      return resolvePendingPrompt(
+        state,
+        opt ? opt.id : 'skip',
+        opt ? `${candidate.name} takes Spooky Graveyard's Undead deal${hasDiscardedEquip ? ' + discarded Equipment' : ''}.` : 'Skipping Spooky Graveyard.'
+      );
+    }
+    if (id === 'spooky_graveyard_equip') {
+      const scored = opts
+        .filter(o => o.id.startsWith('equip_'))
+        .map(o => {
+          const uid = o.id.slice('equip_'.length);
+          const item = state.treasureDiscard.find(t => t.uid === uid);
+          return { o, sc: item ? scoreEquipment(item) : 0, name: item?.name || o.label };
+        })
+        .sort((a, b) => b.sc - a.sc);
+      const best = scored[0] || { o: opts[0], name: opts[0]?.label };
+      return resolvePendingPrompt(state, best.o.id, `Reclaiming top discarded Equipment (${best.name}).`);
     }
     if (id === 'traveling_merchant_light') {
       const peeked = prompt.extra?.peeked || [];
