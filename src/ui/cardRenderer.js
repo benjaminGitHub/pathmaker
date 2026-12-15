@@ -249,7 +249,7 @@ function getCompactFooterText(card, kind) {
     return 'Safe Maiden';
   }
   if (kind === 'treasure') {
-    if (card.requiresDark) return 'Favor ≤ 2 · +1 Purple';
+    if (card.cannotSpend) return '+1 Purple · +1 Red';
     const diceEntries = Object.entries(card.dice || {}).filter(([, n]) => n > 0);
     if (diceEntries.length) {
       const dTxt = diceEntries.map(([c, n]) => `+${n} ${c[0].toUpperCase() + c.slice(1)}`).join(', ');
@@ -257,16 +257,16 @@ function getCompactFooterText(card, kind) {
     }
     const shortLabels = {
       potion: 'Full Heal 1 Player',
-      forgiving_tablet: 'Set Favor to 3',
+      forgiving_tablet: 'Bless Any Player',
       smoke_bomb: 'Escape + 1 Reward',
       loaded_die: 'Set Any Rolled Die',
-      bottled_favor: '+2 Favor',
+      bottled_favor: 'Bless Twice',
       rage_potion: '+1 Black (Battle)',
       trick_room: 'Clear All Injuries',
       wedding_ring: 'Lock Companion',
       twin_blades: '+1 Dmg / Color',
       gun: 'Black Hits = 2 Dmg',
-      lighteater: 'Favor → +1 Purple',
+      lighteater: '☀ Curse → +2 Purple',
       phantom_kings_crooked_steel: 'Purple Hits = 2 Dmg',
     };
     return shortLabels[card.id] || card.type || 'Treasure';
@@ -390,8 +390,21 @@ function renderParchmentScrollBanner(card, kind, opts = {}) {
     }
     innerHtml = blocks.join('');
   } else if (kind === 'treasure') {
-    totalChars = (card.effect || '').length;
-    innerHtml = `<div class="pm-rule-line">${formatCardRulesHtml(card.effect)}</div>`;
+    const blocks = [];
+    if (card.effect) {
+      totalChars += card.effect.length;
+      blocks.push(`<div class="pm-rule-line">${formatCardRulesHtml(card.effect)}</div>`);
+    }
+    if (card.lightEffect) {
+      totalChars += card.lightEffect.length;
+      blocks.push(`
+        <div class="pm-band pm-band-light">
+          <span class="pm-band-ico">${renderSunSvg()}</span>
+          <span class="pm-band-text">${formatCardRulesHtml(card.lightEffect)}</span>
+        </div>
+      `);
+    }
+    innerHtml = blocks.join('');
   } else if (kind === 'class') {
     const blocks = [];
     if (card.condition) {
@@ -528,8 +541,7 @@ export function renderGameCard(card, kind, opts = {}) {
     const isEquip = card.type === 'Equipment';
     leftCrests = `<div class="pm-seal ${isEquip ? 'pm-seal-equip' : 'pm-seal-item'}">${isEquip ? '⚔ EQUIP' : '✦ ITEM'}</div>`;
     const dieCrests = renderDicePoolCrests(card.dice);
-    const darkLock = card.requiresDark ? `<div class="pm-seal pm-seal-darklock" title="Requires Favor ≤ 2">☾ ≤2</div>` : '';
-    rightCrests = dieCrests || darkLock ? `<div class="pm-stat-stack">${dieCrests}${darkLock}</div>` : '';
+    rightCrests = dieCrests ? `<div class="pm-stat-stack">${dieCrests}</div>` : '';
   } else if (k === 'class') {
     const cat = renderCategoryGlyph(card.category);
     leftCrests = `<div class="pm-cat-medallion ${cat.cls}" title="Category: ${cat.label}">${cat.glyph}</div>`;

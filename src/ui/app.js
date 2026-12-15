@@ -19,6 +19,7 @@ import {
   getPlayerAttackDicePool,
   getRouteLabel,
   previewRollOutcome,
+  statusLabel,
 } from '../engine/gameEngine.js';
 import {
   MultiplayerManager,
@@ -539,7 +540,7 @@ function startEnemyFxAnim(fx) {
       kind: 'favor_wisp',
       playerIndex: fx.playerIndex,
       theme: fx.theme || 'necrotic',
-      label: fx.label || (fx.delta > 0 ? '+1 Favor' : '-1 Favor'),
+      label: fx.label || (fx.delta > 0 ? '☀ Blessed!' : '💀 Cursed!'),
       delta: fx.delta || -1,
       launchAtMs: startMs,
       landAtMs: startMs + flightMs,
@@ -1014,7 +1015,7 @@ function getDisplayedPlayerHp(playerIndex) {
 
 function getDisplayedPlayerFavor(playerIndex) {
   const p = ui.state.players[playerIndex];
-  if (!p) return 3;
+  if (!p) return 2;
   const ds = ui.diceAnim.dangerSpecialAnim;
   if (ds && ds.displayedFavor && typeof ds.displayedFavor[playerIndex] === 'number') {
     return ds.displayedFavor[playerIndex];
@@ -1025,18 +1026,14 @@ function getDisplayedPlayerFavor(playerIndex) {
 function syncSeatFavorDom(playerIndex, favorVal) {
   const slider = appEl.querySelector(`.favor-slider[data-favor-slider="${playerIndex}"]`);
   if (!slider) return;
-  const v = Math.max(1, Math.min(5, Math.round(favorVal || 3)));
-  slider.classList.toggle('is-dark', v <= 2);
-  slider.classList.toggle('is-light', v >= 4);
-  slider.classList.toggle('is-neutral', v === 3);
-  const puck = slider.querySelector('.favor-puck');
-  if (puck) {
-    puck.style.left = `${((v - 1) / 4) * 100}%`;
-    puck.textContent = String(v);
-  }
-  slider.querySelectorAll('.favor-notch').forEach((n, idx) => {
-    n.classList.toggle('is-here', idx + 1 === v);
-  });
+  const v = Math.max(1, Math.min(3, Math.round(favorVal || 2)));
+  const rule = ALIGNMENT_RULES[v] || ALIGNMENT_RULES[2];
+  slider.classList.toggle('is-dark', v <= 1);
+  slider.classList.toggle('is-light', v >= 3);
+  slider.classList.toggle('is-neutral', v === 2);
+  slider.title = rule.desc;
+  const dieTag = v >= 3 ? '<span class="status-badge-die">+1Y</span>' : v <= 1 ? '<span class="status-badge-die">+1R</span>' : '';
+  slider.innerHTML = `<span class="status-badge-icon">${rule.icon}</span><span class="status-badge-label">${rule.label}</span>${dieTag}`;
 }
 
 function isPendingChipAnimatingFor(playerIndex) {
@@ -2802,7 +2799,7 @@ function ensureDiceAnimLoop() {
               const slider = appEl.querySelector(`.favor-slider[data-favor-slider="${st.playerIndex}"]`);
               if (slider) pulseElementClass(slider, 'favor-corrupt-hit', 520);
               if (st.tx || st.ty) {
-                spawnTransientVfx('enemy-fx-float is-demon', st.tx, st.ty - 14, `${ds.delta} Favor`, 960, ds.popups);
+                spawnTransientVfx('enemy-fx-float is-demon', st.tx, st.ty - 14, '💀 Cursed!', 960, ds.popups);
               }
             }
           } else {
@@ -3357,7 +3354,7 @@ function ensureDiceAnimLoop() {
                     'enemy-fx-float is-blessing',
                     tr.cx,
                     tr.cy - 14,
-                    `☀ Favor ${st.favorAfter ?? 5}!`,
+                    `☀ ${statusLabel(st.favorAfter ?? 3)}!`,
                     1040,
                     fx.popups
                   );
@@ -3586,7 +3583,7 @@ function categoryIcon(cat) {
 }
 
 function renderDicePoolChips(pool) {
-  const order = ['black', 'blue', 'yellow', 'green', 'purple'];
+  const order = ['black', 'blue', 'yellow', 'green', 'purple', 'red'];
   const chips = [];
   for (const col of order) {
     const n = pool[col] || 0;
@@ -3984,8 +3981,8 @@ function buildEventDeltaPills(d) {
   const pills = [];
   if (d.hpDelta > 0) pills.push({ text: `+${d.hpDelta} ♥ HP`, tone: 'good' });
   if (d.hpDelta < 0) pills.push({ text: `${d.hpDelta} ♥ HP`, tone: 'bad' });
-  if (d.favorDelta > 0) pills.push({ text: `+${d.favorDelta} ☀ Favor`, tone: 'gold' });
-  if (d.favorDelta < 0) pills.push({ text: `${d.favorDelta} ☾ Favor`, tone: 'arcane' });
+  if (d.favorDelta > 0) pills.push({ text: d.favorDelta >= 2 ? '☀ Blessed ×2' : '☀ Blessed', tone: 'gold' });
+  if (d.favorDelta < 0) pills.push({ text: d.favorDelta <= -2 ? '💀 Cursed ×2' : '💀 Cursed', tone: 'arcane' });
   if (d.newClassName) pills.push({ text: `⚔ ${d.newClassName}`, tone: 'gold' });
   if (d.newEqName) pills.push({ text: `⚔ ${d.newEqName}`, tone: 'good' });
   if (d.newCompName) pills.push({ text: `♥ ${d.newCompName}`, tone: 'good' });
@@ -4488,21 +4485,14 @@ function renderCharacterMat(p, isTopRow) {
   const isLethalThreat = shownHp > 0 && pendingX >= shownHp;
   const hpPips = renderHpPipsHtml(shownHp, p.maxHp, pendingX);
   const shownFavor = getDisplayedPlayerFavor(p.index);
-  const alignPct = ((shownFavor - 1) / 4) * 100;
-  const alignModeCls = shownFavor <= 2 ? 'is-dark' : shownFavor >= 4 ? 'is-light' : 'is-neutral';
+  const statusRule = ALIGNMENT_RULES[shownFavor] || ALIGNMENT_RULES[2];
+  const alignModeCls = shownFavor <= 1 ? 'is-dark' : shownFavor >= 3 ? 'is-light' : 'is-neutral';
+  const dieTag = shownFavor >= 3 ? '<span class="status-badge-die">+1Y</span>' : shownFavor <= 1 ? '<span class="status-badge-die">+1R</span>' : '';
   const alignPips = `
-    <span class="favor-slider ${alignModeCls}" data-favor-slider="${p.index}" title="${esc(ALIGNMENT_RULES[shownFavor].desc)}">
-      <span class="favor-end favor-moon" title="Dark (1–2)">☾</span>
-      <span class="favor-groove">
-        ${[1, 2, 3, 4, 5]
-          .map(
-            v =>
-              `<span class="favor-notch ${shownFavor === v ? 'is-here' : ''}" title="${esc(ALIGNMENT_RULES[v].desc)}">${v}</span>`
-          )
-          .join('')}
-        <span class="favor-puck" style="left:${alignPct}%">${shownFavor}</span>
-      </span>
-      <span class="favor-end favor-sun" title="Light (4–5)">☀</span>
+    <span class="favor-slider status-badge ${alignModeCls}" data-favor-slider="${p.index}" title="${esc(statusRule.desc)}">
+      <span class="status-badge-icon">${statusRule.icon}</span>
+      <span class="status-badge-label">${statusRule.label}</span>
+      ${dieTag}
     </span>
   `;
 
@@ -4627,7 +4617,7 @@ function renderCharacterMat(p, isTopRow) {
           </div>
           <div class="seat-stats-row">
             <span class="hp-stat-wrap" title="Hit Points (${shownHp}/${p.maxHp})${pendingX > 0 ? ` · ${pendingX} Pending ${pendingX === 1 ? 'Injury' : 'Injuries'}${isLethalThreat ? ' (LETHAL!)' : ''}` : ''}"><span class="hp-pips ${pendingX > 0 ? 'has-claws' : ''}" data-hp-pips="${p.index}">${hpPips}</span></span>
-            <span class="favor-stat-wrap" title="Favor / Alignment (1–5)">${alignPips}</span>
+            <span class="favor-stat-wrap" title="Status (Cursed / Neutral / Blessed)">${alignPips}</span>
           </div>
         </div>
       </div>
@@ -5442,10 +5432,10 @@ function renderBattleArena() {
                   ${
                     isMyAttackPrep
                       ? `
-                        ${me.equipment?.id === 'lighteater' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="use-lighteater">Lighteater (-1 Favor → +1 Purple)</button>` : ''}
-                        ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="Overcharge Mahagin's Staff: lower Favor by 1 to add 2 Blue dice to this attack">✦ Mahagin's Staff (-1 Favor → +2 Blue)</button>` : ''}
-                        ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">Ignore 1✕ (-1 Favor)</button>` : ''}
-                        ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver Heal (-1 Favor)</button>` : ''}
+                        ${me.equipment?.id === 'lighteater' && me.alignment > 1 && !me.nextAttackBonusDice?.lighteaterUsed ? `<button class="btn btn-xs" data-action="use-lighteater" title="☀ Light: Curse yourself to add 2 Purple dice to this attack">☀ Lighteater (Curse → +2 Purple)</button>` : ''}
+                        ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="☀ Light: Curse yourself to add 2 Blue dice to this attack">☀ Mahagin's Staff (Curse → +2 Blue)</button>` : ''}
+                        ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">${me.classId === 'rogue' ? 'Rogue (Curse → Ignore ALL ✕)' : '☀ Invisibility Cloak (Curse → Ignore up to 2✕)'}</button>` : ''}
+                        ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver Heal (Curse → +2 HP)</button>` : ''}
                         <button id="btn-roll-attack" class="btn btn-primary btn-sm" data-action="roll-attack">🎲 Roll Your Attack Dice</button>
                       `
                       : ''
@@ -5533,21 +5523,34 @@ function renderBattleArena() {
                 }
               </div>
 
-              ${
-                !showDangerInTray && b.lastRoll && isMyPostRoll && myLoadedDie && ui.loadedDieSelectedIndex !== null
-                  ? `
+              ${(() => {
+                if (!showDangerInTray && b.lastRoll && isMyPostRoll && myLoadedDie && ui.loadedDieSelectedIndex !== null) {
+                  const selDie = b.lastRoll.dice[ui.loadedDieSelectedIndex];
+                  const legalFaces = [...new Set(DICE_DEFS[selDie?.color]?.faces || ['hit', 'block', 'blank'])];
+                  const faceMeta = {
+                    hit: { cls: 'btn-primary', label: 'Set to HIT ⚔' },
+                    block: { cls: 'btn-emerald', label: 'Set to BLOCK 🛡' },
+                    blank: { cls: '', label: 'Set to BLANK ·' },
+                    injury: { cls: 'btn-danger', label: 'Set to INJURY ✕' },
+                  };
+                  return `
                     <div style="margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                      <span style="font-size:11px;color:var(--brass-bright)">Use Loaded Die on die #${ui.loadedDieSelectedIndex + 1}:</span>
-                      <button class="btn btn-xs btn-primary" data-action="apply-loaded-die" data-face="hit">Set to HIT ⚔</button>
-                      <button class="btn btn-xs btn-emerald" data-action="apply-loaded-die" data-face="block">Set to BLOCK 🛡</button>
-                      <button class="btn btn-xs" data-action="apply-loaded-die" data-face="blank">Set to BLANK ·</button>
+                      <span style="font-size:11px;color:var(--brass-bright)">Use Loaded Die on ${esc(DICE_DEFS[selDie?.color]?.name || '')} die #${ui.loadedDieSelectedIndex + 1}:</span>
+                      ${legalFaces
+                        .map(f => {
+                          const m = faceMeta[f] || { cls: '', label: f };
+                          return `<button class="btn btn-xs ${m.cls}" data-action="apply-loaded-die" data-face="${f}">${m.label}</button>`;
+                        })
+                        .join('')}
                       <button class="btn btn-xs" data-action="cancel-loaded-die">Cancel</button>
                     </div>
-                  `
-                  : !showDangerInTray && b.lastRoll && isMyPostRoll && myLoadedDie
-                  ? `<div style="margin-top:6px;font-size:11px;color:var(--brass)">Tip: You hold Loaded Die — click any rolled die above to change its face!</div>`
-                  : ''
-              }
+                  `;
+                }
+                if (!showDangerInTray && b.lastRoll && isMyPostRoll && myLoadedDie) {
+                  return `<div style="margin-top:6px;font-size:11px;color:var(--brass)">Tip: You hold Loaded Die — click any rolled die above to change its face!</div>`;
+                }
+                return '';
+              })()}
               ${
                 !showDangerInTray && b.lastRoll && outcome
                   ? `
@@ -5558,7 +5561,7 @@ function renderBattleArena() {
                           <strong>Damage to ${esc(enemy.name)}:</strong> ${outcome.totalDamage}
                           (${outcome.hitDamage} from hits${outcome.classBonusDamage ? ` + ${outcome.classBonusDamage} class special` : ''})
                           &nbsp;|&nbsp;
-                          <strong>Defense:</strong> ${outcome.effectiveBlocks} Block${me.alignment === 1 && b.lastRoll.playerIndex === myIdx ? ' (Favor 1: Cannot Block!)' : ''} vs ${outcome.pendingInj}✕
+                          <strong>Defense:</strong> ${outcome.effectiveBlocks} Block vs ${outcome.pendingInj}✕${outcome.redInjuries > 0 ? ` <span style="color:#ff9494">(incl. +${outcome.redInjuries} Red ✕)</span>` : ''}
                           → <strong style="color:${outcome.selfDamage > 0 ? '#ff9494' : '#8ee0b1'}">${outcome.selfDamage > 0 ? `Takes ${outcome.selfDamage} HP dmg` : '0 damage taken'}</strong>
                         </div>
                         ${outcome.triggers.map(t => `<div style="color:var(--brass-bright);font-size:11px">✦ ${esc(t.text)}</div>`).join('')}
@@ -5638,7 +5641,7 @@ function renderPlayerDock() {
           }
           ${
             me.classId === 'red_mage' && me.alignment > 1
-              ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver: -1 Favor → Heal 1</button>`
+              ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver: Curse → Heal 2 HP</button>`
               : ''
           }
         </div>
@@ -5746,8 +5749,7 @@ function renderPlayerDock() {
                       const mid = (me.treasureHand.length - 1) / 2;
                       const fanRot = ((idx - mid) * 2.4).toFixed(1);
                       const fanY = (Math.abs(idx - mid) * 2.5).toFixed(1);
-                      const darkLocked = Boolean(t.requiresDark && me.alignment > 2);
-                      const canEquip = t.type === 'Equipment' && outsideBattle && !darkLocked;
+                      const canEquip = t.type === 'Equipment' && outsideBattle;
                       const canDragPotion = s.status === 'playing' && t.id === 'potion';
                       const dragKind = !isCouncilTurn ? (canEquip ? 'equip' : canDragPotion ? 'potion' : null) : null;
                       const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === t.uid);
@@ -5778,7 +5780,6 @@ function renderPlayerDock() {
                                      <button class="btn btn-xs ${isCouncilPicked ? 'btn-primary' : 'btn-emerald'}" data-action="council-select-card" data-kind="treasure" data-uid="${esc(t.uid)}">${isCouncilPicked ? '✓ Picked' : '⚖️ Pick'}</button>`
                                   : `
                                     ${canEquip ? `<button class="btn btn-xs btn-primary" data-action="equip-treasure" data-uid="${esc(t.uid)}">Equip</button>` : ''}
-                                    ${darkLocked ? `<span style="font-size:10px;color:var(--text-dim)">Favor ≤ 2</span>` : ''}
                                     ${canUse ? `<button class="btn btn-xs btn-emerald" data-action="use-treasure" data-uid="${esc(t.uid)}">Use</button>` : ''}
                                   `
                               }
@@ -6179,12 +6180,12 @@ function renderModals() {
     const blocks = [];
     if (kind === 'enemy') {
       blocks.push(['Stats (Spreadsheet)', `HP: ${card.hp} · Danger: ${card.danger} Red Dice · Maidens: ${card.maidens} · Treasures: ${card.treasures}`]);
-      if (card.lightEffect) blocks.push(['Light Effect (Favor ≥ 3)', card.lightEffect]);
-      if (card.darkEffect) blocks.push(['Dark Effect (Favor ≤ 3)', card.darkEffect]);
+      if (card.lightEffect) blocks.push(['Light Effect (Blessed or Neutral)', card.lightEffect]);
+      if (card.darkEffect) blocks.push(['Dark Effect (Cursed or Neutral)', card.darkEffect]);
       if (card.special) blocks.push(['Special Rules', card.special]);
     } else if (kind === 'event') {
-      if (card.lightEffect) blocks.push(['Light Effect (Favor ≥ 3)', card.lightEffect]);
-      if (card.darkEffect) blocks.push(['Dark Effect (Favor ≤ 3)', card.darkEffect]);
+      if (card.lightEffect) blocks.push(['Light Effect (Blessed or Neutral)', card.lightEffect]);
+      if (card.darkEffect) blocks.push(['Dark Effect (Cursed or Neutral)', card.darkEffect]);
       if (card.effect) blocks.push(['Event Effect', card.effect]);
     } else if (kind === 'maiden') {
       blocks.push(['Type', card.isWitch ? 'WITCH (Dangerous in Camp!)' : 'Maiden (Safe for Camp)']);
@@ -6192,7 +6193,8 @@ function renderModals() {
       blocks.push(['Companion Effect', card.companionEffect]);
     } else if (kind === 'treasure') {
       blocks.push(['Type', card.type]);
-      blocks.push(['Spreadsheet Effect', card.effect]);
+      if (card.effect) blocks.push(['Spreadsheet Effect', card.effect]);
+      if (card.lightEffect) blocks.push(['☀ Light Effect (Blessed or Neutral)', card.lightEffect]);
     } else if (kind === 'class') {
       const other = CLASS_BY_ID[card.flipTo];
       blocks.push(['Category', `${categoryIcon(card.category)} ${card.category}`]);
@@ -6278,7 +6280,7 @@ function renderModals() {
           if (pr.eventId === 'barracks' || pr.eventId === 'back_alley') badge = 'Equip · Free';
           else if (pr.eventId === 'chapel' || pr.eventId === 'magic_tower') badge = '1 Treasure';
           else if (pr.eventId === 'dark_shrine') {
-            badge = suffix === 'comp' ? 'Sacrifice Comp · -1 Favor' : 'Sacrifice Maiden · -1 Favor';
+            badge = suffix === 'comp' ? 'Sacrifice Comp · Curse ×2' : 'Sacrifice Maiden · Curse ×2';
           }
           const stealInfo = findClassStealVictim(s, myIdx, opt.id);
           const stealWarn = stealInfo
@@ -6415,21 +6417,36 @@ function renderModals() {
   // 3. Heal Target / Smoke Bomb / Astrologist / Evasive Modals
   if (ui.activeModal === 'heal_target') {
     const { source, uid } = ui.pendingItemAction || {};
+    const isBless = source === 'forgiving_tablet';
+    const modalTitle = isBless
+      ? 'Forgiving Tablet — Choose Player to Bless'
+      : source === 'red_mage'
+      ? 'Graceweaver — Choose Player to Heal (+2 HP)'
+      : 'Choose Player to Heal';
     return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-card" style="max-width:460px">
-          <div class="modal-header"><h2>Choose Player to Heal</h2></div>
+          <div class="modal-header"><h2>${esc(modalTitle)}</h2></div>
           <div class="modal-body">
             <div class="prompt-options">
               ${s.players
-                .map(
-                  pl => `
+                .map(pl => {
+                  const sub = isBless
+                    ? pl.alignment >= 3
+                      ? 'Already Blessed'
+                      : `Status ${statusLabel(pl.alignment)} → ${statusLabel(Math.min(3, pl.alignment + 1))}`
+                    : pl.classId === 'undead'
+                    ? 'Undead — cannot recover HP'
+                    : source === 'red_mage'
+                    ? 'Curse yourself → Restore 2 HP'
+                    : 'Restore HP';
+                  return `
                   <button class="prompt-option-btn" data-action="confirm-heal-target" data-target="${pl.index}" data-source="${esc(source)}" data-uid="${esc(uid || '')}">
-                    <strong>${esc(pl.name)} (${pl.hp}/${pl.maxHp} HP)</strong>
-                    <span>${pl.classId === 'undead' ? 'Undead — cannot recover HP' : 'Restore HP'}</span>
+                    <strong>${esc(pl.name)} (${isBless ? statusLabel(pl.alignment) : `${pl.hp}/${pl.maxHp} HP`})</strong>
+                    <span>${esc(sub)}</span>
                   </button>
-                `
-                )
+                `;
+                })
                 .join('')}
             </div>
           </div>
@@ -6608,18 +6625,26 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Setup, Hand Limits &amp; Recovery</div>
-              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>3 Favor</strong>, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card, and <strong>1 Maiden</strong> starts face down in Camp. Hand limits are strictly <strong>3 Path</strong>, <strong>2 Treasure</strong>, and <strong>1 Maiden</strong>. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
+              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>Neutral</strong> Status, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card, and <strong>1 Maiden</strong> starts face down in Camp. Hand limits are strictly <strong>3 Path</strong>, <strong>2 Treasure</strong>, and <strong>1 Maiden</strong>. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
+            </div>
+            <div class="rule-block">
+              <div class="rule-block-label">Status (Blessed · Neutral · Cursed)</div>
+              <div><strong>☀ Blessed:</strong> Uses <strong>Light</strong> effects on dual-effect cards and rolls <strong>+1 Yellow die</strong> on attacks.</div>
+              <div style="margin-top:4px"><strong>○ Neutral:</strong> Choose <strong>Light</strong> or <strong>Dark</strong> on dual-effect cards (and may use ☀ Light Treasures). No bonus die.</div>
+              <div style="margin-top:4px"><strong>💀 Cursed:</strong> Uses <strong>Dark</strong> effects and rolls <strong>+1 Red die</strong> on attacks. Each ✕ rolled on your Red attack die adds <strong>+1 Pending Injury</strong> to yourself (blockable by Shields; does <em>not</em> count toward enemy red-blank triggers). You cannot pay a <strong>Curse</strong> cost while already Cursed.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Keywords (Index)</div>
-              <div><strong>Peek:</strong> Turn a face-down card on the current Path or in Camp face up so all players can see it.</div>
+              <div><strong>Bless:</strong> Move 1 step toward Blessed (Cursed → Neutral → Blessed).</div>
+              <div style="margin-top:4px"><strong>Curse:</strong> Move 1 step toward Cursed (Blessed → Neutral → Cursed). You cannot pay a Curse cost while already Cursed.</div>
+              <div style="margin-top:4px"><strong>Peek:</strong> Turn a face-down card on the current Path or in Camp face up so all players can see it.</div>
               <div style="margin-top:4px"><strong>Purge:</strong> Discard a card (from hand or Camp), ignoring any discard penalty it has.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
               <div><strong>1. Mapping:</strong> Each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>2 Path cards face up</strong>: 1 on <strong>Main Road Slot 1</strong> and 1 on <strong>Destination</strong>. Each remaining player places <strong>1 Path card face down</strong> into any open hidden space (<strong>Main Road 2</strong>, <strong>Main Road 3</strong>, or <strong>Shortcut</strong>).</div>
-              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>Main Road</strong> (4 encounters) or <strong>Shortcut</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses go to Escaped Bosses), while the <strong>Destination</strong> is always kept and resolved last. The Leader reveals the first card, then turns pass clockwise using each revealing player's Favor for Light/Dark effects. When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
-              <div style="margin-top:4px"><strong>3. Battle:</strong> The Round Leader rolls Red Danger dice equal to Danger Value, takes first Pending Injury clockwise, attacks first clockwise, and starts loot distribution clockwise. Hits reduce Enemy HP (0 = victory!); Shields block Pending Injuries (unless Favor = 1).</div>
+              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>Main Road</strong> (4 encounters) or <strong>Shortcut</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses go to Escaped Bosses), while the <strong>Destination</strong> is always kept and resolved last. The Leader reveals the first card, then turns pass clockwise using each revealing player's Status for Light/Dark effects. When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
+              <div style="margin-top:4px"><strong>3. Battle:</strong> The Round Leader rolls Red Danger dice equal to Danger Value, takes first Pending Injury clockwise, attacks first clockwise, and starts loot distribution clockwise. Hits reduce Enemy HP (0 = victory!); Shields block Pending Injuries (including ✕ from your own Red attack dice).</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Dice Faces (Master Spreadsheet)</div>
@@ -7288,6 +7313,11 @@ appEl.addEventListener('click', e => {
         ui.pendingItemAction = { source: 'potion', uid };
         ui.activeModal = 'heal_target';
         render();
+      } else if (item.id === 'forgiving_tablet') {
+        pauseBotTimer();
+        ui.pendingItemAction = { source: 'forgiving_tablet', uid };
+        ui.activeModal = 'heal_target';
+        render();
       } else if (item.id === 'smoke_bomb') {
         pauseBotTimer();
         ui.pendingItemAction = { uid };
@@ -7305,7 +7335,7 @@ appEl.addEventListener('click', e => {
       const uid = target.dataset.uid;
       ui.activeModal = null;
       ui.pendingItemAction = null;
-      if (source === 'potion') dispatchAction('use-treasure', { uid, targetArg: tIdx });
+      if (source === 'potion' || source === 'forgiving_tablet') dispatchAction('use-treasure', { uid, targetArg: tIdx });
       else if (source === 'wizard') dispatchAction('use-background', { targetArg: tIdx });
       else if (source === 'red_mage') dispatchAction('red-mage-heal', { targetIdx: tIdx });
       if (mp.mode === 'guest') render();
@@ -7576,7 +7606,6 @@ appEl.addEventListener('pointerdown', e => {
   } else if (dragKind === 'equip') {
     if (s.phase === 'battle') return;
     card = me.treasureHand.find(c => c.uid === uid && c.type === 'Equipment');
-    if (card?.requiresDark && me.alignment > 2) return;
     renderKind = 'treasure';
   } else if (dragKind === 'potion') {
     card = me.treasureHand.find(c => c.uid === uid && c.id === 'potion');

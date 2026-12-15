@@ -52,7 +52,7 @@ export function createInitialGame({
     portrait: `assets/players/p${idx + 1}.webp`,
     hp: 4,
     maxHp: 4,
-    alignment: 3, // Favor 1..5
+    alignment: 2, // Status: 1 = Cursed, 2 = Neutral, 3 = Blessed
     background: { ...chosenBgs[idx], used: false },
     equipment: null,
     companion: null,
@@ -126,7 +126,7 @@ export function createInitialGame({
     activeEventTracker: null,
   };
 
-  addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, 3 Favor, 3 Path cards, 1 starting Treasure each, and 1 mystery Maiden in Camp.');
+  addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, Neutral Status, 3 Path cards, 1 starting Treasure each, and 1 mystery Maiden in Camp.');
   for (const p of state.players) {
     const t = drawFromTreasureDeck(state);
     if (t) p.treasureHand.push(t);
@@ -261,13 +261,17 @@ export function getClassDef(player) {
   return player.classId ? CLASS_BY_ID[player.classId] : null;
 }
 
+export function statusLabel(val) {
+  return val === 3 ? 'Blessed' : val === 1 ? 'Cursed' : 'Neutral';
+}
+
 export function setPlayerAlignment(state, playerIndex, newVal, reason = '') {
   const p = state.players[playerIndex];
-  const clamped = Math.max(1, Math.min(5, newVal));
+  const clamped = Math.max(1, Math.min(3, newVal));
   if (clamped === p.alignment) return;
   const old = p.alignment;
   p.alignment = clamped;
-  addLog(state, 'system', `${p.name}'s Favor changes ${old} → ${clamped}${reason ? ` (${reason})` : ''}.`);
+  addLog(state, 'system', `${p.name}'s Status changes ${statusLabel(old)} → ${statusLabel(clamped)}${reason ? ` (${reason})` : ''}.`);
   checkAlignmentTriggers(state, playerIndex);
 }
 
@@ -278,31 +282,31 @@ export function deltaAlignment(state, playerIndex, delta, reason = '') {
 
 export function checkAlignmentTriggers(state, playerIndex) {
   const p = state.players[playerIndex];
-  // Ring of Protection: When alignment is 1, discard this card and gain 3 alignment
+  // Ring of Protection: When Cursed, discard this card and Bless yourself twice
   if (p.alignment === 1 && p.equipment && p.equipment.id === 'ring_of_protection') {
     const ring = p.equipment;
     p.equipment = null;
     state.treasureDiscard.push(ring);
-    addLog(state, 'event', `${p.name}'s Ring of Protection shatters at Favor 1! +3 Favor!`);
-    p.alignment = Math.min(5, p.alignment + 3);
+    addLog(state, 'event', `${p.name}'s Ring of Protection shatters to break the Curse — Blessed!`);
+    p.alignment = 3;
   }
 
-  // Class alignment / state flip checks
+  // Class status / state flip checks
   const cls = getClassDef(p);
   if (!cls) return;
   if (
     (cls.id === 'white_mage' && p.alignment === 1) ||
-    (cls.id === 'black_mage' && p.alignment === 5) ||
-    (cls.id === 'priest' && p.alignment === 5) ||
+    (cls.id === 'black_mage' && p.alignment === 3) ||
+    (cls.id === 'priest' && p.alignment === 3) ||
     (cls.id === 'knight' && p.alignment === 1) ||
-    (cls.id === 'oathbreaker' && p.alignment === 5) ||
-    (cls.id === 'mage' && p.alignment === 5) ||
+    (cls.id === 'oathbreaker' && p.alignment === 3) ||
+    (cls.id === 'mage' && p.alignment === 3) ||
     (cls.id === 'red_mage' && p.alignment === 1) ||
     (cls.id === 'rogue' && p.alignment === 1) ||
-    (cls.id === 'undead' && (p.alignment >= 3 || p.knockedOut))
+    (cls.id === 'undead' && (p.alignment >= 2 || p.knockedOut))
   ) {
     const condReason =
-      cls.id === 'undead' && p.knockedOut ? 'Knocked Out condition met' : `Favor ${p.alignment} condition met`;
+      cls.id === 'undead' && p.knockedOut ? 'Knocked Out condition met' : `${statusLabel(p.alignment)} condition met`;
     flipPlayerClass(state, playerIndex, condReason, false);
   }
 }
@@ -387,7 +391,7 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
         favorBefore,
         favorAfter: p.alignment,
         theme: 'necrotic',
-        label: '☾ -1 Favor',
+        label: '☾ Cursed!',
       });
     }
     if (enemy.id === 'spore_spewer') {
@@ -402,7 +406,7 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
           favorBefore,
           favorAfter: p.alignment,
           theme: 'spore_dark',
-          label: '🍄 -1 Favor',
+          label: '🍄 Cursed!',
         });
       }
       if (mode === 'dark') {
@@ -416,7 +420,7 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
           favorBefore,
           favorAfter: p.alignment,
           theme: 'spore_light',
-          label: '🍄 +1 Favor',
+          label: '🍄 Blessed!',
         });
       }
     }
@@ -430,12 +434,12 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
 
 export function handleKnockOut(state, playerIndex) {
   const p = state.players[playerIndex];
-  // Dark Acolyte special: If K.O.d, restore all HP, lose 3 alignment, change class to Undead
+  // Dark Acolyte special: If K.O.d, restore all HP, Curse yourself twice, change class to Undead
   if (p.classId === 'dark_acolyte') {
     p.hp = p.maxHp;
     p.knockedOut = false;
-    addLog(state, 'event', `${p.name}'s Dark Acolyte triggers on K.O.! Restores full HP, loses 3 Favor, and becomes Undead!`);
-    deltaAlignment(state, playerIndex, -3, 'Dark Acolyte revival');
+    addLog(state, 'event', `${p.name}'s Dark Acolyte triggers on K.O.! Restores full HP, Cursed twice, and becomes Undead!`);
+    deltaAlignment(state, playerIndex, -2, 'Dark Acolyte revival');
     grantPlayerClass(state, playerIndex, 'undead', true);
     return;
   }
@@ -506,7 +510,7 @@ export function discardMaidenCard(state, playerIndex, maiden, ignorePenalty = fa
     addLog(state, 'warn', `Old Witch discard penalty! All players lose 1 HP.`);
     for (let i = 0; i < 4; i++) damagePlayer(state, i, 1, 'Old Witch discarded');
   } else if (maiden.id === 'swamp_witch') {
-    addLog(state, 'warn', `Swamp Witch discard penalty! ${p.name} loses 2 Favor.`);
+    addLog(state, 'warn', `Swamp Witch discard penalty! ${p.name} is Cursed twice.`);
     deltaAlignment(state, playerIndex, -2, 'Swamp Witch discarded');
   } else if (maiden.id === 'young_witch' || maiden.id === 'unfair_maiden') {
     flipPlayerClass(state, playerIndex, `${maiden.name} discarded`);
@@ -554,8 +558,7 @@ export function revealCamp(state) {
 // ---------- PAYABLE TREASURE HELPERS ----------
 
 function isTreasurePayableBy(player, treasure) {
-  if (treasure.cannotPay) return false;
-  if (treasure.requiresDark && player.alignment > 2) return false;
+  if (treasure.cannotPay || treasure.cannotSpend) return false;
   return true;
 }
 
@@ -763,10 +766,6 @@ export function equipTreasureFromHand(state, playerIndex, treasureUid) {
   const p = state.players[playerIndex];
   const idx = p.treasureHand.findIndex(t => t.uid === treasureUid && t.type === 'Equipment');
   if (idx < 0) return false;
-  if (p.treasureHand[idx].requiresDark && p.alignment > 2) {
-    addLog(state, 'warn', `${p.treasureHand[idx].name} requires 2 or less Favor to equip!`);
-    return false;
-  }
   const [eq] = p.treasureHand.splice(idx, 1);
   if (p.equipment) {
     const old = p.equipment;
@@ -852,7 +851,7 @@ export function playMaidenInstant(state, playerIndex, maidenUid, fromCompanion =
       break;
     case 'mary_sue':
       healPlayer(state, playerIndex, 4, 'Mary Sue');
-      setPlayerAlignment(state, playerIndex, 5, 'Mary Sue');
+      deltaAlignment(state, playerIndex, 2, 'Mary Sue');
       if (!fromCompanion) {
         if (p.companion && !p.companionLocked) state.maidenDiscard.push(p.companion);
         p.companion = maiden;
@@ -862,10 +861,10 @@ export function playMaidenInstant(state, playerIndex, maidenUid, fromCompanion =
       break;
     case 'barmaid':
       if (state.phase === 'battle' && state.battle && state.battle.lastRoll) {
-        // Flip up to 2 non-hit dice to hit
+        // Flip up to 2 non-hit attack dice to hit
         let flipped = 0;
         for (const d of state.battle.lastRoll.dice) {
-          if (d.face !== 'hit' && flipped < 2) {
+          if (d.color !== 'red' && d.face !== 'hit' && flipped < 2) {
             d.face = 'hit';
             d.modified = true;
             flipped++;
@@ -879,7 +878,7 @@ export function playMaidenInstant(state, playerIndex, maidenUid, fromCompanion =
       break;
     case 'fair_maiden':
       healPlayer(state, playerIndex, 2, 'Fair Maiden');
-      deltaAlignment(state, playerIndex, 3, 'Fair Maiden');
+      deltaAlignment(state, playerIndex, 2, 'Fair Maiden');
       break;
     case 'noblewoman':
       healPlayer(state, playerIndex, 1, 'Noblewoman');
@@ -1070,9 +1069,10 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
   }
 
   if (item.id === 'forgiving_tablet') {
+    const targetIdx = typeof targetArg === 'number' ? targetArg : playerIndex;
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
-    setPlayerAlignment(state, playerIndex, 3, 'Forgiving Tablet');
+    deltaAlignment(state, targetIdx, 1, `${p.name}'s Forgiving Tablet`);
     return true;
   }
 
@@ -1114,7 +1114,8 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     if (state.phase !== 'battle' || !state.battle || !state.battle.lastRoll) return false;
     const { dieIndex, newFace } = targetArg || {};
     const die = state.battle.lastRoll.dice[dieIndex];
-    if (!die || !newFace) return false;
+    const validFaces = die ? DICE_DEFS[die.color]?.faces || [] : [];
+    if (!die || !newFace || !validFaces.includes(newFace)) return false;
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
     const oldFace = die.face;
@@ -1135,7 +1136,7 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
 
   if (id === 'heroic') {
     p.background.used = true;
-    setPlayerAlignment(state, playerIndex, 5, 'Heroic Background');
+    deltaAlignment(state, playerIndex, 2, 'Heroic Background');
     return true;
   }
   if (id === 'wizard') {
@@ -1260,14 +1261,15 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
   return false;
 }
 
-// Active Class & Equipment activated abilities (Lighteater, Rogue, Invisibility Cloak, Red Mage, Dark Acolyte)
+// Active Class & Equipment activated abilities (Lighteater, Mahagin's Staff, Rogue, Invisibility Cloak, Graceweaver, Dark Acolyte)
 export function useLighteater(state, playerIndex) {
   const p = state.players[playerIndex];
   if (state.phase !== 'battle' || !p.equipment || p.equipment.id !== 'lighteater') return false;
-  if (p.alignment <= 1) return false;
+  if (p.alignment <= 1 || p.nextAttackBonusDice.lighteaterUsed) return false;
   deltaAlignment(state, playerIndex, -1, 'Lighteater');
-  p.nextAttackBonusDice.purple = (p.nextAttackBonusDice.purple || 0) + 1;
-  addLog(state, 'combat', `${p.name} feeds Lighteater (-1 Favor) → +1 Purple die!`);
+  p.nextAttackBonusDice.purple = (p.nextAttackBonusDice.purple || 0) + 2;
+  p.nextAttackBonusDice.lighteaterUsed = true;
+  addLog(state, 'combat', `${p.name} feeds Lighteater (Curse) → +2 Purple dice!`);
   return true;
 }
 
@@ -1278,18 +1280,29 @@ export function useMahaginsStaff(state, playerIndex) {
   deltaAlignment(state, playerIndex, -1, "Mahagin's Staff");
   p.nextAttackBonusDice.blue = (p.nextAttackBonusDice.blue || 0) + 2;
   p.nextAttackBonusDice.mahaginsStaffUsed = true;
-  addLog(state, 'combat', `${p.name} overcharges Mahagin's Staff (-1 Favor) → +2 Blue dice!`);
+  addLog(state, 'combat', `${p.name} overcharges Mahagin's Staff (Curse) → +2 Blue dice!`);
   return true;
 }
 
 export function useIgnoreInjuryAbility(state, playerIndex) {
   const p = state.players[playerIndex];
   if (state.phase !== 'battle' || !state.battle) return false;
-  const hasAbility = p.classId === 'rogue' || (p.equipment && p.equipment.id === 'invisibility_cloak');
-  if (!hasAbility || p.alignment <= 1 || state.battle.pendingInjuries[playerIndex] <= 0) return false;
-  state.battle.pendingInjuries[playerIndex]--;
-  const src = p.classId === 'rogue' ? 'Rogue' : 'Invisibility Cloak';
-  addLog(state, 'combat', `${p.name} uses ${src} (-1 Favor) to ignore 1 Pending Injury!`);
+  const isRogue = p.classId === 'rogue';
+  const hasCloak = Boolean(p.equipment && p.equipment.id === 'invisibility_cloak');
+  if ((!isRogue && !hasCloak) || p.alignment <= 1 || state.battle.pendingInjuries[playerIndex] <= 0) return false;
+  const before = state.battle.pendingInjuries[playerIndex];
+  let removed = 0;
+  let src = '';
+  if (isRogue) {
+    removed = before;
+    state.battle.pendingInjuries[playerIndex] = 0;
+    src = 'Rogue';
+  } else {
+    removed = Math.min(2, before);
+    state.battle.pendingInjuries[playerIndex] = Math.max(0, before - 2);
+    src = 'Invisibility Cloak';
+  }
+  addLog(state, 'combat', `${p.name} uses ${src} (Curse) to ignore ${removed} Pending Injur${removed === 1 ? 'y' : 'ies'}!`);
   deltaAlignment(state, playerIndex, -1, src);
   return true;
 }
@@ -1300,7 +1313,7 @@ export function useRedMageHeal(state, playerIndex, targetIdx) {
   const target = state.players[targetIdx];
   if (!target || target.hp >= target.maxHp || target.classId === 'undead') return false;
   deltaAlignment(state, playerIndex, -1, 'Graceweaver Heal');
-  healPlayer(state, targetIdx, 1, `${p.name}'s Graceweaver`);
+  healPlayer(state, targetIdx, 2, `${p.name}'s Graceweaver`);
   return true;
 }
 
@@ -1443,17 +1456,17 @@ export function revealNextPathCard(state) {
   }
 
   if (hasAlignmentBranch) {
-    if (revealer.alignment >= 4) {
+    if (revealer.alignment === 3) {
       resolveRevealedCardWithAlignment(state, card, 'light');
-    } else if (revealer.alignment <= 2) {
+    } else if (revealer.alignment === 1) {
       resolveRevealedCardWithAlignment(state, card, 'dark');
     } else {
-      // Alignment === 3: Revealing player picks Light or Dark
+      // Neutral (2): Revealing player picks Light or Dark
       state.pendingPrompt = {
         type: 'alignment_choice',
         playerIndex: revealer.index,
         title: `${card.name}: Choose Light or Dark`,
-        subtitle: `${revealer.name} (revealing player) is at Favor 3 and chooses which effect applies.`,
+        subtitle: `${revealer.name} (revealing player) is Neutral and chooses which effect applies.`,
         card,
         options: [
           {
@@ -1470,7 +1483,7 @@ export function revealNextPathCard(state) {
       };
     }
   } else {
-    resolveRevealedCardWithAlignment(state, card, revealer.alignment >= 3 ? 'light' : 'dark');
+    resolveRevealedCardWithAlignment(state, card, revealer.alignment >= 2 ? 'light' : 'dark');
   }
   return true;
 }
@@ -1655,7 +1668,6 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'sirens_song') {
     if (mode === 'light') {
-      deltaAlignment(state, leader.index, -1, "Siren's Song (Light)");
       while (leader.pathHand.length > 0) discardPathCard(state, leader.pathHand.pop(), "Siren's Song");
       while (leader.maidenHand.length > 0) discardMaidenCard(state, leader.index, leader.maidenHand.pop(), false);
       while (leader.treasureHand.length > 0) discardTreasureCard(state, leader.treasureHand.pop());
@@ -1741,13 +1753,13 @@ function resolveEventCard(state, card, mode) {
       eventId: 'spooky_graveyard',
       card,
       playerIndex: leader.index,
-      title: 'Spooky Graveyard: Become Undead & Reclaim Equipment?',
-      subtitle: `Any 1 player may become Undead and take 1 Equipment from the Treasure Discard pile. ${eqSummary}`,
+      title: 'Spooky Graveyard: Curse Twice, Become Undead & Reclaim Equipment?',
+      subtitle: `Any 1 player may Curse themselves twice, become Undead, and take 1 Equipment from the Treasure Discard pile. ${eqSummary}`,
       options: [
         ...eligible.map(pl => ({
           id: `pick_${pl.index}`,
-          label: `${pl.name} becomes Undead`,
-          desc: `${pl.classId ? `Replaces ${CLASS_BY_ID[pl.classId].name}` : 'No current class'} · ${pl.alignment >= 3 ? 'Favor ≥ 3 (will flip to Reborn!)' : 'Stays Undead (+1 Purple, cannot heal)'} · ${pl.treasureHand.length}/2 Tr`,
+          label: `${pl.name} becomes Undead (Cursed twice)`,
+          desc: `${pl.classId ? `Replaces ${CLASS_BY_ID[pl.classId].name}` : 'No current class'} · Becomes Cursed & Undead (+1 Purple, cannot heal) · ${pl.treasureHand.length}/2 Tr`,
         })),
         { id: 'skip', label: 'No One', desc: 'Leave the graveyard undisturbed.' },
       ],
@@ -1875,9 +1887,9 @@ function resolveEventCard(state, card, mode) {
       card,
       playerIndex: leader.index,
       title: 'Abandoned Cart',
-      subtitle: 'Roll 1 Purple die (4/6 Hit → +2 Treasures, 2/6 Blank → -1 Favor)?',
+      subtitle: 'Roll 1 Purple die (4/6 Hit → +2 Treasures, 2/6 Blank → Curse yourself)?',
       options: [
-        { id: 'roll', label: 'Search Cart (Roll Purple Die)', desc: 'Hit: +2 Treasures. Blank: -1 Favor.' },
+        { id: 'roll', label: 'Search Cart (Roll Purple Die)', desc: 'Hit: +2 Treasures. Blank: Curse yourself.' },
         { id: 'skip', label: 'Leave It', desc: 'Do nothing.' },
       ],
     };
@@ -1897,11 +1909,11 @@ function resolveEventCard(state, card, mode) {
     const removed = state.camp.pop();
     state.maidenDiscard.push(removed);
     if (removed.isWitch) {
-      addLog(state, 'event', `Inquisition purged ${removed.name} (WITCH!) from Camp! ${leader.name} gains +2 Favor!`);
-      deltaAlignment(state, leader.index, 2, 'Inquisition purged Witch');
+      addLog(state, 'event', `Inquisition purged ${removed.name} (WITCH!) from Camp! ${leader.name} is Blessed!`);
+      deltaAlignment(state, leader.index, 1, 'Inquisition purged Witch');
     } else {
-      addLog(state, 'warn', `Inquisition removed ${removed.name} (innocent!) from Camp! ${leader.name} loses 2 Favor.`);
-      deltaAlignment(state, leader.index, -2, 'Inquisition wrong target');
+      addLog(state, 'warn', `Inquisition removed ${removed.name} (innocent!) from Camp! ${leader.name} is Cursed.`);
+      deltaAlignment(state, leader.index, -1, 'Inquisition wrong target');
     }
     return done();
   }
@@ -2018,7 +2030,7 @@ function resolveEventCard(state, card, mode) {
       if (t && leader.treasureHand.length < 2) leader.treasureHand.push(t);
       else if (t) state.treasureDiscard.push(t);
       deltaAlignment(state, leader.index, -1, 'Traveling Merchant (Dark)');
-      addLog(state, 'event', `Traveling Merchant (Dark): ${leader.name} draws 1 Treasure and loses 1 Favor.`);
+      addLog(state, 'event', `Traveling Merchant (Dark): ${leader.name} draws 1 Treasure and is Cursed.`);
       return done();
     }
     const peeked = [];
@@ -2223,7 +2235,7 @@ function promptNextGroupEventPlayer(state, card, queue) {
     options.push({ id: 'skip', label: 'Keep Current Class', desc: p.classId ? `Keep ${CLASS_BY_ID[p.classId].name}` : 'Stay classless' });
   } else if (card.id === 'chapel') {
     if (payable.length > 0) {
-      options.push({ id: 'align', label: 'Spend 1 Treasure → +1 Favor', desc: `Favor ${p.alignment} → ${Math.min(5, p.alignment + 1)}` });
+      options.push({ id: 'align', label: 'Spend 1 Treasure → Bless Yourself', desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(Math.min(3, p.alignment + 1))}` });
       for (const cid of ['white_mage', 'priest']) {
         const c = CLASS_BY_ID[cid];
         options.push({ id: `class_${cid}`, label: `Spend 1 Treasure → ${c.name} (Star)`, desc: `${c.effect1} ${c.effect2}` });
@@ -2252,13 +2264,13 @@ function promptNextGroupEventPlayer(state, card, queue) {
       sources.push({ key: 'comp', label: `Companion (${p.companion.name})` });
     }
     for (const src of sources) {
-      options.push({ id: `heal__${src.key}`, label: `Sacrifice ${src.label} & -1 Favor → Full HP`, desc: 'Restore to 4/4 HP.' });
+      options.push({ id: `heal__${src.key}`, label: `Sacrifice ${src.label} & Curse Twice → Full HP`, desc: 'Restore to 4/4 HP (becomes Cursed).' });
       for (const cid of ['black_mage', 'dark_acolyte']) {
         const c = CLASS_BY_ID[cid];
-        options.push({ id: `class_${cid}__${src.key}`, label: `Sacrifice ${src.label} & -1 Favor → ${c.name} (Crescent)`, desc: `${c.effect1} ${c.effect2}` });
+        options.push({ id: `class_${cid}__${src.key}`, label: `Sacrifice ${src.label} & Curse Twice → ${c.name} (Crescent)`, desc: `${c.effect1} ${c.effect2}` });
       }
     }
-    options.push({ id: 'skip', label: 'Decline Dark Shrine', desc: 'Keep your Maiden and Favor.' });
+    options.push({ id: 'skip', label: 'Decline Dark Shrine', desc: 'Keep your Maiden and Status.' });
   } else if (card.id === 'magic_tower') {
     if (payable.length > 0) {
       for (const cid of ['mage', 'blue_mage']) {
@@ -2288,7 +2300,7 @@ function promptNextGroupEventPlayer(state, card, queue) {
         desc: 'Choose 1 or 2 Path cards from your hand to discard, then draw replacements.',
       });
     }
-    options.push({ id: 'class_rogue', label: 'Become Rogue (Free)', desc: '+1 Black die; spend 1 Favor to ignore a Pending Injury.' });
+    options.push({ id: 'class_rogue', label: 'Become Rogue (Free)', desc: '+1 Black die; Curse yourself to ignore all Pending Injuries this round.' });
     options.push({ id: 'skip', label: 'Walk Away', desc: 'Do nothing.' });
   }
 
@@ -2319,11 +2331,11 @@ function openTrailblazeFavorPrompt(state, card, playerIndex) {
     eventId: 'trailblaze_favor',
     card,
     playerIndex,
-    title: 'Trailblaze: Shift Favor',
-    subtitle: 'Move your Favor up or down by 1.',
+    title: 'Trailblaze: Bless or Curse Yourself',
+    subtitle: 'Move your Status 1 step toward Blessed or Cursed.',
     options: [
-      { id: 'up', label: '+1 Favor', desc: `Move Favor ${p.alignment} → ${Math.min(5, p.alignment + 1)}` },
-      { id: 'down', label: '-1 Favor', desc: `Move Favor ${p.alignment} → ${Math.max(1, p.alignment - 1)}` },
+      { id: 'up', label: '☀ Bless Yourself', desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(Math.min(3, p.alignment + 1))}` },
+      { id: 'down', label: '💀 Curse Yourself', desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(Math.max(1, p.alignment - 1))}` },
     ],
   };
 }
@@ -2364,9 +2376,9 @@ function openTrailblazeDiscardPrompt(state, card, playerIndex, discardedCount = 
     id: 'tb_done',
     label:
       discardedCount > 0
-        ? `Done Discarding (${discardedCount} discarded) → Refill & Shift Favor`
-        : 'Keep Hand → Shift Favor',
-    desc: 'Draw back up to 3 Path cards, then move Favor +1 or -1.',
+        ? `Done Discarding (${discardedCount} discarded) → Refill & Bless/Curse`
+        : 'Keep Hand → Bless or Curse',
+    desc: 'Draw back up to 3 Path cards, then Bless or Curse yourself.',
   });
   state.pendingPrompt = {
     type: 'event_choice',
@@ -2378,7 +2390,7 @@ function openTrailblazeDiscardPrompt(state, card, playerIndex, discardedCount = 
       discardedCount > 0
         ? `Trailblaze: Discard More Cards? (${discardedCount} discarded)`
         : 'Trailblaze: Discard Any Number of Cards',
-    subtitle: 'Pick any card from your hand to discard, or finish to refill Path cards up to 3 and shift Favor.',
+    subtitle: 'Pick any card from your hand to discard, or finish to refill Path cards up to 3 and Bless or Curse yourself.',
     options,
   };
 }
@@ -2434,7 +2446,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     if (optionId === 'skip') {
       const favorBefore = p.alignment;
       deltaAlignment(state, p.index, 1, 'Warrior Princess (Light)');
-      addLog(state, 'event', `${p.name} parleys with Warrior Princess and skips combat (+1 Favor)!`);
+      addLog(state, 'event', `${p.name} parleys with Warrior Princess and skips combat (Blessed → ${statusLabel(p.alignment)})!`);
       recordEnemyFx(state, {
         kind: 'light_blessing',
         enemyId: 'warrior_princess',
@@ -2442,7 +2454,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         playerIndex: p.index,
         favorBefore,
         favorAfter: p.alignment,
-        label: '☀ PARLEY · +1 FAVOR!',
+        label: '☀ PARLEY · BLESSED!',
       });
       state.pathDiscard.push(prompt.card);
       finishCurrentPathCard(state);
@@ -2484,7 +2496,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     if (optionId === 'gain_align') {
       deltaAlignment(state, p.index, 1, `${enemy.name} (Light)`);
     } else {
-      addLog(state, 'event', `${enemy.name} (Light): ${p.name} declines +1 Favor.`);
+      addLog(state, 'event', `${enemy.name} (Light): ${p.name} declines to Bless themselves.`);
     }
     promptNextBanditLightPlayer(state, enemy, queue);
     return true;
@@ -2655,7 +2667,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         p.companion = null;
         discardCompanionCard(state, p.index, comp, false);
       }
-      deltaAlignment(state, p.index, -1, 'Dark Shrine');
+      deltaAlignment(state, p.index, -2, 'Dark Shrine');
       if (effectPart === 'heal') healPlayer(state, p.index, 4, 'Dark Shrine');
       else if (effectPart.startsWith('class_')) grantPlayerClass(state, p.index, effectPart.replace('class_', ''));
     } else if (card.id === 'magic_tower' && optionId !== 'skip') {
@@ -2817,9 +2829,9 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         addLog(state, 'event', `Abandoned Cart: Purple HIT! ${p.name} gains up to 2 Treasures!`);
         recordDiceEvent(state, 'Abandoned Cart', p.name, [r], 'Purple HIT → +2 Treasures!');
       } else {
-        addLog(state, 'warn', `Abandoned Cart: Purple BLANK! ${p.name} loses 1 Favor.`);
+        addLog(state, 'warn', `Abandoned Cart: Purple BLANK! ${p.name} is Cursed.`);
         deltaAlignment(state, p.index, -1, 'Abandoned Cart');
-        recordDiceEvent(state, 'Abandoned Cart', p.name, [r], 'Purple BLANK → -1 Favor.');
+        recordDiceEvent(state, 'Abandoned Cart', p.name, [r], 'Purple BLANK → Cursed!');
       }
     } else if (eventId === 'trailblaze' || eventId === 'trailblaze_favor') {
       deltaAlignment(state, p.index, optionId === 'up' ? 1 : -1, 'Trailblaze');
@@ -2963,6 +2975,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       const targetIdx = Number(optionId.split('_')[1]);
       const target = state.players[targetIdx];
       if (target) {
+        deltaAlignment(state, targetIdx, -2, 'Spooky Graveyard');
         grantPlayerClass(state, targetIdx, 'undead');
         const discardEquips = state.treasureDiscard.filter(t => t.type === 'Equipment');
         if (discardEquips.length > 0 && target.treasureHand.length < 2) {
@@ -3007,7 +3020,21 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         state.pathDeck = shuffle(state.pathDeck);
         state.pathDiscard.push(card);
         addLog(state, 'event', `Dark Forest reveals ${chosenEv.name} from the Path Deck!`);
-        resolveRevealedCardWithAlignment(state, chosenEv, p.alignment >= 3 ? 'light' : 'dark');
+        if ((chosenEv.lightEffect || chosenEv.darkEffect) && p.alignment === 2) {
+          state.pendingPrompt = {
+            type: 'alignment_choice',
+            playerIndex: p.index,
+            card: chosenEv,
+            title: `${chosenEv.name}: Choose Light or Dark Effect`,
+            subtitle: `${p.name} is Neutral — choose which path effect resolves!`,
+            options: [
+              { id: 'light', label: '☀ Light Effect', desc: chosenEv.lightEffect || 'No special Light effect.' },
+              { id: 'dark', label: '☾ Dark Effect', desc: chosenEv.darkEffect || 'No special Dark effect.' },
+            ],
+          };
+          return true;
+        }
+        resolveRevealedCardWithAlignment(state, chosenEv, p.alignment >= 2 ? 'light' : 'dark');
         return true;
       }
     }
@@ -3100,11 +3127,11 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
 function startEnemyEncounter(state, enemy, alignmentMode) {
   const revealer = state.players[state.activePlayerIndex];
 
-  // Angel Light effect: auto-skip & set revealing player's alignment to 5
+  // Angel Light effect: auto-skip & Bless revealing player twice
   if (enemy.id === 'angel' && alignmentMode === 'light') {
     const favorBefore = revealer.alignment;
-    setPlayerAlignment(state, revealer.index, 5, 'Angel (Light)');
-    addLog(state, 'event', `Angel (Light): ${revealer.name} skips the battle and ascends to Favor 5!`);
+    deltaAlignment(state, revealer.index, 2, 'Angel (Light)');
+    addLog(state, 'event', `Angel (Light): ${revealer.name} skips the battle and is Blessed twice (→ ${statusLabel(revealer.alignment)})!`);
     recordEnemyFx(state, {
       kind: 'light_blessing',
       enemyId: 'angel',
@@ -3112,24 +3139,24 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
       playerIndex: revealer.index,
       favorBefore,
       favorAfter: revealer.alignment,
-      label: '☀ ANGEL BLESSING · FAVOR 5!',
+      label: '☀ ANGEL BLESSING · BLESSED!',
     });
     state.pathDiscard.push(enemy);
     finishCurrentPathCard(state);
     return;
   }
 
-  // Warrior Princess Light effect: optional skip & +1 Alignment for revealing player
+  // Warrior Princess Light effect: optional skip & Bless revealing player
   if (enemy.id === 'warrior_princess' && alignmentMode === 'light') {
     state.pendingPrompt = {
       type: 'warrior_princess_skip',
       playerIndex: revealer.index,
       card: enemy,
       title: 'Warrior Princess (Light): Parley or Fight?',
-      subtitle: 'Skip encounter for +1 Favor, or fight to win her as a +1 Black / +1 Blue Companion!',
+      subtitle: 'Skip encounter to Bless yourself, or fight to recruit her as a +1 Black / +1 Blue Companion!',
       options: [
-        { id: 'skip', label: 'Skip Encounter (+1 Favor)', desc: 'Avoid combat and gain +1 Favor.' },
-        { id: 'fight', label: 'Fight Warrior Princess', desc: '12 HP, Danger 6. Defeat to recruit her as a Companion!' },
+        { id: 'skip', label: 'Skip Encounter (☀ Bless Yourself)', desc: `Avoid combat and move Status ${statusLabel(revealer.alignment)} → ${statusLabel(Math.min(3, revealer.alignment + 1))}.` },
+        { id: 'fight', label: 'Fight Warrior Princess', desc: '12 HP, Danger 7. Defeat to recruit her as a Companion!' },
       ],
     };
     return;
@@ -3215,17 +3242,16 @@ export function rollEnemyDangerDice(state) {
 
   // Enemy Red-Blank Triggers
   if (enemy.id === 'eternal_demon' && blanks >= 2) {
-    const times = Math.floor(blanks / 2);
     const favorBefore = state.players.map(pl => pl.alignment);
     const targets = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
-    addLog(state, 'warn', `Eternal Demon rolled ${blanks} Red Blanks! Everyone loses ${times} Favor!`);
-    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -times, 'Eternal Demon');
+    addLog(state, 'warn', `Eternal Demon rolled ${blanks} Red Blanks! All players are Cursed!`);
+    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Eternal Demon');
     state.lastEnemyDangerSpecial = {
       specialId: nextRollId(state),
       rollId: b.dangerRollId,
       kind: 'eternal_demon',
       blanks,
-      delta: -times,
+      delta: -1,
       favorBefore,
       favorAfter: state.players.map(pl => pl.alignment),
       targets,
@@ -3381,17 +3407,18 @@ export function rollEnemyDangerDice(state) {
 
 export function getPlayerAttackDicePool(state, playerIndex) {
   const p = state.players[playerIndex];
-  const pool = { black: 1, blue: 0, yellow: 0, green: 0, purple: 0 }; // Base 1 Black from Background
+  const pool = { black: 1, blue: 0, yellow: 0, green: 0, purple: 0, red: 0 }; // Base 1 Black from Background
 
-  // Alignment 5 -> +1 Yellow
-  if (p.alignment === 5) pool.yellow += 1;
+  // Blessed -> +1 Yellow; Cursed -> +1 Red
+  if (p.alignment === 3) pool.yellow += 1;
+  if (p.alignment === 1) pool.red += 1;
 
   // Class dice
   const cls = getClassDef(p);
   if (cls && cls.dice) {
     for (const [col, n] of Object.entries(cls.dice)) pool[col] = (pool[col] || 0) + n;
   }
-  if (cls && cls.id === 'dark_knight' && p.alignment <= 2) {
+  if (cls && cls.id === 'dark_knight' && p.alignment === 1) {
     pool.purple += 2;
   }
   const pending = state.battle ? state.battle.pendingInjuries[playerIndex] : 0;
@@ -3417,9 +3444,9 @@ export function getPlayerAttackDicePool(state, playerIndex) {
     pool.black += state.battle.rageStacks[playerIndex];
   }
 
-  // Temporary next-attack bonus dice (Lighteater, Lady of the Night, Antihero, Firebrand)
+  // Temporary next-attack bonus dice (Lighteater, Mahagin's Staff, Lady of the Night, Antihero, Firebrand)
   for (const [col, n] of Object.entries(p.nextAttackBonusDice || {})) {
-    if (['black', 'blue', 'yellow', 'green', 'purple'].includes(col) && typeof n === 'number' && n > 0) {
+    if (['black', 'blue', 'yellow', 'green', 'purple', 'red'].includes(col) && typeof n === 'number' && n > 0) {
       pool[col] = (pool[col] || 0) + n;
     }
   }
@@ -3442,7 +3469,7 @@ export function rollActiveAttackerDice(state) {
   p.nextAttackBonusDice = {};
 
   let dice = [];
-  for (const color of ['black', 'blue', 'yellow', 'green', 'purple']) {
+  for (const color of ['black', 'blue', 'yellow', 'green', 'purple', 'red']) {
     for (let i = 0; i < (pool[color] || 0); i++) {
       dice.push(rollDie(color));
     }
@@ -3468,9 +3495,10 @@ export function previewRollOutcome(state) {
 
   const counts = {
     hitsByColor: { black: 0, blue: 0, yellow: 0, green: 0, purple: 0 },
-    blanksByColor: { black: 0, blue: 0, yellow: 0, green: 0, purple: 0 },
+    blanksByColor: { black: 0, blue: 0, yellow: 0, green: 0, purple: 0, red: 0 },
     totalHits: 0,
     totalBlocks: 0,
+    redInjuries: 0,
   };
 
   for (const d of dice) {
@@ -3480,7 +3508,9 @@ export function previewRollOutcome(state) {
     } else if (d.face === 'block') {
       counts.totalBlocks++;
     } else if (d.face === 'blank') {
-      counts.blanksByColor[d.color]++;
+      counts.blanksByColor[d.color] = (counts.blanksByColor[d.color] || 0) + 1;
+    } else if (d.face === 'injury' && d.color === 'red') {
+      counts.redInjuries++;
     }
   }
 
@@ -3505,12 +3535,12 @@ export function previewRollOutcome(state) {
     if (cls.id === 'white_mage' && bb.yellow >= 1 && bb.blue >= 1) {
       triggers.push({ kind: 'heal_all', amount: 1, text: 'Dawnmender: Yellow+Blue blank → Party heals 1 HP!' });
     }
-    if (cls.id === 'black_mage' && bb.purple >= 1 && bb.blue >= 1) {
+    if (cls.id === 'black_mage' && bb.purple >= 1 && bb.red >= 1) {
       classBonusDamage += 8;
-      triggers.push({ kind: 'dmg', text: 'Duskweaver: Purple+Blue blank → +8 damage!' });
+      triggers.push({ kind: 'dmg', text: 'Duskweaver: Purple+Red blank → +8 damage!' });
     }
     if (cls.id === 'priest' && bb.yellow >= 1) {
-      triggers.push({ kind: 'priest_align', text: 'Priest: Yellow blank → +1 Favor to an ally!' });
+      triggers.push({ kind: 'priest_align', text: 'Priest: Yellow blank → Bless another player!' });
     }
     if (cls.id === 'veteran' && counts.totalHits >= 1 && counts.totalBlocks >= 1) {
       classBonusDamage += 1;
@@ -3520,8 +3550,8 @@ export function previewRollOutcome(state) {
       classBonusDamage += 3;
       triggers.push({ kind: 'dmg', text: 'Oathbreaker: Green+Blue blank → +3 damage!' });
     }
-    if (cls.id === 'mage' && bb.blue >= 1) {
-      triggers.push({ kind: 'mage_align', amount: bb.blue, text: `Mage: ${bb.blue} Blue blank(s) → +${bb.blue} Favor!` });
+    if (cls.id === 'mage' && bb.blue >= 2) {
+      triggers.push({ kind: 'mage_align', amount: 1, text: 'Mage: 2+ Blue blanks → Bless yourself!' });
     }
     if (cls.id === 'blue_mage' && (bb.blue >= 2 || b.lastRoll?.blueMageBonusRolled)) {
       classBonusDamage += 3;
@@ -3552,13 +3582,10 @@ export function previewRollOutcome(state) {
   if (eq && eq.id === 'dracips_flute' && bb.blue >= 1) {
     triggers.push({ kind: 'flute', count: bb.blue, text: `Dracip's Flute: Reroll ${bb.blue} threatening injury!` });
   }
-  if (eq && eq.id === 'mimic' && bb.purple >= 1) {
-    triggers.push({ kind: 'mimic_bite', text: 'Mimic (Purple Blank): Bites you for 1 HP!' });
-  }
 
-  // Shield blocking (Alignment 1 cannot block!)
-  const effectiveBlocks = p.alignment === 1 ? 0 : counts.totalBlocks;
-  const pendingInj = b.pendingInjuries[playerIndex] || 0;
+  // Shield blocking (all statuses can block; Red attack-die ✕ adds 1 Pending Injury to self)
+  const effectiveBlocks = counts.totalBlocks;
+  const pendingInj = (b.pendingInjuries[playerIndex] || 0) + counts.redInjuries;
   const selfDamage = Math.max(0, pendingInj - effectiveBlocks);
 
   return {
@@ -3567,6 +3594,7 @@ export function previewRollOutcome(state) {
     classBonusDamage,
     effectiveBlocks,
     pendingInj,
+    redInjuries: counts.redInjuries,
     selfDamage,
     triggers,
     blanksByColor: bb,
@@ -3658,9 +3686,8 @@ function continueAttackTriggers(state, triggers, ctx) {
 
     if (tr.kind === 'heal_all') {
       for (let i = 0; i < 4; i++) healPlayer(state, i, tr.amount, 'Dawnmender');
-    } else if (tr.kind === 'mimic_bite') {
-      damagePlayer(state, playerIndex, 1, 'Mimic Purple Blank');
     } else if (tr.kind === 'priest_align') {
+      const others = state.players.filter(pl => pl.index !== playerIndex);
       state.pendingPrompt = {
         type: 'combat_trigger_choice',
         triggerKind: 'priest_align',
@@ -3668,17 +3695,17 @@ function continueAttackTriggers(state, triggers, ctx) {
         card: getClassDef(p),
         remainingTriggers: triggers,
         ctx,
-        title: "Priest (Yellow Blank): Raise a Player's Favor by 1",
-        subtitle: 'Choose which player gains +1 Favor.',
-        options: state.players.map(pl => ({
+        title: 'Priest (Yellow Blank): Bless Another Player',
+        subtitle: 'Choose another player to Bless (move 1 step toward Blessed).',
+        options: others.map(pl => ({
           id: `target_${pl.index}`,
-          label: `${pl.name} (Favor ${pl.alignment} → ${Math.min(5, pl.alignment + 1)})`,
-          desc: pl.index === playerIndex && pl.alignment === 4 ? 'Reaches Favor 5 → flips Priest to Paladin!' : `Current Favor: ${pl.alignment}`,
+          label: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.min(3, pl.alignment + 1))})`,
+          desc: `Current Status: ${statusLabel(pl.alignment)}`,
         })),
       };
       return;
     } else if (tr.kind === 'mage_align') {
-      deltaAlignment(state, playerIndex, tr.amount, 'Mage Blue Blank');
+      deltaAlignment(state, playerIndex, tr.amount, 'Mage 2+ Blue Blanks');
     } else if (tr.kind === 'flute') {
       // If this attack already defeats the Enemy, combat ends immediately before injuries apply
       if (b.enemyHp - (ctx.out?.totalDamage || 0) <= 0) continue;
@@ -3688,7 +3715,7 @@ function continueAttackTriggers(state, triggers, ctx) {
         if (pl.knockedOut || b.resolvedThisRound?.[pl.index]) return false;
         const pending = b.pendingInjuries[pl.index] || 0;
         if (pending <= 0) return false;
-        if (pl.index === playerIndex && pending <= blocks) return false;
+        if (pl.index === playerIndex && pending + (ctx.out?.redInjuries || 0) <= blocks) return false;
         return true;
       });
 
@@ -3723,11 +3750,12 @@ function continueAttackTriggers(state, triggers, ctx) {
         options: eligible.map(pl => {
           const pending = b.pendingInjuries[pl.index] || 0;
           const isSelf = pl.index === playerIndex;
-          const unblocked = isSelf ? Math.max(0, pending - blocks) : pending;
+          const selfTotal = isSelf ? pending + (ctx.out?.redInjuries || 0) : pending;
+          const unblocked = isSelf ? Math.max(0, selfTotal - blocks) : pending;
           const lethal = unblocked >= pl.hp;
           const detail = isSelf
             ? `${unblocked} unblocked (${blocks} blocked by your roll)${lethal ? ' · ⚠ Lethal threat!' : ''}`
-            : `${lethal ? '⚠ Lethal threat! · ' : ''}Favor ${pl.alignment}${pl.alignment === 1 ? ' (cannot block!)' : ''} · 50% chance to cancel 1 injury`;
+            : `${lethal ? '⚠ Lethal threat! · ' : ''}Status: ${statusLabel(pl.alignment)} · 50% chance to cancel 1 injury`;
           return {
             id: `target_${pl.index}`,
             label: `${pl.name}${isSelf ? ' (You)' : ''} — ${pending} Pending ${pending === 1 ? 'Injury' : 'Injuries'} · ${pl.hp}/${pl.maxHp} HP`,
@@ -3764,7 +3792,8 @@ function finalizeAttackRoll(state, ctx) {
   // Record public attack resolution snapshot for Hit -> Enemy HP, Class Special -> Enemy Card, Block -> Pending Injury, and Unblocked Injury -> Player HP animations
   const enemyHpBefore = b.enemyHp;
   const enemyHpAfter = Math.max(0, b.enemyHp - out.totalDamage);
-  const pendingBefore = b.pendingInjuries[playerIndex] || 0;
+  const redInjuries = out.redInjuries || 0;
+  const pendingBefore = (b.pendingInjuries[playerIndex] || 0) + redInjuries;
   const playerHpBefore = p.hp;
   const unblockedInjuries = enemyHpAfter > 0 && !p.knockedOut ? Math.max(0, pendingBefore - out.effectiveBlocks) : 0;
   const playerHpAfter = Math.max(0, playerHpBefore - unblockedInjuries);
@@ -3787,7 +3816,7 @@ function finalizeAttackRoll(state, ctx) {
     } else if (cls.id === 'black_mage') {
       diceIndices = [
         ...pickIndices(d => d.face === 'blank' && d.color === 'purple', 1),
-        ...pickIndices(d => d.face === 'blank' && d.color === 'blue', 1),
+        ...pickIndices(d => d.face === 'blank' && d.color === 'red', 1),
       ];
     } else if (cls.id === 'oathbreaker') {
       diceIndices = [
@@ -3827,7 +3856,8 @@ function finalizeAttackRoll(state, ctx) {
     classSpecial,
     effectiveBlocks: out.effectiveBlocks,
     pendingBefore,
-    canBlock: p.alignment !== 1,
+    redInjuries,
+    canBlock: true,
     unblockedInjuries,
     playerHpBefore,
     playerHpAfter,
@@ -3842,7 +3872,7 @@ function finalizeAttackRoll(state, ctx) {
   }
 
   // Recompute self damage in case Dracip's Flute cancelled one of our own pending injuries!
-  const remainingPending = b.pendingInjuries[playerIndex] || 0;
+  const remainingPending = (b.pendingInjuries[playerIndex] || 0) + redInjuries;
   const selfDmg = Math.max(0, remainingPending - out.effectiveBlocks);
   b.pendingInjuries[playerIndex] = 0;
   if (b.resolvedThisRound) b.resolvedThisRound[playerIndex] = true;
@@ -3905,7 +3935,7 @@ function promptNextBanditLightPlayer(state, enemy, queue) {
   const p = state.players[idx];
   const titleOwner = p.name === 'You' ? 'Your' : `${p.name}'s`;
 
-  if (p.alignment < 5) {
+  if (p.alignment < 3) {
     state.pendingPrompt = {
       type: 'bandit_light_choice',
       step: 'align',
@@ -3913,11 +3943,11 @@ function promptNextBanditLightPlayer(state, enemy, queue) {
       card: enemy,
       playerIndex: idx,
       queue: rest,
-      title: `${enemy.name} (Light) — ${titleOwner} Favor Choice`,
-      subtitle: 'When defeated, all players may gain 1 alignment.',
+      title: `${enemy.name} (Light) — ${titleOwner} Status Choice`,
+      subtitle: 'When defeated, all players may Bless themselves.',
       options: [
-        { id: 'gain_align', label: 'Gain +1 Favor', desc: `Raise Favor ${p.alignment} → ${p.alignment + 1}` },
-        { id: 'skip_align', label: 'Decline (+0 Favor)', desc: `Stay at Favor ${p.alignment}` },
+        { id: 'gain_align', label: '☀ Bless Yourself', desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(p.alignment + 1)}` },
+        { id: 'skip_align', label: 'Decline', desc: `Stay ${statusLabel(p.alignment)}` },
       ],
     };
   } else {
