@@ -91,6 +91,8 @@ const ui = {
     enemyFxAnims: [],
     cachedBattleRects: null,
     rafId: null,
+    rollPromptStartMs: null,
+    rollPromptKey: null,
     eventToast: null,
     eventToastTimer: null,
     dangerClearTimer: null,
@@ -2161,13 +2163,148 @@ function getDiceBoxGL() {
   return diceBoxGL;
 }
 
+function getPromptShowcaseFace(color, stepIdx) {
+  const palettes = {
+    red: ['injury2', 'injury', 'injury2', 'blank'],
+    black: ['hit', 'block', 'hit'],
+    green: ['block', 'hit', 'block'],
+    yellow: ['hit', 'block', 'hit'],
+    blue: ['hit', 'blank', 'hit'],
+    purple: ['hit', 'hit', 'blank'],
+  };
+  const seq = palettes[color] || ['hit', 'block', 'hit'];
+  const i = ((stepIdx % seq.length) + seq.length) % seq.length;
+  return seq[i];
+}
+
+function syncWebGLRollPromptFrame(gl, tray, now) {
+  const liveW = tray.clientWidth;
+  const liveH = tray.clientHeight;
+  if (liveW < 20 || liveH < 20) return false;
+
+  gl.attachToTray(tray);
+
+  const promptMode = tray.dataset.rollPrompt || 'attack';
+  const rawColors = (tray.dataset.promptColors || (promptMode === 'danger' ? 'red,red' : 'black,black'))
+    .split(',')
+    .map(c => c.trim())
+    .filter(Boolean);
+  const colors = [rawColors[0] || (promptMode === 'danger' ? 'red' : 'black'), rawColors[1] || rawColors[0] || (promptMode === 'danger' ? 'red' : 'black')];
+
+  const promptKey = `${promptMode}:${tray.id || ''}`;
+  if (ui.diceAnim.rollPromptKey !== promptKey || ui.diceAnim.rollPromptStartMs == null) {
+    ui.diceAnim.rollPromptKey = promptKey;
+    ui.diceAnim.rollPromptStartMs = now;
+  }
+
+  const DIE_FLIP_DUR = 660;
+  const STAGGER = 110;
+  const TOTAL_FLIP = DIE_FLIP_DUR + STAGGER; // 770ms flip sequence
+  const PAUSE_DUR = 1000; // 1.0s rest pause before repeating
+  const CYCLE_DUR = TOTAL_FLIP + PAUSE_DUR;
+
+  const elapsed = Math.max(0, now - ui.diceAnim.rollPromptStartMs);
+  const cycleIdx = Math.floor(elapsed / CYCLE_DUR);
+  const cycleT = elapsed % CYCLE_DUR;
+
+  const dieSize = Math.round(getDiceBoxDieSize() * 1.12);
+  const gap = Math.round(dieSize * 1.62);
+  const cx = liveW * 0.5;
+  const baseY = Math.max(12, Math.min(liveH * 0.34 - dieSize * 0.5, liveH - dieSize - 56));
+  const hovered = tray.matches(':hover');
+  const accentGlow = promptMode === 'danger' ? [1.0, 0.44, 0.30] : [1.0, 0.86, 0.42];
+
+  const items = [];
+  for (let idx = 0; idx < 2; idx++) {
+    const color = colors[idx];
+    const baseX = cx + (idx === 0 ? -gap * 0.5 : gap * 0.5) - dieSize * 0.5;
+    const baseYaw = idx === 0 ? -11 : 12;
+    const localT = cycleT - idx * STAGGER;
+
+    let x = baseX;
+    let y = baseY;
+    let yaw = baseYaw;
+    let rx = 0;
+    let ry = 0;
+    let hopZ = hovered ? 3 : 0;
+    let scale = hovered ? 1.05 : 1.0;
+    let glowStrength = hovered ? 0.30 : 0.06;
+    let faceStep = cycleIdx + idx;
+
+    if (localT < 0) {
+      // Waiting briefly for staggered flip start: still showing previous cycle's settled face
+      faceStep = Math.max(0, cycleIdx - 1) + idx;
+    } else if (localT < DIE_FLIP_DUR) {
+      const u = localT / DIE_FLIP_DUR;
+      if (u < 0.80) {
+        const a = u / 0.80;
+        const eased = 1 - Math.pow(1 - a, 2.35);
+        hopZ = Math.sin(a * Math.PI) * 38 + (hovered ? 3 : 0);
+        if (idx === 0) {
+          rx = eased * 360;
+          ry = Math.sin(a * Math.PI) * 34;
+        } else {
+          rx = -eased * 360;
+          ry = eased * 360;
+        }
+        x += (idx === 0 ? -1 : 1) * Math.sin(a * Math.PI) * 5;
+        yaw = baseYaw + (idx === 0 ? -18 : 18) * Math.sin(a * Math.PI);
+        glowStrength = Math.max(glowStrength, Math.sin(a * Math.PI) * 0.24);
+        if (a < 0.45) {
+          faceStep = Math.max(0, cycleIdx - 1) + idx;
+        }
+      } else {
+        // Soft felt landing bounce before the 1-second pause
+        const b = (u - 0.80) / 0.20;
+        hopZ = Math.sin(b * Math.PI) * 7 + (hovered ? 3 : 0);
+        glowStrength = Math.max(glowStrength, Math.sin(b * Math.PI) * 0.36);
+      }
+    }
+
+    const topFace = getPromptShowcaseFace(color, faceStep);
+    items.push({
+      x,
+      y,
+      hopZ,
+      rx,
+      ry,
+      yaw,
+      opacity: 1,
+      scale,
+      dieSize,
+      color,
+      faces: getDieCubeFaces(color, topFace),
+      rerolled: false,
+      bonusFromBlueMage: false,
+      modified: false,
+      glowColor: accentGlow,
+      glowStrength,
+    });
+  }
+
+  return gl.renderFrame(liveW, liveH, items);
+}
+
 function syncWebGLDiceBoxFrame(now = performance.now()) {
   const gl = getDiceBoxGL();
   if (!gl || !gl.supported) return false;
   const s = ui.state;
   const b = s?.battle;
+  if (!b || s.phase !== 'battle') {
+    ui.diceAnim.rollPromptKey = null;
+    ui.diceAnim.rollPromptStartMs = null;
+    return false;
+  }
+
+  const promptTray = appEl.querySelector('.wooden-felt-tray .dice-tray.tray-roll-prompt');
+  if (promptTray) {
+    return syncWebGLRollPromptFrame(gl, promptTray, now);
+  }
+  ui.diceAnim.rollPromptKey = null;
+  ui.diceAnim.rollPromptStartMs = null;
+
   const tray = appEl.querySelector('.wooden-felt-tray .dice-tray.is-dice-box');
-  if (!tray || !b || s.phase !== 'battle') return false;
+  if (!tray) return false;
 
   const trayKey = tray.dataset.diceTray;
   if (trayKey !== 'danger' && trayKey !== 'attack') return false;
@@ -2322,7 +2459,9 @@ function ensureDiceAnimLoop() {
     const activeEntries = Object.entries(ui.diceAnim.active);
     const ia = ui.diceAnim.injuryAnim;
     const raCheck = ui.diceAnim.resolveAnim;
+    const hasRollPrompt = Boolean(appEl.querySelector('.wooden-felt-tray .dice-tray.tray-roll-prompt'));
     const hasSpecials =
+      hasRollPrompt ||
       Boolean(ui.diceAnim.dragonBreathAnim) ||
       Boolean(ui.diceAnim.dangerSpecialAnim) ||
       (ui.diceAnim.enemyFxAnims?.length || 0) > 0 ||
@@ -3457,7 +3596,8 @@ function ensureDiceAnimLoop() {
       ui.diceAnim.injuryAnim ||
       ui.diceAnim.resolveAnim ||
       ui.diceAnim.enemyFxAnims.length > 0 ||
-      now < (ui.diceAnim.glHoldUntilMs || 0)
+      now < (ui.diceAnim.glHoldUntilMs || 0) ||
+      Boolean(appEl.querySelector('.wooden-felt-tray .dice-tray.tray-roll-prompt'))
     ) {
       ui.diceAnim.rafId = requestAnimationFrame(tick);
     } else {
@@ -5445,6 +5585,19 @@ function renderBattleArena() {
               ? `<span class="danger-summary-pill" title="Enemy Danger Roll this round">Danger: ${redInj}✕${redDbl > 0 ? ` (${redDbl}×2)` : ''} · ${redBlk} Blank${redBlk === 1 ? '' : 's'}</span>`
               : '';
 
+          const dangerRollPromptActive = showDangerInTray && b.redDice.length === 0 && isMyDangerRoll;
+          const attackRollPromptActive = !showDangerInTray && !b.lastRoll && isMyAttackPrep;
+          const isTrayClickableRoll = dangerRollPromptActive || attackRollPromptActive;
+          const myPool = attackRollPromptActive ? getPlayerAttackDicePool(s, myIdx) : null;
+          const promptAttackColors = (() => {
+            if (!myPool) return ['black', 'black'];
+            const order = ['purple', 'blue', 'yellow', 'green', 'red', 'black'];
+            const distinct = order.filter(c => (myPool[c] || 0) > 0);
+            if (distinct.length >= 2) return [distinct[0], distinct[1]];
+            if (distinct.length === 1) return [distinct[0], distinct[0]];
+            return ['black', 'black'];
+          })();
+
           return `
             <div class="battle-section unified-dice-tray-section ${showDangerInTray ? 'is-danger-mode' : 'is-attack-mode'}">
               <div class="battle-section-title">
@@ -5454,18 +5607,12 @@ function renderBattleArena() {
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   ${
-                    isMyDangerRoll
-                      ? `<button id="btn-roll-danger" class="btn btn-danger btn-sm" data-action="roll-danger">🎲 Roll ${b.danger} Red Dice</button>`
-                      : ''
-                  }
-                  ${
                     isMyAttackPrep
                       ? `
                         ${me.equipment?.id === 'lighteater' && me.alignment > 1 && !me.nextAttackBonusDice?.lighteaterUsed ? `<button class="btn btn-xs" data-action="use-lighteater" title="☀ Light: Curse yourself to add 2 Purple dice to this attack">☀ Lighteater (Curse → +2 Purple)</button>` : ''}
                         ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="☀ Light: Curse yourself to add 2 Blue dice to this attack">☀ Mahagin's Staff (Curse → +2 Blue)</button>` : ''}
                         ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">${me.classId === 'rogue' ? 'Rogue (Curse → Ignore ALL ✕)' : '☀ Invisibility Cloak (Curse → Ignore up to 2✕)'}</button>` : ''}
                         ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver Heal (Curse → +2 HP)</button>` : ''}
-                        <button id="btn-roll-attack" class="btn btn-primary btn-sm" data-action="roll-attack">🎲 Roll Your Attack Dice</button>
                       `
                       : ''
                   }
@@ -5485,9 +5632,27 @@ function renderBattleArena() {
                 </div>
               </div>
 
-              <div class="wooden-felt-tray">
+              <div class="wooden-felt-tray ${isTrayClickableRoll ? 'is-roll-ready' : ''}">
                 ${
-                  showDangerInTray
+                  dangerRollPromptActive
+                    ? `
+                      <div id="btn-roll-danger"
+                           class="dice-tray tray-roll-prompt is-danger-prompt"
+                           data-dice-tray="danger"
+                           data-roll-prompt="danger"
+                           data-prompt-colors="red,red"
+                           data-action="roll-danger"
+                           role="button"
+                           tabindex="0"
+                           aria-label="Roll ${b.danger} Red Danger Dice">
+                        <div class="roll-prompt-stage" aria-hidden="true"></div>
+                        <div class="roll-prompt-cta">
+                          <span class="roll-prompt-pill is-danger">Roll ${b.danger} Red ${b.danger === 1 ? 'Die' : 'Dice'}</span>
+                          <span class="roll-prompt-sub">Click dice box to roll</span>
+                        </div>
+                      </div>
+                    `
+                    : showDangerInTray
                     ? `
                       <div class="dice-tray ${b.redDice.length > 0 ? 'is-dice-box' : ''}" data-dice-tray="danger">
                         ${
@@ -5536,13 +5701,29 @@ function renderBattleArena() {
                           .join('')}
                       </div>
                     `
+                    : attackRollPromptActive
+                    ? `
+                      <div id="btn-roll-attack"
+                           class="dice-tray tray-roll-prompt is-attack-prompt"
+                           data-dice-tray="attack"
+                           data-roll-prompt="attack"
+                           data-prompt-colors="${promptAttackColors.join(',')}"
+                           data-action="roll-attack"
+                           role="button"
+                           tabindex="0"
+                           aria-label="Roll Your Attack Dice">
+                        <div class="roll-prompt-stage" aria-hidden="true"></div>
+                        <div class="roll-prompt-cta">
+                          <span class="roll-prompt-pill is-attack">Roll Your Attack Dice</span>
+                          <div class="tray-pool-ready tray-pool-compact">${renderDicePoolChips(myPool)}</div>
+                        </div>
+                      </div>
+                    `
                     : `
                       <div class="dice-tray tray-prep-state" data-dice-tray="attack">
                         <div class="tray-pool-ready">
                           ${
-                            isMyAttackPrep
-                              ? `<span>Ready to roll:</span> ${renderDicePoolChips(getPlayerAttackDicePool(s, myIdx))}`
-                              : activeAttacker
+                            activeAttacker
                               ? `<span>${esc(activeAttacker.name)}'s dice pool:</span> ${renderDicePoolChips(getPlayerAttackDicePool(s, activeAttacker.index))}`
                               : `<span class="tray-empty-hint">Waiting for party...</span>`
                           }
@@ -6947,15 +7128,25 @@ function render() {
   launchPendingDrawAnims();
   launchPendingEventFloaters();
   syncWebGLDiceBoxFrame();
+  if (appEl.querySelector('.wooden-felt-tray .dice-tray.tray-roll-prompt')) {
+    ensureDiceAnimLoop();
+  }
 }
 
 if (typeof window !== 'undefined') {
   window.addEventListener('resize', () => syncWebGLDiceBoxFrame());
   appEl.addEventListener('pointerover', e => {
-    if (e.target.closest('.die-cube.is-box-die.clickable')) syncWebGLDiceBoxFrame();
+    if (e.target.closest('.die-cube.is-box-die.clickable, .tray-roll-prompt')) syncWebGLDiceBoxFrame();
   });
   appEl.addEventListener('pointerout', e => {
-    if (e.target.closest('.die-cube.is-box-die.clickable')) syncWebGLDiceBoxFrame();
+    if (e.target.closest('.die-cube.is-box-die.clickable, .tray-roll-prompt')) syncWebGLDiceBoxFrame();
+  });
+  appEl.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const promptEl = e.target.closest?.('.tray-roll-prompt[data-action]');
+    if (!promptEl) return;
+    e.preventDefault();
+    promptEl.click();
   });
 }
 

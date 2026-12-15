@@ -7251,6 +7251,129 @@ button.prompt-card-action-tag:active {
   pointer-events: none !important;
 }
 
+/* Interactive click-to-roll dice box prompt (with 2 flipping 3D dice + 1s pause) */
+.wooden-felt-tray.is-roll-ready {
+  cursor: pointer;
+  transition: box-shadow 0.22s ease, border-color 0.22s ease, transform 0.16s ease;
+}
+
+.wooden-felt-tray.is-roll-ready:hover {
+  border-color: rgba(235, 198, 114, 0.78);
+  box-shadow:
+    inset 0 10px 22px rgba(2, 12, 8, 0.72),
+    inset 0 -8px 16px rgba(2, 10, 6, 0.65),
+    inset 0 0 0 1.5px rgba(245, 212, 134, 0.56),
+    0 0 18px rgba(235, 198, 114, 0.24),
+    0 10px 24px rgba(8, 3, 2, 0.65);
+}
+
+.unified-dice-tray-section.is-danger-mode .wooden-felt-tray.is-roll-ready:hover {
+  border-color: rgba(242, 120, 102, 0.84);
+  box-shadow:
+    inset 0 10px 22px rgba(14, 2, 2, 0.76),
+    inset 0 -8px 16px rgba(14, 2, 2, 0.68),
+    inset 0 0 0 1.5px rgba(248, 146, 126, 0.58),
+    0 0 20px rgba(226, 76, 62, 0.30),
+    0 10px 24px rgba(8, 2, 2, 0.65);
+}
+
+.wooden-felt-tray.is-roll-ready:active {
+  transform: scale(0.992);
+}
+
+.wooden-felt-tray .dice-tray.tray-roll-prompt {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 8px 14px 12px;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+
+.wooden-felt-tray .dice-tray.tray-roll-prompt:focus-visible {
+  box-shadow: inset 0 0 0 2px rgba(245, 212, 134, 0.72);
+  border-radius: 8px;
+}
+
+.roll-prompt-stage {
+  flex: 1 1 auto;
+  min-height: 58px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.roll-prompt-cta {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+  transition: transform 0.18s ease;
+}
+
+.tray-roll-prompt:hover .roll-prompt-cta {
+  transform: translateY(-2px);
+}
+
+.roll-prompt-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 248, 224, 0.28);
+  transition: filter 0.18s ease, box-shadow 0.18s ease;
+}
+
+.roll-prompt-pill.is-attack {
+  background: linear-gradient(180deg, #d7ac56 0%, #a5782a 100%);
+  border: 1px solid #f2d591;
+  color: #1c1206;
+}
+
+.roll-prompt-pill.is-danger {
+  background: linear-gradient(180deg, #b83b32 0%, #7d201c 100%);
+  border: 1px solid #f09e8e;
+  color: #fff2ec;
+}
+
+.tray-roll-prompt:hover .roll-prompt-pill {
+  filter: brightness(1.09);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.52), 0 0 12px rgba(242, 206, 122, 0.34), inset 0 1px 0 rgba(255, 248, 224, 0.42);
+}
+
+.tray-roll-prompt.is-danger-prompt:hover .roll-prompt-pill {
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.52), 0 0 14px rgba(236, 92, 78, 0.42), inset 0 1px 0 rgba(255, 226, 214, 0.42);
+}
+
+.roll-prompt-sub {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: rgba(242, 226, 212, 0.78);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+.tray-pool-ready.tray-pool-compact {
+  gap: 5px;
+  font-size: 11px;
+  opacity: 0.94;
+}
+
 @media (max-width: 760px) {
   .wooden-felt-tray {
     width: 100%;
