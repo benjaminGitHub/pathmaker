@@ -77,7 +77,7 @@ export const BACKGROUNDS = [
     id: 'astrologist',
     name: 'Astrologist',
     img: 'assets/backgrounds/astrologist.webp',
-    ability: 'Once per game, discard 1 card (ignoring penalties) and turn 1 face-down card on the Path or in Camp face up, then turn this card over.',
+    ability: 'Once per game, Purge 1 card from your hand and Peek 1 card on the Path or in Camp, then turn this card over.',
     timing: 'anytime',
   },
   {
@@ -506,7 +506,7 @@ export const MAIDEN_DEFS = [
     canPlay: true,
     canCompanion: true,
     playEffect: 'Play to change 2 of your dice to the "hit" side.',
-    companionEffect: "Companion: +1 Black die to attack rolls. You can ignore the Inn's treasure cost.",
+    companionEffect: 'Companion: +1 Black die to attack rolls.',
     companionDice: { black: 1 },
   },
   {
@@ -560,7 +560,7 @@ export const MAIDEN_DEFS = [
     isWitch: false,
     canPlay: true,
     canCompanion: true,
-    playEffect: 'Play to turn up to 2 face-down cards in Camp or on the current Path face up.',
+    playEffect: 'Play to Peek up to 2 cards in Camp or on the current Path.',
     companionEffect: 'Companion: +1 Yellow die to attack rolls.',
     companionDice: { yellow: 1 },
   },
@@ -668,14 +668,6 @@ export const TREASURE_DEFS = [
     effect: 'Remove all pending injuries.',
   },
   {
-    id: 'muleta',
-    name: 'Muleta',
-    type: 'Consumable',
-    copies: 1,
-    img: 'assets/treasures/muleta.webp',
-    effect: 'Only playable during injury assignment phase. Assign all pending injuries to self.',
-  },
-  {
     id: 'wedding_ring',
     name: 'Wedding Ring',
     type: 'Consumable',
@@ -746,7 +738,7 @@ export const TREASURE_DEFS = [
     copies: 1,
     img: 'assets/treasures/ring_of_protection.webp',
     dice: { yellow: 1 },
-    effect: 'Add 1 yellow die to your attack roll. When your alignment is 1, discard this card, gain 3 alignment, then equip another Equipment card if you can.',
+    effect: 'Add 1 yellow die to your attack roll. When your alignment is 1, discard this card and gain 3 alignment.',
   },
   {
     id: 'cursed_twinaxes',
@@ -1137,7 +1129,7 @@ export const EVENT_DEFS = [
     copies: 1,
     img: 'assets/events/sirens_song.webp',
     lightEffect: 'Lose 1 alignment. Discard your hand.',
-    darkEffect: 'Draw a maiden card even if you already have one in your hand.',
+    darkEffect: 'Draw a maiden card.',
     effect: '',
   },
   {
@@ -1168,7 +1160,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/wingman.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: "Draw 1 Maiden card and place it directly into another player's hand without looking at it (even if they already hold a Maiden).",
+    effect: "Draw 1 Maiden card and place it directly into another player's hand without looking at it.",
   },
   {
     id: 'chapel',
@@ -1178,7 +1170,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/chapel.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Each player may spend 1 treasure to do one of the following: Gain 1 alignment, become a Star class, or discard a Maiden from your hand or the Camp without penalty.',
+    effect: 'Each player may spend 1 treasure to do one of the following: Gain 1 alignment, become a Star class, or Purge a Maiden from your hand or Camp.',
   },
   {
     id: 'betrothal',
@@ -1196,8 +1188,8 @@ export const EVENT_DEFS = [
     cardType: 'event',
     copies: 1,
     img: 'assets/events/premonition.webp',
-    lightEffect: 'Turn a card in the current Path face up.',
-    darkEffect: 'Turn a card in the Camp face up.',
+    lightEffect: 'Peek 1 card in the current Path.',
+    darkEffect: 'Peek 1 card in Camp.',
     effect: '',
   },
   {
@@ -1227,18 +1219,8 @@ export const EVENT_DEFS = [
     copies: 1,
     img: 'assets/events/brief_respite.webp',
     lightEffect: 'Gain 1 alignment.',
-    darkEffect: 'Steal 1 treasure card from another player even if you already have 2 treasures in your hand.',
+    darkEffect: 'Steal 1 treasure card from another player.',
     effect: 'Each player restores 1 hit point.',
-  },
-  {
-    id: 'shady_dealer',
-    name: 'Shady Dealer',
-    cardType: 'event',
-    copies: 1,
-    img: 'assets/events/shady_dealer.webp',
-    lightEffect: 'Roll a red die: Discard an item on injury.',
-    darkEffect: 'Roll a black die: Gain a treasure on hit.',
-    effect: '',
   },
   {
     id: 'magic_tower',
@@ -1338,7 +1320,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/council.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: "Each player may place 1 of their cards in another player's hand (bypassing hand limits), or discard 1 Path card and draw 1.",
+    effect: "Each player may place 1 of their cards in another player's hand, or discard 1 Path card and draw 1.",
   },
   {
     id: 'inquisition',
@@ -1348,7 +1330,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/inquisition.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: "Remove 1 Maiden card from Camp and discard it, ignoring its penalty. If it's a Witch, gain 2 alignment. Otherwise, lose 2 alignment.",
+    effect: "Purge 1 Maiden card from Camp. If it's a Witch, gain 2 alignment. Otherwise, lose 2 alignment.",
   },
 ];
 

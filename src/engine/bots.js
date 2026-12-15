@@ -86,7 +86,6 @@ function evaluateCardForParty(state, card) {
       sirens_song: 0.5,
       spooky_graveyard: 0.5,
       dark_forest: 0.5,
-      shady_dealer: 0.5,
       separation: -2.0,
       trailblaze: 2.2,
     };
@@ -739,7 +738,7 @@ function handleBotPrompt(state, botIdx) {
       );
     }
     // Smart Light vs Dark choice
-    const preferDark = new Set(['sirens_song', 'shady_dealer', 'spooky_graveyard', 'orc']);
+    const preferDark = new Set(['sirens_song', 'spooky_graveyard', 'orc']);
     const preferLight = new Set(['angel', 'warrior_princess', 'black_dragon', 'brief_respite', 'conscription', 'goblin', 'bandit', 'bandit_gang', 'traveling_merchant']);
     let pick = 'light';
     let reason = 'Defaulting to Light effect.';
@@ -873,9 +872,8 @@ function handleBotPrompt(state, botIdx) {
     }
     if (id === 'inn') {
       const canHeal = opts.find(o => o.id === 'heal');
-      const free = bot.companion && bot.companion.id === 'barmaid';
-      if (canHeal && (free || bot.hp <= 2)) {
-        return resolvePendingPrompt(state, 'heal', free ? 'Free heal via Barmaid.' : `Healing from ${bot.hp}/4 HP.`);
+      if (canHeal && bot.hp <= 2) {
+        return resolvePendingPrompt(state, 'heal', `Healing from ${bot.hp}/4 HP.`);
       }
       // Healthy (or saving Treasure): cycle a bad non-Boss Path card!
       const badPath = bot.pathHand

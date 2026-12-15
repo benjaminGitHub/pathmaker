@@ -263,7 +263,6 @@ function getCompactFooterText(card, kind) {
       bottled_favor: '+2 Favor',
       rage_potion: '+1 Black (Battle)',
       trick_room: 'Clear All Injuries',
-      muleta: 'Taunt All Injuries',
       wedding_ring: 'Lock Companion',
       twin_blades: '+1 Dmg / Color',
       gun: 'Black Hits = 2 Dmg',

@@ -278,19 +278,13 @@ export function deltaAlignment(state, playerIndex, delta, reason = '') {
 
 export function checkAlignmentTriggers(state, playerIndex) {
   const p = state.players[playerIndex];
-  // Ring of Protection: When alignment is 1, discard this card, gain 3 alignment, equip another Equipment if you can
+  // Ring of Protection: When alignment is 1, discard this card and gain 3 alignment
   if (p.alignment === 1 && p.equipment && p.equipment.id === 'ring_of_protection') {
     const ring = p.equipment;
     p.equipment = null;
     state.treasureDiscard.push(ring);
     addLog(state, 'event', `${p.name}'s Ring of Protection shatters at Favor 1! +3 Favor!`);
     p.alignment = Math.min(5, p.alignment + 3);
-    const altEquipIdx = p.treasureHand.findIndex(t => t.type === 'Equipment');
-    if (altEquipIdx >= 0) {
-      const [eq] = p.treasureHand.splice(altEquipIdx, 1);
-      p.equipment = eq;
-      addLog(state, 'event', `${p.name} immediately equips ${eq.name} from hand!`);
-    }
   }
 
   // Class alignment / state flip checks
@@ -1036,11 +1030,11 @@ function openFortunetellerPrompt(state, playerIndex, card, remaining, sourceName
     card,
     playerIndex,
     extra: { remaining, sourceName: label, resumePrompt: savedResume || null },
-    title: remaining > 1 ? `${label}: Reveal a Card (${remaining} left)` : `${label}: Reveal a Card`,
-    subtitle: 'Choose a face-down card in Camp or on the Path to turn face up.',
+    title: remaining > 1 ? `${label}: Peek a Card (${remaining} left)` : `${label}: Peek a Card`,
+    subtitle: 'Choose a face-down card in Camp or on the Path to Peek (turn face up).',
     options: [
       ...targets,
-      { id: 'done', label: 'Stop Revealing', desc: 'Keep remaining cards face down.' },
+      { id: 'done', label: 'Stop Peeking', desc: 'Keep remaining cards face down.' },
     ],
   };
 }
@@ -1051,17 +1045,6 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
   if (idx < 0) return false;
   const item = p.treasureHand[idx];
   if (item.unplayable) return false;
-
-  if (item.id === 'muleta') {
-    if (state.phase !== 'battle' || !state.battle) return false;
-    p.treasureHand.splice(idx, 1);
-    state.treasureDiscard.push(item);
-    const total = state.battle.pendingInjuries.reduce((a, b) => a + b, 0);
-    state.battle.pendingInjuries = [0, 0, 0, 0];
-    state.battle.pendingInjuries[playerIndex] = total;
-    addLog(state, 'combat', `${p.name} waves the Muleta! All ${total} Pending Injuries shift to ${p.name}!`);
-    return true;
-  }
 
   if (item.id === 'smoke_bomb') {
     if (state.phase !== 'battle' || !state.battle) return false;
@@ -1663,7 +1646,11 @@ function resolveEventCard(state, card, mode) {
       deltaAlignment(state, leader.index, 1, 'Brief Respite (Light)');
       return done();
     } else {
-      // Dark: steal 1 treasure from another player even if >=2
+      // Dark: steal 1 treasure from another player (respecting 2-Treasure hand limit)
+      if (leader.treasureHand.length >= 2) {
+        addLog(state, 'event', `Brief Respite (Dark): ${leader.name} is already at the 2-Treasure hand limit.`);
+        return done();
+      }
       const victims = state.players.filter(pl => pl.index !== leader.index && pl.treasureHand.length > 0);
       if (victims.length === 0) {
         addLog(state, 'event', 'Brief Respite (Dark): No other player holds Treasure to steal.');
@@ -1699,8 +1686,13 @@ function resolveEventCard(state, card, mode) {
     } else {
       const m = drawFromMaidenDeck(state);
       if (m) {
-        leader.maidenHand.push(m);
-        addLog(state, 'event', `${leader.name} draws a Maiden card from Siren's Song (Dark)!`);
+        if (leader.maidenHand.length < 1) {
+          leader.maidenHand.push(m);
+          addLog(state, 'event', `${leader.name} draws a Maiden card from Siren's Song (Dark)!`);
+        } else {
+          addMaidenToCamp(state, m, "Siren's Song overflow (hand full)");
+          addLog(state, 'event', `${leader.name}'s Maiden hand is full — Maiden from Siren's Song goes face down to Camp.`);
+        }
       }
     }
     return done();
@@ -1722,11 +1714,11 @@ function resolveEventCard(state, card, mode) {
         eventId: 'premonition_light',
         card,
         playerIndex: leader.index,
-        title: 'Premonition (Light): Reveal a Path Card',
-        subtitle: 'Choose a face-down card in the current Path to turn face up.',
+        title: 'Premonition (Light): Peek a Path Card',
+        subtitle: 'Choose a face-down card in the current Path to Peek (turn face up).',
         options: hiddenSlots.map(i => ({
           id: `slot_${i}`,
-          label: `Turn ${getActivePathSlotLabel(state, i)} Face Up`,
+          label: `Peek ${getActivePathSlotLabel(state, i)}`,
           desc: `Placed by ${state.players[state.activePath[i].placedBy].name}.`,
         })),
       };
@@ -1736,7 +1728,7 @@ function resolveEventCard(state, card, mode) {
         .map((m, idx) => ({ m, idx }))
         .filter(({ m }) => !m.faceUpInCamp);
       if (hiddenCamp.length === 0) {
-        addLog(state, 'event', 'Premonition (Dark): No face-down cards in Camp to turn face up.');
+        addLog(state, 'event', 'Premonition (Dark): No face-down cards in Camp to Peek.');
         return done();
       }
       state.pendingPrompt = {
@@ -1744,11 +1736,11 @@ function resolveEventCard(state, card, mode) {
         eventId: 'premonition_dark',
         card,
         playerIndex: leader.index,
-        title: 'Premonition (Dark): Reveal a Camp Card',
-        subtitle: 'Choose a face-down Maiden in Camp to turn face up.',
+        title: 'Premonition (Dark): Peek a Camp Card',
+        subtitle: 'Choose a face-down Maiden in Camp to Peek (turn face up).',
         options: hiddenCamp.map(({ idx }) => ({
           id: `camp_${idx}`,
-          label: `Turn Camp Slot ${idx + 1} Face Up`,
+          label: `Peek Camp Slot ${idx + 1}`,
           desc: 'Reveal whether this Camp card is a safe Maiden or a Witch.',
         })),
       };
@@ -1772,39 +1764,6 @@ function resolveEventCard(state, card, mode) {
       }
     } else {
       addLog(state, 'event', 'Spooky Graveyard (Light): The spirits stay quiet.');
-    }
-    return done();
-  }
-
-  if (id === 'shady_dealer') {
-    if (mode === 'light') {
-      const r = rollDie('red');
-      if (r.face === 'injury') {
-        if (leader.treasureHand.length > 0) {
-          const lost = leader.treasureHand.pop();
-          discardTreasureCard(state, lost);
-          addLog(state, 'warn', `Shady Dealer (Light): Red INJURY! ${leader.name} discards ${lost.name}.`);
-          recordDiceEvent(state, 'Shady Dealer (Light)', leader.name, [r], `Red INJURY → Discards ${lost.name}.`);
-        } else {
-          addLog(state, 'event', `Shady Dealer (Light): Red INJURY, but ${leader.name} holds no items.`);
-          recordDiceEvent(state, 'Shady Dealer (Light)', leader.name, [r], 'Red INJURY (no items held).');
-        }
-      } else {
-        addLog(state, 'event', `Shady Dealer (Light): Red BLANK — ${leader.name} keeps all items.`);
-        recordDiceEvent(state, 'Shady Dealer (Light)', leader.name, [r], 'Red BLANK — keeps all items.');
-      }
-    } else {
-      const r = rollDie('black');
-      if (r.face === 'hit') {
-        const t = drawFromTreasureDeck(state);
-        if (t && leader.treasureHand.length < 2) leader.treasureHand.push(t);
-        else if (t) state.treasureDiscard.push(t);
-        addLog(state, 'event', `Shady Dealer (Dark): Black HIT! ${leader.name} gains 1 Treasure!`);
-        recordDiceEvent(state, 'Shady Dealer (Dark)', leader.name, [r], 'Black HIT → +1 Treasure!');
-      } else {
-        addLog(state, 'event', `Shady Dealer (Dark): Black ${r.face.toUpperCase()} — no deal.`);
-        recordDiceEvent(state, 'Shady Dealer (Dark)', leader.name, [r], `Black ${r.face.toUpperCase()} — no deal.`);
-      }
     }
     return done();
   }
@@ -1961,18 +1920,22 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'wingman') {
-    const others = state.players.filter(pl => pl.index !== leader.index);
+    const eligible = state.players.filter(pl => pl.index !== leader.index && pl.maidenHand.length < 1);
+    if (eligible.length === 0) {
+      addLog(state, 'event', 'Wingman: All other players already hold a Maiden (hand limit 1).');
+      return done();
+    }
     state.pendingPrompt = {
       type: 'event_choice',
       eventId: id,
       card,
       playerIndex: leader.index,
       title: 'Wingman: Deal a New Maiden',
-      subtitle: "Draw 1 Maiden from the deck and place it directly into another player's hand without looking (ignores hand limit).",
-      options: others.map(o => ({
+      subtitle: "Draw 1 Maiden from the deck and place it directly into another player's hand without looking.",
+      options: eligible.map(o => ({
         id: `give_${o.index}`,
         label: `Deal 1 Maiden to ${o.name}`,
-        desc: `${o.name} currently holds ${o.maidenHand.length} Maiden(s)${o.companion ? ` · Comp: ${o.companion.name}` : ' · No Companion'}.`,
+        desc: `${o.name} currently holds ${o.maidenHand.length}/1 Maiden${o.companion ? ` · Comp: ${o.companion.name}` : ' · No Companion'}.`,
       })),
     };
     return;
@@ -2218,30 +2181,30 @@ function promptNextGroupEventPlayer(state, card, queue) {
   } else if (card.id === 'council') {
     const others = state.players.filter(o => o.index !== p.index);
     for (const o of others) {
-      if (p.treasureHand.length > 0) {
+      if (p.treasureHand.length > 0 && o.treasureHand.length < 2) {
         for (const t of p.treasureHand) {
           options.push({
             id: `pass_treasure_${t.uid}_${o.index}`,
             label: `Give ${t.name} (Treasure) → ${o.name}`,
-            desc: `${o.name} has ${o.treasureHand.length}/2 Treasures${o.treasureHand.length >= 2 ? ' (bypasses limit)' : ''}.`,
+            desc: `${o.name} has ${o.treasureHand.length}/2 Treasures.`,
           });
         }
       }
-      if (p.maidenHand.length > 0) {
+      if (p.maidenHand.length > 0 && o.maidenHand.length < 1) {
         for (const m of p.maidenHand) {
           options.push({
             id: `pass_maiden_${m.uid}_${o.index}`,
             label: `Give ${m.name} (Maiden) → ${o.name}`,
-            desc: `${o.name} has ${o.maidenHand.length}/1 Maiden${o.maidenHand.length >= 1 ? ' (bypasses limit)' : ''}.`,
+            desc: `${o.name} has ${o.maidenHand.length}/1 Maiden.`,
           });
         }
       }
-      if (p.pathHand.length > 0) {
+      if (p.pathHand.length > 0 && o.pathHand.length < 3) {
         for (const pc of p.pathHand) {
           options.push({
             id: `pass_path_${pc.uid}_${o.index}`,
             label: `Give ${pc.name} (Path) → ${o.name}`,
-            desc: `${o.name} has ${o.pathHand.length}/3 Path cards${o.pathHand.length >= 3 ? ' (bypasses limit)' : ''}.`,
+            desc: `${o.name} has ${o.pathHand.length}/3 Path cards.`,
           });
         }
       }
@@ -2257,11 +2220,10 @@ function promptNextGroupEventPlayer(state, card, queue) {
     }
     options.push({ id: 'skip', label: 'Skip', desc: 'Keep your current hand.' });
   } else if (card.id === 'inn') {
-    const freeViaBarmaid = p.companion && p.companion.id === 'barmaid';
-    if (p.hp < p.maxHp && (freeViaBarmaid || payable.length > 0)) {
+    if (p.hp < p.maxHp && payable.length > 0) {
       options.push({
         id: 'heal',
-        label: freeViaBarmaid ? 'Rest at Inn (FREE via Barmaid!)' : 'Spend 1 Treasure → Full HP',
+        label: 'Spend 1 Treasure → Full HP',
         desc: `Restore ${p.name} from ${p.hp} to 4 HP.`,
       });
     }
@@ -2291,16 +2253,16 @@ function promptNextGroupEventPlayer(state, card, queue) {
       if (p.maidenHand.length > 0) {
         options.push({
           id: 'purge_maiden',
-          label: `Spend 1 Treasure → Discard ${p.maidenHand[0].name} (Hand)`,
-          desc: 'Discard held Maiden without any Witch/discard penalty!',
+          label: `Spend 1 Treasure → Purge ${p.maidenHand[0].name} (Hand)`,
+          desc: 'Purge held Maiden (discard ignoring any Witch/discard penalty).',
         });
       }
       state.camp.forEach((m, idx) => {
         const labelName = m.faceUpInCamp ? `${m.name}${m.isWitch ? ' [WITCH!]' : ''}` : 'Face-Down';
         options.push({
           id: `purge_camp_${idx}`,
-          label: `Spend 1 Treasure → Discard Camp Slot ${idx + 1} (${labelName})`,
-          desc: 'Remove this Maiden from Camp and discard it without penalty!',
+          label: `Spend 1 Treasure → Purge Camp Slot ${idx + 1} (${labelName})`,
+          desc: 'Purge this Maiden from Camp (discard ignoring any penalty).',
         });
       });
     }
@@ -2325,7 +2287,16 @@ function promptNextGroupEventPlayer(state, card, queue) {
         const c = CLASS_BY_ID[cid];
         options.push({ id: `class_${cid}`, label: `Spend 1 Treasure → ${c.name} (Wand)`, desc: `${c.effect1} ${c.effect2}` });
       }
-      options.push({ id: 'peek', label: 'Spend 1 Treasure → Peek Top Path Card', desc: 'Inspect the next card in the Path Deck.' });
+      for (let i = state.pathProgress + 1; i < state.activePath.length; i++) {
+        const sl = state.activePath[i];
+        if (sl && !sl.faceUp) {
+          options.push({
+            id: `peek_slot_${i}`,
+            label: `Spend 1 Treasure → Peek ${getActivePathSlotLabel(state, i)}`,
+            desc: 'Turn this face-down Path card face up for all players to see.',
+          });
+        }
+      }
     }
     options.push({ id: 'skip', label: 'Leave Magic Tower', desc: 'Spend nothing.' });
   } else if (card.id === 'back_alley') {
@@ -2629,21 +2600,21 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       const uid = parts.slice(2, -1).join('_');
       const recipient = state.players[targetIdx];
       if (recipient && recipient.index !== p.index) {
-        if (kind === 'treasure') {
+        if (kind === 'treasure' && recipient.treasureHand.length < 2) {
           const i = p.treasureHand.findIndex(c => c.uid === uid);
           if (i >= 0) {
             const [moved] = p.treasureHand.splice(i, 1);
             recipient.treasureHand.push(moved);
             addLog(state, 'event', `Council: ${p.name} passes a Treasure card to ${recipient.name}.`);
           }
-        } else if (kind === 'maiden') {
+        } else if (kind === 'maiden' && recipient.maidenHand.length < 1) {
           const i = p.maidenHand.findIndex(c => c.uid === uid);
           if (i >= 0) {
             const [moved] = p.maidenHand.splice(i, 1);
             recipient.maidenHand.push(moved);
             addLog(state, 'event', `Council: ${p.name} passes a Maiden card to ${recipient.name}.`);
           }
-        } else if (kind === 'path') {
+        } else if (kind === 'path' && recipient.pathHand.length < 3) {
           const i = p.pathHand.findIndex(c => c.uid === uid);
           if (i >= 0) {
             const [moved] = p.pathHand.splice(i, 1);
@@ -2664,9 +2635,8 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         addLog(state, 'event', `Council: ${p.name} discards ${discarded.name} and draws 1 Path card.`);
       }
     } else if (card.id === 'inn' && optionId === 'heal') {
-      const free = p.companion && p.companion.id === 'barmaid';
-      if (!free) spendOneTreasure(state, p.index);
-      healPlayer(state, p.index, 4, free ? 'Inn (Free via Barmaid)' : 'Inn');
+      spendOneTreasure(state, p.index);
+      healPlayer(state, p.index, 4, 'Inn');
     } else if (card.id === 'inn' && optionId.startsWith('cycle_path_')) {
       const uid = optionId.replace('cycle_path_', '');
       const i = p.pathHand.findIndex(c => c.uid === uid);
@@ -2687,7 +2657,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       else if (optionId === 'purge_maiden' && p.maidenHand.length > 0) {
         const purged = p.maidenHand.pop();
         discardMaidenCard(state, p.index, purged, true);
-        addLog(state, 'event', `Chapel safely purges ${purged.name} from ${p.name}'s hand (no penalty)!`);
+        addLog(state, 'event', `Chapel Purges ${purged.name} from ${p.name}'s hand!`);
       } else if (optionId.startsWith('purge_camp_')) {
         const campIdx = Number(optionId.replace('purge_camp_', ''));
         if (campIdx >= 0 && campIdx < state.camp.length) {
@@ -2696,7 +2666,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           addLog(
             state,
             'event',
-            `Chapel: ${p.name} spends 1 Treasure and safely purges ${purged.name}${purged.isWitch ? ' [WITCH!]' : ''} from Camp (no penalty)!`
+            `Chapel: ${p.name} spends 1 Treasure and Purges ${purged.name}${purged.isWitch ? ' [WITCH!]' : ''} from Camp!`
           );
         }
       }
@@ -2715,10 +2685,17 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     } else if (card.id === 'magic_tower' && optionId !== 'skip') {
       spendOneTreasure(state, p.index);
       if (optionId.startsWith('class_')) grantPlayerClass(state, p.index, optionId.replace('class_', ''));
-      else if (optionId === 'peek') {
-        const top = state.pathDeck[state.pathDeck.length - 1];
-        p.peekedTopPath = top || null;
-        addLog(state, 'event', `Magic Tower: ${p.name} peeks at top Path card${!p.isBot && top ? ` (${top.name})` : ''}.`);
+      else if (optionId.startsWith('peek_slot_')) {
+        const slotIdx = Number(optionId.replace('peek_slot_', ''));
+        const sl = state.activePath[slotIdx];
+        if (sl && !sl.faceUp) {
+          sl.faceUp = true;
+          const slotLbl = getActivePathSlotLabel(state, slotIdx);
+          const key = `${state.chosenPath}:${slotIdx}`;
+          for (const pl of state.players) pl.knownPathCards[key] = sl.card;
+          recordRevealedCard(state, 'Magic Tower', slotLbl, sl.card, sl.card.cardType, p.index);
+          addLog(state, 'event', `Magic Tower: ${p.name} Peeks ${slotLbl} → ${sl.card.name}!`);
+        }
       }
     } else if (card.id === 'back_alley' && optionId !== 'skip') {
       if (optionId === 'swap_treasure') {
@@ -2848,7 +2825,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     if (eventId === 'brief_respite' && optionId.startsWith('steal_')) {
       const vIdx = Number(optionId.split('_')[1]);
       const victim = state.players[vIdx];
-      if (victim.treasureHand.length > 0) {
+      if (victim.treasureHand.length > 0 && p.treasureHand.length < 2) {
         const stolen = victim.treasureHand.pop();
         p.treasureHand.push(stolen);
         addLog(state, 'event', `Brief Respite (Dark): ${p.name} steals a Treasure from ${victim.name}.`);
@@ -2872,12 +2849,15 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       deltaAlignment(state, p.index, optionId === 'up' ? 1 : -1, 'Trailblaze');
     } else if (eventId === 'wingman' && optionId.startsWith('give_')) {
       const tIdx = Number(optionId.split('_')[1]);
-      const drawn = drawFromMaidenDeck(state);
-      if (drawn) {
-        state.players[tIdx].maidenHand.push(drawn);
-        addLog(state, 'event', `Wingman: ${p.name} draws a Maiden blind and places it directly into ${state.players[tIdx].name}'s hand!`);
-      } else {
-        addLog(state, 'event', 'Wingman: Maiden Deck is empty.');
+      const recipient = state.players[tIdx];
+      if (recipient && recipient.maidenHand.length < 1) {
+        const drawn = drawFromMaidenDeck(state);
+        if (drawn) {
+          recipient.maidenHand.push(drawn);
+          addLog(state, 'event', `Wingman: ${p.name} draws a Maiden blind and places it directly into ${recipient.name}'s hand!`);
+        } else {
+          addLog(state, 'event', 'Wingman: Maiden Deck is empty.');
+        }
       }
     } else if (eventId === 'gift_pick_item') {
       const eligible = state.players.filter(pl => pl.index !== p.index && pl.treasureHand.length < 2);

@@ -4573,6 +4573,7 @@ function renderCharacterMat(p, isTopRow) {
 
   const councilSel = !isMe ? getCouncilSelectedCard(s) : null;
   let councilTargetBarHtml = '';
+  let councilSeatEligible = false;
   if (councilSel) {
     const count =
       councilSel.kind === 'treasure'
@@ -4582,21 +4583,30 @@ function renderCharacterMat(p, isTopRow) {
         : p.pathHand.length;
     const cap = councilSel.kind === 'treasure' ? 2 : councilSel.kind === 'maiden' ? 1 : 3;
     const kindLbl = councilSel.kind === 'treasure' ? 'Tr' : councilSel.kind === 'maiden' ? 'Maiden' : 'Path';
-    const overNote = count >= cap ? ' · bypasses limit' : '';
-    councilTargetBarHtml = `
-      <button type="button"
-              class="council-target-btn"
-              data-action="resolve-prompt"
-              data-option="pass_${councilSel.kind}_${esc(councilSel.uid)}_${p.index}"
-              title="Give ${esc(councilSel.card.name)} to ${esc(p.name)}">
-        <span class="council-target-main">🎁 Give ${esc(councilSel.card.name)} → ${esc(p.name)}</span>
-        <span class="council-target-meta">${count}/${cap} ${kindLbl}${overNote}</span>
-      </button>
-    `;
+    if (count < cap) {
+      councilSeatEligible = true;
+      councilTargetBarHtml = `
+        <button type="button"
+                class="council-target-btn"
+                data-action="resolve-prompt"
+                data-option="pass_${councilSel.kind}_${esc(councilSel.uid)}_${p.index}"
+                title="Give ${esc(councilSel.card.name)} to ${esc(p.name)}">
+          <span class="council-target-main">🎁 Give ${esc(councilSel.card.name)} → ${esc(p.name)}</span>
+          <span class="council-target-meta">${count}/${cap} ${kindLbl}</span>
+        </button>
+      `;
+    } else {
+      councilTargetBarHtml = `
+        <div class="council-target-btn is-full" style="opacity:0.55;cursor:not-allowed;pointer-events:none;border-style:dashed" title="${esc(p.name)} is already at the ${cap}-${kindLbl} hand limit">
+          <span class="council-target-main">Hand Full</span>
+          <span class="council-target-meta">${count}/${cap} ${kindLbl}</span>
+        </div>
+      `;
+    }
   }
 
   return `
-    <div class="seat-card ${s.phase === 'battle' ? 'in-battle-mat' : ''} ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${shownKo ? 'is-ko' : ''} ${pendingX > 0 ? 'has-pending-claws' : ''} ${isLethalThreat ? 'is-lethal-threat' : ''} ${councilSel ? 'is-council-target' : ''}"
+    <div class="seat-card ${s.phase === 'battle' ? 'in-battle-mat' : ''} ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${shownKo ? 'is-ko' : ''} ${pendingX > 0 ? 'has-pending-claws' : ''} ${isLethalThreat ? 'is-lethal-threat' : ''} ${councilSeatEligible ? 'is-council-target' : ''}"
          data-seat-index="${p.index}"
          data-drop-zone="heal-${p.index}">
       <div class="seat-header">
@@ -4680,7 +4690,7 @@ function renderActionBanner() {
       return `
         <div class="action-banner is-council-active">
           <div class="action-banner-text">
-            <strong>⚖️ Council — Your Turn:</strong> Pick any card in your hand below to pass it to a teammate (bypasses hand limits), or discard &amp; redraw 1 Path card.
+            <strong>⚖️ Council — Your Turn:</strong> Pick any card in your hand below to pass it to a teammate with room, or discard &amp; redraw 1 Path card.
           </div>
           <div class="action-banner-actions">
             <button class="btn btn-xs" data-action="inspect-council-card" title="View Council card text">🔍 Card</button>
@@ -5750,7 +5760,7 @@ function renderPlayerDock() {
                           t.id === 'forgiving_tablet' ||
                           t.id === 'bottled_favor' ||
                           (t.id === 'wedding_ring' && Boolean(me.companion) && !me.companionLocked) ||
-                          (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb', 'muleta'].includes(t.id)));
+                          (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb'].includes(t.id)));
                       return `
                         <div class="hand-card fanned-card ${dragKind ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isCouncilTurn ? 'council-selectable' : ''} ${isCouncilPicked ? 'council-selected' : ''}"
                              data-hand-uid="${esc(t.uid)}"
@@ -6459,20 +6469,20 @@ function renderModals() {
     return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-card ${items.length > 0 ? 'modal-card-wide' : ''}" style="${items.length === 0 ? 'max-width:480px' : ''}">
-          <div class="modal-header"><h2>Astrologist — Discard 1 Card &amp; Reveal 1</h2></div>
+          <div class="modal-header"><h2>Astrologist — Purge 1 Card &amp; Peek 1</h2></div>
           <div class="modal-body">
-            <p class="prompt-subtitle">Click a card from your hand to discard (ignoring all penalties), then turn 1 face-down card on the Path or in Camp face up.</p>
+            <p class="prompt-subtitle">Click a card from your hand to <strong>Purge</strong> (discard ignoring all penalties), then <strong>Peek</strong> 1 face-down card on the Path or in Camp.</p>
             ${
               items.length > 0
                 ? `<div class="prompt-card-grid">
                     ${items
                       .map(
                         it => `
-                        <button type="button" class="prompt-card-choice" data-action="confirm-astrologist" data-handtype="${it.handType}" data-uid="${esc(it.uid)}" title="Discard ${esc(it.card.name)} ignoring penalties">
+                        <button type="button" class="prompt-card-choice" data-action="confirm-astrologist" data-handtype="${it.handType}" data-uid="${esc(it.uid)}" title="Purge ${esc(it.card.name)} (ignoring penalties)">
                           <div class="prompt-card-choice-inner">
                             ${renderGameCard(it.card, it.kind, { mode: 'full' })}
                           </div>
-                          <span class="prompt-card-action-tag">Discard ${esc(it.tag)}</span>
+                          <span class="prompt-card-action-tag">Purge ${esc(it.tag)}</span>
                         </button>
                       `
                       )
@@ -6480,7 +6490,7 @@ function renderModals() {
                   </div>`
                 : `<div class="prompt-options">
                     <button class="prompt-option-btn" data-action="confirm-astrologist" data-handtype="none" data-uid="">
-                      <strong>Skip Discard (Hand Empty) → Reveal 1 Card</strong>
+                      <strong>Skip Purge (Hand Empty) → Peek 1 Card</strong>
                       <span>Turn 1 face-down card on the Path or in Camp face up.</span>
                     </button>
                   </div>`
@@ -6593,8 +6603,13 @@ function renderModals() {
               <div style="margin-top:4px"><strong>LOSE:</strong> 3 Bosses enter Escaped Bosses OR 2+ Witches are revealed in Camp.</div>
             </div>
             <div class="rule-block">
-              <div class="rule-block-label">Setup &amp; Recovery</div>
-              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>3 Favor</strong>, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card, and <strong>1 Maiden</strong> starts face down in Camp. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
+              <div class="rule-block-label">Setup, Hand Limits &amp; Recovery</div>
+              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>3 Favor</strong>, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card, and <strong>1 Maiden</strong> starts face down in Camp. Hand limits are strictly <strong>3 Path</strong>, <strong>2 Treasure</strong>, and <strong>1 Maiden</strong>. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
+            </div>
+            <div class="rule-block">
+              <div class="rule-block-label">Keywords (Index)</div>
+              <div><strong>Peek:</strong> Turn a face-down card on the current Path or in Camp face up so all players can see it.</div>
+              <div style="margin-top:4px"><strong>Purge:</strong> Discard a card (from hand or Camp), ignoring any discard penalty it has.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
