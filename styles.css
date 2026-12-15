@@ -8160,3 +8160,331 @@ body {
   white-space: nowrap;
 }
 
+/* =====================================================================
+   EVENT SPOTLIGHT ANIMATION & FLOATING SEAT CALLOUTS
+   ===================================================================== */
+@keyframes eventSpotlightIn {
+  0% { opacity: 0; transform: translate(-50%, -44%) scale(0.92); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes eventCardFlipPop {
+  0% { opacity: 0; transform: perspective(700px) rotateY(-82deg) scale(0.86); }
+  65% { opacity: 1; transform: perspective(700px) rotateY(8deg) scale(1.03); }
+  100% { opacity: 1; transform: perspective(700px) rotateY(0deg) scale(1); }
+}
+
+@keyframes eventSpotlightBar {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+.center-board.playmat-felt > .event-spotlight-stage,
+.event-spotlight-stage {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  z-index: 80;
+  width: min(560px, calc(100% - 28px));
+  pointer-events: auto;
+  animation: eventSpotlightIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.event-spotlight-card {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  padding: 12px 14px 14px;
+  border-radius: 13px;
+  overflow: hidden;
+  background: linear-gradient(155deg, rgba(40, 27, 18, 0.96) 0%, rgba(22, 15, 11, 0.97) 100%);
+  border: 2px solid rgba(228, 190, 114, 0.78);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.78),
+    0 0 28px rgba(232, 186, 88, 0.26),
+    inset 0 1px 0 rgba(255, 238, 196, 0.2);
+}
+
+.event-spotlight-stage.tone-light .event-spotlight-card,
+.event-spotlight-stage.tone-reward .event-spotlight-card {
+  border-color: rgba(245, 212, 128, 0.88);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.78),
+    0 0 34px rgba(246, 200, 96, 0.34),
+    inset 0 1px 0 rgba(255, 244, 206, 0.26);
+}
+
+.event-spotlight-stage.tone-dark .event-spotlight-card {
+  background: linear-gradient(155deg, rgba(34, 21, 44, 0.97) 0%, rgba(18, 12, 26, 0.98) 100%);
+  border-color: rgba(178, 134, 218, 0.8);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.82),
+    0 0 32px rgba(154, 102, 206, 0.36),
+    inset 0 1px 0 rgba(232, 206, 255, 0.18);
+}
+
+.event-spotlight-stage.tone-danger .event-spotlight-card {
+  background: linear-gradient(155deg, rgba(48, 20, 18, 0.97) 0%, rgba(24, 11, 10, 0.98) 100%);
+  border-color: rgba(228, 108, 96, 0.84);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.82),
+    0 0 32px rgba(214, 72, 62, 0.38),
+    inset 0 1px 0 rgba(255, 208, 198, 0.2);
+}
+
+.event-spotlight-art {
+  flex: 0 0 112px;
+  width: 112px;
+  aspect-ratio: 5 / 7;
+  border-radius: 8px;
+  cursor: pointer;
+  animation: eventCardFlipPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.event-spotlight-art .pm-card {
+  width: 100%;
+  height: 100%;
+}
+
+.event-spotlight-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.event-spotlight-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.event-spotlight-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(226, 186, 108, 0.18);
+  border: 1px solid rgba(236, 198, 122, 0.5);
+  color: #f8e3b0;
+}
+
+.event-spotlight-stage.tone-dark .event-spotlight-badge {
+  background: rgba(164, 116, 214, 0.22);
+  border-color: rgba(196, 154, 236, 0.55);
+  color: #ebd6ff;
+}
+
+.event-spotlight-stage.tone-danger .event-spotlight-badge {
+  background: rgba(212, 74, 64, 0.24);
+  border-color: rgba(242, 134, 122, 0.58);
+  color: #ffd8d2;
+}
+
+.event-spotlight-title {
+  margin: 0;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 16px;
+  line-height: 1.15;
+  color: #fff2d4;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.event-spotlight-actor {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.event-spotlight-lines {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.event-spotlight-lines li {
+  font-size: 12px;
+  line-height: 1.32;
+  color: #f4ead6;
+  padding-left: 12px;
+  position: relative;
+}
+
+.event-spotlight-lines li::before {
+  content: '✦';
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 10px;
+  color: #e6be6c;
+}
+
+.event-spotlight-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.event-delta-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid rgba(226, 190, 120, 0.45);
+  background: rgba(26, 18, 12, 0.78);
+  color: #f6e7c8;
+}
+
+.event-delta-chip.tone-good {
+  border-color: rgba(118, 214, 158, 0.65);
+  background: rgba(24, 68, 44, 0.72);
+  color: #cffce0;
+}
+
+.event-delta-chip.tone-bad {
+  border-color: rgba(238, 124, 114, 0.7);
+  background: rgba(88, 24, 22, 0.76);
+  color: #ffd8d4;
+}
+
+.event-delta-chip.tone-gold {
+  border-color: rgba(246, 206, 114, 0.72);
+  background: rgba(74, 52, 18, 0.74);
+  color: #ffefc2;
+}
+
+.event-delta-chip.tone-arcane {
+  border-color: rgba(186, 144, 232, 0.68);
+  background: rgba(48, 28, 72, 0.76);
+  color: #ebd9ff;
+}
+
+.event-spotlight-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.event-spotlight-progress-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #e8be66 0%, #fff0bd 100%);
+  animation: eventSpotlightBar var(--spot-ms, 2800ms) linear forwards;
+}
+
+.event-spotlight-stage:hover .event-spotlight-progress-fill {
+  animation-play-state: paused;
+}
+
+/* Floating Seat-Mat Stat Popups & Bot Action Callouts */
+.event-seat-floater {
+  position: fixed;
+  z-index: 980;
+  pointer-events: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1.5px solid rgba(238, 198, 118, 0.8);
+  background: rgba(34, 22, 14, 0.94);
+  color: #fff2d4;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.68);
+  transform: translate(-50%, 0);
+}
+
+.event-seat-floater.tone-good {
+  background: linear-gradient(180deg, rgba(28, 82, 52, 0.95), rgba(18, 56, 36, 0.96));
+  border-color: #8ee8b6;
+  color: #e8fff2;
+}
+
+.event-seat-floater.tone-bad {
+  background: linear-gradient(180deg, rgba(112, 28, 24, 0.95), rgba(74, 18, 16, 0.96));
+  border-color: #f6968c;
+  color: #ffe6e3;
+}
+
+.event-seat-floater.tone-gold {
+  background: linear-gradient(180deg, rgba(96, 66, 20, 0.96), rgba(62, 42, 12, 0.96));
+  border-color: #fae092;
+  color: #fff5d2;
+}
+
+.event-seat-floater.tone-arcane {
+  background: linear-gradient(180deg, rgba(64, 34, 92, 0.96), rgba(40, 20, 62, 0.96));
+  border-color: #cfa6f6;
+  color: #f3e4ff;
+}
+
+.event-seat-floater.tone-muted {
+  background: rgba(32, 26, 22, 0.88);
+  border-color: rgba(186, 170, 146, 0.45);
+  color: #d6cbb8;
+  font-weight: 600;
+  font-size: 10.5px;
+}
+
+@keyframes seatPulseGood {
+  0% { box-shadow: 0 0 0 0 rgba(112, 218, 158, 0.72), 0 8px 18px rgba(8, 3, 2, 0.54); }
+  50% { box-shadow: 0 0 0 3px rgba(112, 218, 158, 0.65), 0 0 22px rgba(112, 218, 158, 0.48); }
+  100% { box-shadow: 0 8px 18px rgba(8, 3, 2, 0.54); }
+}
+
+@keyframes seatPulseBad {
+  0% { box-shadow: 0 0 0 0 rgba(232, 92, 82, 0.78), 0 8px 18px rgba(8, 3, 2, 0.54); }
+  50% { box-shadow: 0 0 0 3px rgba(232, 92, 82, 0.68), 0 0 22px rgba(232, 92, 82, 0.5); }
+  100% { box-shadow: 0 8px 18px rgba(8, 3, 2, 0.54); }
+}
+
+@keyframes seatPulseGold {
+  0% { box-shadow: 0 0 0 0 rgba(246, 202, 102, 0.78), 0 8px 18px rgba(8, 3, 2, 0.54); }
+  50% { box-shadow: 0 0 0 3px rgba(246, 202, 102, 0.68), 0 0 22px rgba(246, 202, 102, 0.5); }
+  100% { box-shadow: 0 8px 18px rgba(8, 3, 2, 0.54); }
+}
+
+.seat-card.event-seat-pulse-good { animation: seatPulseGood 0.85s ease-out; }
+.seat-card.event-seat-pulse-bad { animation: seatPulseBad 0.85s ease-out; }
+.seat-card.event-seat-pulse-gold { animation: seatPulseGold 0.85s ease-out; }
+
+@media (max-width: 720px) {
+  .event-spotlight-card {
+    padding: 10px;
+    gap: 10px;
+  }
+  .event-spotlight-art {
+    flex: 0 0 84px;
+    width: 84px;
+  }
+  .event-spotlight-title {
+    font-size: 14px;
+  }
+  .event-spotlight-lines li {
+    font-size: 11px;
+  }
+}
+
+

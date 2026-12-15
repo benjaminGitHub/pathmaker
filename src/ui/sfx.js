@@ -1065,6 +1065,36 @@ class SoundEngine {
     this._playTone(ctx, { when: 0.05, duration: 0.36, type: 'sawtooth', freq: 349.23, freqEnd: 329.63, gain: 0.12, attack: 0.015, lpFreq: 1100 });
   }
 
+  eventReveal(tone = 'neutral') {
+    const ctx = this._ready(`eventReveal:${tone}`, 140);
+    if (!ctx) return;
+    if (tone === 'light' || tone === 'reward') {
+      // Warm medieval harp-chime arpeggio
+      const notes = [392.0, 493.88, 587.33, 783.99];
+      notes.forEach((f, i) => {
+        this._playTone(ctx, { when: i * 0.055, duration: 0.34, type: 'triangle', freq: f, gain: 0.14, attack: 0.01, lpFreq: 2800 });
+      });
+    } else if (tone === 'dark' || tone === 'danger') {
+      // Low abbey bell + eerie minor third
+      this._playTone(ctx, { duration: 0.42, type: 'triangle', freq: 196.0, freqEnd: 185.0, gain: 0.16, attack: 0.012, lpFreq: 1200 });
+      this._playTone(ctx, { when: 0.07, duration: 0.38, type: 'sine', freq: 233.08, freqEnd: 220.0, gain: 0.13, attack: 0.015, lpFreq: 1400 });
+    } else {
+      // Crisp parchment chime
+      this._playTone(ctx, { duration: 0.22, type: 'triangle', freq: 440, gain: 0.11, attack: 0.008, lpFreq: 2200 });
+      this._playTone(ctx, { when: 0.06, duration: 0.26, type: 'sine', freq: 587.33, gain: 0.1, attack: 0.01 });
+    }
+  }
+
+  seatPop(isNegative = false) {
+    const ctx = this._ready(`seatPop:${isNegative ? 'n' : 'p'}`, 70);
+    if (!ctx) return;
+    if (isNegative) {
+      this._playTone(ctx, { duration: 0.16, type: 'triangle', freq: 260, freqEnd: 195, gain: 0.09, attack: 0.008, lpFreq: 1100 });
+    } else {
+      this._playTone(ctx, { duration: 0.15, type: 'sine', freq: 520, freqEnd: 660, gain: 0.085, attack: 0.006, lpFreq: 2600 });
+    }
+  }
+
   victory() {
     const ctx = this._ready('victory', 400);
     if (!ctx) return;

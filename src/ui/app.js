@@ -52,6 +52,14 @@ const ui = {
   councilSelection: null, // { kind: 'path' | 'maiden' | 'treasure', uid }
   peekBoardFromPrompt: false,
   lastPromptKey: '',
+  eventFx: {
+    seenSeq: 0,
+    spotlight: null,
+    spotlightTimer: null,
+    spotlightPaused: false,
+    pendingFloaters: [],
+    holdUntil: 0,
+  },
   evasiveSelected: [],
   seenRevealId: null,
   revealedCardNotice: null,
@@ -652,7 +660,18 @@ function resetDiceAnim() {
   ui.recentFlips = { pathSlots: new Set(), campSlots: new Set(), classes: new Set() };
   ui.drawTracker = { initialized: false, playerHands: null, allKnownUids: new Set(), campCount: 0 };
   ui.pendingDrawAnims = [];
-  document.querySelectorAll('.draw-flight-card').forEach(el => el.remove());
+  if (ui.eventFx?.spotlightTimer) {
+    clearTimeout(ui.eventFx.spotlightTimer);
+  }
+  ui.eventFx = {
+    seenSeq: ui.state?.eventFxSeq || 0,
+    spotlight: null,
+    spotlightTimer: null,
+    spotlightPaused: false,
+    pendingFloaters: [],
+    holdUntil: 0,
+  };
+  document.querySelectorAll('.draw-flight-card, .event-seat-floater').forEach(el => el.remove());
 }
 
 function startInjuryAssignmentAnim(rollId, assignments, startMs) {
@@ -3927,6 +3946,279 @@ function launchPendingDrawAnims() {
   });
 }
 
+function getRemainingEventFxMs() {
+  const ef = ui.eventFx;
+  if (!ef) return 0;
+  if (ef.spotlightPaused && ef.spotlight) return 550;
+  return Math.max(0, (ef.holdUntil || 0) - Date.now());
+}
+
+function clearEventSpotlight() {
+  const ef = ui.eventFx;
+  if (!ef) return;
+  if (ef.spotlightTimer) {
+    clearTimeout(ef.spotlightTimer);
+    ef.spotlightTimer = null;
+  }
+  ef.spotlight = null;
+  ef.spotlightPaused = false;
+  ef.holdUntil = 0;
+}
+
+function startEventSpotlightTimer(seq, delayMs) {
+  const ef = ui.eventFx;
+  if (!ef) return;
+  if (ef.spotlightTimer) clearTimeout(ef.spotlightTimer);
+  ef.spotlightTimer = setTimeout(() => {
+    ef.spotlightTimer = null;
+    if (!ef.spotlight || ef.spotlight.seq !== seq) return;
+    if (ef.spotlightPaused) return;
+    ef.spotlight = null;
+    ef.holdUntil = 0;
+    render();
+    scheduleBotIfNeeded();
+  }, delayMs);
+}
+
+function buildEventDeltaPills(d) {
+  const pills = [];
+  if (d.hpDelta > 0) pills.push({ text: `+${d.hpDelta} ♥ HP`, tone: 'good' });
+  if (d.hpDelta < 0) pills.push({ text: `${d.hpDelta} ♥ HP`, tone: 'bad' });
+  if (d.favorDelta > 0) pills.push({ text: `+${d.favorDelta} ☀ Favor`, tone: 'gold' });
+  if (d.favorDelta < 0) pills.push({ text: `${d.favorDelta} ☾ Favor`, tone: 'arcane' });
+  if (d.newClassName) pills.push({ text: `⚔ ${d.newClassName}`, tone: 'gold' });
+  if (d.newEqName) pills.push({ text: `⚔ ${d.newEqName}`, tone: 'good' });
+  if (d.newCompName) pills.push({ text: `♥ ${d.newCompName}`, tone: 'good' });
+  if (d.lostCompName) pills.push({ text: `💔 Lost ${d.lostCompName}`, tone: 'bad' });
+  if (d.trDelta > 0) pills.push({ text: `+${d.trDelta} 🎁 Treasure`, tone: 'gold' });
+  if (d.trDelta < 0) pills.push({ text: `${d.trDelta} 🎁`, tone: 'bad' });
+  if (d.mDelta > 0) pills.push({ text: `+${d.mDelta} 🌹 Maiden`, tone: 'good' });
+  return pills;
+}
+
+function syncEventFxBeforeRender() {
+  const s = ui.state;
+  const ef = ui.eventFx;
+  const queue = s?.eventFxQueue;
+  if (!ef || !Array.isArray(queue) || queue.length === 0) return;
+
+  if (ui.activeModal === 'setup') {
+    ef.seenSeq = s.eventFxSeq || queue[queue.length - 1]?.seq || 0;
+    return;
+  }
+
+  const unseen = queue.filter(item => item && item.seq > ef.seenSeq);
+  if (unseen.length === 0) return;
+  ef.seenSeq = unseen[unseen.length - 1].seq;
+
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const now = Date.now();
+
+  for (const item of unseen) {
+    if (item.kind === 'event_resolved') {
+      const durationMs = reduced ? 1200 : isFast ? 1550 : 3000;
+      const holdMs = reduced ? 650 : isFast ? 1200 : 2550;
+      ef.spotlight = {
+        ...item,
+        durationMs,
+      };
+      ef.spotlightPaused = false;
+      ef.holdUntil = Math.max(ef.holdUntil || 0, now + holdMs);
+      startEventSpotlightTimer(item.seq, durationMs);
+      try {
+        sfx.eventReveal?.(item.tone || 'neutral');
+      } catch (_) {}
+
+      // Queue per-seat stat floaters
+      for (const d of item.deltas || []) {
+        const pills = buildEventDeltaPills(d);
+        pills.forEach(p => {
+          ef.pendingFloaters.push({ targetType: 'seat', seatIndex: d.playerIndex, text: p.text, tone: p.tone });
+        });
+      }
+      if (item.campDelta > 0) {
+        ef.pendingFloaters.push({ targetType: 'camp', text: `+${item.campDelta} Camp`, tone: 'good' });
+      } else if (item.campDelta < 0) {
+        ef.pendingFloaters.push({ targetType: 'camp', text: `${item.campDelta} Camp Purged`, tone: 'gold' });
+      }
+      if (item.bossDelta > 0) {
+        ef.pendingFloaters.push({ targetType: 'boss', text: `⚠ Boss Escaped!`, tone: 'bad' });
+      }
+    } else if (item.kind === 'seat_action') {
+      const hasNegative =
+        item.bossDelta > 0 || (item.deltas || []).some(d => d.hpDelta < 0 || d.favorDelta < 0 || d.lostCompName);
+      if (item.isBot) {
+        const stepHold = reduced ? 180 : isFast ? 420 : 950;
+        ef.holdUntil = Math.max(ef.holdUntil || 0, now + stepHold);
+        if (!item.skipped) {
+          try {
+            sfx.seatPop?.(hasNegative);
+          } catch (_) {}
+        }
+      }
+      const actionText = item.skipped
+        ? `${item.cardName}: Passed`
+        : `${item.cardName}: ${item.actionLabel}`;
+      ef.pendingFloaters.push({
+        targetType: 'seat',
+        seatIndex: item.actorIndex,
+        text: actionText,
+        tone: item.skipped ? 'muted' : hasNegative ? 'bad' : 'gold',
+      });
+      for (const d of item.deltas || []) {
+        const pills = buildEventDeltaPills(d);
+        pills.slice(0, 2).forEach(p => {
+          ef.pendingFloaters.push({ targetType: 'seat', seatIndex: d.playerIndex, text: p.text, tone: p.tone });
+        });
+      }
+      if (item.campDelta < 0) {
+        ef.pendingFloaters.push({ targetType: 'camp', text: `✦ Witch Purged!`, tone: 'good' });
+      }
+    }
+  }
+
+  if (ef.pendingFloaters.length > 14) {
+    ef.pendingFloaters = ef.pendingFloaters.slice(-14);
+  }
+}
+
+function launchPendingEventFloaters() {
+  const ef = ui.eventFx;
+  if (!ef || !ef.pendingFloaters || ef.pendingFloaters.length === 0) return;
+  const batch = ef.pendingFloaters.splice(0, ef.pendingFloaters.length);
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const durationMs = reduced ? 700 : isFast ? 1150 : 1750;
+
+  const perTargetCount = new Map();
+  const pulsedSeats = new Set();
+
+  batch.forEach(item => {
+    let anchor = null;
+    let key = '';
+    if (item.targetType === 'seat') {
+      anchor = appEl.querySelector(`.seat-card[data-seat-index="${item.seatIndex}"]`);
+      key = `seat:${item.seatIndex}`;
+    } else if (item.targetType === 'camp') {
+      anchor = appEl.querySelector('.camp-zone-box');
+      key = 'camp';
+    } else if (item.targetType === 'boss') {
+      anchor = appEl.querySelector('.boss-zone-box');
+      key = 'boss';
+    }
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return;
+
+    const stackIdx = perTargetCount.get(key) || 0;
+    perTargetCount.set(key, stackIdx + 1);
+
+    // Subtle border-glow pulse on affected seat mat
+    if (item.targetType === 'seat' && item.tone !== 'muted' && !pulsedSeats.has(item.seatIndex)) {
+      pulsedSeats.add(item.seatIndex);
+      const pulseCls =
+        item.tone === 'bad'
+          ? 'event-seat-pulse-bad'
+          : item.tone === 'good'
+          ? 'event-seat-pulse-good'
+          : 'event-seat-pulse-gold';
+      anchor.classList.remove('event-seat-pulse-good', 'event-seat-pulse-bad', 'event-seat-pulse-gold');
+      void anchor.offsetWidth;
+      anchor.classList.add(pulseCls);
+      setTimeout(() => anchor.classList.remove(pulseCls), 900);
+    }
+
+    const el = document.createElement('div');
+    el.className = `event-seat-floater tone-${item.tone || 'gold'}`;
+    el.textContent = item.text;
+    const x = rect.left + rect.width / 2;
+    const startY = Math.max(16, rect.top + 14 + stackIdx * 24);
+    el.style.left = `${Math.round(x)}px`;
+    el.style.top = `${Math.round(startY)}px`;
+
+    const delay = stackIdx * (isFast ? 95 : 140);
+    setTimeout(() => {
+      document.body.appendChild(el);
+      const anim = el.animate(
+        [
+          { opacity: 0, transform: 'translate(-50%, 10px) scale(0.88)' },
+          { opacity: 1, transform: 'translate(-50%, -4px) scale(1.03)', offset: 0.18 },
+          { opacity: 1, transform: 'translate(-50%, -18px) scale(1)', offset: 0.72 },
+          { opacity: 0, transform: 'translate(-50%, -34px) scale(0.96)' },
+        ],
+        { duration: durationMs, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+      );
+      const cleanup = () => el.remove();
+      anim.addEventListener('finish', cleanup, { once: true });
+      anim.addEventListener('cancel', cleanup, { once: true });
+      setTimeout(cleanup, durationMs + 160);
+    }, delay);
+  });
+}
+
+function renderEventSpotlight() {
+  const s = ui.state;
+  const myIdx = ui.mySeatIndex;
+  const spot = ui.eventFx?.spotlight;
+  if (!spot || !spot.card) return '';
+  if (ui.activeModal === 'setup' || ui.revealedCardNotice) return '';
+  // Never cover a human interactive prompt modal
+  const hasHumanBlockingPrompt = Boolean(
+    s.pendingPrompt &&
+    s.pendingPrompt.playerIndex === myIdx &&
+    !s.players[myIdx]?.isBot &&
+    !isMyCouncilPrompt(s) &&
+    !ui.peekBoardFromPrompt
+  );
+  if (hasHumanBlockingPrompt) return '';
+
+  const modeBadge =
+    spot.mode === 'light'
+      ? '☀ Light Event'
+      : spot.mode === 'dark'
+      ? '☾ Dark Event'
+      : spot.tone === 'danger'
+      ? '⚠ Hazard Event'
+      : '✦ Event Resolved';
+
+  const chips = [];
+  for (const d of spot.deltas || []) {
+    const pills = buildEventDeltaPills(d);
+    pills.slice(0, 2).forEach(p => {
+      chips.push(`<span class="event-delta-chip tone-${p.tone}">${esc(d.playerName)}: ${esc(p.text)}</span>`);
+    });
+  }
+  if (spot.campDelta > 0) chips.push(`<span class="event-delta-chip tone-good">Camp +${spot.campDelta}</span>`);
+  else if (spot.campDelta < 0) chips.push(`<span class="event-delta-chip tone-gold">Camp ${spot.campDelta}</span>`);
+  if (spot.bossDelta > 0) chips.push(`<span class="event-delta-chip tone-bad">⚠ Escaped Boss +${spot.bossDelta}</span>`);
+
+  return `
+    <div id="event-spotlight" class="event-spotlight-stage tone-${esc(spot.tone || 'neutral')}" style="--spot-ms:${spot.durationMs || 2800}ms">
+      <div class="event-spotlight-card">
+        <div class="event-spotlight-art" data-action="inspect-spotlight-card" title="Click to inspect ${esc(spot.card.name)}">
+          ${renderGameCard(spot.card, 'event', { mode: 'compact' })}
+        </div>
+        <div class="event-spotlight-body">
+          <div class="event-spotlight-top">
+            <span class="event-spotlight-badge">${modeBadge}</span>
+            <button type="button" class="btn btn-xs" data-action="dismiss-event-spotlight" title="Dismiss and continue">✕</button>
+          </div>
+          <h3 class="event-spotlight-title">${esc(spot.card.name)}</h3>
+          <div class="event-spotlight-actor">${esc(spot.actorName)} revealed ${esc(spot.slotLabel || 'Path Event')}</div>
+          <ul class="event-spotlight-lines">
+            ${(spot.summaryLines || []).map(line => `<li>${esc(line)}</li>`).join('')}
+          </ul>
+          ${chips.length > 0 ? `<div class="event-spotlight-chips">${chips.slice(0, 6).join('')}</div>` : ''}
+        </div>
+        <div class="event-spotlight-progress" aria-hidden="true">
+          <div class="event-spotlight-progress-fill"></div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function scheduleBotIfNeeded() {
   pauseBotTimer();
   if (mp.mode === 'guest') return; // Host runs all bots authoritatively!
@@ -3938,13 +4230,18 @@ function scheduleBotIfNeeded() {
   if (ui.botSpeed === 'step') return; // Wait for manual Step button / Spacebar
 
   const baseDelay = ui.botSpeed === 'fast' ? 180 : 650;
-  const animRem = getRemainingBattleDiceAnimMs();
-  const animPad = animRem > 0 ? animRem + (ui.botSpeed === 'fast' ? 150 : 480) : 0;
-  const delay = Math.max(baseDelay, Math.round(animPad));
+  const battleAnimRem = getRemainingBattleDiceAnimMs();
+  const battlePad = battleAnimRem > 0 ? battleAnimRem + (ui.botSpeed === 'fast' ? 150 : 480) : 0;
+  const eventRem = getRemainingEventFxMs();
+  const delay = Math.max(baseDelay, Math.round(battlePad), Math.round(eventRem));
 
   ui.botTimer = setTimeout(() => {
     ui.botTimer = null;
     if (isBotPausedByUI() || mp.mode === 'guest') return;
+    if (ui.eventFx?.spotlightPaused && ui.eventFx?.spotlight) {
+      scheduleBotIfNeeded();
+      return;
+    }
     stepBotAI(ui.state);
     ensureDefaultSelection();
     if (mp.mode === 'host') mp.broadcastGameState(ui.state);
@@ -6431,6 +6728,7 @@ function render() {
   syncRevealedCardBeforeRender();
   syncCardFlipsBeforeRender();
   syncCardDrawsBeforeRender();
+  syncEventFxBeforeRender();
   syncAudioFromState();
   syncMusicPhase();
   const s = ui.state;
@@ -6478,6 +6776,7 @@ function render() {
           ${renderActionBanner()}
           ${renderDiceEventToast()}
           ${centerContent}
+          ${renderEventSpotlight()}
         </section>
         ${renderPlayerDock()}
       </div>
@@ -6545,6 +6844,24 @@ function render() {
     };
   }
 
+  const spotEl = document.getElementById('event-spotlight');
+  if (spotEl && ui.eventFx?.spotlight) {
+    const activeSeq = ui.eventFx.spotlight.seq;
+    spotEl.onmouseenter = () => {
+      ui.eventFx.spotlightPaused = true;
+      if (ui.eventFx.spotlightTimer) {
+        clearTimeout(ui.eventFx.spotlightTimer);
+        ui.eventFx.spotlightTimer = null;
+      }
+    };
+    spotEl.onmouseleave = () => {
+      if (!ui.eventFx.spotlight || ui.eventFx.spotlight.seq !== activeSeq) return;
+      ui.eventFx.spotlightPaused = false;
+      ui.eventFx.holdUntil = Date.now() + 750;
+      startEventSpotlightTimer(activeSeq, 900);
+    };
+  }
+
   if (ui.dragState?.active) {
     ui.dragState.hoveredSlot = null;
     ensureDefaultSelection();
@@ -6554,6 +6871,7 @@ function render() {
   }
 
   launchPendingDrawAnims();
+  launchPendingEventFloaters();
   syncWebGLDiceBoxFrame();
 }
 
@@ -6889,6 +7207,20 @@ appEl.addEventListener('click', e => {
     case 'toggle-prompt-peek':
       ui.peekBoardFromPrompt = !ui.peekBoardFromPrompt;
       render();
+      break;
+
+    case 'dismiss-event-spotlight':
+      clearEventSpotlight();
+      render();
+      scheduleBotIfNeeded();
+      break;
+
+    case 'inspect-spotlight-card':
+      if (ui.eventFx?.spotlight?.card) {
+        ui.inspectedCard = { card: ui.eventFx.spotlight.card, kind: 'event' };
+        clearEventSpotlight();
+        render();
+      }
       break;
 
     case 'resolve-prompt': {

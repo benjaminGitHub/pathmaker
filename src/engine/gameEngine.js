@@ -121,6 +121,9 @@ export function createInitialGame({
     lastRedDragonBreath: null,
     lastEnemyDangerSpecial: null,
     enemyFxQueue: [],
+    eventFxSeq: 0,
+    eventFxQueue: [],
+    activeEventTracker: null,
   };
 
   addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, 3 Favor, 3 Path cards, 1 starting Treasure each, and 1 mystery Maiden in Camp.');
@@ -1346,6 +1349,95 @@ export function useDarkAcolyteAscend(state, playerIndex, maidenUid) {
 
 // ---------- REVEAL PATH CARD & EVENT RESOLUTION ----------
 
+function captureEventSnapshot(state) {
+  return {
+    players: state.players.map(p => ({
+      index: p.index,
+      name: p.name,
+      hp: p.hp,
+      alignment: p.alignment,
+      classId: p.classId,
+      eqId: p.equipment?.uid || p.equipment?.id || null,
+      compId: p.companion?.uid || p.companion?.id || null,
+      compName: p.companion?.name || null,
+      trCount: p.treasureHand.length,
+      mCount: p.maidenHand.length,
+      pCount: p.pathHand.length,
+    })),
+    campCount: state.camp.length,
+    bossCount: state.escapedBosses.length,
+  };
+}
+
+function computeEventDeltas(state, snap) {
+  if (!snap) return { deltas: [], campDelta: 0, bossDelta: 0 };
+  const deltas = [];
+  for (let i = 0; i < state.players.length; i++) {
+    const p = state.players[i];
+    const prev = snap.players[i];
+    if (!p || !prev) continue;
+    const hpDelta = p.hp - prev.hp;
+    const favorDelta = p.alignment - prev.alignment;
+    const newClassName = p.classId && p.classId !== prev.classId ? CLASS_BY_ID[p.classId]?.name || p.classId : null;
+    const curEqId = p.equipment?.uid || p.equipment?.id || null;
+    const newEqName = curEqId && curEqId !== prev.eqId ? p.equipment?.name || null : null;
+    const curCompId = p.companion?.uid || p.companion?.id || null;
+    const newCompName = curCompId && curCompId !== prev.compId ? p.companion?.name || null : null;
+    const lostCompName = !curCompId && prev.compId ? prev.compName || 'Companion' : null;
+    const trDelta = p.treasureHand.length - prev.trCount;
+    const mDelta = p.maidenHand.length - prev.mCount;
+    const pDelta = p.pathHand.length - prev.pCount;
+
+    if (
+      hpDelta ||
+      favorDelta ||
+      newClassName ||
+      newEqName ||
+      newCompName ||
+      lostCompName ||
+      trDelta ||
+      mDelta ||
+      pDelta
+    ) {
+      deltas.push({
+        playerIndex: p.index,
+        playerName: p.name,
+        hpDelta,
+        favorDelta,
+        newClassName,
+        newEqName,
+        newCompName,
+        lostCompName,
+        trDelta,
+        mDelta,
+        pDelta,
+      });
+    }
+  }
+  return {
+    deltas,
+    campDelta: state.camp.length - snap.campCount,
+    bossDelta: state.escapedBosses.length - snap.bossCount,
+  };
+}
+
+function getLogsSince(state, anchorId) {
+  const logs = state.log || [];
+  if (!anchorId) return [...logs].reverse();
+  const idx = logs.findIndex(e => e && e.id === anchorId);
+  const fresh = idx === -1 ? logs.slice(0, 8) : logs.slice(0, idx);
+  return [...fresh].reverse();
+}
+
+function pushEventFx(state, payload) {
+  if (!Array.isArray(state.eventFxQueue)) state.eventFxQueue = [];
+  state.eventFxSeq = (state.eventFxSeq || 0) + 1;
+  state.eventFxQueue.push({ seq: state.eventFxSeq, ...payload });
+  if (state.eventFxQueue.length > 10) {
+    state.eventFxQueue.splice(0, state.eventFxQueue.length - 10);
+  }
+}
+
 export function revealNextPathCard(state) {
   if (state.status !== 'playing' || state.phase !== 'pathing' || state.pathSubstep !== 'prep') return false;
   const slot = state.activePath[state.pathProgress];
@@ -1364,6 +1456,23 @@ export function revealNextPathCard(state) {
   );
 
   const hasAlignmentBranch = Boolean(card.lightEffect || card.darkEffect);
+  if (card.cardType === 'event') {
+    state.activeEventTracker = {
+      card: { ...card },
+      actorIndex: revealer.index,
+      actorName: revealer.name,
+      actorIsBot: Boolean(revealer.isBot),
+      slotLabel: slotLbl,
+      slotIndex: state.pathProgress,
+      mode: null,
+      hasAlignmentBranch,
+      logAnchorId: state.log[0]?.id || null,
+      snapshot: captureEventSnapshot(state),
+    };
+  } else {
+    state.activeEventTracker = null;
+  }
+
   if (hasAlignmentBranch) {
     if (revealer.alignment >= 4) {
       resolveRevealedCardWithAlignment(state, card, 'light');
@@ -1400,14 +1509,62 @@ export function revealNextPathCard(state) {
 export function resolveRevealedCardWithAlignment(state, card, alignmentMode) {
   state.pendingPrompt = null;
   if (card.cardType === 'enemy') {
+    state.activeEventTracker = null;
     startEnemyEncounter(state, card, alignmentMode);
   } else {
+    if (state.activeEventTracker && state.activeEventTracker.card.id === card.id) {
+      state.activeEventTracker.mode = state.activeEventTracker.hasAlignmentBranch ? alignmentMode : null;
+    }
     resolveEventCard(state, card, alignmentMode);
   }
 }
 
 export function finishCurrentPathCard(state) {
   if (state.status !== 'playing') return;
+
+  // Emit Event Spotlight & delta telemetry before advancing or resetting the board
+  if (state.activeEventTracker) {
+    const tr = state.activeEventTracker;
+    state.activeEventTracker = null;
+    const { deltas, campDelta, bossDelta } = computeEventDeltas(state, tr.snapshot);
+    const rawLogs = getLogsSince(state, tr.logAnchorId)
+      .filter(e => e && (e.kind === 'event' || e.kind === 'combat' || e.kind === 'warn'))
+      .map(e => String(e.text || '').trim())
+      .filter(Boolean);
+    const summaryLines = rawLogs.slice(-3);
+    if (summaryLines.length === 0) {
+      summaryLines.push(
+        tr.mode === 'light' && tr.card.lightEffect
+          ? tr.card.lightEffect
+          : tr.mode === 'dark' && tr.card.darkEffect
+          ? tr.card.darkEffect
+          : tr.card.effect || `${tr.card.name} resolved.`
+      );
+    }
+    let tone = 'neutral';
+    if (bossDelta > 0 || deltas.some(d => d.hpDelta < 0 || d.lostCompName)) tone = 'danger';
+    else if (tr.mode === 'dark') tone = 'dark';
+    else if (tr.mode === 'light') tone = 'light';
+    else if (deltas.some(d => d.hpDelta > 0 || d.favorDelta > 0 || d.trDelta > 0 || d.mDelta > 0 || d.newClassName || d.newCompName)) {
+      tone = 'reward';
+    }
+    pushEventFx(state, {
+      kind: 'event_resolved',
+      card: tr.card,
+      actorIndex: tr.actorIndex,
+      actorName: tr.actorName,
+      actorIsBot: tr.actorIsBot,
+      slotLabel: tr.slotLabel,
+      slotIndex: tr.slotIndex,
+      mode: tr.mode,
+      summaryLines,
+      deltas,
+      campDelta,
+      bossDelta,
+      tone,
+    });
+  }
+
   // Rulebook: Out of battle, any character at 0 HP recovers to 2
   for (const p of state.players) {
     if (p.hp <= 0 || p.knockedOut) {
@@ -2458,6 +2615,9 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
 
   if (prompt.type === 'group_event_choice') {
     const { card, queue } = prompt;
+    const preSnap = captureEventSnapshot(state);
+    const preLogAnchorId = state.log[0]?.id || null;
+    const chosenOpt = prompt.options?.find(o => o.id === optionId) || null;
     state.pendingPrompt = null;
 
     if (card.id === 'tropical_paradise' && optionId === 'activate_comp') {
@@ -2573,6 +2733,34 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         grantPlayerClass(state, p.index, 'rogue');
       }
     }
+
+    const stepDelta = computeEventDeltas(state, preSnap);
+    const stepLogs = getLogsSince(state, preLogAnchorId)
+      .filter(e => e && (e.kind === 'event' || e.kind === 'combat' || e.kind === 'warn'))
+      .map(e => String(e.text || '').trim())
+      .filter(Boolean);
+    const skipped = optionId === 'skip';
+    const isSecretCouncilPass = card.id === 'council' && optionId.startsWith('pass_path_');
+    const recipientIdx = isSecretCouncilPass ? Number(optionId.split('_').pop()) : -1;
+    const recipientName = recipientIdx >= 0 ? state.players[recipientIdx]?.name || 'ally' : '';
+    const rawLabel = skipped
+      ? 'Passed'
+      : isSecretCouncilPass
+      ? `Passed a Path card → ${recipientName}`
+      : chosenOpt?.label || card.name;
+    pushEventFx(state, {
+      kind: 'seat_action',
+      cardName: card.name,
+      actorIndex: p.index,
+      actorName: p.name,
+      isBot: Boolean(p.isBot),
+      skipped,
+      actionLabel: rawLabel,
+      logLine: stepLogs[stepLogs.length - 1] || '',
+      deltas: stepDelta.deltas,
+      campDelta: stepDelta.campDelta,
+      bossDelta: stepDelta.bossDelta,
+    });
 
     if (state.status !== 'playing') return true;
     promptNextGroupEventPlayer(state, card, queue);
