@@ -2567,6 +2567,10 @@ function ensureDiceAnimLoop() {
             preview.classList.remove('is-rolling-pending');
             preview.classList.add('outcome-revealed');
           }
+          const confirmTray = appEl.querySelector('.wooden-felt-tray.is-confirm-pending');
+          if (confirmTray) {
+            confirmTray.classList.remove('is-confirm-pending');
+          }
         } else if (key === 'event') {
           const toast = appEl.querySelector('.dice-event-toast.is-rolling-pending');
           if (toast && ui.diceAnim.eventToast) {
@@ -5608,6 +5612,9 @@ function renderBattleArena() {
           const dangerRollPromptActive = showDangerInTray && b.redDice.length === 0 && isMyDangerRoll;
           const attackRollPromptActive = !showDangerInTray && !b.lastRoll && isMyAttackPrep;
           const isTrayClickableRoll = dangerRollPromptActive || attackRollPromptActive;
+          const forcedExtra = isMyPostRoll ? getForcedExtraRollInfo(s) : null;
+          const canClickBoxConfirm = !showDangerInTray && Boolean(b.lastRoll) && isMyPostRoll && ui.loadedDieSelectedIndex === null;
+          const confirmPending = canClickBoxConfirm && Boolean(ui.diceAnim.active.attack);
           const myPool = attackRollPromptActive ? getPlayerAttackDicePool(s, myIdx) : null;
           const promptAttackColors = (() => {
             if (!myPool) return ['black', 'black'];
@@ -5636,23 +5643,24 @@ function renderBattleArena() {
                       `
                       : ''
                   }
-                  ${(() => {
-                    if (!isMyPostRoll) return '';
-                    const forcedExtra = getForcedExtraRollInfo(s);
-                    return `
-                      ${myBarmaid ? `<button class="btn btn-sm" data-action="play-maiden-barmaid" data-uid="${esc(myBarmaid.uid)}">Play Barmaid (+2 Hits)</button>` : ''}
-                      <button id="btn-resolve-attack"
-                              class="btn ${forcedExtra ? forcedExtra.buttonClass || 'btn-arcane' : 'btn-emerald'} btn-sm"
-                              data-action="resolve-attack"
-                              title="${esc(forcedExtra ? forcedExtra.buttonTitle : 'Confirm and resolve this attack roll')}">
-                        ${forcedExtra ? esc(forcedExtra.buttonLabel) : 'Confirm &amp; Resolve Roll ✓'}
-                      </button>
-                    `;
-                  })()}
+                  ${
+                    isMyPostRoll && myBarmaid
+                      ? `<button class="btn btn-sm" data-action="play-maiden-barmaid" data-uid="${esc(myBarmaid.uid)}">Play Barmaid (+2 Hits)</button>`
+                      : ''
+                  }
                 </div>
               </div>
 
-              <div class="wooden-felt-tray ${isTrayClickableRoll ? 'is-roll-ready' : ''}">
+              <div ${
+                canClickBoxConfirm
+                  ? `id="btn-resolve-attack" data-action="resolve-attack" role="button" tabindex="0" title="${esc(
+                      forcedExtra ? forcedExtra.buttonTitle : 'Click dice box to confirm and resolve this attack roll'
+                    )}"`
+                  : ''
+              }
+                   class="wooden-felt-tray ${isTrayClickableRoll ? 'is-roll-ready' : ''} ${
+                canClickBoxConfirm ? `is-confirm-ready ${confirmPending ? 'is-confirm-pending' : ''} ${forcedExtra ? 'is-forced-extra' : ''}` : ''
+              }">
                 ${
                   dangerRollPromptActive
                     ? `
@@ -5720,6 +5728,16 @@ function renderBattleArena() {
                           })
                           .join('')}
                       </div>
+                      ${
+                        canClickBoxConfirm
+                          ? `
+                            <div class="tray-confirm-bar">
+                              <span>${forcedExtra ? esc(forcedExtra.buttonLabel) : 'Click Dice Box to Confirm &amp; Resolve ✓'}</span>
+                              ${myLoadedDie ? `<span class="tray-confirm-sub">· Click a die for Loaded Die</span>` : ''}
+                            </div>
+                          `
+                          : ''
+                      }
                     `
                     : attackRollPromptActive
                     ? `
@@ -7163,7 +7181,7 @@ if (typeof window !== 'undefined') {
   });
   appEl.addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    const promptEl = e.target.closest?.('.tray-roll-prompt[data-action]');
+    const promptEl = e.target.closest?.('.tray-roll-prompt[data-action], .wooden-felt-tray.is-confirm-ready[data-action]');
     if (!promptEl) return;
     e.preventDefault();
     promptEl.click();
@@ -7713,6 +7731,7 @@ appEl.addEventListener('click', e => {
     }
 
     case 'resolve-attack':
+      if (ui.diceAnim.active.attack) return;
       ui.loadedDieSelectedIndex = null;
       dispatchAction('confirm-roll');
       break;
