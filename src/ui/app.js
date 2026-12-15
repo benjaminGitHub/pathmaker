@@ -6189,7 +6189,6 @@ function renderModals() {
                   <span class="welcome-mini-die is-red">${DIE_DOUBLE_CLAW_SVG}</span>
                   <span class="welcome-mini-die is-black">🛡</span>
                 </div>
-                <span class="welcome-pillar-dice-cap">Claws vs. Roll</span>
               </div>
               <div>
                 <div class="welcome-pillar-title">3. Battle &amp; Camp</div>
