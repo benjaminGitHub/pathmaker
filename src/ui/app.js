@@ -46,7 +46,11 @@ const ui = {
   loadedDieSelectedIndex: null,
   inspectedCard: null, // { card, kind }
   promptCardInspectMap: {}, // optionId -> { card, kind } for active event prompt previews
-  activeModal: 'setup', // 'setup' | 'codex' | 'rules' | 'heal_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
+  activeModal: 'welcome', // 'welcome' | 'primer' | 'setup' | 'codex' | 'rules' | 'heal_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
+  primerSlide: 0,
+  primerVotePreview: 'main',
+  primerStatusPreview: 'neutral',
+  primerReturnTo: 'welcome',
   discardViewerKind: null, // 'path' | 'maiden' | 'treasure' | null
   pendingItemAction: null,
   pendingClassStealConfirm: null, // { optionId, targetClass, victimIndex, victimName, victimClass }
@@ -6137,6 +6141,290 @@ function renderModals() {
   const s = ui.state;
   const myIdx = ui.mySeatIndex;
 
+  // 0a. Pre-Lobby Storybook Gate (First-Time Welcome Landing)
+  if (ui.activeModal === 'welcome') {
+    return `
+      <div class="modal-backdrop is-setup-lobby">
+        <div class="welcome-gate-card">
+          <div class="welcome-gate-top">
+            <span class="welcome-gate-badge">Co-op Hidden-Hand Board Game · 1–4 Players</span>
+            <button type="button" class="welcome-skip-link" data-action="enter-lobby">Skip to Lobby →</button>
+          </div>
+
+          <div class="welcome-hero">
+            <div class="welcome-eyebrow">Welcome, Adventurer</div>
+            <h1 class="welcome-title">TREASURES &amp; MAIDENS</h1>
+            <p class="welcome-lore">
+              “Beware the winding road, and beware the briar shortcut more. In these woods, not every maiden asks to be saved—and every step you spurn feeds the dark.”
+            </p>
+            <p class="welcome-hook">
+              Build the road together <strong>without speaking what’s in your hand</strong>.
+              Slay a <strong style="color:#f49386">Boss</strong> or rescue <strong style="color:#9ee6be">4 Maidens</strong> into Camp—before 3 Bosses escape or 2 Witches infiltrate Camp.
+            </p>
+          </div>
+
+          <div class="welcome-pillars">
+            <div class="welcome-pillar">
+              <div class="welcome-pillar-art-stack" aria-hidden="true">
+                <img class="stack-path" src="${artUrl(BACKS.path)}" alt="" />
+                <img class="stack-boss" src="${artUrl(BACKS.boss)}" alt="" />
+              </div>
+              <div>
+                <div class="welcome-pillar-title">1. Map in Secret</div>
+                <div class="welcome-pillar-text">Place Path cards onto Main Road &amp; Shortcut. <strong style="color:#f7a294">Crimson Boss backs</strong> warn everyone at the table.</div>
+              </div>
+            </div>
+
+            <div class="welcome-pillar">
+              <img class="welcome-pillar-thumb" src="${artUrl('assets/tabletop/playmat_map.webp')}" alt="" />
+              <div>
+                <div class="welcome-pillar-title">2. Point to Vote</div>
+                <div class="welcome-pillar-text">Choose <strong style="color:#ffe2a2">Main Road</strong> or <strong style="color:#9ed0ff">Shortcut</strong>. The unchosen route is discarded immediately.</div>
+              </div>
+            </div>
+
+            <div class="welcome-pillar">
+              <div class="welcome-pillar-dice" aria-hidden="true">
+                <div class="welcome-pillar-dice-row">
+                  <span class="welcome-mini-die is-red">${DIE_DOUBLE_CLAW_SVG}</span>
+                  <span class="welcome-mini-die is-black">🛡</span>
+                </div>
+                <span class="welcome-pillar-dice-cap">Claws vs. Roll</span>
+              </div>
+              <div>
+                <div class="welcome-pillar-title">3. Battle &amp; Camp</div>
+                <div class="welcome-pillar-text">Block Red Claw dice with Shields, grow stronger with gear, and beware Witches hiding in Camp.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="welcome-gate-footer">
+            <button id="btn-open-primer" type="button" class="btn welcome-cta-secondary" data-action="open-primer" data-from="welcome">How to Play</button>
+            <button id="btn-enter-lobby" type="button" class="btn btn-primary welcome-cta-primary" data-action="enter-lobby">Enter the Lobby →</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 0b. 4-Slide Illustrated Storybook Primer
+  if (ui.activeModal === 'primer') {
+    const slide = Math.max(0, Math.min(3, ui.primerSlide || 0));
+    const votePrev = ui.primerVotePreview === 'short' ? 'short' : 'main';
+    const stPrev = ui.primerStatusPreview || 'neutral';
+    const stepLabels = ['1. Goal', '2. Map & Vote', '3. Dice & Battle', '4. Status & Camp'];
+
+    const statusCopy = {
+      blessed: '<strong>☀ Blessed:</strong> Uses <strong>Light</strong> effects on dual-effect cards and rolls <strong>+1 Yellow die</strong> on attacks.',
+      neutral: '<strong>○ Neutral (Start):</strong> Choose either <strong>Light</strong> or <strong>Dark</strong> on dual-effect Path cards, and may use ☀ Light Treasures.',
+      cursed: '<strong>💀 Cursed:</strong> Uses <strong>Dark</strong> effects and rolls <strong>+1 Red die</strong> on attacks (any Claws rolled hit yourself, blockable by Shields). Cannot pay Curse costs.',
+    };
+
+    let slideBody = '';
+    if (slide === 0) {
+      slideBody = `
+        <div class="primer-two-col">
+          <div class="primer-panel is-win">
+            <div class="primer-panel-head">Two Ways to Win Together</div>
+            <div class="primer-row-card is-win-bg">
+              <img src="${cleanArtUrl('assets/enemies/eternal_demon.webp')}" alt="Eternal Demon" />
+              <div>
+                <div class="primer-row-title">Slay Any 1 Boss</div>
+                <div class="primer-row-desc">Gear up with Classes, Equipment, and Companions, then defeat Infinite Purity, Eternal Demon, or Unjust Despot.</div>
+              </div>
+            </div>
+            <div class="primer-row-card is-win-bg">
+              <img src="${cleanArtUrl('assets/maidens/fair_maiden.webp')}" alt="Fair Maiden" />
+              <div>
+                <div class="primer-row-title">Rescue 4 Maidens (0 Witches)</div>
+                <div class="primer-row-desc">Tuck Maidens face down into Camp outside Battle. At 4 cards, reveal all—0 Witches wins immediately!</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="primer-panel is-lose">
+            <div class="primer-panel-head">Two Ways the Party Loses</div>
+            <div class="primer-row-card is-lose-bg">
+              <img src="${artUrl(BACKS.boss)}" alt="Boss Card Back" />
+              <div>
+                <div class="primer-row-title">3 Bosses Escape</div>
+                <div class="primer-row-desc">Any time a Boss is discarded—on an unchosen route, on a player KO, or in a wiped fight—it escapes. 3 Escaped Bosses = Defeat.</div>
+              </div>
+            </div>
+            <div class="primer-row-card is-lose-bg">
+              <img src="${cleanArtUrl('assets/maidens/wicked_witch.webp')}" alt="Wicked Witch" />
+              <div>
+                <div class="primer-row-title">2+ Witches in Camp</div>
+                <div class="primer-row-desc">When Camp hits 4 cards: 1 Witch wipes Camp clean, while 2 or more Witches lose the game on the spot.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (slide === 1) {
+      slideBody = `
+        <div class="primer-map-head">
+          <div>
+            <div class="primer-row-title" style="font-family:'Cinzel',Georgia,serif;font-size:15px">Build Two Routes in Secret — Then Point to Vote</div>
+            <div class="primer-row-desc">The Leader places <strong>Main 1</strong> and <strong>Destination</strong> face up. Players 2–4 hide 1 card on Main 2, Main 3, or Shortcut. <strong>Boss card backs are always crimson.</strong></div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-xs ${votePrev === 'main' ? 'btn-emerald' : ''}" data-action="primer-vote-preview" data-route="main">Preview: Main Road</button>
+            <button type="button" class="btn btn-xs ${votePrev === 'short' ? 'btn-danger' : ''}" data-action="primer-vote-preview" data-route="short">Preview: Shortcut</button>
+          </div>
+        </div>
+
+        <div class="primer-panel">
+          <div class="primer-map-grid">
+            <div class="primer-slot ${votePrev === 'short' ? 'is-dimmed' : ''}">
+              <div class="primer-slot-label">Main 1 (Face-Up)</div>
+              <img src="${cleanArtUrl('assets/events/chapel.webp')}" alt="Chapel" />
+              <div class="primer-slot-sub">Chapel · Gear/Heal</div>
+            </div>
+            <div class="primer-slot ${votePrev === 'short' ? 'is-dimmed' : ''}">
+              <div class="primer-slot-label" style="color:#b8c7be">Main 2 (Hidden)</div>
+              <img src="${artUrl(BACKS.path)}" alt="Path Card Back" />
+              <div class="primer-slot-sub">Placed by Rowan</div>
+            </div>
+            <div class="primer-slot ${votePrev === 'short' ? 'is-dimmed' : ''}">
+              <div class="primer-slot-label" style="color:#b8c7be">Main 3 (Hidden)</div>
+              <img src="${artUrl(BACKS.path)}" alt="Path Card Back" />
+              <div class="primer-slot-sub">Placed by Elara</div>
+            </div>
+            <div class="primer-slot is-dest">
+              <div class="primer-slot-label" style="color:#ffe29a">Destination ★</div>
+              <img src="${cleanArtUrl('assets/enemies/bandit.webp')}" alt="Bandit" />
+              <div class="primer-slot-sub" style="font-weight:700;color:#f5e3c4">Always Kept!</div>
+            </div>
+
+            <div class="primer-shortcut-row ${votePrev === 'main' ? 'is-dimmed' : ''}">
+              <img src="${artUrl(BACKS.boss)}" alt="Crimson Boss Card Back" />
+              <div>
+                <div style="font-size:12px;font-weight:700;color:#ffb8ad">☾ Shortcut (1 Hidden Card) — CRIMSON BOSS BACK!</div>
+                <div class="primer-row-desc">Thorne placed a Boss here! Everyone sees the crimson back (but not which Boss it is).</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="primer-vote-caption ${votePrev === 'main' ? 'is-main' : 'is-short'}">
+            ${
+              votePrev === 'main'
+                ? '<strong>Main Road chosen:</strong> You play Chapel → Main 2 → Main 3 → Bandit. The unchosen <strong>Shortcut Boss is discarded to Escaped Bosses (1/3)</strong>!'
+                : '<strong>Shortcut chosen:</strong> Main Road is discarded, and you march straight into the <strong>face-down Boss</strong> (great when geared up—dangerous early!).'
+            }
+          </div>
+        </div>
+      `;
+    } else if (slide === 2) {
+      slideBody = `
+        <div class="primer-two-col">
+          <div class="primer-panel">
+            <div class="primer-panel-head" style="color:#f49b8f">1. Enemy Danger Roll (Red Dice)</div>
+            <div class="primer-row-desc">
+              Each combat round, the Leader rolls Red Dice equal to the enemy’s Danger. Rolled Claw dice are assigned clockwise—<strong>Double Claws first</strong> (Tanks intercept 1 Double Claw first!).
+            </div>
+            <div class="primer-red-strip">
+              <div>
+                <div class="primer-die-face is-red-dbl">${DIE_DOUBLE_CLAW_SVG}</div>
+                <div style="font-size:11px;font-weight:700;color:#ffd8b8">1× Double Claw</div>
+                <div style="font-size:10.5px;color:#c79a92">2 Pending Injuries</div>
+              </div>
+              <div>
+                <div class="primer-die-face is-red-sgl">${DIE_CLAW_SVG}</div>
+                <div style="font-size:11px;font-weight:700;color:#ffd8b8">2× Single Claw</div>
+                <div style="font-size:10.5px;color:#c79a92">1 Pending Injury</div>
+              </div>
+              <div>
+                <div class="primer-die-face is-red-blk">·</div>
+                <div style="font-size:11px;font-weight:700;color:#ffd8b8">3× Blank</div>
+                <div style="font-size:10.5px;color:#c79a92">Triggers Boss FX</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="primer-panel">
+            <div class="primer-panel-head" style="color:#9be4bb">2. Your Attack Roll (Click the Dice Box)</div>
+            <div class="primer-row-desc">
+              Going clockwise, each player clicks the dice box to roll dice from their Character Board (Background + Class + Equipment + Companion + Status).
+            </div>
+            <div class="primer-attack-row">
+              <span class="primer-attack-icon" style="background:#23262c;color:#ffe29a">⚔</span>
+              <div><strong>Swords (Hits)</strong> reduce Enemy HP. Drop it to 0 to win the fight immediately!</div>
+            </div>
+            <div class="primer-attack-row">
+              <span class="primer-attack-icon" style="background:#1d5e3d;color:#ffffff">🛡</span>
+              <div><strong>Shields (Blocks)</strong> cancel Pending Claws assigned to you. Unblocked Claws cost HP.</div>
+            </div>
+            <div class="primer-attack-row" style="border-color:rgba(116,170,248,0.34)">
+              <span class="primer-attack-icon" style="background:#1c4b8f;color:#b9dcff">·</span>
+              <div><strong>Blanks</strong> won’t do anything until you get the right Class!</div>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      slideBody = `
+        <div class="primer-panel">
+          <div class="primer-status-bar">
+            <div class="primer-panel-head">3-State Status — Click a State to Preview</div>
+            <div class="primer-status-pills">
+              <button type="button" class="primer-status-btn ${stPrev === 'blessed' ? 'is-active-blessed' : ''}" data-action="primer-status-preview" data-status="blessed">☀ Blessed</button>
+              <button type="button" class="primer-status-btn ${stPrev === 'neutral' ? 'is-active-neutral' : ''}" data-action="primer-status-preview" data-status="neutral">○ Neutral</button>
+              <button type="button" class="primer-status-btn ${stPrev === 'cursed' ? 'is-active-cursed' : ''}" data-action="primer-status-preview" data-status="cursed">💀 Cursed</button>
+            </div>
+          </div>
+          <div class="primer-status-box">${statusCopy[stPrev] || statusCopy.neutral}</div>
+        </div>
+
+        <div class="primer-panel">
+          <div class="primer-camp-strip">
+            <div class="primer-camp-thumbs">
+              <img src="${cleanArtUrl('assets/maidens/fair_maiden.webp')}" alt="Fair Maiden" />
+              <img src="${cleanArtUrl('assets/maidens/wicked_witch.webp')}" alt="Wicked Witch" style="border-color:rgba(192,132,252,0.72)" />
+            </div>
+            <div>
+              <div class="primer-panel-head" style="margin-bottom:4px">Maidens, Witches &amp; Camp</div>
+              <div class="primer-row-desc" style="font-size:12.5px">
+                Hold up to <strong>1 Maiden</strong> at a time. Outside Battle, set her as a <strong>Companion</strong> (adds attack dice) or tuck her face down into <strong>Camp</strong>. Beware: Witches look identical face down—use <strong>Peek</strong> &amp; <strong>Purge</strong> at Chapel or Fortuneteller before Camp fills to 4!
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    const backLabel = slide === 0 ? (ui.primerReturnTo === 'setup' ? '← Back to Lobby' : '← Back to Gate') : '← Back';
+
+    return `
+      <div class="modal-backdrop is-setup-lobby">
+        <div class="primer-card">
+          <div class="primer-header">
+            <div class="primer-brand">TREASURES &amp; MAIDENS <span style="font-family:'Inter',sans-serif;font-weight:500;color:#b89f7d;font-size:12px">· How to Play</span></div>
+            <div class="primer-steps">
+              ${stepLabels
+                .map(
+                  (lbl, i) =>
+                    `<button type="button" class="primer-step-pill ${i === slide ? 'is-active' : ''}" data-action="primer-goto" data-slide="${i}">${lbl}</button>`
+                )
+                .join('')}
+            </div>
+            <button type="button" class="welcome-skip-link" data-action="enter-lobby">Skip to Lobby</button>
+          </div>
+
+          <div class="primer-body">${slideBody}</div>
+
+          <div class="primer-footer">
+            <button id="btn-primer-back" type="button" class="btn btn-sm" data-action="primer-back">${backLabel}</button>
+            <span class="primer-counter">Slide ${slide + 1} of 4</span>
+            <button id="btn-primer-next" type="button" class="btn btn-primary btn-sm" data-action="primer-next">
+              ${slide === 3 ? 'Ready — Enter Lobby →' : 'Next →'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   // 1. Setup & Online Multiplayer Lobby Modal
   if (ui.activeModal === 'setup') {
     const tab = ui.setupTab;
@@ -6271,7 +6559,10 @@ function renderModals() {
         <div class="modal-card is-setup-lobby-card" style="max-width:860px">
           <div class="modal-header">
             <h2>TREASURES AND MAIDENS — Tabletop Lobby</h2>
-            <span class="phase-badge">Online Co-op + AI Bots</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-xs" data-action="open-primer" data-from="setup">📖 How to Play</button>
+              <span class="phase-badge">Online Co-op + AI Bots</span>
+            </div>
           </div>
           <div class="modal-body">
             <div class="mode-tabs">
@@ -7447,6 +7738,51 @@ appEl.addEventListener('click', e => {
 
     case 'open-rules':
       ui.activeModal = 'rules';
+      render();
+      break;
+
+    case 'enter-lobby':
+      ui.activeModal = 'setup';
+      render();
+      break;
+
+    case 'open-primer':
+      ui.primerReturnTo = target.dataset.from || 'welcome';
+      ui.primerSlide = 0;
+      ui.activeModal = 'primer';
+      render();
+      break;
+
+    case 'primer-back':
+      if ((ui.primerSlide || 0) > 0) {
+        ui.primerSlide = ui.primerSlide - 1;
+      } else {
+        ui.activeModal = ui.primerReturnTo || 'welcome';
+      }
+      render();
+      break;
+
+    case 'primer-next':
+      if ((ui.primerSlide || 0) < 3) {
+        ui.primerSlide = (ui.primerSlide || 0) + 1;
+      } else {
+        ui.activeModal = 'setup';
+      }
+      render();
+      break;
+
+    case 'primer-goto':
+      ui.primerSlide = Math.max(0, Math.min(3, Number(target.dataset.slide || 0)));
+      render();
+      break;
+
+    case 'primer-vote-preview':
+      ui.primerVotePreview = target.dataset.route === 'short' ? 'short' : 'main';
+      render();
+      break;
+
+    case 'primer-status-preview':
+      ui.primerStatusPreview = target.dataset.status || 'neutral';
       render();
       break;
 
