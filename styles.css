@@ -4646,14 +4646,12 @@ body {
 }
 
 .hand-card.fanned-card {
-  transform-origin: center bottom;
-  transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.18s ease;
-  will-change: transform;
+  transform: none;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .hand-card.fanned-card:hover {
-  transform: translateY(-5px) rotate(0deg) scale(1.025);
+  transform: translateY(-4px);
   z-index: 6;
   border-color: var(--brass-bright);
   box-shadow: 0 10px 22px rgba(8, 2, 1, 0.65), 0 0 0 1px rgba(235, 200, 126, 0.4);
@@ -5102,18 +5100,18 @@ button.prompt-card-action-tag:active {
 @keyframes drawCardLand {
   0% {
     opacity: 0.4;
-    transform: translateY(-10px) rotate(0deg) scale(0.92);
-    filter: brightness(1.22);
+    transform: translateY(-10px);
+    filter: brightness(1.18);
   }
   65% {
     opacity: 1;
-    transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg)) scale(1.03);
-    filter: brightness(1.08);
+    transform: translateY(1px);
+    filter: brightness(1.06);
   }
   100% {
     opacity: 1;
-    transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg)) scale(1);
-    filter: brightness(1);
+    transform: none;
+    filter: none;
   }
 }
 
