@@ -882,7 +882,7 @@ export const ENEMY_DEFS = [
     maidens: 0,
     treasures: 0,
     img: 'assets/enemies/angel.webp',
-    lightEffect: 'Skip encounter and Bless yourself twice.',
+    lightEffect: 'Skip encounter and Bless all players.',
     darkEffect: 'When defeated, Curse all players. Gain 4 treasure.',
     special: '',
   },

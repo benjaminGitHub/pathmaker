@@ -3035,11 +3035,13 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
 function startEnemyEncounter(state, enemy, alignmentMode) {
   const revealer = state.players[state.activePlayerIndex];
 
-  // Angel Light effect: auto-skip & Bless revealing player twice
+  // Angel Light effect: auto-skip & Bless all players
   if (enemy.id === 'angel' && alignmentMode === 'light') {
     const favorBefore = revealer.alignment;
-    deltaAlignment(state, revealer.index, 2, 'Angel (Light)');
-    addLog(state, 'event', `Angel (Light): ${revealer.name} skips the battle and is Blessed twice (→ ${statusLabel(revealer.alignment)})!`);
+    for (let i = 0; i < 4; i++) {
+      deltaAlignment(state, i, 1, 'Angel (Light)');
+    }
+    addLog(state, 'event', `Angel (Light): ${revealer.name} skips the battle and all players are Blessed!`);
     recordEnemyFx(state, {
       kind: 'light_blessing',
       enemyId: 'angel',
@@ -3047,7 +3049,7 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
       playerIndex: revealer.index,
       favorBefore,
       favorAfter: revealer.alignment,
-      label: '☀ ANGEL BLESSING · BLESSED!',
+      label: '☀ ANGEL BLESSING · ALL BLESSED!',
     });
     state.pathDiscard.push(enemy);
     finishCurrentPathCard(state);
