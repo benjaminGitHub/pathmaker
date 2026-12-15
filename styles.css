@@ -9007,9 +9007,10 @@ body {
 }
 
 .welcome-pillar-dice {
-  width: 58px;
-  height: 68px;
-  flex: 0 0 58px;
+  width: 66px;
+  min-height: 68px;
+  flex: 0 0 66px;
+  padding: 7px 6px;
   border-radius: 8px;
   background: radial-gradient(ellipse at 50% 40%, rgba(56, 128, 92, 0.36), rgba(14, 42, 30, 0.94));
   border: 1px solid rgba(217, 179, 108, 0.46);
@@ -9018,12 +9019,12 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .welcome-pillar-dice-row {
   display: flex;
-  gap: 4px;
+  gap: 5px;
 }
 
 .welcome-mini-die {
@@ -9051,8 +9052,10 @@ body {
 }
 
 .welcome-pillar-dice-cap {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
   color: #b4e4c7;
   letter-spacing: 0.02em;
 }
