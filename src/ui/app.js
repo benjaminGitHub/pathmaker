@@ -4766,15 +4766,14 @@ function renderActionBanner() {
     return `
       <div class="action-banner">
         <div class="action-banner-text">
-          <strong>Travel Vote!</strong> Point to <strong>Main Road</strong> (4 encounters) or <strong>Shortcut</strong> (2 encounters). Unchosen route is discarded (Bosses escape!); <strong>Destination</strong> is always kept. Leader (${esc(leader.name)}) breaks ties.
+          <strong>Travel Vote!</strong> ${
+            !myVote
+              ? 'Click <strong>Main Road</strong> (4 encounters) or <strong>Shortcut</strong> (2 encounters) on the board to point!'
+              : 'Waiting for remaining votes...'
+          } Unchosen route is discarded (Bosses escape!); <strong>Destination</strong> is always kept. Leader (${esc(leader.name)}) breaks ties.
         </div>
         <div class="action-banner-actions">
-          ${
-            !myVote
-              ? `<button id="btn-vote-main" class="btn btn-primary btn-sm" data-action="vote" data-path="main">Point: Main Road (4)</button>
-                 <button id="btn-vote-shortcut" class="btn btn-primary btn-sm btn-shortcut-vote" data-action="vote" data-path="shortcut">Point: Shortcut (2)</button>`
-              : `<span class="wooden-vote-chit chit-${myVote}">You pointed: ${getRouteLabel(myVote)}</span>`
-          }
+          ${myVote ? `<span class="wooden-vote-chit chit-${myVote}">You pointed: ${getRouteLabel(myVote)}</span>` : ''}
           ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Next Bot Vote ▶</button>` : ''}
         </div>
       </div>
@@ -4788,11 +4787,9 @@ function renderActionBanner() {
       return `
         <div class="action-banner">
           <div class="action-banner-text">
-            <strong>Your Turn to Reveal (${esc(curLbl)}):</strong> Optional prep (equip Equipment, play/rescue/set Maidens), then reveal! (Round Leader: <strong>${esc(leader.name)}</strong>)
+            <strong>Your Turn (${esc(curLbl)} · ${s.pathProgress + 1}/${totalSteps}):</strong> Optional prep (equip Equipment, play/rescue/set Maidens), then <strong>click the highlighted card on the board</strong> to reveal! (Round Leader: <strong>${esc(leader.name)}</strong>)
           </div>
-          <div class="action-banner-actions">
-            <button id="btn-reveal-card" class="btn btn-primary btn-sm" data-action="reveal-path">Reveal ${esc(curLbl)} (${s.pathProgress + 1}/${totalSteps}) ▶</button>
-          </div>
+          <div class="action-banner-actions"></div>
         </div>
       `;
     }
@@ -4879,9 +4876,18 @@ function renderSingleMapSlot({
   const isGodPeek = !slot.faceUp && !humanPlaced && isGodmodeOn();
   const isSelfPeek = !slot.faceUp && humanPlaced;
   const justFlipped = ui.recentFlips?.pathSlots?.has(`${flipKeyPrefix}:${slotIdx}:${card?.uid || ''}`);
+  const canRevealHere = Boolean(
+    isCurrentStep &&
+      !isResolved &&
+      s.phase === 'pathing' &&
+      s.pathSubstep === 'prep' &&
+      s.activePlayerIndex === myIdx &&
+      !s.players[myIdx]?.isBot
+  );
 
   return `
-    <div class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isCurrentStep ? 'current-step' : ''} ${isResolved ? 'resolved-step' : ''} ${justFlipped ? 'card-just-flipped' : ''}">
+    <div ${canRevealHere ? `id="btn-reveal-card" data-action="reveal-path" role="button" tabindex="0" title="${slot.faceUp ? `Click to enter ${esc(card?.name || slotTitle)}` : `Click to reveal ${esc(slotTitle)}`}"` : ''}
+         class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isCurrentStep ? 'current-step' : ''} ${canRevealHere ? 'is-reveal-clickable' : ''} ${isResolved ? 'resolved-step' : ''} ${justFlipped ? 'card-just-flipped' : ''}">
       ${isDestinationSlot ? `<div class="scenic-dest-halo" aria-hidden="true"></div><div class="scenic-wax-seal" title="Destination Seal" aria-hidden="true">✦</div>` : ''}
       ${
         isCurrentStep
@@ -4894,7 +4900,9 @@ function renderSingleMapSlot({
         canSee
           ? renderGameCard(card, card.cardType, {
               mode: 'full',
-              attrs: `data-action="inspect-board-card" data-path="${pathKey}" data-slot="${slotIdx}" title="Click to inspect ${esc(card.name)}"`,
+              attrs: canRevealHere
+                ? ''
+                : `data-action="inspect-board-card" data-path="${pathKey}" data-slot="${slotIdx}" title="Click to inspect ${esc(card.name)}"`,
               ribbonText: isGodPeek ? 'GODMODE PEEK' : isSelfPeek ? 'YOUR FACE-DOWN' : '',
               ribbonTone: isGodPeek ? 'god' : 'self',
             })
@@ -4902,6 +4910,16 @@ function renderSingleMapSlot({
             <img class="slot-card-img" src="${artUrl(BACKS.path)}" alt="Face-down Path card" />
             <div class="slot-card-overlay">Face-Down (${esc(s.players[slot.placedBy]?.name || '?')})</div>
           `
+      }
+      ${
+        canRevealHere && canSee
+          ? `<button type="button" class="slot-inspect-btn" data-action="inspect-board-card" data-path="${pathKey}" data-slot="${slotIdx}" title="Inspect ${esc(card.name)}">🔍</button>`
+          : ''
+      }
+      ${
+        canRevealHere
+          ? `<div class="slot-reveal-pill">${slot.faceUp ? '▶ Click to Enter' : '▶ Click to Reveal'}</div>`
+          : ''
       }
       ${isResolved ? `<div class="scenic-cleared-seal" title="Encounter Cleared">✓</div>` : ''}
     </div>
@@ -4967,14 +4985,16 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
 
       <!-- Carved Wooden Crossroads Signpost Planks (clickable to vote during Voting phase) -->
       <button type="button"
+              ${canClickSignpost ? 'id="btn-vote-main"' : ''}
               class="scenic-signpost plank-main ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'main' ? 'is-my-vote' : ''} ${isShortTravel ? 'is-dimmed' : ''}"
-              ${canClickSignpost ? `data-action="vote" data-path="main" title="Point to Main Road (4 encounters)"` : 'tabindex="-1"'}>
-        Main Road
+              ${canClickSignpost ? `data-action="vote" data-path="main" title="Click to point to Main Road (4 encounters)"` : 'tabindex="-1"'}>
+        Main Road${canClickSignpost ? ' <span class="signpost-point-badge">4</span>' : ''}
       </button>
       <button type="button"
+              ${canClickSignpost ? 'id="btn-vote-shortcut"' : ''}
               class="scenic-signpost plank-shortcut ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'shortcut' ? 'is-my-vote' : ''} ${isMainTravel ? 'is-dimmed' : ''}"
-              ${canClickSignpost ? `data-action="vote" data-path="shortcut" title="Point to Shortcut (2 encounters)"` : 'tabindex="-1"'}>
-        ☾ Shortcut
+              ${canClickSignpost ? `data-action="vote" data-path="shortcut" title="Click to point to Shortcut (2 encounters)"` : 'tabindex="-1"'}>
+        ☾ Shortcut${canClickSignpost ? ' <span class="signpost-point-badge">2</span>' : ''}
       </button>
 
       <!-- Physical Wooden Hero Portrait Vote Tokens beside each signpost -->
