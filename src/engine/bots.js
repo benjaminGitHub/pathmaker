@@ -264,12 +264,19 @@ function handleBotPlacement(state, botIdx) {
       const holdingNote = bossScored.length > 0 ? '; holding Boss safely in hand' : '';
 
       if (shortcutOpen && openMain.length > 0) {
-        if (main1Score < 0 || hpTotal <= 10) {
-          // Main Road opener looks dangerous or party is low HP — put our best safe card on Shortcut!
+        const destDangerous = isDangerousDestination(state);
+        if (main1Score < 0 || (hpTotal <= 10 && !destDangerous)) {
+          // Main Road opener looks dangerous (or low HP with a safe Destination) — put best safe card on Shortcut!
           targetPath = 'shortcut';
           chosenSlot = 0;
           chosen = best;
           slotNote = `Main Road looks risky — placing strong escape card on Shortcut${holdingNote}`;
+        } else if (destDangerous && (isHealingCard(best.card) || isMaidenCard(best.card) || isUpgradeCard(best.card))) {
+          // Dangerous foe at Destination and Main 1 is safe — stack prep cards (healing/Maidens/upgrades) on Main Road!
+          targetPath = 'main';
+          chosenSlot = openMain[0];
+          chosen = best;
+          slotNote = `prepping Main Road with ${best.card.name} before dangerous Destination (${state.destination.card.name})${holdingNote}`;
         } else if (worst.score < 0 && best.score >= 1.0) {
           // Dump a bad non-Boss card safely on Shortcut while Main Road stays attractive
           targetPath = 'shortcut';
@@ -283,9 +290,10 @@ function handleBotPlacement(state, botIdx) {
           slotNote = `reinforcing Main Road with strong encounter${holdingNote}`;
         }
       } else if (shortcutOpen) {
+        const destDangerous = isDangerousDestination(state);
         targetPath = 'shortcut';
         chosenSlot = 0;
-        chosen = main1Score < 0 || hpTotal <= 10 ? best : worst.score < 0 ? worst : best;
+        chosen = main1Score < 0 || (hpTotal <= 10 && !destDangerous) ? best : worst.score < 0 ? worst : best;
         slotNote =
           chosen === best
             ? `placing helpful card on Shortcut${holdingNote}`
@@ -328,9 +336,72 @@ function handleBotPlacement(state, botIdx) {
 
 // ---------- BOT VOTING (FAIR KNOWLEDGE ONLY!) ----------
 
+function isHealingCard(card) {
+  return Boolean(card && ['inn', 'barracks', 'brief_respite', 'rabbit'].includes(card.id));
+}
+
+function isMaidenCard(card) {
+  if (!card) return false;
+  if (['romantic_vista', 'wingman', 'sirens_song'].includes(card.id)) return true;
+  return card.cardType === 'enemy' && (card.maidens || 0) > 0 && (card.danger || 0) <= 6;
+}
+
+function isUpgradeCard(card) {
+  return Boolean(
+    card &&
+      [
+        'barracks',
+        'chapel',
+        'magic_tower',
+        'traveling_merchant',
+        'back_alley',
+        'abandoned_cart',
+        'shore',
+        'mountains',
+        'conscription',
+        'golden_mushroom',
+      ].includes(card.id)
+  );
+}
+
+function isDangerousDestination(state) {
+  const dest = state.destination?.card;
+  if (!dest || dest.cardType !== 'enemy') return false;
+  return evaluateCardForParty(state, dest) < -1.0;
+}
+
+function prepBonusForCard(state, card, destDangerous) {
+  if (!card) return 0;
+  const { hpTotal } = partyPowerScore(state);
+  const missingHp = Math.max(0, 16 - hpTotal);
+  let bonus = 0;
+
+  if (destDangerous) {
+    // Healing before a dangerous Destination is critical
+    if (isHealingCard(card) && missingHp > 0) {
+      bonus += Math.min(3.6, 0.8 + missingHp * 0.4);
+    }
+    // Maidens can clinch a Camp victory before Destination OR add Companions / Selfless Heroine
+    if (isMaidenCard(card)) {
+      bonus += state.camp.length >= 2 ? 3.4 : 1.8;
+    }
+    // Classes / Equipment / Treasure dig for Smoke Bomb, Potion, Trick Room, and attack dice
+    if (isUpgradeCard(card)) {
+      bonus += 1.2;
+    }
+  } else if (state.camp.length >= 2 && isMaidenCard(card)) {
+    bonus += 1.4;
+  }
+
+  return bonus;
+}
+
 function scoreRouteForBot(state, bot, routeKey) {
   const { hpTotal } = partyPowerScore(state);
-  const unknownVal = hpTotal <= 9 ? -0.25 : 0.45;
+  const destCard = state.destination?.card || null;
+  const destDangerous = isDangerousDestination(state);
+  // When facing a dangerous Destination, extra unknown encounters are a chance to prep/heal/find Maidens or Smoke Bombs
+  const unknownVal = destDangerous ? 0.45 : hpTotal <= 9 ? -0.25 : 0.45;
   let score = 0;
   const knownNames = [];
   let knownBosses = 0;
@@ -342,32 +413,38 @@ function scoreRouteForBot(state, bot, routeKey) {
       const key = `main:${i}`;
       const visibleCard = slot.faceUp ? slot.card : slot.placedBy === bot.index ? bot.knownPathCards[key] : null;
       if (visibleCard) {
-        score += evaluateCardForParty(state, visibleCard);
+        score += evaluateCardForParty(state, visibleCard) + prepBonusForCard(state, visibleCard, destDangerous);
         knownNames.push(`${visibleCard.name}${slot.faceUp ? '' : ' (self-placed)'}`);
         if (visibleCard.isBoss) knownBosses++;
       } else {
         score += unknownVal;
       }
+    }
+    // If Destination is dangerous and Main Road 1 isn't itself a lethal trap, Main Road gives 3 encounters to gear up, heal, or win via Camp first
+    const main1Score = state.mainRoad[0]?.card ? evaluateCardForParty(state, state.mainRoad[0].card) : 0;
+    if (destDangerous && main1Score >= 0) {
+      score += destCard?.isBoss ? 2.4 : 1.6;
     }
   } else {
     const slot = state.shortcut[0];
     if (slot) {
       const visibleCard = slot.faceUp ? slot.card : slot.placedBy === bot.index ? bot.knownPathCards['shortcut:0'] : null;
       if (visibleCard) {
-        score += evaluateCardForParty(state, visibleCard);
+        score += evaluateCardForParty(state, visibleCard) + prepBonusForCard(state, visibleCard, destDangerous);
         knownNames.push(`${visibleCard.name}${slot.faceUp ? '' : ' (self-placed)'}`);
         if (visibleCard.isBoss) knownBosses++;
       } else {
         score += unknownVal;
       }
     }
-    // Shortcut pace/safety bonus (only 1 card before Destination instead of 3!)
-    score += hpTotal <= 10 ? 2.4 : 0.9;
-    if (state.destination?.card?.isBoss && isPartyBossReady(state)) {
-      score += 2.6; // Fast-track directly to the face-up Boss at Destination!
-    }
-    if (state.camp.length >= 3) {
-      score += 0.9; // Closer to Camp win — less need to grind long Main Road
+    if (destCard?.isBoss && isPartyBossReady(state)) {
+      score += 2.8; // Party is geared up — fast-track directly to the face-up Boss at Destination!
+    } else if (destDangerous) {
+      // Rushing straight into a dangerous Destination while wounded/under-geared is risky, not safe
+      if (hpTotal <= 11) score -= 0.8;
+    } else {
+      // Destination is safe — Shortcut pace/safety bonus (only 1 encounter before Destination)
+      score += hpTotal <= 10 ? 2.0 : 0.7;
     }
   }
 
@@ -412,8 +489,11 @@ function handleBotVote(state, botIdx) {
     bossUrgency = ' [Urgent: discarding Shortcut would reach 3 Escaped Bosses!]';
   }
 
+  const destNote = isDangerousDestination(state)
+    ? ` · Prepping before dangerous Destination (${state.destination.card.name})`
+    : '';
   const choice = adjMain >= adjShort ? 'main' : 'shortcut';
-  const reason = `Fair knowledge — Main Road (${adjMain.toFixed(1)}): [${evalMain.knownNames.join(', ') || 'all hidden'}] vs Shortcut (${adjShort.toFixed(1)}): [${evalShort.knownNames.join(', ') || 'hidden'}]${bossUrgency}`;
+  const reason = `Fair knowledge — Main Road (${adjMain.toFixed(1)}): [${evalMain.knownNames.join(', ') || 'all hidden'}] vs Shortcut (${adjShort.toFixed(1)}): [${evalShort.knownNames.join(', ') || 'hidden'}]${destNote}${bossUrgency}`;
   return castPathVote(state, botIdx, choice, reason);
 }
 
