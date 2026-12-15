@@ -55,10 +55,11 @@ export function renderDieSvg(color, opts = {}) {
     // Hollow dashed diamond / empty ring for "Blank"
     inner = `<rect x="7.5" y="7.5" width="9" height="9" rx="2.2" fill="none" stroke="${c.ink}" stroke-opacity="0.72" stroke-width="1.4" stroke-dasharray="2.2 1.6"/>`;
   } else if (color === 'red' || opts.danger) {
-    // Bold crisp danger cross / blades on the Red Danger die
+    // Bold 3-talon beast claw emblem on the Red Danger die
     inner = `
-      <path d="M7.6 7.6L16.4 16.4M16.4 7.6L7.6 16.4" stroke="${c.ink}" stroke-width="2.4" stroke-linecap="round"/>
-      <circle cx="12" cy="12" r="1.5" fill="${c.rim}"/>
+      <path d="M6.9 6.2 C5.8 9.9, 6.5 13.7, 8.2 17.4 C8.6 14.0, 9.0 10.9, 9.8 7.6 Z" fill="${c.ink}"/>
+      <path d="M10.9 5.3 C10.3 9.6, 10.7 14.0, 12.2 18.9 C13.1 14.3, 13.6 10.2, 13.9 5.9 Z" fill="${c.ink}"/>
+      <path d="M15.0 6.5 C15.1 10.2, 15.7 13.7, 15.5 17.1 C17.1 13.7, 17.9 10.2, 17.6 7.3 Z" fill="${c.ink}"/>
     `;
   } else if (color === 'green') {
     // Shield emblem

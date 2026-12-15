@@ -322,22 +322,40 @@ function drawVectorFaceSymbol(ctx, cx, cy, face, fgColor, isLightBody) {
     ctx.stroke();
     ctx.restore();
   } else if (face === 'injury') {
-    // Dead-centered bold crimson/ivory danger X
-    const drawX = (ox, oy, col) => {
+    // Dead-centered bold 3-talon beast claw icon (matches HP pending-injury claws)
+    const drawClaws = (ox, oy, col) => {
       ctx.save();
       ctx.translate(cx + ox, cy + oy);
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 44;
+      ctx.fillStyle = col;
+
+      // Left talon
       ctx.beginPath();
-      ctx.moveTo(-82, -82);
-      ctx.lineTo(82, 82);
-      ctx.moveTo(82, -82);
-      ctx.lineTo(-82, 82);
-      ctx.stroke();
+      ctx.moveTo(-82, -97);
+      ctx.bezierCurveTo(-101, -36, -90, 26, -61, 87);
+      ctx.bezierCurveTo(-55, 31, -48, -20, -34, -74);
+      ctx.closePath();
+      ctx.fill();
+
+      // Center talon (longest)
+      ctx.beginPath();
+      ctx.moveTo(-17, -112);
+      ctx.bezierCurveTo(-28, -41, -21, 31, 4, 112);
+      ctx.bezierCurveTo(18, 36, 26, -31, 31, -102);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right talon
+      ctx.beginPath();
+      ctx.moveTo(49, -92);
+      ctx.bezierCurveTo(51, -31, 61, 26, 58, 82);
+      ctx.bezierCurveTo(85, 26, 97, -31, 92, -79);
+      ctx.closePath();
+      ctx.fill();
+
       ctx.restore();
     };
-    drawX(0, 7, shadowCol);
-    drawX(0, 0, fgColor);
+    drawClaws(0, 7, shadowCol);
+    drawClaws(0, 0, fgColor);
   } else {
     // Blank face: clean empty tabletop die face with a whisper-subtle centered dimple
     ctx.save();

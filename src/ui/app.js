@@ -188,10 +188,12 @@ function getCardImage(card, kind) {
   return artUrl(BACKS[kind] || BACKS.path);
 }
 
+const DIE_CLAW_SVG = `<svg class="die-claw-svg" viewBox="0 0 26 26" style="width:1.08em;height:1.08em;display:inline-block;vertical-align:-0.14em" aria-hidden="true"><path d="M5 3 C3.5 9, 4.5 15, 7 21 C7.4 15.5, 8 10.5, 9.2 5.2 Z" fill="currentColor"/><path d="M11.6 1.5 C10.8 8.5, 11.4 15.5, 13.4 23.5 C14.5 16, 15.2 9.5, 15.6 2.5 Z" fill="currentColor"/><path d="M18 3.5 C18.2 9.5, 19.2 15, 18.8 20.5 C21 15, 22 9.5, 21.6 4.8 Z" fill="currentColor"/></svg>`;
+
 function diceFaceIcon(face) {
   if (face === 'hit') return '⚔';
   if (face === 'block') return '🛡';
-  if (face === 'injury') return '✕';
+  if (face === 'injury') return DIE_CLAW_SVG;
   return '·';
 }
 
@@ -2348,7 +2350,7 @@ function ensureDiceAnimLoop() {
           if (dieEl) {
             const iconEl = dieEl.querySelector('.die-face-icon');
             const textEl = dieEl.querySelector('.die-face-text');
-            if (iconEl) iconEl.textContent = diceFaceIcon(die.face);
+            if (iconEl) iconEl.innerHTML = diceFaceIcon(die.face);
             if (textEl) textEl.textContent = diceFaceLabel(die.face);
             if (anim.isDiceBox && meta.box) {
               const endPt = scaleBoxCoord(meta.box.fx, meta.box.fy, meta.box.refW, meta.box.refH, liveW, liveH);
@@ -2690,7 +2692,7 @@ function ensureDiceAnimLoop() {
                 const f = st.finalDie?.face || 'blank';
                 const iconEl = dieEl.querySelector('.die-face-icon');
                 const textEl = dieEl.querySelector('.die-face-text');
-                if (iconEl) iconEl.textContent = diceFaceIcon(f);
+                if (iconEl) iconEl.innerHTML = diceFaceIcon(f);
                 if (textEl) textEl.textContent = diceFaceLabel(f);
                 dieEl.title = `Red: ${diceFaceLabel(f)} (Rerolled)`;
                 pulseElementClass(dieEl, 'die-purity-reroll', 520);
