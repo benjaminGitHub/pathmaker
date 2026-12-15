@@ -882,7 +882,7 @@ export const ENEMY_DEFS = [
     img: 'assets/enemies/voracious_wolves.webp',
     lightEffect: '',
     darkEffect: '',
-    special: 'Voracious Wolves assign 2 Red dice at a time.',
+    special: 'Voracious Wolves assign Single Claw dice 2 at a time.',
   },
   {
     id: 'living_weapon',
@@ -933,7 +933,7 @@ export const ENEMY_DEFS = [
     treasures: 2,
     img: 'assets/enemies/blue_dragon.webp',
     lightEffect: '',
-    darkEffect: 'Blue Dragon assigns 2 Red dice at a time.',
+    darkEffect: 'Blue Dragon assigns Single Claw dice 2 at a time.',
     special: '',
   },
   {

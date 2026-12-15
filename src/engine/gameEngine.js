@@ -3437,8 +3437,18 @@ export function rollEnemyDangerDice(state) {
     addLog(state, 'combat', `Frontline soak: ${tankSoakers.join(', ')} claimed Double Claw dice first!`);
   }
 
-  // Remaining queue: Double Claws first, then Single Claws
+  // Remaining queue: Double Claws first, then Single Claws.
+  // Double Claws are always assigned 1 at a time (already 2 claws);
+  // Voracious Wolves / Blue Dragon (Dark) pair only Single Claw dice 2 at a time.
   const queue = [...doubleDice, ...singleDice];
+  const takeChunkFromQueue = () => {
+    if (queue.length === 0) return [];
+    if (queue[0].val === 2) return [queue.shift()];
+    if (stepSize === 2 && queue.length >= 2 && queue[0].val === 1 && queue[1].val === 1) {
+      return [queue.shift(), queue.shift()];
+    }
+    return [queue.shift()];
+  };
 
   // Step 2: Pass 1 clockwise from Leader for players not yet dealt a die (Archer/Sniper skips their first assignment if possible)
   const evasiveSkipped = new Set();
@@ -3449,10 +3459,10 @@ export function rollEnemyDangerDice(state) {
       evasiveSkipped.add(idx);
       continue;
     }
-    const take = Math.min(stepSize, queue.length);
-    const twinGrp = stepSize === 2 && take === 2 && queue[0].val === 1 && queue[1].val === 1 ? pairGroupId++ : null;
-    for (let k = 0; k < take; k++) {
-      assignDie(queue.shift(), idx, twinGrp, k);
+    const chunk = takeChunkFromQueue();
+    const twinGrp = chunk.length === 2 && chunk[0].val === 1 && chunk[1].val === 1 ? pairGroupId++ : null;
+    for (let k = 0; k < chunk.length; k++) {
+      assignDie(chunk[k], idx, twinGrp, k);
     }
     dealtInPass1.add(idx);
   }
@@ -3463,10 +3473,10 @@ export function rollEnemyDangerDice(state) {
   while (queue.length > 0 && aliveOrder.length > 0 && safety < 50) {
     safety++;
     const idx = aliveOrder[cursor % aliveOrder.length];
-    const take = Math.min(stepSize, queue.length);
-    const twinGrp = stepSize === 2 && take === 2 && queue[0].val === 1 && queue[1].val === 1 ? pairGroupId++ : null;
-    for (let k = 0; k < take; k++) {
-      assignDie(queue.shift(), idx, twinGrp, k);
+    const chunk = takeChunkFromQueue();
+    const twinGrp = chunk.length === 2 && chunk[0].val === 1 && chunk[1].val === 1 ? pairGroupId++ : null;
+    for (let k = 0; k < chunk.length; k++) {
+      assignDie(chunk[k], idx, twinGrp, k);
     }
     cursor++;
   }
