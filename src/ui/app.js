@@ -6236,7 +6236,7 @@ function renderModals() {
             <div class="primer-row-card is-win-bg">
               <img src="${cleanArtUrl('assets/maidens/fair_maiden.webp')}" alt="Fair Maiden" />
               <div>
-                <div class="primer-row-title">Rescue 4 Maidens (0 Witches)</div>
+                <div class="primer-row-title">Rescue 4 Maidens</div>
                 <div class="primer-row-desc">Tuck Maidens face down into Camp outside Battle. At 4 cards, reveal all—0 Witches wins immediately!</div>
               </div>
             </div>
@@ -6309,7 +6309,7 @@ function renderModals() {
           <div class="primer-vote-caption ${votePrev === 'main' ? 'is-main' : 'is-short'}">
             ${
               votePrev === 'main'
-                ? '<strong>Main Road chosen:</strong> You play Chapel → Main 2 → Main 3 → Bandit. The unchosen <strong>Shortcut Boss is discarded to Escaped Bosses (1/3)</strong>!'
+                ? '<strong>Main Road chosen:</strong> You play Chapel → Main 2 → Main 3 → Bandit. The unchosen <strong>Shortcut Boss is discarded to Escaped Bosses</strong>!'
                 : '<strong>Shortcut chosen:</strong> Main Road is discarded, and you march straight into the <strong>face-down Boss</strong> (great when geared up—dangerous early!).'
             }
           </div>
@@ -6337,7 +6337,6 @@ function renderModals() {
               <div>
                 <div class="primer-die-face is-red-blk">·</div>
                 <div style="font-size:11px;font-weight:700;color:#ffd8b8">3× Blank</div>
-                <div style="font-size:10.5px;color:#c79a92">Triggers Boss FX</div>
               </div>
             </div>
           </div>
