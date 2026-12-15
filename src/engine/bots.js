@@ -70,9 +70,7 @@ function evaluateCardForParty(state, card) {
       magic_tower: 3.5,
       traveling_merchant: 3.0,
       premonition: 3.0,
-      back_alley: 3.2,
-      shore: 2.5,
-      mountains: 2.5,
+      back_alley: 3.4,
       romantic_vista: 3.5,
       abandoned_cart: 2.0,
       conscription: 2.0,
@@ -83,7 +81,7 @@ function evaluateCardForParty(state, card) {
       betrothal: 0.5,
       gift: 1.5,
       sirens_song: 0.5,
-      spooky_graveyard: 2.2,
+      quiet_graveyard: 3.0,
       dark_forest: 0.5,
       separation: -2.0,
       trailblaze: 2.2,
@@ -356,8 +354,6 @@ function isUpgradeCard(card) {
         'traveling_merchant',
         'back_alley',
         'abandoned_cart',
-        'shore',
-        'mountains',
         'conscription',
         'golden_mushroom',
       ].includes(card.id)
@@ -528,22 +524,16 @@ function handleBotPathPrepAndReveal(state, botIdx) {
     }
   }
 
-  // 2. Use Potion / Forgiving Tablet / Bottled Favor / Wedding Ring if useful
+  // 2. Use Potion / Bottled Favor / Wedding Ring if useful
   for (const t of [...bot.treasureHand]) {
     if (t.id === 'potion') {
-      const injured = state.players.find(pl => pl.hp <= 2 && pl.classId !== 'undead');
+      const injured = state.players.find(pl => pl.hp <= 2);
       if (injured) {
         addLog(state, 'bot', `${bot.name} uses Potion on ${injured.name}.`, `${injured.name} was low at ${injured.hp}/4 HP.`);
         playConsumableTreasure(state, botIdx, t.uid, injured.index);
       }
-    } else if (t.id === 'forgiving_tablet') {
-      const cursedAlly = state.players.find(pl => pl.alignment === 1 && pl.classId !== 'dark_knight' && pl.classId !== 'black_mage');
-      if (cursedAlly) {
-        addLog(state, 'bot', `${bot.name} uses Forgiving Tablet on ${cursedAlly.name}.`, `Lifts ${cursedAlly.name}'s Curse back to Neutral.`);
-        playConsumableTreasure(state, botIdx, t.uid, cursedAlly.index);
-      }
     } else if (t.id === 'bottled_favor' && bot.alignment < 3 && bot.classId !== 'dark_knight' && bot.classId !== 'black_mage') {
-      addLog(state, 'bot', `${bot.name} drinks Bottled Favor.`, 'Blesses self twice → Blessed (+1 Yellow die).');
+      addLog(state, 'bot', `${bot.name} drinks Bottled Favor.`, 'Blesses self twice → Blessed (+1 Amber die).');
       playConsumableTreasure(state, botIdx, t.uid);
     } else if (t.id === 'wedding_ring' && bot.companion && !bot.companionLocked && !bot.companion.isWitch) {
       playConsumableTreasure(state, botIdx, t.uid);
@@ -667,7 +657,7 @@ function handleBotBattlePrepAndRoll(state, botIdx) {
   // Potion if someone is at 1-2 HP with pending injuries
   const pot = bot.treasureHand.find(t => t.id === 'potion');
   if (pot) {
-    const endangered = state.players.find(pl => !pl.knockedOut && pl.hp <= 2 && pl.classId !== 'undead');
+    const endangered = state.players.find(pl => !pl.knockedOut && pl.hp <= 2);
     if (endangered) {
       addLog(state, 'bot', `${bot.name} uses Potion on ${endangered.name}.`, `Prevents K.O. during ${b.enemy.name} battle.`);
       playConsumableTreasure(state, botIdx, pot.uid, endangered.index);
@@ -697,7 +687,7 @@ function handleBotBattlePrepAndRoll(state, botIdx) {
 
   // Graceweaver: Curse self to heal injured teammate for 2 HP
   if (bot.classId === 'red_mage' && bot.alignment > 1) {
-    const hurt = state.players.find(pl => !pl.knockedOut && pl.hp <= 2 && pl.classId !== 'undead');
+    const hurt = state.players.find(pl => !pl.knockedOut && pl.hp <= 2);
     if (hurt && (bot.alignment === 3 || hurt.hp <= 1)) {
       useRedMageHeal(state, botIdx, hurt.index);
     }
@@ -739,7 +729,7 @@ function handleBotBattlePrepAndRoll(state, botIdx) {
 
   // Wizard heal in battle if someone is at 1 HP
   if (!bot.background.used && bot.background.id === 'wizard') {
-    const crit = state.players.find(pl => !pl.knockedOut && pl.hp === 1 && pl.classId !== 'undead');
+    const crit = state.players.find(pl => !pl.knockedOut && pl.hp === 1);
     if (crit) useBackgroundAbility(state, botIdx, crit.index);
   }
 
@@ -797,6 +787,14 @@ function handleBotPrompt(state, botIdx) {
 
   if (prompt.type === 'alignment_choice') {
     const card = prompt.card;
+    if (card.id === 'quiet_graveyard') {
+      const topDiscard = state.treasureDiscard[state.treasureDiscard.length - 1];
+      const wantsEquip = topDiscard && topDiscard.type === 'Equipment' && !bot.equipment && bot.treasureHand.length < 2 && bot.hp >= 3;
+      if (wantsEquip && bot.classId !== 'white_mage' && bot.classId !== 'knight') {
+        return resolvePendingPrompt(state, 'dark', `Quiet Graveyard (Dark): Reclaiming ${topDiscard.name} from Treasure Discard.`);
+      }
+      return resolvePendingPrompt(state, 'light', 'Quiet Graveyard (Light): Restoring 1 HP and Blessing self.');
+    }
     if (card.id === 'premonition') {
       const hiddenCamp = state.camp.some(m => !m.faceUpInCamp);
       const hiddenPath = state.activePath.slice(state.pathProgress + 1).some(sl => sl && !sl.faceUp);
@@ -905,7 +903,7 @@ function handleBotPrompt(state, botIdx) {
   }
 
   if (prompt.type === 'bandit_light_choice') {
-    const wantsDark = bot.classId === 'dark_knight' || (bot.classId === 'black_mage' && bot.alignment === 2) || (bot.classId === 'oathbreaker' && bot.alignment === 2) || bot.classId === 'undead';
+    const wantsDark = bot.classId === 'dark_knight' || (bot.classId === 'black_mage' && bot.alignment === 2) || (bot.classId === 'oathbreaker' && bot.alignment === 2);
     const pick = wantsDark ? 'skip_align' : 'gain_align';
     const reason = wantsDark
       ? `Declining Bless so ${getClassDef(bot)?.name} stays dark / avoids unwanted flip.`
@@ -993,7 +991,7 @@ function handleBotPrompt(state, botIdx) {
     }
     if (id === 'barracks') {
       if (!bot.classId) {
-        const pick = ['knight', 'soldier', 'archer'].find(cid => !isClassPairTaken(state, cid, botIdx));
+        const pick = ['knight', 'berserker', 'archer'].find(cid => !isClassPairTaken(state, cid, botIdx));
         if (pick) {
           return resolvePendingPrompt(state, `class_${pick}`, `No current class — claiming unclaimed Shield class (${pick}).`);
         }
@@ -1054,8 +1052,13 @@ function handleBotPrompt(state, botIdx) {
       return resolvePendingPrompt(state, 'skip', 'Saving Treasure (or all Wand classes already taken).');
     }
     if (id === 'back_alley') {
-      if (!bot.classId && !isClassPairTaken(state, 'rogue', botIdx) && opts.some(o => o.id === 'class_rogue')) {
-        return resolvePendingPrompt(state, 'class_rogue', 'Free unclaimed Rogue class for classless character.');
+      if (!bot.classId) {
+        const freeBackAlley = ['gambler', 'rogue'].find(
+          cid => !isClassPairTaken(state, cid, botIdx) && opts.some(o => o.id === `class_${cid}`)
+        );
+        if (freeBackAlley) {
+          return resolvePendingPrompt(state, `class_${freeBackAlley}`, `Free unclaimed ${freeBackAlley} class for classless character.`);
+        }
       }
       const hasBadPath = bot.pathHand.some(c => !c.isBoss && evaluateCardForParty(state, c) < 0.3);
       if (hasBadPath && opts.some(o => o.id === 'cycle_paths_start')) {
@@ -1125,51 +1128,9 @@ function handleBotPrompt(state, botIdx) {
       return resolvePendingPrompt(state, 'roll', '4/6 chance for +2 Treasures is strong value.');
     }
     if (id === 'trailblaze' || id === 'trailblaze_favor') {
-      const wantsDark = bot.classId === 'dark_knight' || bot.classId === 'black_mage' || (bot.classId === 'oathbreaker' && bot.alignment === 2) || bot.classId === 'undead';
+      const wantsDark = bot.classId === 'dark_knight' || bot.classId === 'black_mage' || (bot.classId === 'oathbreaker' && bot.alignment === 2);
       const pick = wantsDark ? 'down' : bot.alignment < 3 ? 'up' : 'down';
       return resolvePendingPrompt(state, pick, wantsDark ? 'Cursing self for Dark class synergy.' : 'Blessing self.');
-    }
-    if (id === 'shore') {
-      const needy = !isClassPairTaken(state, 'corsair') ? state.players.find(pl => !pl.classId) : null;
-      return resolvePendingPrompt(
-        state,
-        needy ? `pick_${needy.index}` : 'skip',
-        needy ? `${needy.name} claims unclaimed Corsair.` : 'Everyone already has Classes (or Corsair already taken).'
-      );
-    }
-    if (id === 'mountains') {
-      const needy = !isClassPairTaken(state, 'berserker') ? state.players.find(pl => !pl.classId) : null;
-      return resolvePendingPrompt(
-        state,
-        needy ? `berserker_${needy.index}` : 'skip',
-        needy ? `${needy.name} claims unclaimed Berserker.` : 'Everyone already has Classes (or Berserker/Monk already taken).'
-      );
-    }
-    if (id === 'spooky_graveyard') {
-      const hasDiscardedEquip = state.treasureDiscard.some(t => t.type === 'Equipment');
-      const pairFree = !isClassPairTaken(state, 'undead');
-      // Only take the Undead + Curse twice deal if there's useful Equipment to reclaim and player is classless
-      const candidate =
-        (hasDiscardedEquip && pairFree && state.players.find(pl => !pl.classId && pl.treasureHand.length < 2 && pl.hp >= 3)) ||
-        null;
-      const opt = candidate ? opts.find(o => o.id === `pick_${candidate.index}`) : null;
-      return resolvePendingPrompt(
-        state,
-        opt ? opt.id : 'skip',
-        opt ? `${candidate.name} takes Spooky Graveyard's Undead deal + discarded Equipment.` : 'Skipping Spooky Graveyard.'
-      );
-    }
-    if (id === 'spooky_graveyard_equip') {
-      const scored = opts
-        .filter(o => o.id.startsWith('equip_'))
-        .map(o => {
-          const uid = o.id.slice('equip_'.length);
-          const item = state.treasureDiscard.find(t => t.uid === uid);
-          return { o, sc: item ? scoreEquipment(item) : 0, name: item?.name || o.label };
-        })
-        .sort((a, b) => b.sc - a.sc);
-      const best = scored[0] || { o: opts[0], name: opts[0]?.label };
-      return resolvePendingPrompt(state, best.o.id, `Reclaiming top discarded Equipment (${best.name}).`);
     }
     if (id === 'traveling_merchant_light') {
       const peeked = prompt.extra?.peeked || [];
@@ -1193,7 +1154,6 @@ function handleBotPrompt(state, botIdx) {
         if (t.id === 'smoke_bomb' || t.id === 'trick_room' || t.id === 'rage_potion') return 5;
         if (t.id === 'wedding_ring') return bot.companion && !bot.companionLocked ? 4 : 1;
         if (t.id === 'bottled_favor') return bot.alignment < 3 ? 3.5 : 1;
-        if (t.id === 'forgiving_tablet') return state.players.some(pl => pl.alignment === 1) ? 3.5 : 1.5;
         return 2;
       };
       const payable = getPayableTreasures(bot);

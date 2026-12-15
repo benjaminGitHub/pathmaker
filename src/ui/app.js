@@ -2171,8 +2171,7 @@ function getPromptShowcaseFace(color, stepIdx) {
   const palettes = {
     red: ['injury2', 'injury', 'injury2', 'blank'],
     black: ['hit', 'block', 'hit'],
-    green: ['block', 'hit', 'block'],
-    yellow: ['hit', 'block', 'hit'],
+    amber: ['block', 'hit', 'block'],
     blue: ['hit', 'blank', 'hit'],
     purple: ['hit', 'hit', 'blank'],
   };
@@ -3739,7 +3738,7 @@ function categoryIcon(cat) {
 }
 
 function renderDicePoolChips(pool) {
-  const order = ['black', 'blue', 'yellow', 'green', 'purple', 'red'];
+  const order = ['black', 'blue', 'amber', 'purple', 'red'];
   const chips = [];
   for (const col of order) {
     const n = pool[col] || 0;
@@ -5622,7 +5621,7 @@ function renderBattleArena() {
           const myPool = attackRollPromptActive ? getPlayerAttackDicePool(s, myIdx) : null;
           const promptAttackColors = (() => {
             if (!myPool) return ['black', 'black'];
-            const order = ['purple', 'blue', 'yellow', 'green', 'red', 'black'];
+            const order = ['purple', 'blue', 'amber', 'red', 'black'];
             const distinct = order.filter(c => (myPool[c] || 0) > 0);
             if (distinct.length >= 2) return [distinct[0], distinct[1]];
             if (distinct.length === 1) return [distinct[0], distinct[0]];
@@ -6012,7 +6011,6 @@ function renderPlayerDock() {
                         t.type === 'Consumable' &&
                         !t.unplayable &&
                         (t.id === 'potion' ||
-                          t.id === 'forgiving_tablet' ||
                           t.id === 'bottled_favor' ||
                           (t.id === 'wedding_ring' && Boolean(me.companion) && !me.companionLocked) ||
                           (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb'].includes(t.id)));
@@ -6214,7 +6212,7 @@ function renderModals() {
     const stepLabels = ['1. Goal', '2. Map & Vote', '3. Dice & Battle', '4. Status & Camp'];
 
     const statusCopy = {
-      blessed: '<strong>☀ Blessed:</strong> Uses <strong>Light</strong> effects on dual-effect cards and rolls <strong>+1 Yellow die</strong> on attacks.',
+      blessed: '<strong>☀ Blessed:</strong> Uses <strong>Light</strong> effects on dual-effect cards and rolls <strong>+1 Amber die</strong> on attacks.',
       neutral: '<strong>○ Neutral (Start):</strong> Choose either <strong>Light</strong> or <strong>Dark</strong> on dual-effect Path cards, and may use ☀ Light Treasures.',
       cursed: '<strong>💀 Cursed:</strong> Uses <strong>Dark</strong> effects and rolls <strong>+1 Red die</strong> on attacks (any Claws rolled hit yourself, blockable by Shields). Cannot pay Curse costs.',
     };
@@ -6851,14 +6849,6 @@ function renderModals() {
           }
         }
       }
-      // Spooky Graveyard: pick 1 Equipment from Treasure Discard pile
-      if (pr.eventId === 'spooky_graveyard_equip' && opt.id.startsWith('equip_')) {
-        const uid = opt.id.slice('equip_'.length);
-        const item = s.treasureDiscard.find(t => t.uid === uid);
-        if (item && !item.hidden) {
-          return { card: item, kind: 'treasure', badge: 'Reclaim Equipment' };
-        }
-      }
       // Dark Forest event search (when cards are visible)
       if (pr.eventId === 'dark_forest_search') {
         const ev = s.pathDeck.find(c => c.uid === opt.id);
@@ -6955,12 +6945,11 @@ function renderModals() {
   // 3. Heal Target / Smoke Bomb / Astrologist / Evasive Modals
   if (ui.activeModal === 'heal_target') {
     const { source, uid } = ui.pendingItemAction || {};
-    const isBless = source === 'forgiving_tablet';
-    const modalTitle = isBless
-      ? 'Forgiving Tablet — Choose Player to Bless'
-      : source === 'red_mage'
-      ? 'Graceweaver — Choose Player to Heal (+2 HP)'
-      : 'Choose Player to Heal';
+    const isBless = false;
+    const modalTitle =
+      source === 'red_mage'
+        ? 'Graceweaver — Choose Player to Heal (+2 HP)'
+        : 'Choose Player to Heal';
     return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-card" style="max-width:460px">
@@ -6969,15 +6958,10 @@ function renderModals() {
             <div class="prompt-options">
               ${s.players
                 .map(pl => {
-                  const sub = isBless
-                    ? pl.alignment >= 3
-                      ? 'Already Blessed'
-                      : `Status ${statusLabel(pl.alignment)} → ${statusLabel(Math.min(3, pl.alignment + 1))}`
-                    : pl.classId === 'undead'
-                    ? 'Undead — cannot recover HP'
-                    : source === 'red_mage'
-                    ? 'Curse yourself → Restore 2 HP'
-                    : 'Restore HP';
+                  const sub =
+                    source === 'red_mage'
+                      ? 'Curse yourself → Restore 2 HP'
+                      : 'Restore HP';
                   return `
                   <button class="prompt-option-btn" data-action="confirm-heal-target" data-target="${pl.index}" data-source="${esc(source)}" data-uid="${esc(uid || '')}">
                     <strong>${esc(pl.name)} (${isBless ? statusLabel(pl.alignment) : `${pl.hp}/${pl.maxHp} HP`})</strong>
@@ -7167,7 +7151,7 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Status (Blessed · Neutral · Cursed)</div>
-              <div><strong>☀ Blessed:</strong> Uses <strong>Light</strong> effects on dual-effect cards and rolls <strong>+1 Yellow die</strong> on attacks.</div>
+              <div><strong>☀ Blessed:</strong> Uses <strong>Light</strong> effects on dual-effect cards and rolls <strong>+1 Amber die</strong> on attacks.</div>
               <div style="margin-top:4px"><strong>○ Neutral:</strong> Choose <strong>Light</strong> or <strong>Dark</strong> on dual-effect cards (and may use ☀ Light Treasures). No bonus die.</div>
               <div style="margin-top:4px"><strong>💀 Cursed:</strong> Uses <strong>Dark</strong> effects and rolls <strong>+1 Red die</strong> on attacks. Each Claw rolled on your Red attack die adds Pending Injuries to yourself (<strong>1</strong> for Single Claw, <strong>2</strong> for Double Claw; blockable by Shields; does <em>not</em> count toward enemy red-blank triggers). You cannot pay a <strong>Curse</strong> cost while already Cursed.</div>
             </div>
@@ -7190,8 +7174,7 @@ function renderModals() {
                 <div><strong>Red (Danger):</strong> 1× Double Claw (2), 2× Single Claw (1), 3× Blank</div>
                 <div><strong>Black:</strong> 3× Hit, 1× Block, 2× Blank</div>
                 <div><strong>Blue:</strong> 2× Hit, 4× Blank (triggers spells!)</div>
-                <div><strong>Yellow:</strong> 2× Hit, 1× Block, 3× Blank</div>
-                <div><strong>Green:</strong> 1× Hit, 3× Block, 2× Blank</div>
+                <div><strong>Amber:</strong> 2× Hit, 2× Block, 2× Blank</div>
                 <div><strong>Purple:</strong> 4× Hit, 2× Blank</div>
               </div>
             </div>
@@ -7906,11 +7889,6 @@ appEl.addEventListener('click', e => {
         ui.pendingItemAction = { source: 'potion', uid };
         ui.activeModal = 'heal_target';
         render();
-      } else if (item.id === 'forgiving_tablet') {
-        pauseBotTimer();
-        ui.pendingItemAction = { source: 'forgiving_tablet', uid };
-        ui.activeModal = 'heal_target';
-        render();
       } else if (item.id === 'smoke_bomb') {
         pauseBotTimer();
         ui.pendingItemAction = { uid };
@@ -7928,7 +7906,7 @@ appEl.addEventListener('click', e => {
       const uid = target.dataset.uid;
       ui.activeModal = null;
       ui.pendingItemAction = null;
-      if (source === 'potion' || source === 'forgiving_tablet') dispatchAction('use-treasure', { uid, targetArg: tIdx });
+      if (source === 'potion') dispatchAction('use-treasure', { uid, targetArg: tIdx });
       else if (source === 'wizard') dispatchAction('use-background', { targetArg: tIdx });
       else if (source === 'red_mage') dispatchAction('red-mage-heal', { targetIdx: tIdx });
       if (mp.mode === 'guest') render();

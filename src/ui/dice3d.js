@@ -402,7 +402,7 @@ function buildFaceAtlasCanvas(color, faces, { rerolled = false, bonusFromBlueMag
     { face: faces.back, col: 2, row: 1, isTop: false },
   ];
 
-  const isLightBody = color === 'yellow';
+  const isLightBody = false;
 
   for (const item of ordered) {
     const ox = item.col * cell;

@@ -20,17 +20,11 @@ export const DICE_DEFS = {
     textColor: '#eef6ff',
     faces: ['blank', 'blank', 'blank', 'blank', 'hit', 'hit'],
   },
-  yellow: {
-    name: 'Yellow',
-    color: '#d4a62a',
-    textColor: '#1c1608',
-    faces: ['block', 'blank', 'blank', 'blank', 'hit', 'hit'],
-  },
-  green: {
-    name: 'Green',
-    color: '#2f7a53',
-    textColor: '#eefcf4',
-    faces: ['block', 'block', 'block', 'blank', 'blank', 'hit'],
+  amber: {
+    name: 'Amber',
+    color: '#9c6827',
+    textColor: '#fff5df',
+    faces: ['block', 'block', 'blank', 'blank', 'hit', 'hit'],
   },
   purple: {
     name: 'Purple',
@@ -41,7 +35,7 @@ export const DICE_DEFS = {
 };
 
 export const ALIGNMENT_RULES = {
-  3: { label: 'Blessed', short: '☀ Blessed', icon: '☀', mode: 'light', desc: 'Blessed: Uses Light effects. Add 1 Yellow die to attack rolls.' },
+  3: { label: 'Blessed', short: '☀ Blessed', icon: '☀', mode: 'light', desc: 'Blessed: Uses Light effects. Add 1 Amber die to attack rolls.' },
   2: { label: 'Neutral', short: '○ Neutral', icon: '○', mode: 'choice', desc: 'Neutral: Choose Light or Dark on dual-effect cards, and may use Light Treasures.' },
   1: { label: 'Cursed', short: '💀 Cursed', icon: '💀', mode: 'dark', desc: 'Cursed: Uses Dark effects. Add 1 Red die to attack rolls (each ✕ adds 1 Pending Injury to self; ignores enemy red-blank triggers). Cannot pay Curse costs.' },
 };
@@ -104,13 +98,13 @@ export const BACKGROUNDS = [
     id: 'firebrand',
     name: 'Firebrand',
     img: 'assets/backgrounds/firebrand.webp',
-    ability: 'Once per game, you can roll 3 additional yellow dice against an enemy, then turn this card over.',
+    ability: 'Once per game, you can roll 3 additional Amber dice against an enemy, then turn this card over.',
     timing: 'battle',
   },
 ];
 
-// 12 Unique Double-Sided Class Cards (24 Faces) from Spreadsheet Classes Tab
-// Categories verified from Canva card top-left symbols: Star, Crescent, Shield, Wand, None
+// 11 Unique Double-Sided Class Cards (22 Faces) from Spreadsheet Classes Tab
+// Categories: Star, Crescent, Shield, Wand, None
 export const CLASS_PAIRS = [
   {
     pairId: 'whitemage_blackmage',
@@ -119,9 +113,9 @@ export const CLASS_PAIRS = [
       name: 'Dawnmender',
       category: 'Star',
       img: 'assets/classes/white_mage.webp',
-      dice: { yellow: 1 },
-      effect1: 'Add 1 Yellow die to attack rolls.',
-      effect2: 'When you roll a yellow blank and a blue blank, everyone restores 1 hit point.',
+      dice: { amber: 1 },
+      effect1: 'Add 1 Amber die to attack rolls.',
+      effect2: 'When you roll an Amber blank and a Blue blank, everyone restores 1 hit point.',
       condition: 'When you are Cursed, turn this card over.',
       flipTo: 'black_mage',
     },
@@ -144,9 +138,9 @@ export const CLASS_PAIRS = [
       name: 'Priest',
       category: 'Star',
       img: 'assets/classes/priest.webp',
-      dice: { yellow: 1 },
-      effect1: 'Add 1 Yellow die to attack rolls.',
-      effect2: 'Once per roll, when you roll a Yellow Blank, Bless another player.',
+      dice: { amber: 1 },
+      effect1: 'Add 1 Amber die to attack rolls.',
+      effect2: 'Once per roll, when you roll an Amber Blank, Bless another player.',
       condition: 'When you are Blessed, turn this card over.',
       flipTo: 'paladin',
     },
@@ -155,9 +149,9 @@ export const CLASS_PAIRS = [
       name: 'Paladin',
       category: 'None',
       img: 'assets/classes/paladin.webp',
-      dice: { yellow: 2 },
+      dice: { amber: 1, blue: 1 },
       injuryMod: 1,
-      effect1: 'Add 2 Yellow dice to attack rolls.',
+      effect1: 'Add 1 Amber die and 1 Blue die to attack rolls.',
       effect2: 'When Red dice are assigned, you are assigned 1 Double Claw die first (instead of your first normal die).',
       condition: '',
       flipTo: 'priest',
@@ -172,7 +166,7 @@ export const CLASS_PAIRS = [
       img: 'assets/classes/dark_acolyte.webp',
       dice: { purple: 1 },
       effect1: 'Add 1 Purple die to attack rolls.',
-      effect2: 'If you are K.O.d, restore all hit points, Curse yourself twice, and change your class to Undead.',
+      effect2: '',
       condition: 'You may discard a maiden at any time. If you discard a maiden this way, turn this card over.',
       flipTo: 'dark_knight',
     },
@@ -193,11 +187,11 @@ export const CLASS_PAIRS = [
     front: {
       id: 'soldier',
       name: 'Soldier',
-      category: 'Shield',
+      category: 'None',
       img: 'assets/classes/soldier.webp',
-      dice: { green: 1 },
+      dice: { amber: 1 },
       injuryMod: 1,
-      effect1: 'Add 1 Green die to attack rolls.',
+      effect1: 'Add 1 Amber die to attack rolls.',
       effect2: 'When Red dice are assigned, you are assigned 1 Double Claw die first (instead of your first normal die).',
       condition: 'After defeating a dangerous enemy (Danger 4+), turn this card over.',
       flipTo: 'veteran',
@@ -221,11 +215,11 @@ export const CLASS_PAIRS = [
       name: 'Archer',
       category: 'Shield',
       img: 'assets/classes/archer.webp',
-      dice: { green: 1 },
+      dice: { amber: 1 },
       injuryMod: -1,
-      effect1: 'Add 1 Green die to attack rolls.',
+      effect1: 'Add 1 Amber die to attack rolls.',
       effect2: 'When Red dice are assigned, skip your first assignment if possible.',
-      condition: 'When you roll a green and a black blank, turn this card over.',
+      condition: 'When you roll an Amber blank and a Black blank, turn this card over.',
       flipTo: 'sniper',
     },
     back: {
@@ -248,9 +242,9 @@ export const CLASS_PAIRS = [
       name: 'Knight',
       category: 'Shield',
       img: 'assets/classes/knight.webp',
-      dice: { green: 1 },
+      dice: { amber: 1 },
       injuryMod: 1,
-      effect1: 'Add 1 Green die to attack rolls.',
+      effect1: 'Add 1 Amber die to attack rolls.',
       effect2: 'When Red dice are assigned, you are assigned 1 Double Claw die first (instead of your first normal die).',
       condition: 'When you are Cursed, turn this card over.',
       flipTo: 'oathbreaker',
@@ -260,9 +254,9 @@ export const CLASS_PAIRS = [
       name: 'Oathbreaker',
       category: 'None',
       img: 'assets/classes/oathbreaker.webp',
-      dice: { green: 1 },
-      effect1: 'Add 1 Green die to attack rolls.',
-      effect2: 'When you roll a green blank and a blue blank, deal 3 damage.',
+      dice: { amber: 1 },
+      effect1: 'Add 1 Amber die to attack rolls.',
+      effect2: 'When you roll an Amber blank and a Blue blank, deal 3 damage.',
       condition: 'When you are Blessed, turn this card over.',
       flipTo: 'knight',
     },
@@ -318,27 +312,27 @@ export const CLASS_PAIRS = [
     },
   },
   {
-    pairId: 'berserker_monk',
+    pairId: 'berserker_bloodrager',
     front: {
       id: 'berserker',
       name: 'Berserker',
-      category: 'None',
+      category: 'Shield',
       img: 'assets/classes/berserker.webp',
       dice: { black: 1 },
       effect1: 'Add 1 Black die to attack rolls.',
       effect2: 'When you are threatened with one or more pending injuries, roll an additional Purple die.',
-      condition: 'When you roll a purple blank, turn this card over.',
-      flipTo: 'monk',
+      condition: 'When you take damage, turn this card over.',
+      flipTo: 'bloodrager',
     },
     back: {
-      id: 'monk',
-      name: 'Monk',
+      id: 'bloodrager',
+      name: 'Bloodrager',
       category: 'None',
-      img: 'assets/classes/monk.webp',
-      dice: { black: 1 },
-      effect1: 'Add 1 Black die to attack rolls.',
-      effect2: 'When you are not threatened with any pending injuries, roll an additional blue die.',
-      condition: 'When you roll a blue blank, turn this card over.',
+      img: 'assets/classes/bloodrager.webp',
+      dice: { purple: 2 },
+      effect1: 'Add 2 Purple dice to attack rolls.',
+      effect2: '',
+      condition: 'After rolling an attack, turn this card over.',
       flipTo: 'berserker',
     },
   },
@@ -368,16 +362,16 @@ export const CLASS_PAIRS = [
     },
   },
   {
-    pairId: 'corsair_snakeeyes',
+    pairId: 'gambler_snakeeyes',
     front: {
-      id: 'corsair',
-      name: 'Corsair',
+      id: 'gambler',
+      name: 'Gambler',
       category: 'None',
-      img: 'assets/classes/corsair.webp',
+      img: 'assets/classes/gambler.webp',
       dice: { black: 3 },
       effect1: 'Add 3 Black dice to attack rolls.',
       effect2: '',
-      condition: 'When you roll 2 black blanks, turn this over.',
+      condition: 'When you roll 2 Black blanks, turn this over.',
       flipTo: 'snake_eyes',
     },
     back: {
@@ -388,33 +382,8 @@ export const CLASS_PAIRS = [
       dice: {},
       effect1: 'No benefit.',
       effect2: '',
-      condition: 'When you roll a black blank, turn this over.',
-      flipTo: 'corsair',
-    },
-  },
-  {
-    pairId: 'undead_reborn',
-    front: {
-      id: 'undead',
-      name: 'Undead',
-      category: 'None',
-      img: 'assets/classes/undead.webp',
-      dice: { purple: 1 },
-      effect1: 'Add 1 Purple die to attack rolls.',
-      effect2: "You can't change classes. You can't recover hit points.",
-      condition: 'If you are knocked out or no longer Cursed, turn this card over.',
-      flipTo: 'reborn',
-    },
-    back: {
-      id: 'reborn',
-      name: 'Reborn',
-      category: 'None',
-      img: 'assets/classes/reborn.webp',
-      dice: { yellow: 1 },
-      effect1: 'Add 1 Yellow die to attack rolls.',
-      effect2: '',
-      condition: '',
-      flipTo: 'undead',
+      condition: 'When you roll a Black blank, turn this over.',
+      flipTo: 'gambler',
     },
   },
 ];
@@ -471,8 +440,8 @@ export const MAIDEN_DEFS = [
     canPlay: true,
     canCompanion: true,
     playEffect: 'Play to end the combat encounter without rewards.',
-    companionEffect: 'Companion: +1 Green die to attack rolls.',
-    companionDice: { green: 1 },
+    companionEffect: 'Companion: +1 Amber die to attack rolls.',
+    companionDice: { amber: 1 },
   },
   {
     id: 'old_witch',
@@ -516,8 +485,8 @@ export const MAIDEN_DEFS = [
     canPlay: true,
     canCompanion: true,
     playEffect: 'Play to restore 2 hit points and Bless yourself twice.',
-    companionEffect: 'Companion: +1 Yellow die to attack rolls.',
-    companionDice: { yellow: 1 },
+    companionEffect: 'Companion: +1 Amber die to attack rolls.',
+    companionDice: { amber: 1 },
   },
   {
     id: 'unfair_maiden',
@@ -560,8 +529,8 @@ export const MAIDEN_DEFS = [
     canPlay: true,
     canCompanion: true,
     playEffect: 'Play to Peek up to 2 cards in Camp or on the current Path.',
-    companionEffect: 'Companion: +1 Yellow die to attack rolls.',
-    companionDice: { yellow: 1 },
+    companionEffect: 'Companion: +1 Amber die to attack rolls.',
+    companionDice: { amber: 1 },
   },
   {
     id: 'bard',
@@ -571,8 +540,8 @@ export const MAIDEN_DEFS = [
     canPlay: true,
     canCompanion: true,
     playEffect: 'Play to draw 2 Treasures.',
-    companionEffect: 'Companion: +1 Green die to attack rolls.',
-    companionDice: { green: 1 },
+    companionEffect: 'Companion: +1 Amber die to attack rolls.',
+    companionDice: { amber: 1 },
   },
   {
     id: 'runaway_sorceress',
@@ -598,7 +567,7 @@ export const MAIDEN_DEFS = [
   },
 ];
 
-// 21 Active Treasure / Item Cards from Spreadsheet Items Tab (with Copies)
+// 20 Active Treasure / Item Cards from Spreadsheet Items Tab (with Copies)
 export const TREASURE_DEFS = [
   {
     id: 'potion',
@@ -607,14 +576,6 @@ export const TREASURE_DEFS = [
     copies: 3,
     img: 'assets/treasures/potion.webp',
     effect: 'Restore all hit points for one player.',
-  },
-  {
-    id: 'forgiving_tablet',
-    name: 'Forgiving Tablet',
-    type: 'Consumable',
-    copies: 2,
-    img: 'assets/treasures/forgiving_tablet.webp',
-    effect: 'Bless any 1 player.',
   },
   {
     id: 'smoke_bomb',
@@ -636,7 +597,7 @@ export const TREASURE_DEFS = [
     id: 'bottled_favor',
     name: 'Bottled Favor',
     type: 'Consumable',
-    copies: 2,
+    copies: 3,
     img: 'assets/treasures/bottled_favor.webp',
     effect: 'Bless yourself twice.',
   },
@@ -717,9 +678,9 @@ export const TREASURE_DEFS = [
     type: 'Equipment',
     copies: 1,
     img: 'assets/treasures/shield.webp',
-    dice: { green: 1 },
+    dice: { amber: 1 },
     injuryMod: 1,
-    effect: 'Add 1 Green die to attack rolls. When Red dice are assigned, you are assigned 1 Double Claw die first (instead of your first normal die).',
+    effect: 'Add 1 Amber die to attack rolls. When Red dice are assigned, you are assigned 1 Double Claw die first (instead of your first normal die).',
   },
   {
     id: 'lighteater',
@@ -737,8 +698,8 @@ export const TREASURE_DEFS = [
     type: 'Equipment',
     copies: 1,
     img: 'assets/treasures/ring_of_protection.webp',
-    dice: { yellow: 1 },
-    effect: 'Add 1 Yellow die to your attack rolls. When you are Cursed, discard this card and Bless yourself twice.',
+    dice: { amber: 1 },
+    effect: 'Add 1 Amber die to your attack rolls. When you are Cursed, discard this card and Bless yourself twice.',
   },
   {
     id: 'cursed_twinaxes',
@@ -876,6 +837,7 @@ export const ENEMY_DEFS = [
     id: 'voracious_wolves',
     name: 'Voracious Wolves',
     cardType: 'enemy',
+    copies: 2,
     hp: 11,
     danger: 4,
     maidens: 2,
@@ -938,22 +900,10 @@ export const ENEMY_DEFS = [
     special: '',
   },
   {
-    id: 'berserking_experiment',
-    name: 'Berserking Experiment',
-    cardType: 'enemy',
-    hp: 10,
-    danger: 5,
-    maidens: 1,
-    treasures: 2,
-    img: 'assets/enemies/berserking_experiment.webp',
-    lightEffect: '',
-    darkEffect: '',
-    special: 'Berserking Experiment takes double damage from class special effects.',
-  },
-  {
     id: 'orc',
     name: 'Orc',
     cardType: 'enemy',
+    copies: 2,
     hp: 9,
     danger: 4,
     maidens: 2,
@@ -1043,7 +993,7 @@ export const ENEMY_DEFS = [
   },
 ];
 
-// 26 Active Core Events from Spreadsheet Event Cards Tab (25 with artwork + Inquisition)
+// 22 Active Core Events from Spreadsheet Event Cards Tab (28 copies total)
 export const EVENT_DEFS = [
   {
     id: 'romantic_vista',
@@ -1079,7 +1029,7 @@ export const EVENT_DEFS = [
     id: 'barracks',
     name: 'Barracks',
     cardType: 'event',
-    copies: 1,
+    copies: 2,
     img: 'assets/events/barracks.webp',
     lightEffect: '',
     darkEffect: '',
@@ -1146,14 +1096,14 @@ export const EVENT_DEFS = [
     effect: '',
   },
   {
-    id: 'spooky_graveyard',
-    name: 'Spooky Graveyard',
+    id: 'quiet_graveyard',
+    name: 'Quiet Graveyard',
     cardType: 'event',
     copies: 1,
     img: 'assets/events/spooky_graveyard.webp',
-    lightEffect: '',
-    darkEffect: '',
-    effect: 'Any 1 player may Curse themselves twice, become Undead, and take 1 Equipment from the Treasure Discard pile.',
+    lightEffect: 'Restore 1 hit point and Bless yourself.',
+    darkEffect: 'Curse yourself twice and take the top card of the Treasure Discard pile.',
+    effect: '',
   },
   {
     id: 'dark_forest',
@@ -1179,7 +1129,7 @@ export const EVENT_DEFS = [
     id: 'magic_tower',
     name: 'Magic Tower',
     cardType: 'event',
-    copies: 1,
+    copies: 2,
     img: 'assets/events/magic_tower.webp',
     lightEffect: '',
     darkEffect: '',
@@ -1209,11 +1159,11 @@ export const EVENT_DEFS = [
     id: 'back_alley',
     name: 'Back Alley',
     cardType: 'event',
-    copies: 1,
+    copies: 2,
     img: 'assets/events/back_alley.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Each player may do one: Discard 1 Treasure & draw 1 Treasure; Discard up to 2 Path cards & redraw; or Become a Rogue.',
+    effect: 'Each player may do one: Discard 1 Treasure & draw 1 Treasure; Discard up to 2 Path cards & redraw; or become a Rogue or Gambler.',
   },
   {
     id: 'separation',
@@ -1224,26 +1174,6 @@ export const EVENT_DEFS = [
     lightEffect: '',
     darkEffect: '',
     effect: 'If you have a companion card, discard it.',
-  },
-  {
-    id: 'shore',
-    name: 'Shore',
-    cardType: 'event',
-    copies: 1,
-    img: 'assets/events/shore.webp',
-    lightEffect: '',
-    darkEffect: '',
-    effect: 'Any 1 player may equip the Corsair class.',
-  },
-  {
-    id: 'mountains',
-    name: 'Mountains',
-    cardType: 'event',
-    copies: 1,
-    img: 'assets/events/mountains.webp',
-    lightEffect: '',
-    darkEffect: '',
-    effect: 'Any 1 player may equip the Berserker or Monk class.',
   },
   {
     id: 'gift',
@@ -1313,7 +1243,10 @@ export function buildPathDeck() {
   const deck = [];
   let uid = 1;
   for (const e of ENEMY_DEFS) {
-    deck.push({ ...e, uid: `enemy_${e.id}_${uid++}` });
+    const copies = e.copies || 1;
+    for (let i = 0; i < copies; i++) {
+      deck.push({ ...e, uid: `enemy_${e.id}_${uid++}` });
+    }
   }
   for (const ev of EVENT_DEFS) {
     const copies = ev.copies || 1;

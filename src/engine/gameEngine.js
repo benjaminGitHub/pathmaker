@@ -302,11 +302,9 @@ export function checkAlignmentTriggers(state, playerIndex) {
     (cls.id === 'oathbreaker' && p.alignment === 3) ||
     (cls.id === 'mage' && p.alignment === 3) ||
     (cls.id === 'red_mage' && p.alignment === 1) ||
-    (cls.id === 'rogue' && p.alignment === 1) ||
-    (cls.id === 'undead' && (p.alignment >= 2 || p.knockedOut))
+    (cls.id === 'rogue' && p.alignment === 1)
   ) {
-    const condReason =
-      cls.id === 'undead' && p.knockedOut ? 'Knocked Out condition met' : `${statusLabel(p.alignment)} condition met`;
+    const condReason = `${statusLabel(p.alignment)} condition met`;
     flipPlayerClass(state, playerIndex, condReason, false);
   }
 }
@@ -327,11 +325,6 @@ export function flipPlayerClass(state, playerIndex, reason = '', checkTriggers =
 
 export function grantPlayerClass(state, playerIndex, targetClassId, force = false) {
   const p = state.players[playerIndex];
-  const curCls = getClassDef(p);
-  if (curCls && curCls.id === 'undead' && !force) {
-    addLog(state, 'warn', `${p.name} is Undead and cannot change classes!`);
-    return false;
-  }
   const target = CLASS_BY_ID[targetClassId];
   if (!target) return false;
 
@@ -352,10 +345,6 @@ export function grantPlayerClass(state, playerIndex, targetClassId, force = fals
 
 export function healPlayer(state, playerIndex, amount, reason = '') {
   const p = state.players[playerIndex];
-  if (p.classId === 'undead') {
-    addLog(state, 'warn', `${p.name} is Undead and cannot recover hit points.`);
-    return 0;
-  }
   const before = p.hp;
   p.hp = Math.min(p.maxHp, p.hp + amount);
   if (p.hp > 0) p.knockedOut = false;
@@ -374,6 +363,11 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
   p.hp = Math.max(0, p.hp - amount);
   const lost = before - p.hp;
   addLog(state, 'combat', `${p.name} takes ${lost} damage (${p.hp}/${p.maxHp} HP)${reason ? ` — ${reason}` : ''}.`);
+
+  // Berserker flips to Bloodrager when taking damage
+  if (lost > 0 && p.classId === 'berserker') {
+    flipPlayerClass(state, playerIndex, 'Took damage');
+  }
 
   // Enemy HP-loss alignment triggers during battle
   if (lost > 0 && state.phase === 'battle' && state.battle) {
@@ -434,22 +428,7 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
 
 export function handleKnockOut(state, playerIndex) {
   const p = state.players[playerIndex];
-  // Dark Acolyte special: If K.O.d, restore all HP, Curse yourself twice, change class to Undead
-  if (p.classId === 'dark_acolyte') {
-    p.hp = p.maxHp;
-    p.knockedOut = false;
-    addLog(state, 'event', `${p.name}'s Dark Acolyte triggers on K.O.! Restores full HP, Cursed twice, and becomes Undead!`);
-    deltaAlignment(state, playerIndex, -2, 'Dark Acolyte revival');
-    grantPlayerClass(state, playerIndex, 'undead', true);
-    return;
-  }
-
   addLog(state, 'warn', `${p.name} is KNOCKED OUT! Discards hand and companion.`);
-
-  // Undead flip on KO
-  if (p.classId === 'undead') {
-    flipPlayerClass(state, playerIndex, 'Knocked Out');
-  }
 
   // Discard companion (unless permanent like Mary Sue / Wedding Ring)
   if (p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
@@ -1068,14 +1047,6 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     return true;
   }
 
-  if (item.id === 'forgiving_tablet') {
-    const targetIdx = typeof targetArg === 'number' ? targetArg : playerIndex;
-    p.treasureHand.splice(idx, 1);
-    state.treasureDiscard.push(item);
-    deltaAlignment(state, targetIdx, 1, `${p.name}'s Forgiving Tablet`);
-    return true;
-  }
-
   if (item.id === 'bottled_favor') {
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
@@ -1156,8 +1127,8 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
   if (id === 'firebrand') {
     if (state.phase !== 'battle') return false;
     p.background.used = true;
-    p.nextAttackBonusDice.yellow = (p.nextAttackBonusDice.yellow || 0) + 3;
-    addLog(state, 'combat', `${p.name} activates Firebrand Background! +3 Yellow dice on this attack!`);
+    p.nextAttackBonusDice.amber = (p.nextAttackBonusDice.amber || 0) + 3;
+    addLog(state, 'combat', `${p.name} activates Firebrand Background! +3 Amber dice on this attack!`);
     return true;
   }
   if (id === 'evasive') {
@@ -1327,7 +1298,7 @@ export function useRedMageHeal(state, playerIndex, targetIdx) {
   const p = state.players[playerIndex];
   if (p.classId !== 'red_mage' || p.alignment <= 1) return false;
   const target = state.players[targetIdx];
-  if (!target || target.hp >= target.maxHp || target.classId === 'undead') return false;
+  if (!target || target.hp >= target.maxHp) return false;
   deltaAlignment(state, playerIndex, -1, 'Graceweaver Heal');
   healPlayer(state, targetIdx, 2, `${p.name}'s Graceweaver`);
   return true;
@@ -1753,34 +1724,28 @@ function resolveEventCard(state, card, mode) {
     }
   }
 
-  if (id === 'spooky_graveyard') {
-    const discardEquips = state.treasureDiscard.filter(t => t.type === 'Equipment');
-    const eligible = state.players.filter(pl => pl.classId !== 'undead');
-    if (eligible.length === 0) {
-      addLog(state, 'event', 'Spooky Graveyard: No eligible player can become Undead.');
+  if (id === 'quiet_graveyard') {
+    if (mode === 'light') {
+      healPlayer(state, leader.index, 1, 'Quiet Graveyard (Light)');
+      deltaAlignment(state, leader.index, 1, 'Quiet Graveyard (Light)');
+      addLog(state, 'event', `Quiet Graveyard (Light): ${leader.name} restores 1 HP and is Blessed.`);
       return done();
     }
-    const eqSummary =
-      discardEquips.length > 0
-        ? `${discardEquips.length} Equipment in Discard (${discardEquips.map(e => e.name).join(', ')}).`
-        : 'No Equipment currently in Treasure Discard pile.';
-    state.pendingPrompt = {
-      type: 'event_choice',
-      eventId: 'spooky_graveyard',
-      card,
-      playerIndex: leader.index,
-      title: 'Spooky Graveyard: Curse Twice, Become Undead & Reclaim Equipment?',
-      subtitle: `Any 1 player may Curse themselves twice, become Undead, and take 1 Equipment from the Treasure Discard pile. ${eqSummary}`,
-      options: [
-        ...eligible.map(pl => ({
-          id: `pick_${pl.index}`,
-          label: `${pl.name} becomes Undead (Cursed twice)`,
-          desc: `${pl.classId ? `Replaces ${CLASS_BY_ID[pl.classId].name}` : 'No current class'} · Becomes Cursed & Undead (+1 Purple, cannot heal) · ${pl.treasureHand.length}/2 Tr`,
-        })),
-        { id: 'skip', label: 'No One', desc: 'Leave the graveyard undisturbed.' },
-      ],
-    };
-    return;
+    // Dark: Curse yourself twice and take the top card of the Treasure Discard pile.
+    deltaAlignment(state, leader.index, -2, 'Quiet Graveyard (Dark)');
+    if (state.treasureDiscard.length === 0) {
+      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed twice, but the Treasure Discard pile is empty.`);
+      return done();
+    }
+    const topCard = state.treasureDiscard[state.treasureDiscard.length - 1];
+    if (leader.treasureHand.length < 2) {
+      state.treasureDiscard.pop();
+      leader.treasureHand.push(topCard);
+      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed twice and takes ${topCard.name} from the top of the Treasure Discard pile!`);
+    } else {
+      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed twice, but their Treasure hand is full (2/2) — ${topCard.name} remains in Discard.`);
+    }
+    return done();
   }
 
   if (id === 'conscription') {
@@ -2072,51 +2037,6 @@ function resolveEventCard(state, card, mode) {
     return;
   }
 
-  if (id === 'shore') {
-    state.pendingPrompt = {
-      type: 'event_choice',
-      eventId: id,
-      card,
-      playerIndex: leader.index,
-      title: 'Shore: Equip Corsair Class?',
-      subtitle: 'Any 1 player may equip the Corsair class (+3 Black dice, flips to Snake Eyes on 2 black blanks).',
-      options: [
-        ...state.players.map(pl => ({
-          id: `pick_${pl.index}`,
-          label: `${pl.name} becomes Corsair`,
-          desc: pl.classId ? `Replaces ${CLASS_BY_ID[pl.classId].name}` : 'No current class',
-        })),
-        { id: 'skip', label: 'No One', desc: 'Skip equipping Corsair.' },
-      ],
-    };
-    return;
-  }
-
-  if (id === 'mountains') {
-    state.pendingPrompt = {
-      type: 'event_choice',
-      eventId: id,
-      card,
-      playerIndex: leader.index,
-      title: 'Mountains: Equip Berserker or Monk?',
-      subtitle: 'Any 1 player may equip Berserker or Monk.',
-      options: [
-        ...state.players.map(pl => ({
-          id: `berserker_${pl.index}`,
-          label: `${pl.name} → Berserker`,
-          desc: '+1 Black (+1 Purple when injured)',
-        })),
-        ...state.players.map(pl => ({
-          id: `monk_${pl.index}`,
-          label: `${pl.name} → Monk`,
-          desc: '+1 Black (+1 Blue when uninjured)',
-        })),
-        { id: 'skip', label: 'No One', desc: 'Skip.' },
-      ],
-    };
-    return;
-  }
-
   if (id === 'council') {
     const queue = [0, 1, 2, 3].map(offset => (leader.index + offset) % 4);
     promptNextGroupEventPlayer(state, card, queue);
@@ -2244,7 +2164,7 @@ function promptNextGroupEventPlayer(state, card, queue) {
     }
     options.push({ id: 'skip', label: 'Skip', desc: 'Leave the Inn.' });
   } else if (card.id === 'barracks') {
-    for (const cid of ['soldier', 'archer', 'knight']) {
+    for (const cid of ['archer', 'knight', 'berserker']) {
       const c = CLASS_BY_ID[cid];
       options.push({ id: `class_${cid}`, label: `Equip ${c.name} (Shield)`, desc: `${c.effect1} ${c.effect2}` });
     }
@@ -2317,6 +2237,7 @@ function promptNextGroupEventPlayer(state, card, queue) {
       });
     }
     options.push({ id: 'class_rogue', label: 'Become Rogue (Free)', desc: '+1 Black die; Curse yourself to ignore all Pending Injuries this round.' });
+    options.push({ id: 'class_gambler', label: 'Become Gambler (Free)', desc: '+3 Black dice; flips to Snake Eyes on 2 Black blanks.' });
     options.push({ id: 'skip', label: 'Walk Away', desc: 'Do nothing.' });
   }
 
@@ -2485,7 +2406,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     state.pendingPrompt = null;
     if (triggerKind === 'priest_align' && optionId.startsWith('target_')) {
       const tIdx = Number(optionId.split('_')[1]);
-      deltaAlignment(state, tIdx, 1, `${p.name}'s Priest Yellow Blank`);
+      deltaAlignment(state, tIdx, 1, `${p.name}'s Priest Amber Blank`);
     } else if (triggerKind === 'flute' && optionId.startsWith('target_')) {
       const b = state.battle;
       const tIdx = Number(optionId.split('_')[1]);
@@ -2728,6 +2649,8 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         return true;
       } else if (optionId === 'class_rogue') {
         grantPlayerClass(state, p.index, 'rogue');
+      } else if (optionId === 'class_gambler') {
+        grantPlayerClass(state, p.index, 'gambler');
       }
     }
 
@@ -2997,53 +2920,6 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         const comp = p.companion;
         p.companion = null;
         discardCompanionCard(state, p.index, comp, false);
-      }
-    } else if (eventId === 'shore' && optionId.startsWith('pick_')) {
-      grantPlayerClass(state, Number(optionId.split('_')[1]), 'corsair');
-    } else if (eventId === 'mountains' && optionId !== 'skip') {
-      const [cls, idxStr] = optionId.split('_');
-      grantPlayerClass(state, Number(idxStr), cls);
-    } else if (eventId === 'spooky_graveyard' && optionId.startsWith('pick_')) {
-      const targetIdx = Number(optionId.split('_')[1]);
-      const target = state.players[targetIdx];
-      if (target) {
-        deltaAlignment(state, targetIdx, -2, 'Spooky Graveyard');
-        grantPlayerClass(state, targetIdx, 'undead');
-        const discardEquips = state.treasureDiscard.filter(t => t.type === 'Equipment');
-        if (discardEquips.length > 0 && target.treasureHand.length < 2) {
-          if (discardEquips.length === 1) {
-            const eq = discardEquips[0];
-            const dIdx = state.treasureDiscard.findIndex(t => t.uid === eq.uid);
-            if (dIdx >= 0) state.treasureDiscard.splice(dIdx, 1);
-            target.treasureHand.push(eq);
-            addLog(state, 'event', `Spooky Graveyard: ${target.name} reclaims ${eq.name} from the Treasure Discard pile!`);
-          } else {
-            state.pendingPrompt = {
-              type: 'event_choice',
-              eventId: 'spooky_graveyard_equip',
-              card,
-              playerIndex: targetIdx,
-              title: `Spooky Graveyard — ${target.name}: Choose 1 Discarded Equipment`,
-              subtitle: 'Take 1 Equipment from the Treasure Discard pile into your hand.',
-              options: discardEquips.map(eq => ({
-                id: `equip_${eq.uid}`,
-                label: `Take ${eq.name}`,
-                desc: eq.effect,
-              })),
-            };
-            return true;
-          }
-        } else if (discardEquips.length > 0 && target.treasureHand.length >= 2) {
-          addLog(state, 'event', `Spooky Graveyard: ${target.name}'s Treasure hand is full (2/2) — no Equipment reclaimed.`);
-        }
-      }
-    } else if (eventId === 'spooky_graveyard_equip' && optionId.startsWith('equip_')) {
-      const uid = optionId.slice('equip_'.length);
-      const dIdx = state.treasureDiscard.findIndex(t => t.uid === uid && t.type === 'Equipment');
-      if (dIdx >= 0 && p.treasureHand.length < 2) {
-        const [eq] = state.treasureDiscard.splice(dIdx, 1);
-        p.treasureHand.push(eq);
-        addLog(state, 'event', `Spooky Graveyard: ${p.name} reclaims ${eq.name} from the Treasure Discard pile!`);
       }
     } else if (eventId === 'dark_forest_search') {
       const idx = state.pathDeck.findIndex(c => c.uid === optionId);
@@ -3500,10 +3376,10 @@ export function rollEnemyDangerDice(state) {
 
 export function getPlayerAttackDicePool(state, playerIndex) {
   const p = state.players[playerIndex];
-  const pool = { black: 1, blue: 0, yellow: 0, green: 0, purple: 0, red: 0 }; // Base 1 Black from Background
+  const pool = { black: 1, blue: 0, amber: 0, purple: 0, red: 0 }; // Base 1 Black from Background
 
-  // Blessed -> +1 Yellow; Cursed -> +1 Red
-  if (p.alignment === 3) pool.yellow += 1;
+  // Blessed -> +1 Amber; Cursed -> +1 Red
+  if (p.alignment === 3) pool.amber += 1;
   if (p.alignment === 1) pool.red += 1;
 
   // Class dice
@@ -3517,9 +3393,6 @@ export function getPlayerAttackDicePool(state, playerIndex) {
   const pending = state.battle ? state.battle.pendingInjuries[playerIndex] : 0;
   if (cls && cls.id === 'berserker' && pending > 0) {
     pool.purple += 1;
-  }
-  if (cls && cls.id === 'monk' && pending === 0) {
-    pool.blue += 1;
   }
 
   // Equipment dice
@@ -3539,7 +3412,7 @@ export function getPlayerAttackDicePool(state, playerIndex) {
 
   // Temporary next-attack bonus dice (Lighteater, Mahagin's Staff, Lady of the Night, Antihero, Firebrand)
   for (const [col, n] of Object.entries(p.nextAttackBonusDice || {})) {
-    if (['black', 'blue', 'yellow', 'green', 'purple', 'red'].includes(col) && typeof n === 'number' && n > 0) {
+    if (['black', 'blue', 'amber', 'purple', 'red'].includes(col) && typeof n === 'number' && n > 0) {
       pool[col] = (pool[col] || 0) + n;
     }
   }
@@ -3562,7 +3435,7 @@ export function rollActiveAttackerDice(state) {
   p.nextAttackBonusDice = {};
 
   let dice = [];
-  for (const color of ['black', 'blue', 'yellow', 'green', 'purple', 'red']) {
+  for (const color of ['black', 'blue', 'amber', 'purple', 'red']) {
     for (let i = 0; i < (pool[color] || 0); i++) {
       dice.push(rollDie(color));
     }
@@ -3587,8 +3460,8 @@ export function previewRollOutcome(state) {
   const eq = p.equipment;
 
   const counts = {
-    hitsByColor: { black: 0, blue: 0, yellow: 0, green: 0, purple: 0 },
-    blanksByColor: { black: 0, blue: 0, yellow: 0, green: 0, purple: 0, red: 0 },
+    hitsByColor: { black: 0, blue: 0, amber: 0, purple: 0 },
+    blanksByColor: { black: 0, blue: 0, amber: 0, purple: 0, red: 0 },
     totalHits: 0,
     totalBlocks: 0,
     redInjuries: 0,
@@ -3625,23 +3498,23 @@ export function previewRollOutcome(state) {
   const bb = counts.blanksByColor;
 
   if (cls) {
-    if (cls.id === 'white_mage' && bb.yellow >= 1 && bb.blue >= 1) {
-      triggers.push({ kind: 'heal_all', amount: 1, text: 'Dawnmender: Yellow+Blue blank → Party heals 1 HP!' });
+    if (cls.id === 'white_mage' && bb.amber >= 1 && bb.blue >= 1) {
+      triggers.push({ kind: 'heal_all', amount: 1, text: 'Dawnmender: Amber+Blue blank → Party heals 1 HP!' });
     }
     if (cls.id === 'black_mage' && bb.purple >= 1 && bb.red >= 1) {
       classBonusDamage += 8;
       triggers.push({ kind: 'dmg', text: 'Duskweaver: Purple+Red blank → +8 damage!' });
     }
-    if (cls.id === 'priest' && bb.yellow >= 1) {
-      triggers.push({ kind: 'priest_align', text: 'Priest: Yellow blank → Bless another player!' });
+    if (cls.id === 'priest' && bb.amber >= 1) {
+      triggers.push({ kind: 'priest_align', text: 'Priest: Amber blank → Bless another player!' });
     }
     if (cls.id === 'veteran' && counts.totalHits >= 1 && counts.totalBlocks >= 1) {
       classBonusDamage += 1;
       triggers.push({ kind: 'dmg', text: 'Veteran: Sword+Shield → +1 damage!' });
     }
-    if (cls.id === 'oathbreaker' && bb.green >= 1 && bb.blue >= 1) {
+    if (cls.id === 'oathbreaker' && bb.amber >= 1 && bb.blue >= 1) {
       classBonusDamage += 3;
-      triggers.push({ kind: 'dmg', text: 'Oathbreaker: Green+Blue blank → +3 damage!' });
+      triggers.push({ kind: 'dmg', text: 'Oathbreaker: Amber+Blue blank → +3 damage!' });
     }
     if (cls.id === 'mage' && bb.blue >= 2) {
       triggers.push({ kind: 'mage_align', amount: 1, text: 'Mage: 2+ Blue blanks → Bless yourself!' });
@@ -3663,12 +3536,6 @@ export function previewRollOutcome(state) {
       classBonusDamage += 5;
       triggers.push({ kind: 'dmg', text: 'Assassin: Purple+Black blank → +5 damage!' });
     }
-  }
-
-  // Berserking Experiment takes DOUBLE damage from class special effects!
-  if (b.enemy.id === 'berserking_experiment' && classBonusDamage > 0) {
-    classBonusDamage *= 2;
-    triggers.push({ kind: 'info', text: 'Berserking Experiment takes DOUBLE class effect damage!' });
   }
 
   // Equipment blank specials
@@ -3788,7 +3655,7 @@ function continueAttackTriggers(state, triggers, ctx) {
         card: getClassDef(p),
         remainingTriggers: triggers,
         ctx,
-        title: 'Priest (Yellow Blank): Bless Another Player',
+        title: 'Priest (Amber Blank): Bless Another Player',
         subtitle: 'Choose another player to Bless (move 1 step toward Blessed).',
         options: others.map(pl => ({
           id: `target_${pl.index}`,
@@ -3873,12 +3740,11 @@ function finalizeAttackRoll(state, ctx) {
   // Class post-roll flip triggers
   const bb = out.blanksByColor;
   if (cls) {
-    if (cls.id === 'archer' && bb.green >= 1 && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Green+Black blank');
+    if (cls.id === 'archer' && bb.amber >= 1 && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Amber+Black blank');
     else if (cls.id === 'sniper') flipPlayerClass(state, playerIndex, 'After Sniper attack');
+    else if (cls.id === 'bloodrager') flipPlayerClass(state, playerIndex, 'After Bloodrager attack');
     else if (cls.id === 'blue_mage' && bb.blue >= 3) flipPlayerClass(state, playerIndex, '3 Blue blanks');
-    else if (cls.id === 'berserker' && bb.purple >= 1) flipPlayerClass(state, playerIndex, 'Purple blank');
-    else if (cls.id === 'monk' && bb.blue >= 1) flipPlayerClass(state, playerIndex, 'Blue blank');
-    else if (cls.id === 'corsair' && bb.black >= 2) flipPlayerClass(state, playerIndex, '2 Black blanks');
+    else if (cls.id === 'gambler' && bb.black >= 2) flipPlayerClass(state, playerIndex, '2 Black blanks');
     else if (cls.id === 'snake_eyes' && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Black blank');
   }
 
@@ -3913,7 +3779,7 @@ function finalizeAttackRoll(state, ctx) {
       ];
     } else if (cls.id === 'oathbreaker') {
       diceIndices = [
-        ...pickIndices(d => d.face === 'blank' && d.color === 'green', 1),
+        ...pickIndices(d => d.face === 'blank' && d.color === 'amber', 1),
         ...pickIndices(d => d.face === 'blank' && d.color === 'blue', 1),
       ];
     } else if (cls.id === 'blue_mage') {
@@ -3930,7 +3796,7 @@ function finalizeAttackRoll(state, ctx) {
       classId: cls.id,
       className: cls.name,
       damage: out.classBonusDamage,
-      doubled: b.enemy.id === 'berserking_experiment',
+      doubled: false,
       label: out.triggers.find(t => t.kind === 'dmg')?.text || `${cls.name} Special`,
       diceIndices,
     };

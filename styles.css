@@ -3547,8 +3547,7 @@ body.is-dragging-path-card * {
 
 .pm-inline-die-token.die-red { color: #ff9c9c; }
 .pm-inline-die-token.die-blue { color: #9bcaff; }
-.pm-inline-die-token.die-yellow { color: #ffe082; }
-.pm-inline-die-token.die-green { color: #92ebb8; }
+.pm-inline-die-token.die-amber { color: #e2b068; }
 .pm-inline-die-token.die-purple { color: #dfb2ff; }
 .pm-inline-die-token.die-black { color: #f0e8da; }
 

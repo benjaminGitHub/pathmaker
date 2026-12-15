@@ -31,14 +31,13 @@ const DIE_PALETTE = {
   red: { top: '#e24c4c', mid: '#b92626', dark: '#781313', rim: '#f8a5a5', ink: '#fff7f7', pip: '✕' },
   black: { top: '#4b464d', mid: '#262328', dark: '#110f12', rim: '#a89f96', ink: '#f6efe2', pip: '⚔' },
   blue: { top: '#4a8cd4', mid: '#265c9b', dark: '#15345c', rim: '#a9d0fb', ink: '#f0f7ff', pip: '✦' },
-  yellow: { top: '#f0c44b', mid: '#c8951e', dark: '#7f5b0c', rim: '#ffe69a', ink: '#241705', pip: '☀' },
-  green: { top: '#45a874', mid: '#26724b', dark: '#13422a', rim: '#9fe4be', ink: '#effdf5', pip: '🛡' },
+  amber: { top: '#b8843b', mid: '#946525', dark: '#614013', rim: '#e6c184', ink: '#fff5df', pip: '🛡' },
   purple: { top: '#9c5ac7', mid: '#68328c', dark: '#3c1854', rim: '#ddb5f7', ink: '#faf2ff', pip: '✦' },
 };
 
 /**
  * Render a beveled 3D Tarot-style colored die SVG (Direction C signature icon).
- * @param {'red'|'black'|'blue'|'yellow'|'green'|'purple'} color
+ * @param {'red'|'black'|'blue'|'amber'|'purple'} color
  * @param {object} [opts]
  * @param {boolean} [opts.blank] - renders blank/hollow die face
  * @param {boolean} [opts.inline] - smaller inline icon for rules text
@@ -61,12 +60,9 @@ export function renderDieSvg(color, opts = {}) {
       <path d="M10.9 5.3 C10.3 9.6, 10.7 14.0, 12.2 18.9 C13.1 14.3, 13.6 10.2, 13.9 5.9 Z" fill="${c.ink}"/>
       <path d="M15.0 6.5 C15.1 10.2, 15.7 13.7, 15.5 17.1 C17.1 13.7, 17.9 10.2, 17.6 7.3 Z" fill="${c.ink}"/>
     `;
-  } else if (color === 'green') {
-    // Shield emblem
+  } else if (color === 'amber') {
+    // Aged Amber shield emblem
     inner = `<path d="M12 6.6L16.4 8.4v3.4c0 2.7-1.8 4.6-4.4 5.6-2.6-1-4.4-2.9-4.4-5.6V8.4L12 6.6z" fill="${c.ink}" fill-opacity="0.92"/>`;
-  } else if (color === 'yellow') {
-    // Sunburst star
-    inner = `<path d="M12 6.2l1.4 3.4 3.6.4-2.7 2.4.8 3.6-3.1-1.9-3.1 1.9.8-3.6-2.7-2.4 3.6-.4z" fill="${c.ink}"/>`;
   } else if (color === 'purple') {
     // Arcana diamond spark
     inner = `<path d="M12 6.2L15.8 12 12 17.8 8.2 12z" fill="${c.ink}" fill-opacity="0.95"/>`;
@@ -156,9 +152,9 @@ export function formatCardRulesHtml(rawText) {
   if (!rawText) return '';
   let html = esc(rawText);
 
-  // Replace colored die blank phrases first (e.g. "2 blue blanks", "a Yellow Blank", "Red Blank dice", "black blank")
+  // Replace colored die blank phrases first (e.g. "2 blue blanks", "an Amber Blank", "Red Blank dice", "black blank")
   html = html.replace(
-    /\b(red|black|blue|yellow|green|purple)\s+(blanks?)\b/gi,
+    /\b(red|black|blue|amber|purple)\s+(blanks?)\b/gi,
     (_, col, word) => {
       const c = col.toLowerCase();
       return `<span class="pm-inline-die-token die-${c}">${renderDieSvg(c, { inline: true, blank: true })}${col} ${word}</span>`;
@@ -167,16 +163,16 @@ export function formatCardRulesHtml(rawText) {
 
   // Replace colored die hit phrases (e.g. "blue hits", "black hits", "purple hits")
   html = html.replace(
-    /\b(red|black|blue|yellow|green|purple)\s+(hits?)\b/gi,
+    /\b(red|black|blue|amber|purple)\s+(hits?)\b/gi,
     (_, col, word) => {
       const c = col.toLowerCase();
       return `<span class="pm-inline-die-token die-${c}">${renderDieSvg(c, { inline: true })}${col} ${word}</span>`;
     }
   );
 
-  // Replace colored die / dice mentions (e.g. "Yellow die", "Purple dice", "red die")
+  // Replace colored die / dice mentions (e.g. "Amber die", "Purple dice", "red die")
   html = html.replace(
-    /\b(red|black|blue|yellow|green|purple)\s+(die|dice)\b/gi,
+    /\b(red|black|blue|amber|purple)\s+(die|dice)\b/gi,
     (_, col, word) => {
       const c = col.toLowerCase();
       return `<span class="pm-inline-die-token die-${c}">${renderDieSvg(c, { inline: true })}${col} ${word}</span>`;
@@ -258,7 +254,6 @@ function getCompactFooterText(card, kind) {
     }
     const shortLabels = {
       potion: 'Full Heal 1 Player',
-      forgiving_tablet: 'Bless Any Player',
       smoke_bomb: 'Escape + 1 Reward',
       loaded_die: 'Set Any Rolled Die',
       bottled_favor: 'Bless Twice',
