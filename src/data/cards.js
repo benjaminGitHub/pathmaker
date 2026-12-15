@@ -529,8 +529,8 @@ export const MAIDEN_DEFS = [
     canPlay: true,
     canCompanion: true,
     playEffect: 'Play to Peek up to 2 cards in Camp or on the current Path.',
-    companionEffect: 'Companion: +1 Amber die to attack rolls.',
-    companionDice: { amber: 1 },
+    companionEffect: 'Companion: +1 Blue die to attack rolls.',
+    companionDice: { blue: 1 },
   },
   {
     id: 'bard',
@@ -540,8 +540,8 @@ export const MAIDEN_DEFS = [
     canPlay: true,
     canCompanion: true,
     playEffect: 'Play to draw 2 Treasures.',
-    companionEffect: 'Companion: +1 Amber die to attack rolls.',
-    companionDice: { amber: 1 },
+    companionEffect: 'Companion: +1 Blue die to attack rolls.',
+    companionDice: { blue: 1 },
   },
   {
     id: 'runaway_sorceress',
