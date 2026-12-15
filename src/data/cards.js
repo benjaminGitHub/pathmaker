@@ -1102,7 +1102,7 @@ export const EVENT_DEFS = [
     copies: 1,
     img: 'assets/events/spooky_graveyard.webp',
     lightEffect: 'Restore 1 hit point and Bless yourself.',
-    darkEffect: 'Curse yourself twice and take the top card of the Treasure Discard pile.',
+    darkEffect: 'Curse yourself and take the top card of the Treasure Discard pile.',
     effect: '',
   },
   {

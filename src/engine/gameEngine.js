@@ -1731,19 +1731,19 @@ function resolveEventCard(state, card, mode) {
       addLog(state, 'event', `Quiet Graveyard (Light): ${leader.name} restores 1 HP and is Blessed.`);
       return done();
     }
-    // Dark: Curse yourself twice and take the top card of the Treasure Discard pile.
-    deltaAlignment(state, leader.index, -2, 'Quiet Graveyard (Dark)');
+    // Dark: Curse yourself and take the top card of the Treasure Discard pile.
+    deltaAlignment(state, leader.index, -1, 'Quiet Graveyard (Dark)');
     if (state.treasureDiscard.length === 0) {
-      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed twice, but the Treasure Discard pile is empty.`);
+      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed, but the Treasure Discard pile is empty.`);
       return done();
     }
     const topCard = state.treasureDiscard[state.treasureDiscard.length - 1];
     if (leader.treasureHand.length < 2) {
       state.treasureDiscard.pop();
       leader.treasureHand.push(topCard);
-      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed twice and takes ${topCard.name} from the top of the Treasure Discard pile!`);
+      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed and takes ${topCard.name} from the top of the Treasure Discard pile!`);
     } else {
-      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed twice, but their Treasure hand is full (2/2) — ${topCard.name} remains in Discard.`);
+      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed, but their Treasure hand is full (2/2) — ${topCard.name} remains in Discard.`);
     }
     return done();
   }
