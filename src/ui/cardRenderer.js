@@ -471,10 +471,11 @@ export function renderGameCard(card, kind, opts = {}) {
   const attrs = opts.attrs || '';
 
   if (!card || card.hidden) {
-    const backSrc = ART_BUNDLE[BACKS[kind] || BACKS.path] || BACKS.path;
+    const backKey = card?.isBoss ? BACKS.boss : BACKS[kind] || BACKS.path;
+    const backSrc = ART_BUNDLE[backKey] || backKey;
     return `
-      <div class="pm-card pm-card-back pm-mode-${mode} ${extraClass}" ${attrs}>
-        <img class="pm-back-img" src="${esc(backSrc)}" alt="Face-down card" draggable="false" />
+      <div class="pm-card pm-card-back ${card?.isBoss ? 'pm-card-back-boss' : ''} pm-mode-${mode} ${extraClass}" ${attrs}>
+        <img class="pm-back-img" src="${esc(backSrc)}" alt="${card?.isBoss ? 'Face-down Boss card' : 'Face-down card'}" draggable="false" />
       </div>
     `;
   }

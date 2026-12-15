@@ -48,6 +48,7 @@ export const ALIGNMENT_RULES = {
 
 export const BACKS = {
   path: 'assets/backs/path.webp',
+  boss: 'assets/backs/boss.webp',
   enemy: 'assets/backs/enemy.webp',
   event: 'assets/backs/event.webp',
   maiden: 'assets/backs/maiden.webp',

@@ -47,12 +47,16 @@ export function getOrCreateSeatToken() {
   }
 }
 
-function makeHiddenDeck(len) {
-  return Array.from({ length: len }, (_, i) => ({ uid: `deck_${i}`, hidden: true }));
+function makeHiddenDeck(len, topIsBoss = false) {
+  return Array.from({ length: len }, (_, i) => ({
+    uid: `deck_${i}`,
+    hidden: true,
+    isBoss: topIsBoss && i === len - 1,
+  }));
 }
 
-function makeHiddenCard(uid = 'hidden', cardType = 'path') {
-  return { uid, name: 'Face-Down', hidden: true, cardType };
+function makeHiddenCard(uid = 'hidden', cardType = 'path', isBoss = false) {
+  return { uid, name: isBoss ? 'Face-Down Boss' : 'Face-Down', hidden: true, cardType, isBoss: Boolean(isBoss) };
 }
 
 function sanitizeSlot(slot, seatIndex, godmode) {
@@ -62,13 +66,14 @@ function sanitizeSlot(slot, seatIndex, godmode) {
   }
   return {
     ...slot,
-    card: makeHiddenCard(slot.card?.uid || 'hidden_slot', 'path'),
+    card: makeHiddenCard(slot.card?.uid || 'hidden_slot', 'path', Boolean(slot.card?.isBoss)),
   };
 }
 
 /**
  * Produces a strictly sanitized game state snapshot for a specific seat.
- * Remote guests NEVER receive other players' hands, unrevealed decks, or hidden Camp/Path cards.
+ * Remote guests NEVER receive other players' hands, unrevealed decks, or hidden Camp/Path cards,
+ * except for public Boss card backs (isBoss) on face-down Path slots, opponent hands, and top of Path deck.
  */
 export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
   if (!state) return null;
@@ -93,7 +98,7 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
       background: { ...p.background },
       equipment: p.equipment ? { ...p.equipment } : null,
       companion: p.companion ? { ...p.companion } : null,
-      pathHand: p.pathHand.map((_, i) => makeHiddenCard(`h_path_${p.index}_${i}`, 'path')),
+      pathHand: p.pathHand.map((c, i) => makeHiddenCard(`h_path_${p.index}_${i}`, 'path', Boolean(c?.isBoss))),
       maidenHand: p.maidenHand.map((_, i) => makeHiddenCard(`h_maiden_${p.index}_${i}`, 'maiden')),
       treasureHand: p.treasureHand.map((_, i) => makeHiddenCard(`h_treasure_${p.index}_${i}`, 'treasure')),
       nextAttackBonusDice: { ...p.nextAttackBonusDice },
@@ -125,6 +130,8 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     }
   }
 
+  const topPathIsBoss = Boolean(state.pathDeck[state.pathDeck.length - 1]?.isBoss);
+
   return {
     status: state.status,
     endReason: state.endReason,
@@ -138,7 +145,7 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     leaderPlacedDest: state.leaderPlacedDest,
     maidenPlayedThisTurn: state.maidenPlayedThisTurn,
 
-    pathDeck: godmode ? state.pathDeck : makeHiddenDeck(state.pathDeck.length),
+    pathDeck: godmode ? state.pathDeck : makeHiddenDeck(state.pathDeck.length, topPathIsBoss),
     pathDiscard: state.pathDiscard.map(c => ({ ...c })),
     maidenDeck: godmode ? state.maidenDeck : makeHiddenDeck(state.maidenDeck.length),
     maidenDiscard: state.maidenDiscard.map(c => ({ ...c })),

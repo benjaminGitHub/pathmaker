@@ -396,6 +396,12 @@ function prepBonusForCard(state, card, destDangerous) {
   return bonus;
 }
 
+function evaluateHiddenBossBack(state) {
+  if (isPartyBossReady(state)) return 7.0; // Geared up — hunt the Boss!
+  if (state.escapedBosses.length >= 2) return 2.5; // Must not let 3rd Boss escape!
+  return -5.5; // Not geared enough yet to fight a Boss safely
+}
+
 function scoreRouteForBot(state, bot, routeKey) {
   const { hpTotal } = partyPowerScore(state);
   const destCard = state.destination?.card || null;
@@ -416,6 +422,11 @@ function scoreRouteForBot(state, bot, routeKey) {
         score += evaluateCardForParty(state, visibleCard) + prepBonusForCard(state, visibleCard, destDangerous);
         knownNames.push(`${visibleCard.name}${slot.faceUp ? '' : ' (self-placed)'}`);
         if (visibleCard.isBoss) knownBosses++;
+      } else if (slot.card?.isBoss) {
+        // Distinct Boss card back is publicly visible to every player!
+        score += evaluateHiddenBossBack(state);
+        knownNames.push('Boss (card back)');
+        knownBosses++;
       } else {
         score += unknownVal;
       }
@@ -433,6 +444,11 @@ function scoreRouteForBot(state, bot, routeKey) {
         score += evaluateCardForParty(state, visibleCard) + prepBonusForCard(state, visibleCard, destDangerous);
         knownNames.push(`${visibleCard.name}${slot.faceUp ? '' : ' (self-placed)'}`);
         if (visibleCard.isBoss) knownBosses++;
+      } else if (slot.card?.isBoss) {
+        // Distinct Boss card back is publicly visible to every player!
+        score += evaluateHiddenBossBack(state);
+        knownNames.push('Boss (card back)');
+        knownBosses++;
       } else {
         score += unknownVal;
       }

@@ -7374,6 +7374,72 @@ button.prompt-card-action-tag:active {
   opacity: 0.94;
 }
 
+/* Distinct Boss Card Back highlights (board slots, teammate hands, top of Path deck) */
+.path-slot.is-boss-back {
+  box-shadow:
+    0 0 0 1.5px rgba(224, 92, 82, 0.72),
+    0 0 18px rgba(188, 42, 38, 0.48),
+    0 8px 18px rgba(0, 0, 0, 0.55);
+  animation: bossBackPulse 2.6s ease-in-out infinite;
+}
+
+@keyframes bossBackPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1.5px rgba(224, 92, 82, 0.66),
+      0 0 14px rgba(188, 42, 38, 0.42),
+      0 8px 18px rgba(0, 0, 0, 0.55);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px rgba(245, 198, 118, 0.86),
+      0 0 22px rgba(214, 52, 46, 0.68),
+      0 8px 20px rgba(0, 0, 0, 0.6);
+  }
+}
+
+.slot-card-overlay.is-boss-overlay {
+  background: linear-gradient(180deg, rgba(84, 14, 18, 0.92), rgba(42, 6, 10, 0.96));
+  border-top: 1px solid rgba(235, 186, 102, 0.55);
+  color: #ffd8b8;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.mini-back-stack.is-boss-hand {
+  background: rgba(114, 22, 26, 0.45);
+  border: 1px solid rgba(232, 114, 98, 0.68);
+  border-radius: 6px;
+  padding: 1px 6px 1px 3px;
+  color: #ffd6c4;
+}
+
+.mini-back-stack.is-boss-hand strong {
+  color: #ffe28a;
+}
+
+.deck-hud-chip.is-boss-top {
+  border-color: rgba(236, 110, 92, 0.78);
+  background: linear-gradient(180deg, rgba(116, 24, 26, 0.85), rgba(62, 12, 16, 0.92));
+  color: #ffe0cc;
+  box-shadow: 0 0 12px rgba(206, 48, 42, 0.4);
+}
+
+.deck-boss-pip {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: rgba(235, 178, 86, 0.22);
+  border: 1px solid rgba(242, 194, 104, 0.65);
+  color: #ffe29a;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 @media (max-width: 760px) {
   .wooden-felt-tray {
     width: 100%;

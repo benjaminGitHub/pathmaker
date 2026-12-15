@@ -4551,7 +4551,14 @@ function renderTopBar() {
       </div>
 
       <div class="hud-counters">
-        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="path" data-deck-pile-hud="path" title="Path Deck (${s.pathDeck.length} left · ${s.pathDiscard.length} discarded) — click to browse discard">Path <strong>${s.pathDeck.length}</strong></button>
+        ${(() => {
+          const topIsBoss = Boolean(s.pathDeck[s.pathDeck.length - 1]?.isBoss);
+          return `<button type="button" class="counter-chip deck-hud-chip ${topIsBoss ? 'is-boss-top' : ''}" data-action="open-discard" data-deck="path" data-deck-pile-hud="path" title="${
+            topIsBoss
+              ? `BOSS ON TOP OF PATH DECK! (${s.pathDeck.length} left · ${s.pathDiscard.length} discarded) — click to browse discard`
+              : `Path Deck (${s.pathDeck.length} left · ${s.pathDiscard.length} discarded) — click to browse discard`
+          }">Path <strong>${s.pathDeck.length}</strong>${topIsBoss ? `<span class="deck-boss-pip">Boss Top</span>` : ''}</button>`;
+        })()}
         <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="maiden" data-deck-pile-hud="maiden" title="Maiden Deck (${s.maidenDeck.length} left · ${s.maidenDiscard.length} discarded) — click to browse discard">Maidens <strong>${s.maidenDeck.length}</strong></button>
         <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="treasure" data-deck-pile-hud="treasure" title="Treasure Deck (${s.treasureDeck.length} left · ${s.treasureDiscard.length} discarded) — click to browse discard">Treasures <strong>${s.treasureDeck.length}</strong></button>
         <button type="button" class="counter-chip camp-chip" data-action="open-camp" style="cursor:pointer" title="View Camp (${s.camp.length}/4 Maidens — click to inspect anytime, even in Battle)">Camp <strong>${s.camp.length}/4</strong>${s.camp.some(m => m.faceUpInCamp) ? ' 👁' : ''}</button>
@@ -4670,10 +4677,17 @@ function renderCharacterMat(p, isTopRow) {
   let handHtml = '';
   if (isTopRow) {
     if (!isGodmodeOn()) {
+      const bossInHand = p.pathHand.filter(c => c?.isBoss).length;
+      const normalPathInHand = p.pathHand.length - bossInHand;
       handHtml = `
         <div class="bot-hand-strip">
           <div class="bot-hand-hidden">
-            <span class="mini-back-stack" data-bot-hand-pile="${p.index}:path"><img class="mini-back-img" src="${artUrl(BACKS.path)}" alt="" /> Path: <strong>${p.pathHand.length}</strong></span>
+            <span class="mini-back-stack" data-bot-hand-pile="${p.index}:path"><img class="mini-back-img" src="${artUrl(BACKS.path)}" alt="" /> Path: <strong>${normalPathInHand}</strong></span>
+            ${
+              bossInHand > 0
+                ? `<span class="mini-back-stack is-boss-hand" title="${esc(p.name)} is holding ${bossInHand} Boss card${bossInHand > 1 ? 's' : ''} (distinct Boss card back)"><img class="mini-back-img" src="${artUrl(BACKS.boss)}" alt="Boss card back" /> Boss: <strong>${bossInHand}</strong></span>`
+                : ''
+            }
             <span class="mini-back-stack" data-bot-hand-pile="${p.index}:maiden"><img class="mini-back-img" src="${artUrl(BACKS.maiden)}" alt="" /> Maiden: <strong>${p.maidenHand.length}</strong></span>
             <span class="mini-back-stack" data-bot-hand-pile="${p.index}:treasure"><img class="mini-back-img" src="${artUrl(BACKS.treasure)}" alt="" /> Treasure: <strong>${p.treasureHand.length}</strong></span>
           </div>
@@ -5021,6 +5035,7 @@ function renderSingleMapSlot({
   const card = slot.card;
   const humanPlaced = slot.placedBy === myIdx;
   const canSee = (slot.faceUp || humanPlaced || isGodmodeOn()) && !card?.hidden;
+  const isBossBack = !canSee && Boolean(card?.isBoss);
   const isGodPeek = !slot.faceUp && !humanPlaced && isGodmodeOn();
   const isSelfPeek = !slot.faceUp && humanPlaced;
   const justFlipped = ui.recentFlips?.pathSlots?.has(`${flipKeyPrefix}:${slotIdx}:${card?.uid || ''}`);
@@ -5034,8 +5049,8 @@ function renderSingleMapSlot({
   );
 
   return `
-    <div ${canRevealHere ? `id="btn-reveal-card" data-action="reveal-path" role="button" tabindex="0" title="${slot.faceUp ? `Click to enter ${esc(card?.name || slotTitle)}` : `Click to reveal ${esc(slotTitle)}`}"` : ''}
-         class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isCurrentStep ? 'current-step' : ''} ${canRevealHere ? 'is-reveal-clickable' : ''} ${isResolved ? 'resolved-step' : ''} ${justFlipped ? 'card-just-flipped' : ''}">
+    <div ${canRevealHere ? `id="btn-reveal-card" data-action="reveal-path" role="button" tabindex="0" title="${slot.faceUp ? `Click to enter ${esc(card?.name || slotTitle)}` : isBossBack ? `Click to reveal Face-Down BOSS at ${esc(slotTitle)}` : `Click to reveal ${esc(slotTitle)}`}"` : isBossBack ? `title="Face-down BOSS card placed by ${esc(s.players[slot.placedBy]?.name || '?')} (distinct Boss card back)"` : ''}
+         class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isBossBack ? 'is-boss-back' : ''} ${isCurrentStep ? 'current-step' : ''} ${canRevealHere ? 'is-reveal-clickable' : ''} ${isResolved ? 'resolved-step' : ''} ${justFlipped ? 'card-just-flipped' : ''}">
       ${isDestinationSlot ? `<div class="scenic-dest-halo" aria-hidden="true"></div><div class="scenic-wax-seal" title="Destination Seal" aria-hidden="true">✦</div>` : ''}
       ${
         isCurrentStep
@@ -5054,6 +5069,11 @@ function renderSingleMapSlot({
               ribbonText: isGodPeek ? 'GODMODE PEEK' : isSelfPeek ? 'YOUR FACE-DOWN' : '',
               ribbonTone: isGodPeek ? 'god' : 'self',
             })
+          : isBossBack
+          ? `
+            <img class="slot-card-img" src="${artUrl(BACKS.boss)}" alt="Face-down Boss card" />
+            <div class="slot-card-overlay is-boss-overlay">BOSS · ${esc(s.players[slot.placedBy]?.name || '?')}</div>
+          `
           : `
             <img class="slot-card-img" src="${artUrl(BACKS.path)}" alt="Face-down Path card" />
             <div class="slot-card-overlay">Face-Down (${esc(s.players[slot.placedBy]?.name || '?')})</div>
@@ -5326,7 +5346,7 @@ function renderDeckPiles() {
       deck: s.pathDeck,
       discard: s.pathDiscard,
       max: 48,
-      back: BACKS.path,
+      back: s.pathDeck[s.pathDeck.length - 1]?.isBoss ? BACKS.boss : BACKS.path,
       kind: null,
       tilt: '2.5deg',
     },
@@ -6842,7 +6862,7 @@ function renderModals() {
               <div class="rule-block-label">Status (Blessed · Neutral · Cursed)</div>
               <div><strong>☀ Blessed:</strong> Uses <strong>Light</strong> effects on dual-effect cards and rolls <strong>+1 Yellow die</strong> on attacks.</div>
               <div style="margin-top:4px"><strong>○ Neutral:</strong> Choose <strong>Light</strong> or <strong>Dark</strong> on dual-effect cards (and may use ☀ Light Treasures). No bonus die.</div>
-              <div style="margin-top:4px"><strong>💀 Cursed:</strong> Uses <strong>Dark</strong> effects and rolls <strong>+1 Red die</strong> on attacks. Each ✕ rolled on your Red attack die adds <strong>+1 Pending Injury</strong> to yourself (blockable by Shields; does <em>not</em> count toward enemy red-blank triggers). You cannot pay a <strong>Curse</strong> cost while already Cursed.</div>
+              <div style="margin-top:4px"><strong>💀 Cursed:</strong> Uses <strong>Dark</strong> effects and rolls <strong>+1 Red die</strong> on attacks. Each Claw rolled on your Red attack die adds Pending Injuries to yourself (<strong>1</strong> for Single Claw, <strong>2</strong> for Double Claw; blockable by Shields; does <em>not</em> count toward enemy red-blank triggers). You cannot pay a <strong>Curse</strong> cost while already Cursed.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Keywords (Index)</div>
@@ -6853,7 +6873,7 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
-              <div><strong>1. Mapping:</strong> Each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>2 Path cards face up</strong>: 1 on <strong>Main Road Slot 1</strong> and 1 on <strong>Destination</strong>. Each remaining player places <strong>1 Path card face down</strong> into any open hidden space (<strong>Main Road 2</strong>, <strong>Main Road 3</strong>, or <strong>Shortcut</strong>).</div>
+              <div><strong>1. Mapping:</strong> Each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>2 Path cards face up</strong>: 1 on <strong>Main Road Slot 1</strong> and 1 on <strong>Destination</strong>. Each remaining player places <strong>1 Path card face down</strong> into any open hidden space (<strong>Main Road 2</strong>, <strong>Main Road 3</strong>, or <strong>Shortcut</strong>). <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
               <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>Main Road</strong> (4 encounters) or <strong>Shortcut</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses go to Escaped Bosses), while the <strong>Destination</strong> is always kept and resolved last. The Leader reveals the first card, then turns pass clockwise using each revealing player's Status for Light/Dark effects. When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
               <div style="margin-top:4px"><strong>3. Battle:</strong> The Round Leader rolls Red Danger dice equal to Danger Value. Assign rolled Claw <strong>dice</strong> clockwise (Double Claws first, then Single Claws): Tanks (Soldier, Knight, Paladin, Shield) each claim 1 Double Claw die first (clockwise from Leader, max 1 per player, skipping their first normal pass). Then remaining Claw dice go clockwise from the Leader. Attacks resolve clockwise; Hits reduce Enemy HP (0 = victory!) and Shields block Pending Injuries (including Claws from your own Red attack dice).</div>
             </div>
