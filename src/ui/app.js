@@ -49,6 +49,9 @@ const ui = {
   discardViewerKind: null, // 'path' | 'maiden' | 'treasure' | null
   pendingItemAction: null,
   pendingClassStealConfirm: null, // { optionId, targetClass, victimIndex, victimName, victimClass }
+  councilSelection: null, // { kind: 'path' | 'maiden' | 'treasure', uid }
+  peekBoardFromPrompt: false,
+  lastPromptKey: '',
   evasiveSelected: [],
   seenRevealId: null,
   revealedCardNotice: null,
@@ -4146,6 +4149,28 @@ function renderTopBar() {
   `;
 }
 
+function isMyCouncilPrompt(s = ui.state) {
+  return Boolean(
+    s?.status === 'playing' &&
+    s.pendingPrompt &&
+    s.pendingPrompt.type === 'group_event_choice' &&
+    s.pendingPrompt.eventId === 'council' &&
+    s.pendingPrompt.playerIndex === ui.mySeatIndex &&
+    !s.players[ui.mySeatIndex]?.isBot
+  );
+}
+
+function getCouncilSelectedCard(s = ui.state) {
+  if (!isMyCouncilPrompt(s) || !ui.councilSelection) return null;
+  const me = s.players[ui.mySeatIndex];
+  const { kind, uid } = ui.councilSelection;
+  let card = null;
+  if (kind === 'path') card = me.pathHand.find(c => c.uid === uid) || null;
+  else if (kind === 'maiden') card = me.maidenHand.find(c => c.uid === uid) || null;
+  else if (kind === 'treasure') card = me.treasureHand.find(c => c.uid === uid) || null;
+  return card ? { kind, uid, card } : null;
+}
+
 function renderCharacterMat(p, isTopRow) {
   const s = ui.state;
   const cls = getClassDef(p);
@@ -4249,8 +4274,32 @@ function renderCharacterMat(p, isTopRow) {
     }
   }
 
+  const councilSel = !isMe ? getCouncilSelectedCard(s) : null;
+  let councilTargetBarHtml = '';
+  if (councilSel) {
+    const count =
+      councilSel.kind === 'treasure'
+        ? p.treasureHand.length
+        : councilSel.kind === 'maiden'
+        ? p.maidenHand.length
+        : p.pathHand.length;
+    const cap = councilSel.kind === 'treasure' ? 2 : councilSel.kind === 'maiden' ? 1 : 3;
+    const kindLbl = councilSel.kind === 'treasure' ? 'Tr' : councilSel.kind === 'maiden' ? 'Maiden' : 'Path';
+    const overNote = count >= cap ? ' · bypasses limit' : '';
+    councilTargetBarHtml = `
+      <button type="button"
+              class="council-target-btn"
+              data-action="resolve-prompt"
+              data-option="pass_${councilSel.kind}_${esc(councilSel.uid)}_${p.index}"
+              title="Give ${esc(councilSel.card.name)} to ${esc(p.name)}">
+        <span class="council-target-main">🎁 Give ${esc(councilSel.card.name)} → ${esc(p.name)}</span>
+        <span class="council-target-meta">${count}/${cap} ${kindLbl}${overNote}</span>
+      </button>
+    `;
+  }
+
   return `
-    <div class="seat-card ${s.phase === 'battle' ? 'in-battle-mat' : ''} ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${shownKo ? 'is-ko' : ''} ${pendingX > 0 ? 'has-pending-claws' : ''} ${isLethalThreat ? 'is-lethal-threat' : ''}"
+    <div class="seat-card ${s.phase === 'battle' ? 'in-battle-mat' : ''} ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${shownKo ? 'is-ko' : ''} ${pendingX > 0 ? 'has-pending-claws' : ''} ${isLethalThreat ? 'is-lethal-threat' : ''} ${councilSel ? 'is-council-target' : ''}"
          data-seat-index="${p.index}"
          data-drop-zone="heal-${p.index}">
       <div class="seat-header">
@@ -4303,6 +4352,7 @@ function renderCharacterMat(p, isTopRow) {
       </div>
 
       ${handHtml}
+      ${councilTargetBarHtml}
     </div>
   `;
 }
@@ -4322,6 +4372,40 @@ function renderActionBanner() {
         <div class="action-banner-actions">
           ${endedByCamp ? `<button class="btn btn-sm" data-action="reopen-camp-end">Show Camp Cards</button>` : ''}
           <button class="btn btn-primary btn-sm" data-action="open-setup">Play Again</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (isMyCouncilPrompt(s)) {
+    const sel = getCouncilSelectedCard(s);
+    if (!sel) {
+      return `
+        <div class="action-banner is-council-active">
+          <div class="action-banner-text">
+            <strong>⚖️ Council — Your Turn:</strong> Pick any card in your hand below to pass it to a teammate (bypasses hand limits), or discard &amp; redraw 1 Path card.
+          </div>
+          <div class="action-banner-actions">
+            <button class="btn btn-xs" data-action="inspect-council-card" title="View Council card text">🔍 Card</button>
+            <button id="btn-council-skip" class="btn btn-sm" data-action="resolve-prompt" data-option="skip">Skip Council</button>
+          </div>
+        </div>
+      `;
+    }
+    const kindName = sel.kind === 'treasure' ? 'Treasure' : sel.kind === 'maiden' ? 'Maiden' : 'Path';
+    return `
+      <div class="action-banner is-council-active">
+        <div class="action-banner-text">
+          <strong>⚖️ Council · ${esc(sel.card.name)} (${kindName}):</strong> Click a teammate's seat above to pass it${sel.kind === 'path' ? ', or Discard &amp; Draw 1.' : '.'}
+        </div>
+        <div class="action-banner-actions">
+          ${
+            sel.kind === 'path'
+              ? `<button id="btn-council-cycle" class="btn btn-sm ${sel.card.isBoss ? 'btn-danger' : 'btn-emerald'}" data-action="resolve-prompt" data-option="cycle_path_${esc(sel.uid)}">${sel.card.isBoss ? '⚠️ Discard Boss (Escapes!) &amp; Draw 1' : '♻️ Discard &amp; Draw 1'}</button>`
+              : ''
+          }
+          <button class="btn btn-xs" data-action="council-clear-card">Change Card</button>
+          <button id="btn-council-skip" class="btn btn-xs" data-action="resolve-prompt" data-option="skip">Skip</button>
         </div>
       </div>
     `;
@@ -5223,13 +5307,15 @@ function renderPlayerDock() {
   const isMyPlacement = s.phase === 'placement' && s.activePlayerIndex === myIdx && !me.isBot;
   const isBattle = s.phase === 'battle' && Boolean(s.battle);
   const outsideBattle = s.status === 'playing' && !isBattle;
+  const isCouncilTurn = isMyCouncilPrompt(s);
+  const councilSel = isCouncilTurn ? getCouncilSelectedCard(s) : null;
   const canUseBg =
     !me.background.used &&
     s.status === 'playing' &&
     (me.background.timing === 'anytime' || (me.background.timing === 'battle' && isBattle));
 
   return `
-    <section class="player-dock">
+    <section class="player-dock ${isCouncilTurn ? 'is-council-picking' : ''}">
       <div>
         ${renderCharacterMat(me, false)}
         <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
@@ -5265,8 +5351,9 @@ function renderPlayerDock() {
                       const fanY = (Math.abs(idx - mid) * 2.5).toFixed(1);
                       const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === c.uid);
                       const isMobileSelected = Boolean(isMyPlacement && ui.mobileSelectedPathUid === c.uid);
+                      const isCouncilPicked = Boolean(councilSel && councilSel.kind === 'path' && councilSel.uid === c.uid);
                       return `
-                        <div class="hand-card fanned-card ${isMyPlacement ? 'draggable-path-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isMobileSelected ? 'selected' : ''}"
+                        <div class="hand-card fanned-card ${isMyPlacement ? 'draggable-path-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isMobileSelected ? 'selected' : ''} ${isCouncilTurn ? 'council-selectable' : ''} ${isCouncilPicked ? 'council-selected' : ''}"
                              data-hand-uid="${esc(c.uid)}"
                              style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
                              ${isMyPlacement ? `data-drag-kind="path" data-drag-uid="${esc(c.uid)}" data-drag-path-uid="${esc(c.uid)}"` : ''}>
@@ -5278,7 +5365,9 @@ function renderPlayerDock() {
                             <div class="hand-card-actions">
                               <button class="btn btn-xs" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">Inspect</button>
                               ${
-                                isMyPlacement
+                                isCouncilTurn
+                                  ? `<button class="btn btn-xs ${isCouncilPicked ? 'btn-primary' : 'btn-emerald'}" data-action="council-select-card" data-kind="path" data-uid="${esc(c.uid)}">${isCouncilPicked ? '✓ Picked' : '⚖️ Pick'}</button>`
+                                  : isMyPlacement
                                   ? `<button class="btn btn-xs ${isMobileSelected ? 'btn-primary' : 'btn-emerald'} mobile-place-btn" data-action="select-mobile-path" data-uid="${esc(c.uid)}">${isMobileSelected ? 'Picked ✓' : 'Place'}</button><span class="drag-hint-pill" title="Click and drag to an open Path slot">✥ Drag</span>`
                                   : ''
                               }
@@ -5306,21 +5395,29 @@ function renderPlayerDock() {
                       const canInstantPlay =
                         s.status === 'playing' && m.canPlay && (m.id === 'selfless_heroine' ? isBattle : true);
                       const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === m.uid);
+                      const isCouncilPicked = Boolean(councilSel && councilSel.kind === 'maiden' && councilSel.uid === m.uid);
                       return `
-                        <div class="hand-card fanned-card ${m.isWitch ? 'witch-card' : ''} ${outsideBattle ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''}"
+                        <div class="hand-card fanned-card ${m.isWitch ? 'witch-card' : ''} ${outsideBattle && !isCouncilTurn ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isCouncilTurn ? 'council-selectable' : ''} ${isCouncilPicked ? 'council-selected' : ''}"
                              data-hand-uid="${esc(m.uid)}"
                              style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
-                             ${outsideBattle ? `data-drag-kind="maiden" data-drag-uid="${esc(m.uid)}" title="Drag to Camp or Companion socket"` : ''}>
+                             ${outsideBattle && !isCouncilTurn ? `data-drag-kind="maiden" data-drag-uid="${esc(m.uid)}" title="Drag to Camp or Companion socket"` : ''}>
                           <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}">
                             ${renderGameCard(m, 'maiden', { mode: 'compact' })}
                           </div>
                           <div class="hand-card-body">
                             <div class="hand-card-title" title="${esc(m.name)}">${esc(m.name)}</div>
                             <div class="hand-card-actions">
-                              ${outsideBattle ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (or drag to Camp)">Camp</button>` : ''}
-                              ${outsideBattle && m.canCompanion && !me.companion ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (or drag to Companion socket)">Comp</button>` : ''}
-                              ${canInstantPlay ? `<button class="btn btn-xs btn-primary" data-action="maiden-play" data-uid="${esc(m.uid)}">Play</button>` : ''}
-                              ${s.status === 'playing' && me.classId === 'dark_acolyte' ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend" data-uid="${esc(m.uid)}" title="Dark Acolyte: Discard this Maiden to flip into Dark Knight">Sacrifice</button>` : ''}
+                              ${
+                                isCouncilTurn
+                                  ? `<button class="btn btn-xs" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}">Inspect</button>
+                                     <button class="btn btn-xs ${isCouncilPicked ? 'btn-primary' : 'btn-emerald'}" data-action="council-select-card" data-kind="maiden" data-uid="${esc(m.uid)}">${isCouncilPicked ? '✓ Picked' : '⚖️ Pick'}</button>`
+                                  : `
+                                    ${outsideBattle ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (or drag to Camp)">Camp</button>` : ''}
+                                    ${outsideBattle && m.canCompanion && !me.companion ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (or drag to Companion socket)">Comp</button>` : ''}
+                                    ${canInstantPlay ? `<button class="btn btn-xs btn-primary" data-action="maiden-play" data-uid="${esc(m.uid)}">Play</button>` : ''}
+                                    ${s.status === 'playing' && me.classId === 'dark_acolyte' ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend" data-uid="${esc(m.uid)}" title="Dark Acolyte: Discard this Maiden to flip into Dark Knight">Sacrifice</button>` : ''}
+                                  `
+                              }
                             </div>
                           </div>
                         </div>
@@ -5341,12 +5438,13 @@ function renderPlayerDock() {
                     .map((t, idx) => {
                       const mid = (me.treasureHand.length - 1) / 2;
                       const fanRot = ((idx - mid) * 2.4).toFixed(1);
-                      const fanY = (Math.abs(idx - mid) * 2).toFixed(1);
+                      const fanY = (Math.abs(idx - mid) * 2.5).toFixed(1);
                       const darkLocked = Boolean(t.requiresDark && me.alignment > 2);
                       const canEquip = t.type === 'Equipment' && outsideBattle && !darkLocked;
                       const canDragPotion = s.status === 'playing' && t.id === 'potion';
-                      const dragKind = canEquip ? 'equip' : canDragPotion ? 'potion' : null;
+                      const dragKind = !isCouncilTurn ? (canEquip ? 'equip' : canDragPotion ? 'potion' : null) : null;
                       const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === t.uid);
+                      const isCouncilPicked = Boolean(councilSel && councilSel.kind === 'treasure' && councilSel.uid === t.uid);
                       const canUse =
                         s.status === 'playing' &&
                         t.type === 'Consumable' &&
@@ -5357,7 +5455,7 @@ function renderPlayerDock() {
                           (t.id === 'wedding_ring' && Boolean(me.companion) && !me.companionLocked) ||
                           (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb', 'muleta'].includes(t.id)));
                       return `
-                        <div class="hand-card fanned-card ${dragKind ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''}"
+                        <div class="hand-card fanned-card ${dragKind ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isCouncilTurn ? 'council-selectable' : ''} ${isCouncilPicked ? 'council-selected' : ''}"
                              data-hand-uid="${esc(t.uid)}"
                              style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
                              ${dragKind ? `data-drag-kind="${dragKind}" data-drag-uid="${esc(t.uid)}" title="${dragKind === 'equip' ? 'Drag to your Equip socket' : 'Drag onto any player to heal'}"` : ''}>
@@ -5367,9 +5465,16 @@ function renderPlayerDock() {
                           <div class="hand-card-body">
                             <div class="hand-card-title" title="${esc(t.name)}">${esc(t.name)}</div>
                             <div class="hand-card-actions">
-                              ${canEquip ? `<button class="btn btn-xs btn-primary" data-action="equip-treasure" data-uid="${esc(t.uid)}">Equip</button>` : ''}
-                              ${darkLocked ? `<span style="font-size:10px;color:var(--text-dim)">Favor ≤ 2</span>` : ''}
-                              ${canUse ? `<button class="btn btn-xs btn-emerald" data-action="use-treasure" data-uid="${esc(t.uid)}">Use</button>` : ''}
+                              ${
+                                isCouncilTurn
+                                  ? `<button class="btn btn-xs" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}">Inspect</button>
+                                     <button class="btn btn-xs ${isCouncilPicked ? 'btn-primary' : 'btn-emerald'}" data-action="council-select-card" data-kind="treasure" data-uid="${esc(t.uid)}">${isCouncilPicked ? '✓ Picked' : '⚖️ Pick'}</button>`
+                                  : `
+                                    ${canEquip ? `<button class="btn btn-xs btn-primary" data-action="equip-treasure" data-uid="${esc(t.uid)}">Equip</button>` : ''}
+                                    ${darkLocked ? `<span style="font-size:10px;color:var(--text-dim)">Favor ≤ 2</span>` : ''}
+                                    ${canUse ? `<button class="btn btn-xs btn-emerald" data-action="use-treasure" data-uid="${esc(t.uid)}">Use</button>` : ''}
+                                  `
+                              }
                             </div>
                           </div>
                         </div>
@@ -5829,8 +5934,22 @@ function renderModals() {
 
   // 2. Human Pending Prompt (Event / Alignment / Reward choice — ONLY for the seat being prompted!)
   if (s.pendingPrompt && s.pendingPrompt.playerIndex === myIdx && !s.players[myIdx].isBot && s.pendingPrompt.options?.length > 0) {
+    // Council resolves directly on the live tabletop without blocking the board
+    if (isMyCouncilPrompt(s)) {
+      return '';
+    }
+
     const pr = s.pendingPrompt;
     const me = s.players[myIdx];
+
+    if (ui.peekBoardFromPrompt) {
+      return `
+        <div class="prompt-peek-dock">
+          <span class="prompt-peek-text"><strong>${esc(pr.title)}</strong> · Inspecting board</span>
+          <button id="btn-resume-prompt" type="button" class="btn btn-primary btn-sm" data-action="toggle-prompt-peek">Resume Choice ▴</button>
+        </div>
+      `;
+    }
 
     const resolvePromptCard = opt => {
       if (!opt || !opt.id) return null;
@@ -5923,6 +6042,7 @@ function renderModals() {
         <div class="modal-card ${hasCardChoices ? 'modal-card-wide' : ''}">
           <div class="modal-header">
             <h2>${esc(pr.title)}</h2>
+            <button id="btn-peek-board" type="button" class="btn btn-xs modal-peek-btn" data-action="toggle-prompt-peek" title="Temporarily hide this window to inspect the board">👁 Peek Board</button>
           </div>
           <div class="modal-body">
             <div class="prompt-layout ${isWideCardPicker ? 'prompt-layout-stacked' : ''}">
@@ -6314,6 +6434,14 @@ function render() {
   syncAudioFromState();
   syncMusicPhase();
   const s = ui.state;
+  const promptKey = s.pendingPrompt
+    ? `${s.pendingPrompt.type || ''}:${s.pendingPrompt.eventId || ''}:${s.pendingPrompt.playerIndex}:${s.pendingPrompt.title || ''}:${s.pendingPrompt.options?.length || 0}`
+    : '';
+  if (promptKey !== ui.lastPromptKey) {
+    ui.lastPromptKey = promptKey;
+    ui.peekBoardFromPrompt = false;
+    ui.councilSelection = null;
+  }
   if (
     ui.pendingClassStealConfirm &&
     (!s.pendingPrompt || s.pendingPrompt.playerIndex !== ui.mySeatIndex)
@@ -6733,6 +6861,36 @@ appEl.addEventListener('click', e => {
       break;
     }
 
+    case 'council-select-card': {
+      const kind = target.dataset.kind;
+      const uid = target.dataset.uid;
+      if (!kind || !uid) break;
+      if (ui.councilSelection && ui.councilSelection.kind === kind && ui.councilSelection.uid === uid) {
+        ui.councilSelection = null;
+      } else {
+        ui.councilSelection = { kind, uid };
+      }
+      render();
+      break;
+    }
+
+    case 'council-clear-card':
+      ui.councilSelection = null;
+      render();
+      break;
+
+    case 'inspect-council-card':
+      if (s.pendingPrompt?.card) {
+        ui.inspectedCard = { card: s.pendingPrompt.card, kind: s.pendingPrompt.card.cardType || 'event' };
+        render();
+      }
+      break;
+
+    case 'toggle-prompt-peek':
+      ui.peekBoardFromPrompt = !ui.peekBoardFromPrompt;
+      render();
+      break;
+
     case 'resolve-prompt': {
       const optionId = target.dataset.option;
       const stealInfo = findClassStealVictim(s, myIdx, optionId);
@@ -6742,6 +6900,8 @@ appEl.addEventListener('click', e => {
         render();
         break;
       }
+      ui.councilSelection = null;
+      ui.peekBoardFromPrompt = false;
       dispatchAction('resolve-prompt', { optionId });
       break;
     }

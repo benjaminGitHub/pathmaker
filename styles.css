@@ -8049,3 +8049,114 @@ body {
     aspect-ratio: 5 / 7;
   }
 }
+
+/* =====================================================================
+   NON-BLOCKING LIVE-BOARD COUNCIL & GLOBAL PEEK BOARD TOGGLE
+   ===================================================================== */
+.center-board.playmat-felt .action-banner.is-council-active {
+  background: linear-gradient(90deg, rgba(46, 33, 18, 0.94) 0%, rgba(62, 42, 20, 0.94) 50%, rgba(46, 33, 18, 0.94) 100%);
+  border-color: rgba(244, 204, 118, 0.86);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), 0 0 18px rgba(235, 186, 82, 0.28), inset 0 1px 0 rgba(255, 240, 194, 0.22);
+}
+
+.player-dock.is-council-picking {
+  border-color: rgba(244, 204, 118, 0.78);
+  box-shadow: 0 10px 26px rgba(8, 3, 2, 0.62), 0 0 18px rgba(235, 186, 82, 0.2);
+}
+
+.hand-card.council-selectable {
+  border-color: rgba(226, 188, 112, 0.56);
+}
+
+.hand-card.council-selected {
+  border-color: #fae096 !important;
+  box-shadow: 0 0 0 2px #f6d580, 0 0 18px rgba(245, 196, 86, 0.58), 0 8px 18px rgba(0, 0, 0, 0.6) !important;
+  transform: translateY(-7px) rotate(0deg) !important;
+  z-index: 12;
+}
+
+.seat-card.is-council-target {
+  border-color: rgba(146, 224, 180, 0.85);
+  box-shadow: 0 0 16px rgba(108, 194, 145, 0.34), 0 8px 18px rgba(8, 3, 2, 0.54);
+}
+
+.council-target-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #327252 0%, #204d36 100%);
+  border: 1.5px solid #96e0b8;
+  color: #f4fff8;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(220, 255, 236, 0.25);
+  transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+
+.council-target-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.55), 0 0 12px rgba(132, 224, 174, 0.42);
+}
+
+.council-target-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.council-target-meta {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(10, 28, 18, 0.55);
+  border: 1px solid rgba(176, 238, 204, 0.35);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #d8faea;
+}
+
+.modal-peek-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  background: rgba(34, 24, 16, 0.85);
+  border-color: rgba(226, 188, 118, 0.58);
+  color: #f4dfba;
+}
+
+.modal-peek-btn:hover {
+  background: rgba(68, 46, 26, 0.92);
+  border-color: #f8da8c;
+}
+
+.prompt-peek-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 960;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(48, 31, 19, 0.96) 0%, rgba(28, 17, 11, 0.98) 100%);
+  border: 1.5px solid rgba(238, 198, 118, 0.82);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.76), 0 0 20px rgba(235, 186, 86, 0.3);
+  color: #f6ead2;
+  font-size: 12px;
+  max-width: calc(100vw - 24px);
+}
+
+.prompt-peek-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
