@@ -246,7 +246,7 @@ function getCompactFooterText(card, kind) {
       wingman: 'Deal Maiden to Ally',
       chapel: 'Bless · Star · Purge',
       betrothal: 'Swap Companion',
-      premonition: '☀ Peek Path / ☾ Camp',
+      premonition: '☀ Peek+Swap / ☾ Camp',
       quiet_graveyard: '☀ Heal+Bless / ☾ Loot',
       dark_forest: 'Roll Red → Search Event',
       brief_respite: 'Heal 1 · ☀/☾ Bonus',

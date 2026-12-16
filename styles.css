@@ -7860,112 +7860,188 @@ body {
   opacity: 0.18;
 }
 
-/* Carved Wooden Crossroads Signpost Planks */
+/* Illustrated Storybook Tactics Crossroads Signpost Assembly */
+.scenic-crossroads-assembly {
+  position: absolute;
+  left: 10.6%;
+  top: 26.2%;
+  width: 196px;
+  height: 126px;
+  z-index: 22;
+  pointer-events: none;
+}
+
+.scenic-crossroads-assembly.is-voting {
+  z-index: 32;
+}
+
+.scenic-post-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 62px;
+  height: 126px;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.58));
+}
+
+@keyframes signpostLanternFlicker {
+  0%, 100% { opacity: 0.84; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.07); }
+}
+
+.signpost-lantern-halo {
+  transform-origin: 12px 43px;
+  animation: signpostLanternFlicker 3.1s ease-in-out infinite;
+}
+
+/* Interactive Carved Wooden Arrow Planks */
 .scenic-signpost {
   position: absolute;
-  padding: 4px 16px 4px 10px;
-  background: linear-gradient(180deg, #5e3f24 0%, #3a2312 100%);
-  border: 1.5px solid #b88f54;
-  color: #f8ebd0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 22px 2px 23px;
+  background: transparent;
+  border: none;
+  color: #faecd0;
   font-family: 'Cinzel', Georgia, serif;
   font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
+  font-weight: 800;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  box-shadow: 0 4px 9px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 228, 178, 0.28);
-  clip-path: polygon(0 0, 88% 0, 100% 50%, 88% 100%, 0 100%);
-  z-index: 14;
+  text-shadow: 0 1px 2px rgba(14, 7, 2, 0.96), 0 0 6px rgba(14, 7, 2, 0.72);
+  z-index: 2;
   cursor: default;
+  pointer-events: auto;
   white-space: nowrap;
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.28s ease;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.65));
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease, opacity 0.28s ease;
+}
+
+.signpost-plank-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  overflow: visible;
+}
+
+.signpost-label-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4.5px;
+  line-height: 1;
+}
+
+.signpost-emblem {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.75));
 }
 
 .scenic-signpost.plank-main {
-  left: 14.2%;
-  top: 37%;
-  transform: rotate(-11deg);
+  left: 20px;
+  top: 22px;
+  width: 162px;
+  height: 39px;
+  transform: rotate(-9.5deg);
+  transform-origin: 15px 50%;
 }
 
 .scenic-signpost.plank-shortcut {
-  left: 14.2%;
-  top: 47.5%;
-  transform: rotate(10deg);
-  background: linear-gradient(180deg, #2d3a35 0%, #192220 100%);
-  border-color: #8cb2a4;
-  color: #e2f2eb;
+  left: 20px;
+  top: 63px;
+  width: 146px;
+  height: 39px;
+  transform: rotate(9.5deg);
+  transform-origin: 15px 50%;
+  color: #f7d9d1;
 }
 
 .scenic-signpost.is-dimmed {
-  opacity: 0.34;
+  opacity: 0.36;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5)) saturate(0.55);
 }
 
-@keyframes scenicSignPulse {
-  0%, 100% { box-shadow: 0 4px 9px rgba(0, 0, 0, 0.68), 0 0 10px rgba(244, 198, 98, 0.35); }
-  50% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.68), 0 0 18px rgba(250, 214, 118, 0.72); }
+@keyframes scenicSignGlowGold {
+  0%, 100% { filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 6px rgba(247, 202, 102, 0.48)); }
+  50% { filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 13px rgba(255, 222, 126, 0.88)); }
+}
+
+@keyframes scenicSignGlowDanger {
+  0%, 100% { filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.74)) drop-shadow(0 0 6px rgba(228, 92, 74, 0.45)); }
+  50% { filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.74)) drop-shadow(0 0 13px rgba(246, 114, 92, 0.85)); }
 }
 
 .scenic-signpost.is-vote-clickable {
-  z-index: 32;
+  z-index: 4;
   cursor: pointer;
-  padding: 5px 17px 5px 10px;
-  font-size: 10.5px;
-  border-color: #f6d88a;
-  animation: scenicSignPulse 1.7s ease-in-out infinite;
 }
 
 .scenic-signpost.plank-main.is-vote-clickable {
-  top: 32.5%;
+  top: 19px;
+  width: 170px;
+  animation: scenicSignGlowGold 1.85s ease-in-out infinite;
 }
 
 .scenic-signpost.plank-main.is-vote-clickable:hover {
-  transform: rotate(-11deg) scale(1.08);
-  filter: brightness(1.18);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.78), 0 0 22px rgba(252, 214, 114, 0.85);
+  transform: rotate(-9.5deg) scale(1.07) translateX(2px);
+  animation: none;
+  filter: brightness(1.16) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 15px rgba(255, 222, 126, 0.95));
 }
 
 .scenic-signpost.plank-shortcut.is-vote-clickable {
-  top: 49.5%;
-  border-color: #a6ead2;
+  top: 64px;
+  width: 152px;
+  animation: scenicSignGlowDanger 1.85s ease-in-out infinite;
 }
 
 .scenic-signpost.plank-shortcut.is-vote-clickable:hover {
-  transform: rotate(10deg) scale(1.08);
-  filter: brightness(1.18);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.78), 0 0 22px rgba(146, 232, 200, 0.78);
+  transform: rotate(9.5deg) scale(1.07) translateX(2px);
+  animation: none;
+  filter: brightness(1.18) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 15px rgba(248, 116, 94, 0.92));
 }
 
 .signpost-point-badge {
-  display: inline-block;
-  margin-left: 5px;
-  padding: 1px 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 2px;
+  padding: 0 4px;
   border-radius: 999px;
   font-family: 'Inter', system-ui, sans-serif;
   font-size: 9px;
   font-weight: 800;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  background: rgba(250, 216, 122, 0.24);
-  border: 1px solid rgba(250, 216, 122, 0.65);
-  color: #fff2c4;
-  vertical-align: middle;
+  line-height: 1;
+  background: rgba(248, 206, 108, 0.25);
+  border: 1px solid rgba(252, 220, 134, 0.78);
+  color: #fff3ca;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
 }
 
 .plank-shortcut .signpost-point-badge {
-  background: rgba(140, 230, 198, 0.22);
-  border-color: rgba(160, 238, 212, 0.62);
-  color: #e6fff6;
+  background: rgba(224, 86, 68, 0.28);
+  border-color: rgba(248, 136, 116, 0.78);
+  color: #ffe3dc;
 }
 
 .scenic-signpost.plank-main.is-my-vote {
-  border-color: #fae096;
-  background: linear-gradient(180deg, #7c522a 0%, #4d3017 100%);
-  box-shadow: 0 0 16px rgba(248, 202, 96, 0.62);
+  animation: none;
+  filter: brightness(1.14) drop-shadow(0 5px 8px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 14px rgba(250, 208, 102, 0.9));
 }
 
 .scenic-signpost.plank-shortcut.is-my-vote {
-  border-color: #adead5;
-  background: linear-gradient(180deg, #35584b 0%, #1d352c 100%);
-  box-shadow: 0 0 16px rgba(138, 222, 192, 0.55);
+  animation: none;
+  filter: brightness(1.16) drop-shadow(0 5px 8px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 14px rgba(238, 102, 82, 0.88));
 }
 
 /* Physical Wooden Hero Portrait Vote Tokens */
@@ -7980,18 +8056,18 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
-  z-index: 20;
+  z-index: 26;
   pointer-events: auto;
 }
 
 .scenic-vote-cluster.cluster-main {
-  left: 14.2%;
-  top: 23.5%;
+  left: 14.5%;
+  top: 18.5%;
 }
 
 .scenic-vote-cluster.cluster-shortcut {
-  left: 14.2%;
-  top: 56.5%;
+  left: 20.5%;
+  top: 54.5%;
 }
 
 .scenic-vote-token {
@@ -8006,7 +8082,7 @@ body {
 }
 
 .scenic-vote-token.token-shortcut {
-  border-color: #9be2c8;
+  border-color: #e88e7c;
 }
 
 .scenic-vote-token img {
@@ -8529,15 +8605,29 @@ button.scenic-zone-head:hover .scenic-zone-name {
   }
 
   .scenic-roads-svg,
-  .scenic-dest-ribbon {
+  .scenic-dest-ribbon,
+  .scenic-post-svg {
     display: none;
   }
 
-  .scenic-signpost {
+  .scenic-crossroads-assembly {
     position: static;
+    width: auto;
+    height: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    pointer-events: auto;
+  }
+
+  .scenic-signpost {
+    position: relative;
+    left: auto !important;
+    top: auto !important;
     transform: none !important;
-    display: inline-block;
-    margin: 0 6px 8px 0;
+    display: inline-flex;
   }
 
   .scenic-vote-cluster {

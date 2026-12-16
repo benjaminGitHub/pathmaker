@@ -896,9 +896,9 @@ export function playMaidenInstant(state, playerIndex, maidenUid, fromCompanion =
       break;
     case 'fortuneteller':
       if (fromCompanion) {
-        // Triggered inside Tropical Paradise group prompt: auto-reveal up to 2 face-down Camp/Path cards safely
+        // Triggered from Companion effect: auto-reveal 1 face-down Camp/Path card safely
         let flipped = 0;
-        for (let i = 0; i < state.camp.length && flipped < 2; i++) {
+        for (let i = 0; i < state.camp.length && flipped < 1; i++) {
           const m = state.camp[i];
           if (!m.faceUpInCamp) {
             m.faceUpInCamp = true;
@@ -907,7 +907,7 @@ export function playMaidenInstant(state, playerIndex, maidenUid, fromCompanion =
           }
         }
         const startSlot = state.pathSubstep === 'prep' ? state.pathProgress : state.pathProgress + 1;
-        for (let i = startSlot; i < state.activePath.length && flipped < 2; i++) {
+        for (let i = startSlot; i < state.activePath.length && flipped < 1; i++) {
           const sl = state.activePath[i];
           if (sl && !sl.faceUp) {
             sl.faceUp = true;
@@ -919,7 +919,7 @@ export function playMaidenInstant(state, playerIndex, maidenUid, fromCompanion =
         }
         if (flipped === 0) addLog(state, 'event', 'Fortuneteller: No face-down cards in Camp or on the current Path to reveal.');
       } else {
-        openFortunetellerPrompt(state, playerIndex, maiden, 2);
+        openFortunetellerPrompt(state, playerIndex, maiden, 1);
       }
       break;
   }
@@ -1692,7 +1692,7 @@ function resolveEventCard(state, card, mode) {
         card,
         playerIndex: leader.index,
         title: 'Premonition (Light): Peek a Path Card',
-        subtitle: 'Choose a face-down card in the current Path to Peek (turn face up).',
+        subtitle: 'Choose a face-down card on the current Path to Peek (turn face up). You may then swap it with a Path card from your hand.',
         options: hiddenSlots.map(i => ({
           id: `slot_${i}`,
           label: `Peek ${getActivePathSlotLabel(state, i)}`,
@@ -2444,18 +2444,6 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     return true;
   }
 
-  if (prompt.type === 'bandit_light_choice') {
-    const { enemy, queue } = prompt;
-    state.pendingPrompt = null;
-    if (optionId === 'gain_align') {
-      deltaAlignment(state, p.index, 1, `${enemy.name} (Light)`);
-    } else {
-      addLog(state, 'event', `${enemy.name} (Light): ${p.name} declines to Bless themselves.`);
-    }
-    promptNextBanditLightPlayer(state, enemy, queue);
-    return true;
-  }
-
   if (prompt.type === 'battle_reward_choice') {
     state.pendingPrompt = null;
     if (prompt.rewardKind === 'living_weapon') {
@@ -2901,6 +2889,56 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           'event',
           `Premonition (Light): ${slotLbl} turned face up → ${sl.card.name}!`
         );
+        if (p.pathHand.length > 0) {
+          state.pendingPrompt = {
+            type: 'event_choice',
+            eventId: 'premonition_light_swap',
+            card,
+            playerIndex: p.index,
+            extra: { slotIdx, slotLbl },
+            title: `Premonition (Light): Swap ${sl.card.name}?`,
+            subtitle: `${slotLbl} revealed ${sl.card.name}. You may swap it with a Path card from your hand.`,
+            options: [
+              ...p.pathHand.map(c => ({
+                id: `swap_${c.uid}`,
+                label: `Swap with ${c.name}${c.isBoss ? ' (BOSS)' : ''}`,
+                desc: `Place ${c.name} onto ${slotLbl} (face up) and take ${sl.card.name} into your hand.`,
+              })),
+              {
+                id: 'keep',
+                label: `Keep ${sl.card.name} on Path`,
+                desc: 'Leave the revealed card on the Path.',
+              },
+            ],
+          };
+          return true;
+        }
+      }
+    } else if (eventId === 'premonition_light_swap') {
+      const slotIdx = extra?.slotIdx;
+      const slotLbl = extra?.slotLbl || getActivePathSlotLabel(state, slotIdx);
+      const sl = state.activePath[slotIdx];
+      if (optionId.startsWith('swap_') && sl) {
+        const swapUid = optionId.slice(5);
+        const handIdx = p.pathHand.findIndex(c => c.uid === swapUid);
+        if (handIdx >= 0) {
+          const [replacement] = p.pathHand.splice(handIdx, 1);
+          const oldCard = sl.card;
+          p.pathHand.push(oldCard);
+          sl.card = replacement;
+          sl.faceUp = true;
+          sl.placedBy = p.index;
+          const key = `${state.chosenPath}:${slotIdx}`;
+          for (const pl of state.players) pl.knownPathCards[key] = replacement;
+          recordRevealedCard(state, 'Premonition (Swap)', slotLbl, replacement, replacement.cardType, p.index);
+          addLog(
+            state,
+            'event',
+            `Premonition (Light): ${p.name} swaps ${oldCard.name} on ${slotLbl} with ${replacement.name} from hand!`
+          );
+        }
+      } else if (sl) {
+        addLog(state, 'event', `Premonition (Light): ${p.name} leaves ${sl.card.name} on ${slotLbl}.`);
       }
     } else if (eventId === 'premonition_dark' && optionId.startsWith('camp_')) {
       const campIdx = Number(optionId.split('_')[1]);
@@ -3085,6 +3123,7 @@ function beginBattleState(state, enemy, alignmentMode) {
   state.battle = {
     enemy,
     alignmentMode,
+    revealerIndex: state.activePlayerIndex,
     enemyHp: enemy.hp,
     enemyMaxHp: enemy.hp,
     danger: effectiveDanger,
@@ -3887,42 +3926,12 @@ function checkAllKnockedOut(state) {
   return false;
 }
 
-function promptNextBanditLightPlayer(state, enemy, queue) {
-  if (queue.length === 0) {
-    state.pendingPrompt = null;
-    if (state.status === 'playing') finishCurrentPathCard(state);
-    return;
-  }
-  const idx = queue[0];
-  const rest = queue.slice(1);
-  const p = state.players[idx];
-  const titleOwner = p.name === 'You' ? 'Your' : `${p.name}'s`;
-
-  if (p.alignment < 3) {
-    state.pendingPrompt = {
-      type: 'bandit_light_choice',
-      step: 'align',
-      enemy,
-      card: enemy,
-      playerIndex: idx,
-      queue: rest,
-      title: `${enemy.name} (Light) — ${titleOwner} Status Choice`,
-      subtitle: 'When defeated, all players may Bless themselves.',
-      options: [
-        { id: 'gain_align', label: '☀ Bless Yourself', desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(p.alignment + 1)}` },
-        { id: 'skip_align', label: 'Decline', desc: `Stay ${statusLabel(p.alignment)}` },
-      ],
-    };
-  } else {
-    promptNextBanditLightPlayer(state, enemy, rest);
-  }
-}
-
 function handleEnemyDefeated(state) {
   const b = state.battle;
   const enemy = b.enemy;
   const mode = b.alignmentMode;
   const leaderIdx = state.leaderIndex;
+  const revealerIdx = b.revealerIndex ?? state.activePlayerIndex;
 
   addLog(state, 'win', `VICTORY! ${enemy.name} is defeated!`);
 
@@ -3946,12 +3955,26 @@ function handleEnemyDefeated(state) {
   // Calculate rewards
   let maidenRewards = enemy.maidens || 0;
   let treasureRewards = enemy.treasures || 0;
-  const isBanditLight = ['bandit', 'bandit_gang'].includes(enemy.id) && mode === 'light';
+  const isBanditGangLight = enemy.id === 'bandit_gang' && mode === 'light';
   const isOrcDark = enemy.id === 'orc' && mode === 'dark';
 
   if (enemy.id === 'angel' && mode === 'dark') {
     for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Defeated Angel (Dark)');
     treasureRewards += 4;
+  }
+  if (isBanditGangLight) {
+    const rev = state.players[revealerIdx];
+    const favorBefore = rev.alignment;
+    deltaAlignment(state, revealerIdx, 1, 'Bandit Gang (Light)');
+    recordEnemyFx(state, {
+      kind: 'light_blessing',
+      enemyId: 'bandit_gang',
+      enemyName: 'Bandit Gang',
+      playerIndex: revealerIdx,
+      favorBefore,
+      favorAfter: rev.alignment,
+      label: `☀ ${rev.name.toUpperCase()} BLESSED!`,
+    });
   }
   if (['bandit', 'bandit_gang'].includes(enemy.id) && mode === 'dark') {
     const extraT = enemy.id === 'bandit_gang' ? 2 : 1;
@@ -4058,13 +4081,6 @@ function handleEnemyDefeated(state) {
   }
 
   state.pathDiscard.push(enemy);
-
-  // Goblin / Bandit / Bandit Gang (Light): each player MAY gain 1 alignment
-  if (isBanditLight) {
-    const queue = [0, 1, 2, 3].map(off => (leaderIdx + off) % 4);
-    promptNextBanditLightPlayer(state, enemy, queue);
-    return;
-  }
 
   // Orc (Dark): Leader searches Treasure Deck for an Equipment of their choice
   if (isOrcDark) {

@@ -4937,7 +4937,7 @@ function renderActionBanner() {
         <div class="action-banner-text">
           <strong>Travel Vote!</strong> ${
             !myVote
-              ? 'Click <strong>Main Road</strong> (4 encounters) or <strong>Shortcut</strong> (2 encounters) on the board to point!'
+              ? 'Click <strong>King\'s Road</strong> (Main Road · 4 encounters) or <strong>Danger!</strong> (Shortcut · 2 encounters) on the signpost to point!'
               : 'Waiting for remaining votes...'
           } Unchosen route is discarded (Bosses escape!); <strong>Destination</strong> is always kept. Leader (${esc(leader.name)}) breaks ties.
         </div>
@@ -5146,39 +5146,183 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           </filter>
         </defs>
         <path class="scenic-trail-line trail-main ${isShortTravel ? 'is-dimmed' : ''}"
-              d="M 134 176 C 194 148, 232 118, 266 116 C 324 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168"
+              d="M 152 146 C 204 130, 236 118, 266 116 C 324 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168"
               filter="url(#scenicTrailShadow)" />
         <path class="scenic-trail-line trail-shortcut ${isMainTravel ? 'is-dimmed' : ''}"
-              d="M 134 182 C 198 228, 286 286, 392 292 C 496 298, 574 252, 646 176"
+              d="M 152 192 C 214 234, 294 286, 392 292 C 496 298, 574 252, 646 176"
               filter="url(#scenicTrailShadow)" />
-        <g class="scenic-crossroads-post" transform="translate(112, 178)" filter="url(#scenicTrailShadow)">
-          <ellipse cx="0" cy="40" rx="13" ry="4.5" fill="rgba(0,0,0,0.55)" />
-          <rect x="-3.5" y="-34" width="7" height="74" rx="2" fill="#4f331c" stroke="#a67c46" stroke-width="1.2" />
-          <circle cx="0" cy="-35" r="4.5" fill="#734c28" stroke="#d4aa68" stroke-width="1.2" />
-        </g>
       </svg>
 
-      <!-- Carved Wooden Crossroads Signpost Planks (clickable to vote during Voting phase) -->
-      <button type="button"
-              ${canClickSignpost ? 'id="btn-vote-main"' : ''}
-              class="scenic-signpost plank-main ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'main' ? 'is-my-vote' : ''} ${isShortTravel ? 'is-dimmed' : ''}"
-              ${canClickSignpost ? `data-action="vote" data-path="main" title="Click to point to Main Road (4 encounters)"` : 'tabindex="-1"'}>
-        Main Road${canClickSignpost ? ' <span class="signpost-point-badge">4</span>' : ''}
-      </button>
-      <button type="button"
-              ${canClickSignpost ? 'id="btn-vote-shortcut"' : ''}
-              class="scenic-signpost plank-shortcut ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'shortcut' ? 'is-my-vote' : ''} ${isMainTravel ? 'is-dimmed' : ''}"
-              ${canClickSignpost ? `data-action="vote" data-path="shortcut" title="Click to point to Shortcut (2 encounters)"` : 'tabindex="-1"'}>
-        ☾ Shortcut${canClickSignpost ? ' <span class="signpost-point-badge">2</span>' : ''}
-      </button>
+      <!-- Illustrated Storybook Tactics Crossroads Signpost (clickable planks to vote) -->
+      <div class="scenic-crossroads-assembly ${canClickSignpost ? 'is-voting' : ''}">
+        <!-- Hand-inked Oak Post, Hanging Road-Lantern & Mossy Stone Cairn -->
+        <svg class="scenic-post-svg" viewBox="0 0 64 134" aria-hidden="true">
+          <defs>
+            <linearGradient id="spPostWood" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#8b5e34" />
+              <stop offset="32%" stop-color="#694322" />
+              <stop offset="72%" stop-color="#482c15" />
+              <stop offset="100%" stop-color="#2c190b" />
+            </linearGradient>
+            <linearGradient id="spPostCap" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#9e7144" />
+              <stop offset="100%" stop-color="#3c2412" />
+            </linearGradient>
+            <radialGradient id="spLanternGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ffe79e" stop-opacity="0.95" />
+              <stop offset="42%" stop-color="#f29f38" stop-opacity="0.48" />
+              <stop offset="100%" stop-color="#d96b18" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="spLanternGlass" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#fff4c4" />
+              <stop offset="55%" stop-color="#f5a93b" />
+              <stop offset="100%" stop-color="#b85b18" />
+            </linearGradient>
+            <linearGradient id="spRock" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#7c7666" />
+              <stop offset="100%" stop-color="#3b372d" />
+            </linearGradient>
+          </defs>
+          <!-- Ground contact shadow -->
+          <ellipse cx="36" cy="123" rx="22" ry="6.5" fill="rgba(10, 7, 4, 0.56)" />
+          <!-- Warm hanging lantern ambient glow -->
+          <circle class="signpost-lantern-halo" cx="12" cy="43" r="15" fill="url(#spLanternGlow)" />
+          <!-- Forged iron bracket arm & hanging lantern -->
+          <path d="M 32 25 C 21 24, 15 24, 12 29" fill="none" stroke="#1c1512" stroke-width="2.6" stroke-linecap="round" />
+          <path d="M 31 32 C 24 31, 21 27, 20 25" fill="none" stroke="#1c1512" stroke-width="1.6" stroke-linecap="round" />
+          <path d="M 32 24.4 C 21 23.4, 15 23.5, 12 28.5" fill="none" stroke="#5b524b" stroke-width="0.8" stroke-linecap="round" />
+          <line x1="12" y1="29" x2="12" y2="34" stroke="#221a16" stroke-width="1.4" />
+          <!-- Lantern cap, glass & base -->
+          <path d="M 7.5 36.5 L 12 32.5 L 16.5 36.5 Z" fill="#3a2f2a" stroke="#150f0c" stroke-width="1.2" stroke-linejoin="round" />
+          <path d="M 8.5 36.5 L 15.5 36.5 L 14.5 46.5 L 9.5 46.5 Z" fill="url(#spLanternGlass)" stroke="#1b120c" stroke-width="1.3" stroke-linejoin="round" />
+          <line x1="12" y1="36.5" x2="12" y2="46.5" stroke="#2c1d12" stroke-width="0.9" opacity="0.7" />
+          <rect x="8.5" y="46.5" width="7" height="2.4" rx="1" fill="#382d27" stroke="#150f0c" stroke-width="1.1" />
+          <circle cx="12" cy="41.5" r="2.2" fill="#fffbe0" opacity="0.92" />
+
+          <!-- Hand-hewn weathered oak timber post -->
+          <path d="M 30 21 C 29.5 52, 28.5 88, 27.5 119 L 43.5 119 C 42.5 86, 42 52, 41 21 Z"
+                fill="url(#spPostWood)" stroke="#1a1008" stroke-width="1.9" stroke-linejoin="round" />
+          <!-- Sunlit left edge highlight & wood grain fissures -->
+          <path d="M 31.5 23 C 31 54, 30 88, 29.5 116" fill="none" stroke="rgba(255, 224, 168, 0.28)" stroke-width="1.2" stroke-linecap="round" />
+          <path d="M 34.5 26 C 34 45, 35.5 64, 34 86 C 33.5 96, 34.5 106, 33.5 115" fill="none" stroke="#2a170a" stroke-width="0.95" opacity="0.65" />
+          <path d="M 38.5 32 C 39 54, 37.5 76, 39 102" fill="none" stroke="#261408" stroke-width="0.9" opacity="0.55" />
+          <ellipse cx="36" cy="94" rx="2" ry="3.2" fill="#321c0d" stroke="#1d1007" stroke-width="0.8" opacity="0.8" />
+          <!-- Forged iron collar band near top & mid post -->
+          <path d="M 29.4 24.5 Q 35.5 26.2 41.6 24.5 L 41.8 29 Q 35.5 30.8 29.2 29 Z" fill="#3b3634" stroke="#14100e" stroke-width="1.2" />
+          <circle cx="33" cy="27.3" r="0.95" fill="#8e857a" />
+          <circle cx="38" cy="27.3" r="0.95" fill="#8e857a" />
+          <!-- Carved timber cap & iron finial -->
+          <path d="M 26.5 21.5 L 35.5 13.5 L 44.5 21.5 Z" fill="url(#spPostCap)" stroke="#1a1008" stroke-width="1.7" stroke-linejoin="round" />
+          <path d="M 35.5 13.5 L 35.5 7.5" stroke="#1a120d" stroke-width="2.2" stroke-linecap="round" />
+          <circle cx="35.5" cy="7.5" r="2.6" fill="#9c7a45" stroke="#1a1008" stroke-width="1.3" />
+          <circle cx="34.7" cy="6.7" r="0.85" fill="#f3d89b" />
+
+          <!-- Mossy cobblestone cairn & grass tufts rooting post into crossroads -->
+          <path d="M 21 121 Q 22 111 29 112 Q 34 114 33 122 Z" fill="url(#spRock)" stroke="#1a1610" stroke-width="1.4" stroke-linejoin="round" />
+          <path d="M 38 122 Q 40 112 47 113 Q 53 115 51 122 Z" fill="url(#spRock)" stroke="#1a1610" stroke-width="1.4" stroke-linejoin="round" />
+          <path d="M 28 123 Q 33 115 41 116 Q 45 118 44 124 Z" fill="#5e594c" stroke="#1a1610" stroke-width="1.3" stroke-linejoin="round" />
+          <!-- Moss cap & tufts of grass -->
+          <path d="M 23 114 Q 26 111 30 113" fill="none" stroke="#5b7838" stroke-width="2.1" stroke-linecap="round" />
+          <path d="M 41 114 Q 45 112 49 114" fill="none" stroke="#4f6b32" stroke-width="1.8" stroke-linecap="round" />
+          <path d="M 19 122 Q 16 114 14 110 M 21 122 Q 20 115 18 112 M 50 122 Q 53 115 56 111 M 48 122 Q 51 117 53 114"
+                fill="none" stroke="#4c6b2d" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+
+        <!-- Upper Carved Oak Arrow Plank: King's Road (Main Road) -->
+        <button type="button"
+                ${canClickSignpost ? 'id="btn-vote-main"' : ''}
+                class="scenic-signpost plank-main ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'main' ? 'is-my-vote' : ''} ${isShortTravel ? 'is-dimmed' : ''}"
+                ${canClickSignpost ? `data-action="vote" data-path="main" title="Click to point to King's Road (Main Road · 4 encounters)"` : 'tabindex="-1"'}>
+          <svg class="signpost-plank-svg" viewBox="0 0 172 44" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="spKingWood" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#966939" />
+                <stop offset="35%" stop-color="#704823" />
+                <stop offset="82%" stop-color="#4e2f15" />
+                <stop offset="100%" stop-color="#3a210e" />
+              </linearGradient>
+            </defs>
+            <!-- 3D wooden plank underside thickness -->
+            <path d="M 7 34 Q 72 36.5 142 35 L 166 20 L 166 24 L 142 39.2 Q 72 40.5 8 38 L 4.5 31 Z"
+                  fill="#231207" stroke="#130903" stroke-width="1.1" stroke-linejoin="round" />
+            <!-- Hand-hewn oak arrow plank silhouette -->
+            <path class="plank-body-fill"
+                  d="M 6 6 Q 68 3.5 142 5.2 L 166 20 L 142 35 Q 72 36.5 7 34.2 L 4 27 L 8.5 20 L 4 13 Z"
+                  fill="url(#spKingWood)" stroke="#1b1007" stroke-width="2" stroke-linejoin="round" />
+            <!-- Warm beveled top catchlight & inlaid royal brass trim -->
+            <path d="M 10 8.5 Q 70 6.5 140 8 L 161 20" fill="none" stroke="rgba(255, 229, 173, 0.38)" stroke-width="1.3" stroke-linecap="round" />
+            <path d="M 22 10.5 L 138 10.2 L 154 20 L 138 30.2 L 22 30.2" fill="none" stroke="rgba(229, 189, 108, 0.34)" stroke-width="1" stroke-linejoin="round" />
+            <!-- Organic woodgrain lines -->
+            <path d="M 24 14.5 Q 64 13 108 15 M 38 26.5 Q 84 28 130 25.5" fill="none" stroke="#2c1709" stroke-width="0.9" opacity="0.45" />
+            <!-- Iron nail heads bolted over the timber post -->
+            <circle cx="15" cy="14" r="2.2" fill="#2c2623" stroke="#0f0b09" stroke-width="1" />
+            <circle cx="14.4" cy="13.4" r="0.7" fill="#9a8d7d" />
+            <circle cx="15" cy="27" r="2.2" fill="#2c2623" stroke="#0f0b09" stroke-width="1" />
+            <circle cx="14.4" cy="26.4" r="0.7" fill="#9a8d7d" />
+          </svg>
+          <span class="signpost-label-content">
+            <svg class="signpost-emblem emblem-crown" viewBox="0 0 16 14" aria-hidden="true">
+              <path d="M 2 11 L 1 4 L 5 7 L 8 2.2 L 11 7 L 15 4 L 14 11 Z" fill="#f5cc70" stroke="#2b1908" stroke-width="1.2" stroke-linejoin="round" />
+              <rect x="2" y="11" width="12" height="2" rx="0.6" fill="#d9a441" stroke="#2b1908" stroke-width="1" />
+            </svg>
+            <span class="signpost-title-text">King's Road</span>
+            ${canClickSignpost ? '<span class="signpost-point-badge">4</span>' : ''}
+          </span>
+        </button>
+
+        <!-- Lower Weathered Hazard Arrow Plank: Danger! (Shortcut) -->
+        <button type="button"
+                ${canClickSignpost ? 'id="btn-vote-shortcut"' : ''}
+                class="scenic-signpost plank-shortcut ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'shortcut' ? 'is-my-vote' : ''} ${isMainTravel ? 'is-dimmed' : ''}"
+                ${canClickSignpost ? `data-action="vote" data-path="shortcut" title="Click to point to Danger! (Shortcut · 2 encounters)"` : 'tabindex="-1"'}>
+          <svg class="signpost-plank-svg" viewBox="0 0 158 44" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="spDangerWood" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#5a2724" />
+                <stop offset="38%" stop-color="#3c1b1c" />
+                <stop offset="85%" stop-color="#251113" />
+                <stop offset="100%" stop-color="#170a0c" />
+              </linearGradient>
+            </defs>
+            <!-- 3D wooden plank underside thickness -->
+            <path d="M 6 34.5 L 44 35 L 49 32.5 L 54 35.5 Q 92 36.8 128 35.5 L 152 21 L 152 25 L 128 39.5 Q 92 40.5 54 39.2 L 49 36.2 L 44 38.8 L 6 38.2 Z"
+                  fill="#120708" stroke="#080304" stroke-width="1.1" stroke-linejoin="round" />
+            <!-- Cracked, chipped & jagged hazard timber silhouette -->
+            <path class="plank-body-fill"
+                  d="M 5 7 Q 42 5.5 76 6.8 L 81 11.2 L 86 6.2 Q 110 5.5 128 6.5 L 152 21 L 128 35.5 Q 92 36.8 54 35.5 L 49 32.2 L 44 35 L 6 34.5 L 9.5 25.5 L 4.5 20 L 8.5 13.5 Z"
+                  fill="url(#spDangerWood)" stroke="#130708" stroke-width="2" stroke-linejoin="round" />
+            <!-- Weathered crimson warning rim & cracked wood grain -->
+            <path d="M 10 9.2 Q 44 8 74 9 M 88 8.6 L 126 9.2 L 147 21" fill="none" stroke="rgba(236, 128, 108, 0.36)" stroke-width="1.2" stroke-linecap="round" />
+            <path d="M 24 15.5 Q 58 14 96 16.5 M 32 26.8 Q 76 28.5 118 26" fill="none" stroke="#18090a" stroke-width="1" opacity="0.65" />
+            <path d="M 81 11.2 L 79.5 18.5" fill="none" stroke="#140708" stroke-width="1.1" opacity="0.75" />
+            <!-- Iron reinforcing bolts over the post -->
+            <circle cx="15" cy="14" r="2.2" fill="#2b2526" stroke="#0c0809" stroke-width="1" />
+            <circle cx="14.4" cy="13.4" r="0.7" fill="#8f8082" />
+            <circle cx="15" cy="27" r="2.2" fill="#2b2526" stroke="#0c0809" stroke-width="1" />
+            <circle cx="14.4" cy="26.4" r="0.7" fill="#8f8082" />
+          </svg>
+          <span class="signpost-label-content">
+            <svg class="signpost-emblem emblem-danger" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M 8 2 C 4.8 2 3 4.2 3 7.2 C 3 9.1 4 10.4 5.2 11.1 L 5.2 13.2 L 10.8 13.2 L 10.8 11.1 C 12 10.4 13 9.1 13 7.2 C 13 4.2 11.2 2 8 2 Z"
+                    fill="#f3d7cf" stroke="#1e0b0c" stroke-width="1.3" stroke-linejoin="round" />
+              <circle cx="6.2" cy="7.3" r="1.15" fill="#2a0d0e" />
+              <circle cx="9.8" cy="7.3" r="1.15" fill="#2a0d0e" />
+              <line x1="7" y1="11.2" x2="7" y2="13.2" stroke="#1e0b0c" stroke-width="1" />
+              <line x1="9" y1="11.2" x2="9" y2="13.2" stroke="#1e0b0c" stroke-width="1" />
+            </svg>
+            <span class="signpost-title-text">Danger!</span>
+            ${canClickSignpost ? '<span class="signpost-point-badge">2</span>' : ''}
+          </span>
+        </button>
+      </div>
 
       <!-- Physical Wooden Hero Portrait Vote Tokens beside each signpost -->
       ${
         votersMain.length > 0
-          ? `<div class="scenic-vote-cluster cluster-main" aria-label="Votes for Main Road">
+          ? `<div class="scenic-vote-cluster cluster-main" aria-label="Votes for King's Road (Main Road)">
                ${votersMain
                  .map(
-                   p => `<div class="scenic-vote-token" title="${esc(p.name)} pointed to Main Road">
+                   p => `<div class="scenic-vote-token" title="${esc(p.name)} pointed to King's Road (Main Road)">
                            <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
                          </div>`
                  )
@@ -5188,10 +5332,10 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
       }
       ${
         votersShort.length > 0
-          ? `<div class="scenic-vote-cluster cluster-shortcut" aria-label="Votes for Shortcut">
+          ? `<div class="scenic-vote-cluster cluster-shortcut" aria-label="Votes for Danger! (Shortcut)">
                ${votersShort
                  .map(
-                   p => `<div class="scenic-vote-token token-shortcut" title="${esc(p.name)} pointed to Shortcut">
+                   p => `<div class="scenic-vote-token token-shortcut" title="${esc(p.name)} pointed to Danger! (Shortcut)">
                            <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
                          </div>`
                  )

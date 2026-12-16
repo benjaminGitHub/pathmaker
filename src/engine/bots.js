@@ -844,9 +844,17 @@ function handleBotPrompt(state, botIdx) {
           : 'Traveling Merchant (Light): Hand is full — letting party browse top 4 wares.'
       );
     }
+    if (card.id === 'bandit_gang') {
+      const wantsDark = bot.classId === 'dark_knight' || bot.classId === 'black_mage' || bot.classId === 'oathbreaker';
+      const needLoot = state.players.filter(pl => pl.treasureHand.length < 2).length >= 2;
+      if (wantsDark || (needLoot && bot.hp >= 3 && bot.alignment === 2 && state.round >= 2)) {
+        return resolvePendingPrompt(state, 'dark', 'Bandit Gang (Dark): Taking +2 bonus Treasures.');
+      }
+      return resolvePendingPrompt(state, 'light', 'Bandit Gang (Light): Blessing self on defeat.');
+    }
     // Smart Light vs Dark choice
-    const preferDark = new Set(['sirens_song', 'orc']);
-    const preferLight = new Set(['angel', 'warrior_princess', 'black_dragon', 'brief_respite', 'conscription', 'bandit', 'bandit_gang', 'traveling_merchant']);
+    const preferDark = new Set(['sirens_song', 'orc', 'bandit']);
+    const preferLight = new Set(['angel', 'warrior_princess', 'black_dragon', 'brief_respite', 'conscription', 'bandit_gang', 'traveling_merchant']);
     let pick = 'light';
     let reason = 'Defaulting to Light effect.';
     if (preferDark.has(card.id)) {
@@ -900,15 +908,6 @@ function handleBotPrompt(state, botIdx) {
         `Dracip's Flute targeting ${best.pl?.name || 'teammate'} (${best.pending} Pending Injuries, ${best.pl?.hp}/${best.pl?.maxHp} HP).`
       );
     }
-  }
-
-  if (prompt.type === 'bandit_light_choice') {
-    const wantsDark = bot.classId === 'dark_knight' || (bot.classId === 'black_mage' && bot.alignment === 2) || (bot.classId === 'oathbreaker' && bot.alignment === 2);
-    const pick = wantsDark ? 'skip_align' : 'gain_align';
-    const reason = wantsDark
-      ? `Declining Bless so ${getClassDef(bot)?.name} stays dark / avoids unwanted flip.`
-      : `Accepting Bless.`;
-    return resolvePendingPrompt(state, pick, reason);
   }
 
   if (prompt.type === 'battle_reward_choice') {
@@ -1215,6 +1214,28 @@ function handleBotPrompt(state, botIdx) {
           `Gifting ${prompt.extra?.itemName || 'Treasure'} to ${best.pl.name} (${best.pl.treasureHand.length}/2 Treasures${best.pl.equipment ? '' : ', needs Equipment'}).`
         );
       }
+    }
+    if (id === 'premonition_light_swap') {
+      const slotIdx = prompt.extra?.slotIdx;
+      const peeked = state.activePath?.[slotIdx]?.card;
+      if (peeked && bot.pathHand.length > 0) {
+        const curScore = evaluateCardForParty(state, peeked);
+        const candidates = bot.pathHand
+          .map(c => ({ c, sc: evaluateCardForParty(state, c) }))
+          .sort((a, b) => b.sc - a.sc);
+        const best = candidates[0];
+        if (best && best.sc >= curScore + 1.5) {
+          const opt = opts.find(o => o.id === `swap_${best.c.uid}`);
+          if (opt) {
+            return resolvePendingPrompt(
+              state,
+              opt.id,
+              `Premonition (Light): Swapping ${peeked.name} (${curScore.toFixed(1)}) for ${best.c.name} (${best.sc.toFixed(1)}).`
+            );
+          }
+        }
+      }
+      return resolvePendingPrompt(state, 'keep', `Premonition (Light): Keeping ${peeked?.name || 'card'} on the Path.`);
     }
   }
 
