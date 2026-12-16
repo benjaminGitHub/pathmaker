@@ -167,7 +167,7 @@ export const CLASS_PAIRS = [
       dice: { purple: 1 },
       effect1: 'Add 1 Purple die to attack rolls.',
       effect2: '',
-      condition: 'You may discard a maiden at any time. If you discard a maiden this way, turn this card over.',
+      condition: 'You may discard a maiden at any time. If you do, Curse yourself twice and turn this card over.',
       flipTo: 'dark_knight',
     },
     back: {

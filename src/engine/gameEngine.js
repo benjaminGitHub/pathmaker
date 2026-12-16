@@ -1312,6 +1312,7 @@ export function useDarkAcolyteAscend(state, playerIndex, maidenUid) {
   const [m] = p.maidenHand.splice(idx, 1);
   addLog(state, 'event', `${p.name} sacrifices ${m.name} as Dark Acolyte!`);
   discardMaidenCard(state, playerIndex, m, false);
+  deltaAlignment(state, playerIndex, -2, 'Dark Acolyte sacrifice');
   flipPlayerClass(state, playerIndex, 'Dark Acolyte sacrificed a Maiden');
   return true;
 }

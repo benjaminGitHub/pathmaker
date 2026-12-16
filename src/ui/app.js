@@ -5888,7 +5888,7 @@ function renderPlayerDock() {
           }
           ${
             me.classId === 'dark_acolyte' && me.maidenHand.length > 0
-              ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend">Dark Acolyte: Sacrifice Maiden → Dark Knight</button>`
+              ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend">Dark Acolyte: Sacrifice Maiden → Curse Twice &amp; Dark Knight</button>`
               : ''
           }
           ${
@@ -5977,7 +5977,7 @@ function renderPlayerDock() {
                                     ${outsideBattle ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (or drag to Camp)">Camp</button>` : ''}
                                     ${outsideBattle && m.canCompanion && !me.companion ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (or drag to Companion socket)">Comp</button>` : ''}
                                     ${canInstantPlay ? `<button class="btn btn-xs btn-primary" data-action="maiden-play" data-uid="${esc(m.uid)}">Play</button>` : ''}
-                                    ${s.status === 'playing' && me.classId === 'dark_acolyte' ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend" data-uid="${esc(m.uid)}" title="Dark Acolyte: Discard this Maiden to flip into Dark Knight">Sacrifice</button>` : ''}
+                                    ${s.status === 'playing' && me.classId === 'dark_acolyte' ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend" data-uid="${esc(m.uid)}" title="Dark Acolyte: Discard this Maiden to Curse yourself twice and flip into Dark Knight">Sacrifice</button>` : ''}
                                   `
                               }
                             </div>
