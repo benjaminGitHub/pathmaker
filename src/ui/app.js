@@ -5146,17 +5146,17 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           </filter>
         </defs>
         <path class="scenic-trail-line trail-main ${isShortTravel ? 'is-dimmed' : ''}"
-              d="M 152 146 C 204 130, 236 118, 266 116 C 324 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168"
+              d="M 188 156 C 220 138, 244 122, 272 118 C 326 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168"
               filter="url(#scenicTrailShadow)" />
         <path class="scenic-trail-line trail-shortcut ${isMainTravel ? 'is-dimmed' : ''}"
-              d="M 152 192 C 214 234, 294 286, 392 292 C 496 298, 574 252, 646 176"
+              d="M 188 202 C 236 242, 304 286, 392 292 C 496 298, 574 252, 646 176"
               filter="url(#scenicTrailShadow)" />
       </svg>
 
       <!-- Illustrated Storybook Tactics Crossroads Signpost (clickable planks to vote) -->
       <div class="scenic-crossroads-assembly ${canClickSignpost ? 'is-voting' : ''}">
-        <!-- Hand-inked Oak Post, Hanging Road-Lantern & Mossy Stone Cairn -->
-        <svg class="scenic-post-svg" viewBox="0 0 64 134" aria-hidden="true">
+        <!-- Tall Hand-inked Oak Post, Hanging Road-Lantern & Mossy Stone Cairn -->
+        <svg class="scenic-post-svg" viewBox="0 0 64 158" aria-hidden="true">
           <defs>
             <linearGradient id="spPostWood" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stop-color="#8b5e34" />
@@ -5184,7 +5184,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
             </linearGradient>
           </defs>
           <!-- Ground contact shadow -->
-          <ellipse cx="36" cy="123" rx="22" ry="6.5" fill="rgba(10, 7, 4, 0.56)" />
+          <ellipse cx="36" cy="147" rx="23" ry="6.5" fill="rgba(10, 7, 4, 0.58)" />
           <!-- Warm hanging lantern ambient glow -->
           <circle class="signpost-lantern-halo" cx="12" cy="43" r="15" fill="url(#spLanternGlow)" />
           <!-- Forged iron bracket arm & hanging lantern -->
@@ -5199,32 +5199,35 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           <rect x="8.5" y="46.5" width="7" height="2.4" rx="1" fill="#382d27" stroke="#150f0c" stroke-width="1.1" />
           <circle cx="12" cy="41.5" r="2.2" fill="#fffbe0" opacity="0.92" />
 
-          <!-- Hand-hewn weathered oak timber post -->
-          <path d="M 30 21 C 29.5 52, 28.5 88, 27.5 119 L 43.5 119 C 42.5 86, 42 52, 41 21 Z"
+          <!-- Tall hand-hewn weathered oak timber post -->
+          <path d="M 30 21 C 29.5 60, 28.5 104, 27.2 143 L 43.8 143 C 42.6 102, 42 60, 41 21 Z"
                 fill="url(#spPostWood)" stroke="#1a1008" stroke-width="1.9" stroke-linejoin="round" />
           <!-- Sunlit left edge highlight & wood grain fissures -->
-          <path d="M 31.5 23 C 31 54, 30 88, 29.5 116" fill="none" stroke="rgba(255, 224, 168, 0.28)" stroke-width="1.2" stroke-linecap="round" />
-          <path d="M 34.5 26 C 34 45, 35.5 64, 34 86 C 33.5 96, 34.5 106, 33.5 115" fill="none" stroke="#2a170a" stroke-width="0.95" opacity="0.65" />
-          <path d="M 38.5 32 C 39 54, 37.5 76, 39 102" fill="none" stroke="#261408" stroke-width="0.9" opacity="0.55" />
-          <ellipse cx="36" cy="94" rx="2" ry="3.2" fill="#321c0d" stroke="#1d1007" stroke-width="0.8" opacity="0.8" />
-          <!-- Forged iron collar band near top & mid post -->
+          <path d="M 31.5 23 C 31 62, 30 104, 29.3 140" fill="none" stroke="rgba(255, 224, 168, 0.28)" stroke-width="1.2" stroke-linecap="round" />
+          <path d="M 34.5 26 C 34 52, 35.5 78, 34 106 C 33.5 118, 34.5 129, 33.5 139" fill="none" stroke="#2a170a" stroke-width="0.95" opacity="0.65" />
+          <path d="M 38.5 32 C 39 64, 37.5 94, 39 128" fill="none" stroke="#261408" stroke-width="0.9" opacity="0.55" />
+          <ellipse cx="36" cy="112" rx="2.1" ry="3.5" fill="#321c0d" stroke="#1d1007" stroke-width="0.8" opacity="0.82" />
+          <!-- Forged iron collar bands near top & lower shaft -->
           <path d="M 29.4 24.5 Q 35.5 26.2 41.6 24.5 L 41.8 29 Q 35.5 30.8 29.2 29 Z" fill="#3b3634" stroke="#14100e" stroke-width="1.2" />
           <circle cx="33" cy="27.3" r="0.95" fill="#8e857a" />
           <circle cx="38" cy="27.3" r="0.95" fill="#8e857a" />
+          <path d="M 28.4 123 Q 35.5 124.8 42.6 123 L 42.8 127 Q 35.5 128.8 28.2 127 Z" fill="#3b3634" stroke="#14100e" stroke-width="1.15" />
+          <circle cx="33" cy="125.5" r="0.9" fill="#8e857a" />
+          <circle cx="38" cy="125.5" r="0.9" fill="#8e857a" />
           <!-- Carved timber cap & iron finial -->
           <path d="M 26.5 21.5 L 35.5 13.5 L 44.5 21.5 Z" fill="url(#spPostCap)" stroke="#1a1008" stroke-width="1.7" stroke-linejoin="round" />
           <path d="M 35.5 13.5 L 35.5 7.5" stroke="#1a120d" stroke-width="2.2" stroke-linecap="round" />
           <circle cx="35.5" cy="7.5" r="2.6" fill="#9c7a45" stroke="#1a1008" stroke-width="1.3" />
           <circle cx="34.7" cy="6.7" r="0.85" fill="#f3d89b" />
 
-          <!-- Mossy cobblestone cairn & grass tufts rooting post into crossroads -->
-          <path d="M 21 121 Q 22 111 29 112 Q 34 114 33 122 Z" fill="url(#spRock)" stroke="#1a1610" stroke-width="1.4" stroke-linejoin="round" />
-          <path d="M 38 122 Q 40 112 47 113 Q 53 115 51 122 Z" fill="url(#spRock)" stroke="#1a1610" stroke-width="1.4" stroke-linejoin="round" />
-          <path d="M 28 123 Q 33 115 41 116 Q 45 118 44 124 Z" fill="#5e594c" stroke="#1a1610" stroke-width="1.3" stroke-linejoin="round" />
+          <!-- Mossy cobblestone cairn & grass tufts rooting post into the road fork -->
+          <path d="M 20.5 145 Q 21.5 135 28.8 136 Q 34 138 33 146 Z" fill="url(#spRock)" stroke="#1a1610" stroke-width="1.4" stroke-linejoin="round" />
+          <path d="M 38 146 Q 40 136 47.2 137 Q 53.2 139 51.2 146 Z" fill="url(#spRock)" stroke="#1a1610" stroke-width="1.4" stroke-linejoin="round" />
+          <path d="M 27.5 147 Q 33 139 41.2 140 Q 45.2 142 44.2 148 Z" fill="#5e594c" stroke="#1a1610" stroke-width="1.3" stroke-linejoin="round" />
           <!-- Moss cap & tufts of grass -->
-          <path d="M 23 114 Q 26 111 30 113" fill="none" stroke="#5b7838" stroke-width="2.1" stroke-linecap="round" />
-          <path d="M 41 114 Q 45 112 49 114" fill="none" stroke="#4f6b32" stroke-width="1.8" stroke-linecap="round" />
-          <path d="M 19 122 Q 16 114 14 110 M 21 122 Q 20 115 18 112 M 50 122 Q 53 115 56 111 M 48 122 Q 51 117 53 114"
+          <path d="M 22.5 138 Q 25.8 135 29.8 137" fill="none" stroke="#5b7838" stroke-width="2.1" stroke-linecap="round" />
+          <path d="M 41 138 Q 45 136 49 138" fill="none" stroke="#4f6b32" stroke-width="1.8" stroke-linecap="round" />
+          <path d="M 18.5 146 Q 15.5 138 13.5 134 M 20.5 146 Q 19.5 139 17.5 136 M 50.5 146 Q 53.5 139 56.5 135 M 48.5 146 Q 51.5 141 53.5 138"
                 fill="none" stroke="#4c6b2d" stroke-width="1.5" stroke-linecap="round" />
         </svg>
 

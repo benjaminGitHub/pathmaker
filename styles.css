@@ -7863,10 +7863,10 @@ body {
 /* Illustrated Storybook Tactics Crossroads Signpost Assembly */
 .scenic-crossroads-assembly {
   position: absolute;
-  left: 10.6%;
-  top: 26.2%;
-  width: 196px;
-  height: 126px;
+  left: 14.4%;
+  top: 24.0%;
+  width: 194px;
+  height: 152px;
   z-index: 22;
   pointer-events: none;
 }
@@ -7880,7 +7880,7 @@ body {
   left: 0;
   top: 0;
   width: 62px;
-  height: 126px;
+  height: 152px;
   overflow: visible;
   pointer-events: none;
   filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.58));
@@ -7948,8 +7948,8 @@ body {
 
 .scenic-signpost.plank-main {
   left: 20px;
-  top: 22px;
-  width: 162px;
+  top: 23px;
+  width: 158px;
   height: 39px;
   transform: rotate(-9.5deg);
   transform-origin: 15px 50%;
@@ -7957,8 +7957,8 @@ body {
 
 .scenic-signpost.plank-shortcut {
   left: 20px;
-  top: 63px;
-  width: 146px;
+  top: 66px;
+  width: 144px;
   height: 39px;
   transform: rotate(9.5deg);
   transform-origin: 15px 50%;
@@ -7986,8 +7986,8 @@ body {
 }
 
 .scenic-signpost.plank-main.is-vote-clickable {
-  top: 19px;
-  width: 170px;
+  top: 20px;
+  width: 166px;
   animation: scenicSignGlowGold 1.85s ease-in-out infinite;
 }
 
@@ -7998,8 +7998,8 @@ body {
 }
 
 .scenic-signpost.plank-shortcut.is-vote-clickable {
-  top: 64px;
-  width: 152px;
+  top: 66px;
+  width: 150px;
   animation: scenicSignGlowDanger 1.85s ease-in-out infinite;
 }
 
@@ -8061,13 +8061,13 @@ body {
 }
 
 .scenic-vote-cluster.cluster-main {
-  left: 14.5%;
-  top: 18.5%;
+  left: 18.2%;
+  top: 16.0%;
 }
 
 .scenic-vote-cluster.cluster-shortcut {
-  left: 20.5%;
-  top: 54.5%;
+  left: 24.4%;
+  top: 53.5%;
 }
 
 .scenic-vote-token {
