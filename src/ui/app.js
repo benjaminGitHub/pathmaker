@@ -5317,35 +5317,35 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
             ${canClickSignpost ? '<span class="signpost-point-badge">2</span>' : ''}
           </span>
         </button>
-      </div>
 
-      <!-- Physical Wooden Hero Portrait Vote Tokens beside each signpost -->
-      ${
-        votersMain.length > 0
-          ? `<div class="scenic-vote-cluster cluster-main" aria-label="Votes for King's Road (Main Road)">
-               ${votersMain
-                 .map(
-                   p => `<div class="scenic-vote-token" title="${esc(p.name)} pointed to King's Road (Main Road)">
-                           <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
-                         </div>`
-                 )
-                 .join('')}
-             </div>`
-          : ''
-      }
-      ${
-        votersShort.length > 0
-          ? `<div class="scenic-vote-cluster cluster-shortcut" aria-label="Votes for Danger! (Shortcut)">
-               ${votersShort
-                 .map(
-                   p => `<div class="scenic-vote-token token-shortcut" title="${esc(p.name)} pointed to Danger! (Shortcut)">
-                           <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
-                         </div>`
-                 )
-                 .join('')}
-             </div>`
-          : ''
-      }
+        <!-- Physical Wooden Hero Portrait Vote Tokens anchored to the signpost planks -->
+        ${
+          votersMain.length > 0
+            ? `<div class="scenic-vote-cluster cluster-main" aria-label="Votes for King's Road (Main Road)">
+                 ${votersMain
+                   .map(
+                     p => `<div class="scenic-vote-token" title="${esc(p.name)} pointed to King's Road (Main Road)">
+                             <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
+                           </div>`
+                   )
+                   .join('')}
+               </div>`
+            : ''
+        }
+        ${
+          votersShort.length > 0
+            ? `<div class="scenic-vote-cluster cluster-shortcut" aria-label="Votes for Danger! (Shortcut)">
+                 ${votersShort
+                   .map(
+                     p => `<div class="scenic-vote-token token-shortcut" title="${esc(p.name)} pointed to Danger! (Shortcut)">
+                             <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
+                           </div>`
+                   )
+                   .join('')}
+               </div>`
+            : ''
+        }
+      </div>
 
       ${
         isTravel
@@ -7656,14 +7656,73 @@ function render() {
 
   launchPendingDrawAnims();
   launchPendingEventFloaters();
+  syncScenicSignpostAnchors();
   syncWebGLDiceBoxFrame();
   if (appEl.querySelector('.wooden-felt-tray .dice-tray.tray-roll-prompt')) {
     ensureDiceAnimLoop();
   }
 }
 
+const PLAYMAT_MAP_ASPECT = 16 / 9;
+const PLAYMAT_CROSSROADS_FX = 0.175;
+const PLAYMAT_CROSSROADS_FY = 0.480;
+
+function syncScenicSignpostAnchors() {
+  if (typeof document === 'undefined') return;
+  const boards = document.querySelectorAll('.scenic-path-board');
+  for (const board of boards) {
+    const W = board.clientWidth;
+    const H = board.clientHeight;
+    if (!W || !H) continue;
+    let renderedW, renderedH, offsetX, offsetY;
+    if (W / H >= PLAYMAT_MAP_ASPECT) {
+      renderedW = W;
+      renderedH = W / PLAYMAT_MAP_ASPECT;
+      offsetX = 0;
+      offsetY = (H - renderedH) / 2;
+    } else {
+      renderedH = H;
+      renderedW = H * PLAYMAT_MAP_ASPECT;
+      offsetX = (W - renderedW) / 2;
+      offsetY = 0;
+    }
+    const fx = offsetX + PLAYMAT_CROSSROADS_FX * renderedW;
+    const fy = offsetY + PLAYMAT_CROSSROADS_FY * renderedH;
+    const scale = Math.max(0.74, Math.min(1.08, Math.min(W / 1200, H / 360)));
+    board.style.setProperty('--fork-x', `${fx.toFixed(1)}px`);
+    board.style.setProperty('--fork-y', `${fy.toFixed(1)}px`);
+    board.style.setProperty('--fork-scale', scale.toFixed(3));
+
+    const svg = board.querySelector('.scenic-roads-svg');
+    if (svg) {
+      // Pin dashed cartographer trails to emerge cleanly from the two carved arrow plank tips
+      const mainTipX = ((fx + 140 * scale) / W) * 760;
+      const mainTipY = ((fy - 114 * scale) / H) * 378;
+      const shortTipX = ((fx + 128 * scale) / W) * 760;
+      const shortTipY = ((fy - 36 * scale) / H) * 378;
+      const mainPath = svg.querySelector('.trail-main');
+      const shortPath = svg.querySelector('.trail-shortcut');
+      if (mainPath) {
+        mainPath.setAttribute(
+          'd',
+          `M ${mainTipX.toFixed(1)} ${mainTipY.toFixed(1)} C 228 130, 248 118, 272 116 C 326 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168`
+        );
+      }
+      if (shortPath) {
+        shortPath.setAttribute(
+          'd',
+          `M ${shortTipX.toFixed(1)} ${shortTipY.toFixed(1)} C 254 244, 314 286, 392 292 C 496 298, 574 252, 646 176`
+        );
+      }
+    }
+  }
+}
+
 if (typeof window !== 'undefined') {
-  window.addEventListener('resize', () => syncWebGLDiceBoxFrame());
+  window.addEventListener('resize', () => {
+    syncScenicSignpostAnchors();
+    syncWebGLDiceBoxFrame();
+  });
   appEl.addEventListener('pointerover', e => {
     if (e.target.closest('.die-cube.is-box-die.clickable, .tray-roll-prompt')) syncWebGLDiceBoxFrame();
   });

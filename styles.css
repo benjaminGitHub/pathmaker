@@ -7860,13 +7860,16 @@ body {
   opacity: 0.18;
 }
 
-/* Illustrated Storybook Tactics Crossroads Signpost Assembly */
+/* Illustrated Storybook Tactics Crossroads Signpost Assembly
+   Pinned to exact dirt-crossroads point (fx=0.175, fy=0.480) on playmat_map.webp */
 .scenic-crossroads-assembly {
   position: absolute;
-  left: 14.4%;
-  top: 24.0%;
+  left: var(--fork-x, 17.5%);
+  top: var(--fork-y, 48.0%);
   width: 194px;
   height: 152px;
+  transform-origin: 34.5px 141px;
+  transform: translate(-34.5px, -141px) scale(var(--fork-scale, 1));
   z-index: 22;
   pointer-events: none;
 }
@@ -8044,7 +8047,7 @@ body {
   filter: brightness(1.16) drop-shadow(0 5px 8px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 14px rgba(238, 102, 82, 0.88));
 }
 
-/* Physical Wooden Hero Portrait Vote Tokens */
+/* Physical Wooden Hero Portrait Vote Tokens (anchored relative to signpost assembly) */
 @keyframes scenicTokenDrop {
   0% { transform: scale(1.4) translateY(-10px); opacity: 0; }
   75% { transform: scale(0.95) translateY(1px); opacity: 1; }
@@ -8056,18 +8059,18 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
-  z-index: 26;
+  z-index: 6;
   pointer-events: auto;
 }
 
 .scenic-vote-cluster.cluster-main {
-  left: 18.2%;
-  top: 16.0%;
+  left: 44px;
+  top: -19px;
 }
 
 .scenic-vote-cluster.cluster-shortcut {
-  left: 24.4%;
-  top: 53.5%;
+  left: 64px;
+  top: 112px;
 }
 
 .scenic-vote-token {
@@ -8612,6 +8615,9 @@ button.scenic-zone-head:hover .scenic-zone-name {
 
   .scenic-crossroads-assembly {
     position: static;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
     width: auto;
     height: auto;
     display: flex;
