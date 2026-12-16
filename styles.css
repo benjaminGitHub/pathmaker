@@ -7845,15 +7845,15 @@ body {
 }
 
 .scenic-trail-line.trail-main {
-  stroke: rgba(248, 220, 152, 0.8);
-  stroke-width: 2.5;
-  stroke-dasharray: 6 6;
+  stroke: rgba(248, 220, 152, 0.82);
+  stroke-width: 2.8;
+  stroke-dasharray: 8 8;
 }
 
 .scenic-trail-line.trail-shortcut {
-  stroke: rgba(186, 236, 218, 0.8);
-  stroke-width: 2.3;
-  stroke-dasharray: 4 7;
+  stroke: rgba(244, 152, 134, 0.82);
+  stroke-width: 2.6;
+  stroke-dasharray: 6 9;
 }
 
 .scenic-trail-line.is-dimmed {

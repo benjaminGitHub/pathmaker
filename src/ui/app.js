@@ -7664,8 +7664,54 @@ function render() {
 }
 
 const PLAYMAT_MAP_ASPECT = 16 / 9;
-const PLAYMAT_CROSSROADS_FX = 0.175;
-const PLAYMAT_CROSSROADS_FY = 0.480;
+const PLAYMAT_CROSSROADS_FX = 0.186;
+const PLAYMAT_CROSSROADS_FY = 0.506;
+
+// Exact normalized (0..1, 0..1) road centerlines traced directly on assets/tabletop/playmat_map.webp
+const PLAYMAT_MAIN_ROAD_PTS = [
+  [0.194, 0.494],
+  [0.242, 0.432],
+  [0.306, 0.364],
+  [0.368, 0.315],
+  [0.428, 0.314],
+  [0.490, 0.354],
+  [0.558, 0.370],
+  [0.630, 0.330],
+  [0.692, 0.308],
+  [0.748, 0.366],
+  [0.806, 0.430],
+];
+
+const PLAYMAT_SHORTCUT_ROAD_PTS = [
+  [0.196, 0.520],
+  [0.246, 0.586],
+  [0.312, 0.652],
+  [0.382, 0.658],
+  [0.440, 0.684],
+  [0.482, 0.752],
+  [0.556, 0.782],
+  [0.636, 0.758],
+  [0.712, 0.702],
+  [0.760, 0.622],
+  [0.816, 0.554],
+];
+
+function pointsToSmoothSvgPath(pts) {
+  if (!pts || pts.length < 2) return '';
+  let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
 
 function syncScenicSignpostAnchors() {
   if (typeof document === 'undefined') return;
@@ -7686,8 +7732,8 @@ function syncScenicSignpostAnchors() {
       offsetX = (W - renderedW) / 2;
       offsetY = 0;
     }
-    const fx = offsetX + PLAYMAT_CROSSROADS_FX * renderedW;
-    const fy = offsetY + PLAYMAT_CROSSROADS_FY * renderedH;
+    const mapPt = ([u, v]) => [offsetX + u * renderedW, offsetY + v * renderedH];
+    const [fx, fy] = mapPt([PLAYMAT_CROSSROADS_FX, PLAYMAT_CROSSROADS_FY]);
     const scale = Math.max(0.74, Math.min(1.08, Math.min(W / 1200, H / 360)));
     board.style.setProperty('--fork-x', `${fx.toFixed(1)}px`);
     board.style.setProperty('--fork-y', `${fy.toFixed(1)}px`);
@@ -7695,24 +7741,15 @@ function syncScenicSignpostAnchors() {
 
     const svg = board.querySelector('.scenic-roads-svg');
     if (svg) {
-      // Pin dashed cartographer trails to emerge cleanly from the two carved arrow plank tips
-      const mainTipX = ((fx + 140 * scale) / W) * 760;
-      const mainTipY = ((fy - 114 * scale) / H) * 378;
-      const shortTipX = ((fx + 128 * scale) / W) * 760;
-      const shortTipY = ((fy - 36 * scale) / H) * 378;
+      // Match SVG coordinate space 1:1 with board CSS pixels so dashes stay crisp & trails hug the painted roads
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       const mainPath = svg.querySelector('.trail-main');
       const shortPath = svg.querySelector('.trail-shortcut');
       if (mainPath) {
-        mainPath.setAttribute(
-          'd',
-          `M ${mainTipX.toFixed(1)} ${mainTipY.toFixed(1)} C 228 130, 248 118, 272 116 C 326 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168`
-        );
+        mainPath.setAttribute('d', pointsToSmoothSvgPath(PLAYMAT_MAIN_ROAD_PTS.map(mapPt)));
       }
       if (shortPath) {
-        shortPath.setAttribute(
-          'd',
-          `M ${shortTipX.toFixed(1)} ${shortTipY.toFixed(1)} C 254 244, 314 286, 392 292 C 496 298, 574 252, 646 176`
-        );
+        shortPath.setAttribute('d', pointsToSmoothSvgPath(PLAYMAT_SHORTCUT_ROAD_PTS.map(mapPt)));
       }
     }
   }
