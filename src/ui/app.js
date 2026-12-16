@@ -5283,6 +5283,76 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           <span class="scenic-dest-ribbon">Destination</span>
         </div>
       </div>
+
+      <!-- On-board Campfire Camp (bottom-left clearing) & Escaped Bosses (bottom-right chasm) -->
+      ${renderScenicBoardZones()}
+    </div>
+  `;
+}
+
+function renderScenicBoardZones() {
+  const s = ui.state;
+  const outsideBattle = s.status === 'playing' && s.phase !== 'battle';
+  return `
+    <div class="scenic-board-zones">
+      <div class="scenic-landmark-zone scenic-camp-zone camp-zone-box" ${outsideBattle ? 'data-drop-zone="camp"' : ''} title="Camp — Reveal at 4: 0 Witches = WIN · 2+ Witches = LOSE · 1 Witch = Discard all">
+        <button type="button" class="scenic-zone-head" data-action="open-camp" title="Inspect Camp (${s.camp.length}/4 Maidens)">
+          <span class="scenic-zone-name">🔥 Camp</span>
+          <span class="scenic-zone-count">${s.camp.length}/4</span>
+        </button>
+        <div class="scenic-camp-slots">
+          ${[0, 1, 2, 3]
+            .map(i => {
+              const m = s.camp[i];
+              if (!m) {
+                return `<div class="camp-slot scenic-mini-slot" data-camp-slot="${i}"><span class="scenic-slot-num">${['I', 'II', 'III', 'IV'][i]}</span></div>`;
+              }
+              if ((m.faceUpInCamp || isGodmodeOn()) && !m.hidden) {
+                const borderCol = m.isWitch ? '#d95353' : m.faceUpInCamp ? '#6cc291' : 'var(--amber-god)';
+                const justFlipped = ui.recentFlips?.campSlots?.has(`${i}:${m.uid || m.name}`);
+                return `
+                  <div class="camp-slot scenic-mini-slot has-card ${justFlipped ? 'card-just-flipped' : ''}" data-camp-slot="${i}" style="border-style:solid;border-color:${borderCol}">
+                    ${renderGameCard(m, 'maiden', {
+                      mode: 'mini',
+                      attrs: `data-action="inspect-camp" data-index="${i}" title="Inspect ${esc(m.name)}"`,
+                      ribbonText: !m.faceUpInCamp && isGodmodeOn() ? 'PEEK' : '',
+                      ribbonTone: 'god',
+                    })}
+                  </div>
+                `;
+              }
+              return `
+                <div class="camp-slot scenic-mini-slot has-card" data-camp-slot="${i}" data-action="open-camp" style="border-style:solid;cursor:pointer" title="Face-Down Maiden in Camp (click to view Camp)">
+                  <img class="slot-card-img" src="${artUrl(BACKS.maiden)}" alt="Face-down Maiden in Camp" />
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+
+      <div class="scenic-landmark-zone scenic-boss-zone boss-zone-box" title="Escaped Bosses — If 3 Bosses are discarded, the party loses">
+        <div class="scenic-zone-head is-boss">
+          <span class="scenic-zone-name">Escaped</span>
+          <span class="scenic-zone-count is-boss">${s.escapedBosses.length}/3</span>
+        </div>
+        <div class="scenic-boss-slots">
+          ${[0, 1, 2]
+            .map(i => {
+              const b = s.escapedBosses[i];
+              if (!b) return `<div class="boss-slot scenic-mini-slot"><span class="wax-seal-empty">${['I', 'II', 'III'][i]}</span></div>`;
+              return `
+                <div class="boss-slot scenic-mini-slot is-escaped" style="border-style:solid;border-color:#d95b5b">
+                  ${renderGameCard(b, 'enemy', {
+                    mode: 'mini',
+                    attrs: `data-action="inspect-boss" data-index="${i}" title="Inspect ${esc(b.name)}"`,
+                  })}
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
     </div>
   `;
 }
@@ -7312,16 +7382,18 @@ function render() {
     ui.pendingClassStealConfirm = null;
   }
   const isPathingSingle = s.phase === 'pathing' && Boolean(s.chosenPath);
+  const expectedTravelLen = s.chosenPath === 'shortcut' ? 2 : 4;
+  const usesScenicBoard = !isPathingSingle || (s.activePath || []).length === expectedTravelLen;
   const centerContent =
     s.phase === 'battle' && s.battle
       ? renderBattleArena()
       : `
-        <div class="paths-layout ${isPathingSingle ? 'is-pathing' : ''}">
+        <div class="paths-layout ${isPathingSingle ? 'is-pathing' : ''} ${usesScenicBoard ? '' : 'has-side-zones'}">
           ${renderDeckPiles()}
           <div class="paths-column ${isPathingSingle ? 'is-pathing' : ''}">
             ${isPathingSingle ? renderActiveTravelTrack() : renderConvergingMap()}
           </div>
-          ${renderSideZones()}
+          ${usesScenicBoard ? '' : renderSideZones()}
         </div>
       `;
 

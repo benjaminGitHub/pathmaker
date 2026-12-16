@@ -3948,15 +3948,19 @@ body {
   box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.08);
 }
 
-/* 3-column Forest Felt mat: Stacked Decks | Paths | Camp & Escaped Bosses */
+/* 2-column Forest Felt mat: Stacked Decks | Full-Width Scenic Playmat (Camp & Bosses on-board) */
 .paths-layout {
-  grid-template-columns: 158px 1fr 200px;
+  grid-template-columns: 158px 1fr;
   gap: 10px;
 }
 
 .paths-layout.is-pathing {
-  grid-template-columns: 150px 1fr 182px;
+  grid-template-columns: 150px 1fr;
   gap: 10px;
+}
+
+.paths-layout.has-side-zones {
+  grid-template-columns: 158px 1fr 200px;
 }
 
 .path-track {
@@ -4346,6 +4350,10 @@ body {
 
   .paths-layout,
   .paths-layout.is-pathing {
+    grid-template-columns: 1fr;
+  }
+
+  .paths-layout.has-side-zones {
     grid-template-columns: 1fr 190px;
   }
 
@@ -7880,8 +7888,8 @@ body {
 
 .scenic-signpost.plank-shortcut {
   left: 14.2%;
-  top: 51%;
-  transform: rotate(12deg);
+  top: 47.5%;
+  transform: rotate(10deg);
   background: linear-gradient(180deg, #2d3a35 0%, #192220 100%);
   border-color: #8cb2a4;
   color: #e2f2eb;
@@ -7906,7 +7914,7 @@ body {
 }
 
 .scenic-signpost.plank-main.is-vote-clickable {
-  top: 33.5%;
+  top: 32.5%;
 }
 
 .scenic-signpost.plank-main.is-vote-clickable:hover {
@@ -7916,12 +7924,12 @@ body {
 }
 
 .scenic-signpost.plank-shortcut.is-vote-clickable {
-  top: 55.5%;
+  top: 49.5%;
   border-color: #a6ead2;
 }
 
 .scenic-signpost.plank-shortcut.is-vote-clickable:hover {
-  transform: rotate(12deg) scale(1.08);
+  transform: rotate(10deg) scale(1.08);
   filter: brightness(1.18);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.78), 0 0 22px rgba(146, 232, 200, 0.78);
 }
@@ -7978,12 +7986,12 @@ body {
 
 .scenic-vote-cluster.cluster-main {
   left: 14.2%;
-  top: 26%;
+  top: 23.5%;
 }
 
 .scenic-vote-cluster.cluster-shortcut {
   left: 14.2%;
-  top: 61.5%;
+  top: 56.5%;
 }
 
 .scenic-vote-token {
@@ -8059,8 +8067,8 @@ body {
 .scenic-slot-anchor.anchor-m1 { left: 35.5%; top: 30.5%; }
 .scenic-slot-anchor.anchor-m2 { left: 51.5%; top: 33.5%; }
 .scenic-slot-anchor.anchor-m3 { left: 67.2%; top: 30.5%; }
-.scenic-slot-anchor.anchor-s1 { left: 51.5%; top: 76.5%; }
-.scenic-slot-anchor.anchor-dest { left: 85.2%; top: 44.5%; }
+.scenic-slot-anchor.anchor-s1 { left: 52.5%; top: 76.5%; }
+.scenic-slot-anchor.anchor-dest { left: 85.2%; top: 38.5%; }
 
 .scenic-slot-anchor .path-slot {
   position: relative;
@@ -8347,11 +8355,177 @@ body {
   pointer-events: none;
 }
 
+/* On-Board Campfire Camp (Bottom-Left) & Chasm Escaped Bosses (Bottom-Right) */
+.scenic-board-zones {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+}
+
+.scenic-landmark-zone {
+  position: absolute;
+  bottom: 2.6%;
+  pointer-events: auto;
+  border-radius: 10px;
+  padding: 4px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  backdrop-filter: blur(2px);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+@keyframes campfireWarmGlow {
+  0%, 100% {
+    box-shadow:
+      0 6px 16px rgba(0, 0, 0, 0.7),
+      -8px 0 22px rgba(255, 162, 54, 0.24),
+      inset 0 1px 0 rgba(255, 224, 152, 0.22);
+  }
+  50% {
+    box-shadow:
+      0 6px 18px rgba(0, 0, 0, 0.72),
+      -10px 0 28px rgba(255, 178, 72, 0.38),
+      inset 0 1px 0 rgba(255, 232, 168, 0.3);
+  }
+}
+
+.scenic-camp-zone {
+  left: 14.2%;
+  background: linear-gradient(90deg, rgba(58, 34, 14, 0.78) 0%, rgba(20, 26, 20, 0.8) 55%, rgba(15, 24, 19, 0.82) 100%);
+  border: 1.5px solid rgba(242, 184, 96, 0.6);
+  animation: campfireWarmGlow 3.2s ease-in-out infinite;
+}
+
+.scenic-camp-zone.drag-over {
+  border-color: #ffe29a !important;
+  box-shadow: 0 0 0 2px rgba(255, 214, 114, 0.65), 0 0 24px rgba(255, 186, 78, 0.72) !important;
+  transform: translateY(-2px);
+}
+
+.scenic-boss-zone {
+  right: 1.5%;
+  background: linear-gradient(180deg, rgba(36, 13, 13, 0.82) 0%, rgba(18, 8, 9, 0.88) 100%);
+  border: 1.5px solid rgba(218, 92, 92, 0.56);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.74),
+    0 0 18px rgba(186, 46, 46, 0.22),
+    inset 0 1px 0 rgba(255, 170, 170, 0.14);
+}
+
+.scenic-zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  width: 100%;
+  text-align: left;
+}
+
+button.scenic-zone-head {
+  cursor: pointer;
+}
+
+button.scenic-zone-head:hover .scenic-zone-name {
+  color: #fff2cc;
+}
+
+.scenic-zone-name {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f6dcb0;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.scenic-zone-head.is-boss .scenic-zone-name {
+  color: #f2b4b4;
+}
+
+.scenic-zone-count {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(242, 184, 96, 0.2);
+  border: 1px solid rgba(242, 184, 96, 0.45);
+  color: #ffe8ba;
+}
+
+.scenic-zone-count.is-boss {
+  background: rgba(218, 86, 86, 0.22);
+  border-color: rgba(226, 108, 108, 0.48);
+  color: #ffc5c5;
+}
+
+.scenic-camp-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.scenic-boss-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.scenic-mini-slot {
+  width: clamp(44px, 4.3vw, 56px);
+  height: auto !important;
+  min-height: 0 !important;
+  aspect-ratio: 5 / 7;
+  border-radius: 5px;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+}
+
+.scenic-camp-zone .scenic-mini-slot {
+  background: rgba(18, 14, 10, 0.56);
+  border: 1px dashed rgba(236, 186, 106, 0.44);
+}
+
+.scenic-camp-zone .scenic-mini-slot.has-card {
+  border-style: solid;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+.scenic-boss-zone .scenic-mini-slot {
+  background: rgba(28, 10, 10, 0.58);
+  border: 1px dashed rgba(220, 104, 104, 0.42);
+}
+
+.scenic-slot-num {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(242, 206, 142, 0.58);
+  pointer-events: none;
+}
+
+.scenic-boss-zone .wax-seal-empty {
+  width: 22px;
+  height: 22px;
+  font-size: 9px;
+}
+
 /* Mobile & Narrow Tablet Responsive Fallback */
 @media (max-width: 900px) {
   .scenic-path-board {
     min-height: 0;
-    padding: 12px 10px 18px;
+    padding: 12px 10px 14px;
   }
 
   .scenic-roads-svg,
@@ -8397,6 +8571,25 @@ body {
     max-width: 126px;
     height: auto;
     aspect-ratio: 5 / 7;
+  }
+
+  .scenic-board-zones {
+    position: relative;
+    inset: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    justify-content: space-between;
+  }
+
+  .scenic-landmark-zone {
+    position: static;
+    flex: 1 1 200px;
+  }
+
+  .scenic-mini-slot {
+    width: 100%;
   }
 }
 
