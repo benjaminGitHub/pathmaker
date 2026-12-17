@@ -4426,9 +4426,9 @@ function renderEventSpotlight() {
 
   const modeBadge =
     spot.mode === 'light'
-      ? '☀ Light Event'
+      ? "👑 King's Road"
       : spot.mode === 'dark'
-      ? '☾ Dark Event'
+      ? '💀 Danger!'
       : spot.tone === 'danger'
       ? '⚠ Hazard Event'
       : '✦ Event Resolved';
@@ -6301,9 +6301,9 @@ function renderBattleArena() {
                   ${
                     isMyAttackPrep
                       ? `
-                        ${me.equipment?.id === 'lighteater' && me.alignment > 1 && !me.nextAttackBonusDice?.lighteaterUsed ? `<button class="btn btn-xs" data-action="use-lighteater" title="☀ Light: Curse yourself to add 2 Purple dice to this attack">☀ Lighteater (Curse → +2 Purple)</button>` : ''}
-                        ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="☀ Light: Curse yourself to add 2 Blue dice to this attack">☀ Mahagin's Staff (Curse → +2 Blue)</button>` : ''}
-                        ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">${me.classId === 'rogue' ? 'Rogue (Curse → Ignore ALL ✕)' : '☀ Invisibility Cloak (Curse → Ignore up to 2✕)'}</button>` : ''}
+                        ${me.equipment?.id === 'lighteater' && me.alignment > 1 && !me.nextAttackBonusDice?.lighteaterUsed ? `<button class="btn btn-xs" data-action="use-lighteater" title="Unless Cursed: Curse yourself to add 2 Purple dice to this attack">Lighteater (Curse → +2 Purple)</button>` : ''}
+                        ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="Unless Cursed: Curse yourself to add 2 Blue dice to this attack">Mahagin's Staff (Curse → +2 Blue)</button>` : ''}
+                        ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">${me.classId === 'rogue' ? 'Rogue (Curse → Ignore ALL ✕)' : 'Invisibility Cloak (Curse → Ignore up to 2✕)'}</button>` : ''}
                         ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver Heal (Curse → +2 HP)</button>` : ''}
                       `
                       : ''
@@ -6969,9 +6969,9 @@ function renderModals() {
     const stepLabels = ['1. Goal', '2. Map & Vote', '3. Dice & Battle', '4. Status & Camp'];
 
     const statusCopy = {
-      blessed: '<strong>☀ Blessed:</strong> Uses <strong>Light</strong> effects on dual-effect cards and rolls <strong>+1 Amber die</strong> on attacks.',
-      neutral: '<strong>○ Neutral (Start):</strong> Choose either <strong>Light</strong> or <strong>Dark</strong> on dual-effect Path cards, and may use ☀ Light Treasures.',
-      cursed: '<strong>💀 Cursed:</strong> Uses <strong>Dark</strong> effects and rolls <strong>+1 Red die</strong> on attacks (any Claws rolled hit yourself, blockable by Shields). Cannot pay Curse costs.',
+      blessed: '<strong>☀ Blessed:</strong> Rolls <strong>+1 Amber die</strong> on attacks (2 Hits, 2 Shields, 2 Blanks).',
+      neutral: '<strong>○ Neutral (Start):</strong> No bonus die. You may pay <strong>Curse</strong> costs on classes &amp; gear.',
+      cursed: '<strong>💀 Cursed:</strong> Rolls <strong>+1 Red die</strong> on attacks (any Claws rolled hit yourself, blockable by Shields). Cannot pay Curse costs.',
     };
 
     let slideBody = '';
@@ -7361,8 +7361,8 @@ function renderModals() {
                 ${c.playEffect ? `<div class="rule-block"><div class="rule-block-label">Play Effect</div><div>${formatCardRulesHtml(c.playEffect)}</div></div>` : ''}
                 ${c.companionEffect ? `<div class="rule-block"><div class="rule-block-label">Companion</div><div>${formatCardRulesHtml(c.companionEffect)}</div></div>` : ''}
                 ${c.effect ? `<div class="rule-block"><div class="rule-block-label">Effect</div><div>${formatCardRulesHtml(c.effect)}</div></div>` : ''}
-                ${c.lightEffect ? `<div class="rule-block"><div class="rule-block-label">Light Effect</div><div>${formatCardRulesHtml(c.lightEffect)}</div></div>` : ''}
-                ${c.darkEffect ? `<div class="rule-block"><div class="rule-block-label">Dark Effect</div><div>${formatCardRulesHtml(c.darkEffect)}</div></div>` : ''}
+                ${c.lightEffect ? `<div class="rule-block"><div class="rule-block-label" style="color:#f5cc70">👑 King's Road</div><div>${formatCardRulesHtml(c.lightEffect)}</div></div>` : ''}
+                ${c.darkEffect ? `<div class="rule-block"><div class="rule-block-label" style="color:#f09a8b">💀 Danger!</div><div>${formatCardRulesHtml(c.darkEffect)}</div></div>` : ''}
               </div>
             </div>
           </div>
@@ -7473,12 +7473,12 @@ function renderModals() {
     const blocks = [];
     if (kind === 'enemy') {
       blocks.push(['Stats (Spreadsheet)', `HP: ${card.hp} · Danger: ${card.danger} Red Dice · Maidens: ${card.maidens} · Treasures: ${card.treasures}`]);
-      if (card.lightEffect) blocks.push(['Light Effect (Blessed or Neutral)', card.lightEffect]);
-      if (card.darkEffect) blocks.push(['Dark Effect (Cursed or Neutral)', card.darkEffect]);
+      if (card.lightEffect) blocks.push(["👑 King's Road", card.lightEffect]);
+      if (card.darkEffect) blocks.push(['💀 Danger!', card.darkEffect]);
       if (card.special) blocks.push(['Special Rules', card.special]);
     } else if (kind === 'event') {
-      if (card.lightEffect) blocks.push(['Light Effect (Blessed or Neutral)', card.lightEffect]);
-      if (card.darkEffect) blocks.push(['Dark Effect (Cursed or Neutral)', card.darkEffect]);
+      if (card.lightEffect) blocks.push(["👑 King's Road", card.lightEffect]);
+      if (card.darkEffect) blocks.push(['💀 Danger!', card.darkEffect]);
       if (card.effect) blocks.push(['Event Effect', card.effect]);
     } else if (kind === 'maiden') {
       blocks.push(['Type', card.isWitch ? 'WITCH (Dangerous in Camp!)' : 'Maiden (Safe for Camp)']);
@@ -7486,8 +7486,7 @@ function renderModals() {
       blocks.push(['Companion Effect', card.companionEffect]);
     } else if (kind === 'treasure') {
       blocks.push(['Type', card.type]);
-      if (card.effect) blocks.push(['Spreadsheet Effect', card.effect]);
-      if (card.lightEffect) blocks.push(['☀ Light Effect (Blessed or Neutral)', card.lightEffect]);
+      if (card.effect) blocks.push(['Effect', card.effect]);
     } else if (kind === 'class') {
       const other = CLASS_BY_ID[card.flipTo];
       blocks.push(['Category', `${categoryIcon(card.category)} ${card.category}`]);
@@ -7908,9 +7907,9 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Status (Blessed · Neutral · Cursed)</div>
-              <div><strong>☀ Blessed:</strong> Uses <strong>Light</strong> effects on dual-effect cards and rolls <strong>+1 Amber die</strong> on attacks.</div>
-              <div style="margin-top:4px"><strong>○ Neutral:</strong> Choose <strong>Light</strong> or <strong>Dark</strong> on dual-effect cards (and may use ☀ Light Treasures). No bonus die.</div>
-              <div style="margin-top:4px"><strong>💀 Cursed:</strong> Uses <strong>Dark</strong> effects and rolls <strong>+1 Red die</strong> on attacks. Each Claw rolled on your Red attack die adds Pending Injuries to yourself (<strong>1</strong> for Single Claw, <strong>2</strong> for Double Claw; blockable by Shields; does <em>not</em> count toward enemy red-blank triggers). You cannot pay a <strong>Curse</strong> cost while already Cursed.</div>
+              <div><strong>☀ Blessed:</strong> Rolls <strong>+1 Amber die</strong> on attacks.</div>
+              <div style="margin-top:4px"><strong>○ Neutral:</strong> Starting status. No bonus die; may pay <strong>Curse</strong> costs.</div>
+              <div style="margin-top:4px"><strong>💀 Cursed:</strong> Rolls <strong>+1 Red die</strong> on attacks. Each Claw rolled on your Red attack die adds Pending Injuries to yourself (<strong>1</strong> for Single Claw, <strong>2</strong> for Double Claw; blockable by Shields; does <em>not</em> count toward enemy red-blank triggers). You cannot pay a <strong>Curse</strong> cost while already Cursed.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Keywords (Index)</div>
@@ -7921,8 +7920,8 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
-              <div><strong>1. Mapping:</strong> Each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>2 Path cards face up</strong>: 1 on <strong>Main Road Slot 1</strong> and 1 on <strong>Destination</strong>. Each remaining player places <strong>1 Path card face down</strong> into any open hidden space (<strong>Main Road 2</strong>, <strong>Main Road 3</strong>, or <strong>Shortcut</strong>). <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
-              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>Main Road</strong> (4 encounters) or <strong>Shortcut</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses go to Escaped Bosses), while the <strong>Destination</strong> is always kept and resolved last. The Leader reveals the first card, then turns pass clockwise using each revealing player's Status for Light/Dark effects. When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
+              <div><strong>1. Mapping:</strong> Each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>2 Path cards face up</strong>: 1 on <strong>King's Road Slot 1</strong> and 1 on <strong>Destination</strong>. Each remaining player places <strong>1 Path card face down</strong> into any open hidden space (<strong>King's Road 2</strong>, <strong>King's Road 3</strong>, or <strong>Danger!</strong>). <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
+              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Danger!</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses go to Escaped Bosses), while the <strong>Destination</strong> is always kept and resolved last. Every encounter on the traveled route—including <strong>Destination</strong>—uses the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Danger!). When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
               <div style="margin-top:4px"><strong>3. Battle:</strong> The Round Leader rolls Red Danger dice equal to Danger Value. Assign rolled Claw <strong>dice</strong> clockwise (Double Claws first, then Single Claws): Tanks (Soldier, Knight, Paladin, Shield) each claim 1 Double Claw die first (clockwise from Leader, max 1 per player, skipping their first normal pass). Then remaining Claw dice go clockwise from the Leader. Attacks resolve clockwise; Hits reduce Enemy HP (0 = victory!) and Shields block Pending Injuries (including Claws from your own Red attack dice).</div>
             </div>
             <div class="rule-block">

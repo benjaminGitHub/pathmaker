@@ -35,9 +35,9 @@ export const DICE_DEFS = {
 };
 
 export const ALIGNMENT_RULES = {
-  3: { label: 'Blessed', short: '☀ Blessed', icon: '☀', mode: 'light', desc: 'Blessed: Uses Light effects. Add 1 Amber die to attack rolls.' },
-  2: { label: 'Neutral', short: '○ Neutral', icon: '○', mode: 'choice', desc: 'Neutral: Choose Light or Dark on dual-effect cards, and may use Light Treasures.' },
-  1: { label: 'Cursed', short: '💀 Cursed', icon: '💀', mode: 'dark', desc: 'Cursed: Uses Dark effects. Add 1 Red die to attack rolls (each ✕ adds 1 Pending Injury to self; ignores enemy red-blank triggers). Cannot pay Curse costs.' },
+  3: { label: 'Blessed', short: '☀ Blessed', icon: '☀', mode: 'light', desc: 'Blessed: Add 1 Amber die to attack rolls.' },
+  2: { label: 'Neutral', short: '○ Neutral', icon: '○', mode: 'choice', desc: 'Neutral: Starting status (no bonus die; may pay Curse costs).' },
+  1: { label: 'Cursed', short: '💀 Cursed', icon: '💀', mode: 'dark', desc: 'Cursed: Add 1 Red die to attack rolls (each Claw adds Pending Injuries to self; ignores enemy red-blank triggers). Cannot pay Curse costs.' },
 };
 
 export const BACKS = {
@@ -689,8 +689,7 @@ export const TREASURE_DEFS = [
     copies: 1,
     img: 'assets/treasures/lighteater.webp',
     dice: {},
-    effect: '',
-    lightEffect: 'Before rolling, Curse yourself to add 2 Purple dice to this attack.',
+    effect: 'Unless Cursed, before rolling, Curse yourself to add 2 Purple dice to this attack.',
   },
   {
     id: 'ring_of_protection',
@@ -717,8 +716,7 @@ export const TREASURE_DEFS = [
     copies: 1,
     img: 'assets/treasures/mahagins_staff.webp',
     dice: { blue: 1 },
-    effect: 'Add 1 Blue die to your attack rolls.',
-    lightEffect: 'Before rolling, Curse yourself to add 2 Blue dice to this attack.',
+    effect: 'Add 1 Blue die to your attack rolls. Unless Cursed, before rolling, Curse yourself to add 2 Blue dice to this attack.',
   },
   {
     id: 'dracips_flute',
@@ -736,8 +734,7 @@ export const TREASURE_DEFS = [
     copies: 1,
     img: 'assets/treasures/invisibility_cloak.webp',
     dice: { blue: 1 },
-    effect: 'Add 1 Blue die to your attack rolls.',
-    lightEffect: 'Curse yourself to ignore up to 2 pending injuries assigned to you this round.',
+    effect: 'Add 1 Blue die to your attack rolls. Unless Cursed, Curse yourself to ignore up to 2 pending injuries assigned to you this round.',
   },
   {
     id: 'phantom_kings_crooked_steel',
@@ -1121,8 +1118,8 @@ export const EVENT_DEFS = [
     cardType: 'event',
     copies: 1,
     img: 'assets/events/brief_respite.webp',
-    lightEffect: 'Bless yourself.',
-    darkEffect: 'Steal 1 treasure card from another player.',
+    lightEffect: '',
+    darkEffect: '',
     effect: 'Each player restores 1 hit point.',
   },
   {

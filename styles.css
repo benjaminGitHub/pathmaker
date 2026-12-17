@@ -3452,36 +3452,82 @@ body.is-dragging-path-card * {
   min-width: 0;
 }
 
-.pm-band-light {
-  background: linear-gradient(90deg, rgba(235, 192, 86, 0.15) 0%, rgba(235, 192, 86, 0.06) 100%);
-  border: 1px solid rgba(230, 184, 76, 0.28);
-  border-left: 2.5px solid #e6b84c;
-  color: #faeed4;
+.pm-band-light,
+.pm-band-king {
+  background: linear-gradient(90deg, rgba(150, 105, 57, 0.36) 0%, rgba(78, 47, 21, 0.22) 100%);
+  border: 1px solid rgba(245, 204, 112, 0.44);
+  border-left: 3px solid #f0be58;
+  color: #fbf0d6;
 }
 
-.pm-band-light strong {
-  color: #fff7e3;
+.pm-band-light strong,
+.pm-band-king strong {
+  color: #fff8e6;
 }
 
-.pm-band-light.is-active-align {
-  background: linear-gradient(90deg, rgba(240, 196, 86, 0.26) 0%, rgba(240, 196, 86, 0.1) 100%);
-  box-shadow: 0 0 0 1.5px #f5c84c, 0 0 10px rgba(245, 200, 76, 0.48);
+.pm-band-light.is-active-align,
+.pm-band-king.is-active-align {
+  background: linear-gradient(90deg, rgba(168, 118, 60, 0.5) 0%, rgba(92, 56, 24, 0.32) 100%);
+  box-shadow: 0 0 0 1.5px #f5cc70, 0 0 12px rgba(245, 204, 112, 0.52);
 }
 
-.pm-band-dark {
-  background: linear-gradient(90deg, rgba(196, 48, 92, 0.24) 0%, rgba(138, 28, 66, 0.12) 100%);
-  border: 1px solid rgba(217, 76, 115, 0.32);
-  border-left: 2.5px solid #de4e76;
-  color: #fae6ec;
+.pm-band-dark,
+.pm-band-danger {
+  background: linear-gradient(90deg, rgba(110, 34, 38, 0.46) 0%, rgba(44, 17, 20, 0.28) 100%);
+  border: 1px solid rgba(232, 118, 102, 0.44);
+  border-left: 3px solid #d95a4e;
+  color: #fde8e4;
 }
 
-.pm-band-dark strong {
-  color: #fff5f8;
+.pm-band-dark strong,
+.pm-band-danger strong {
+  color: #fff4f2;
 }
 
-.pm-band-dark.is-active-align {
-  background: linear-gradient(90deg, rgba(212, 54, 102, 0.34) 0%, rgba(148, 30, 72, 0.18) 100%);
-  box-shadow: 0 0 0 1.5px #f26c8e, 0 0 10px rgba(242, 108, 142, 0.5);
+.pm-band-dark.is-active-align,
+.pm-band-danger.is-active-align {
+  background: linear-gradient(90deg, rgba(138, 42, 46, 0.58) 0%, rgba(62, 20, 24, 0.38) 100%);
+  box-shadow: 0 0 0 1.5px #ec786a, 0 0 12px rgba(236, 120, 106, 0.55);
+}
+
+/* Signpost-matched Crown & Skull corner medallions on dual-road Event cards */
+.pm-road-duo {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.2cqw;
+}
+
+.pm-road-pip {
+  width: clamp(14px, 13.5cqw, 22px);
+  height: clamp(14px, 13.5cqw, 22px);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.72);
+}
+
+.pm-road-pip.is-king {
+  background: linear-gradient(180deg, #966939 0%, #4e2f15 100%);
+  border: 1.5px solid #f5cc70;
+}
+
+.pm-road-pip.is-danger {
+  background: linear-gradient(180deg, #682826 0%, #2a1012 100%);
+  border: 1.5px solid #e47e6e;
+}
+
+.pm-road-pip svg {
+  width: 68%;
+  height: 68%;
+  display: block;
+}
+
+.pm-band-ico .pm-road-crown-svg,
+.pm-band-ico .pm-road-skull-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .pm-band-flip {

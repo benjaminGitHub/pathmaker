@@ -1443,37 +1443,13 @@ export function revealNextPathCard(state) {
     state.activeEventTracker = null;
   }
 
-  if (hasAlignmentBranch) {
-    if (revealer.alignment === 3) {
-      resolveRevealedCardWithAlignment(state, card, 'light');
-    } else if (revealer.alignment === 1) {
-      resolveRevealedCardWithAlignment(state, card, 'dark');
-    } else {
-      // Neutral (2): Revealing player picks Light or Dark
-      state.pendingPrompt = {
-        type: 'alignment_choice',
-        playerIndex: revealer.index,
-        title: `${card.name}: Choose Light or Dark`,
-        subtitle: `${revealer.name} (revealing player) is Neutral and chooses which effect applies.`,
-        card,
-        options: [
-          {
-            id: 'light',
-            label: 'Light Effect',
-            desc: card.lightEffect || '(No Light effect — safe / neutral)',
-          },
-          {
-            id: 'dark',
-            label: 'Dark Effect',
-            desc: card.darkEffect || '(No Dark effect — safe / neutral)',
-          },
-        ],
-      };
-    }
-  } else {
-    resolveRevealedCardWithAlignment(state, card, revealer.alignment >= 2 ? 'light' : 'dark');
-  }
+  const roadMode = getActiveRoadMode(state);
+  resolveRevealedCardWithAlignment(state, card, roadMode);
   return true;
+}
+
+export function getActiveRoadMode(state) {
+  return state?.chosenPath === 'shortcut' ? 'dark' : 'light';
 }
 
 export function resolveRevealedCardWithAlignment(state, card, alignmentMode) {
@@ -1620,38 +1596,8 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'brief_respite') {
     for (let i = 0; i < 4; i++) healPlayer(state, i, 1, 'Brief Respite');
-    if (mode === 'light') {
-      deltaAlignment(state, leader.index, 1, 'Brief Respite (Light)');
-      return done();
-    } else {
-      // Dark: steal 1 treasure from another player (respecting 2-Treasure hand limit)
-      if (leader.treasureHand.length >= 2) {
-        addLog(state, 'event', `Brief Respite (Dark): ${leader.name} is already at the 2-Treasure hand limit.`);
-        return done();
-      }
-      const victims = state.players.filter(pl => pl.index !== leader.index && pl.treasureHand.length > 0);
-      if (victims.length === 0) {
-        addLog(state, 'event', 'Brief Respite (Dark): No other player holds Treasure to steal.');
-        return done();
-      }
-      state.pendingPrompt = {
-        type: 'event_choice',
-        eventId: id,
-        card,
-        playerIndex: leader.index,
-        title: 'Brief Respite (Dark): Steal 1 Treasure',
-        subtitle: 'Choose a teammate to take a Treasure from (or skip).',
-        options: [
-          ...victims.map(v => ({
-            id: `steal_${v.index}`,
-            label: `Steal from ${v.name}`,
-            desc: `${v.name} holds ${v.treasureHand.length} Treasure(s).`,
-          })),
-          { id: 'skip', label: 'Skip', desc: 'Do not steal from teammates.' },
-        ],
-      };
-      return;
-    }
+    addLog(state, 'event', 'Brief Respite: Each player restores 1 hit point.');
+    return done();
   }
 
   if (id === 'sirens_song') {
@@ -1665,7 +1611,7 @@ function resolveEventCard(state, card, mode) {
       if (m) {
         if (leader.maidenHand.length < 1) {
           leader.maidenHand.push(m);
-          addLog(state, 'event', `${leader.name} draws a Maiden card from Siren's Song (Dark)!`);
+          addLog(state, 'event', `${leader.name} draws a Maiden card from Siren's Song (Danger!)!`);
         } else {
           addMaidenToCamp(state, m, "Siren's Song overflow (hand full)");
           addLog(state, 'event', `${leader.name}'s Maiden hand is full — Maiden from Siren's Song goes face down to Camp.`);
@@ -1683,7 +1629,7 @@ function resolveEventCard(state, card, mode) {
         if (sl && !sl.faceUp) hiddenSlots.push(i);
       }
       if (hiddenSlots.length === 0) {
-        addLog(state, 'event', 'Premonition (Light): No face-down cards remain in the current Path.');
+        addLog(state, 'event', 'Premonition (King\'s Road): No face-down cards remain in the current Path.');
         return done();
       }
       state.pendingPrompt = {
@@ -1691,7 +1637,7 @@ function resolveEventCard(state, card, mode) {
         eventId: 'premonition_light',
         card,
         playerIndex: leader.index,
-        title: 'Premonition (Light): Peek a Path Card',
+        title: 'Premonition (King\'s Road): Peek a Path Card',
         subtitle: 'Choose a face-down card on the current Path to Peek (turn face up). You may then swap it with a Path card from your hand.',
         options: hiddenSlots.map(i => ({
           id: `slot_${i}`,
@@ -1705,7 +1651,7 @@ function resolveEventCard(state, card, mode) {
         .map((m, idx) => ({ m, idx }))
         .filter(({ m }) => !m.faceUpInCamp);
       if (hiddenCamp.length === 0) {
-        addLog(state, 'event', 'Premonition (Dark): No face-down cards in Camp to Peek.');
+        addLog(state, 'event', 'Premonition (Danger!): No face-down cards in Camp to Peek.');
         return done();
       }
       state.pendingPrompt = {
@@ -1713,7 +1659,7 @@ function resolveEventCard(state, card, mode) {
         eventId: 'premonition_dark',
         card,
         playerIndex: leader.index,
-        title: 'Premonition (Dark): Peek a Camp Card',
+        title: 'Premonition (Danger!): Peek a Camp Card',
         subtitle: 'Choose a face-down Maiden in Camp to Peek (turn face up).',
         options: hiddenCamp.map(({ idx }) => ({
           id: `camp_${idx}`,
@@ -1727,24 +1673,24 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'quiet_graveyard') {
     if (mode === 'light') {
-      healPlayer(state, leader.index, 1, 'Quiet Graveyard (Light)');
-      deltaAlignment(state, leader.index, 1, 'Quiet Graveyard (Light)');
-      addLog(state, 'event', `Quiet Graveyard (Light): ${leader.name} restores 1 HP and is Blessed.`);
+      healPlayer(state, leader.index, 1, 'Quiet Graveyard (King\'s Road)');
+      deltaAlignment(state, leader.index, 1, 'Quiet Graveyard (King\'s Road)');
+      addLog(state, 'event', `Quiet Graveyard (King's Road): ${leader.name} restores 1 HP and is Blessed.`);
       return done();
     }
     // Dark: Curse yourself and take the top card of the Treasure Discard pile.
-    deltaAlignment(state, leader.index, -1, 'Quiet Graveyard (Dark)');
+    deltaAlignment(state, leader.index, -1, 'Quiet Graveyard (Danger!)');
     if (state.treasureDiscard.length === 0) {
-      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed, but the Treasure Discard pile is empty.`);
+      addLog(state, 'event', `Quiet Graveyard (Danger!): ${leader.name} is Cursed, but the Treasure Discard pile is empty.`);
       return done();
     }
     const topCard = state.treasureDiscard[state.treasureDiscard.length - 1];
     if (leader.treasureHand.length < 2) {
       state.treasureDiscard.pop();
       leader.treasureHand.push(topCard);
-      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed and takes ${topCard.name} from the top of the Treasure Discard pile!`);
+      addLog(state, 'event', `Quiet Graveyard (Danger!): ${leader.name} is Cursed and takes ${topCard.name} from the top of the Treasure Discard pile!`);
     } else {
-      addLog(state, 'event', `Quiet Graveyard (Dark): ${leader.name} is Cursed, but their Treasure hand is full (2/2) — ${topCard.name} remains in Discard.`);
+      addLog(state, 'event', `Quiet Graveyard (Danger!): ${leader.name} is Cursed, but their Treasure hand is full (2/2) — ${topCard.name} remains in Discard.`);
     }
     return done();
   }
@@ -1753,7 +1699,7 @@ function resolveEventCard(state, card, mode) {
     if (mode === 'light') {
       grantPlayerClass(state, leader.index, 'soldier');
     } else {
-      deltaAlignment(state, leader.index, -1, 'Conscription (Dark)');
+      deltaAlignment(state, leader.index, -1, 'Conscription (Danger!)');
     }
     return done();
   }
@@ -2011,8 +1957,8 @@ function resolveEventCard(state, card, mode) {
       const t = drawFromTreasureDeck(state);
       if (t && leader.treasureHand.length < 2) leader.treasureHand.push(t);
       else if (t) state.treasureDiscard.push(t);
-      deltaAlignment(state, leader.index, -1, 'Traveling Merchant (Dark)');
-      addLog(state, 'event', `Traveling Merchant (Dark): ${leader.name} draws 1 Treasure and is Cursed.`);
+      deltaAlignment(state, leader.index, -1, 'Traveling Merchant (Danger!)');
+      addLog(state, 'event', `Traveling Merchant (Danger!): ${leader.name} draws 1 Treasure and is Cursed.`);
       return done();
     }
     const peeked = [];
@@ -2021,18 +1967,18 @@ function resolveEventCard(state, card, mode) {
       if (t) peeked.push(t);
     }
     if (peeked.length === 0) {
-      addLog(state, 'event', 'Traveling Merchant (Light): Treasure deck is empty.');
+      addLog(state, 'event', 'Traveling Merchant (King\'s Road): Treasure deck is empty.');
       return done();
     }
     addLog(
       state,
       'event',
-      `Traveling Merchant (Light): Reveals ${peeked.length} wares — ${peeked.map(t => t.name).join(', ')}.`
+      `Traveling Merchant (King's Road): Reveals ${peeked.length} wares — ${peeked.map(t => t.name).join(', ')}.`
     );
     const queue = [0, 1, 2, 3].map(off => (leader.index + off) % 4);
     if (!promptNextTravelingMerchantShopper(state, card, peeked, queue)) {
       for (const t of peeked) state.treasureDiscard.push(t);
-      addLog(state, 'event', `Traveling Merchant (Light): No players have a Treasure to trade — wares discarded.`);
+      addLog(state, 'event', `Traveling Merchant (King's Road): No players have a Treasure to trade — wares discarded.`);
       return done();
     }
     return;
@@ -2071,7 +2017,7 @@ function promptNextTravelingMerchantShopper(state, card, peeked, queue) {
       card,
       playerIndex: idx,
       extra: { peeked, queue: remaining },
-      title: `Traveling Merchant (Light) — ${pl.name}'s Turn to Shop`,
+      title: `Traveling Merchant (King's Road) — ${pl.name}'s Turn to Shop`,
       subtitle: `Discard 1 Treasure from hand to obtain one of these ${peeked.length} revealed wares.${moreTeammates ? ' Remaining wares pass clockwise to teammates.' : ''}`,
       options: [
         ...peeked.map((t, tIdx) => ({
@@ -2383,7 +2329,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     state.pendingPrompt = null;
     if (optionId === 'skip') {
       const favorBefore = p.alignment;
-      deltaAlignment(state, p.index, 1, 'Warrior Princess (Light)');
+      deltaAlignment(state, p.index, 1, 'Warrior Princess (King\'s Road)');
       addLog(state, 'event', `${p.name} parleys with Warrior Princess and skips combat (Blessed → ${statusLabel(p.alignment)})!`);
       recordEnemyFx(state, {
         kind: 'light_blessing',
@@ -2505,10 +2451,10 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         state.treasureDeck = shuffle(state.treasureDeck);
         if (p.treasureHand.length < 2) {
           p.treasureHand.push(foundEq);
-          addLog(state, 'event', `Orc (Dark): ${p.name} searches the Treasure Deck and takes ${foundEq.name}!`);
+          addLog(state, 'event', `Orc (Danger!): ${p.name} searches the Treasure Deck and takes ${foundEq.name}!`);
         } else {
           state.treasureDiscard.push(foundEq);
-          addLog(state, 'event', `Orc (Dark): ${p.name} found ${foundEq.name} (discarded — Treasure hand full).`);
+          addLog(state, 'event', `Orc (Danger!): ${p.name} found ${foundEq.name} (discarded — Treasure hand full).`);
         }
       }
     }
@@ -2760,7 +2706,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       if (victim.treasureHand.length > 0 && p.treasureHand.length < 2) {
         const stolen = victim.treasureHand.pop();
         p.treasureHand.push(stolen);
-        addLog(state, 'event', `Brief Respite (Dark): ${p.name} steals a Treasure from ${victim.name}.`);
+        addLog(state, 'event', `Brief Respite (Danger!): ${p.name} steals a Treasure from ${victim.name}.`);
       }
     } else if (eventId === 'abandoned_cart' && optionId === 'roll') {
       const r = rollDie('purple');
@@ -2867,7 +2813,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           spendOneTreasure(state, p.index);
           const [bought] = peeked.splice(buyIdx, 1);
           p.treasureHand.push(bought);
-          addLog(state, 'event', `Traveling Merchant (Light): ${p.name} trades 1 Treasure for ${bought.name}!`);
+          addLog(state, 'event', `Traveling Merchant (King's Road): ${p.name} trades 1 Treasure for ${bought.name}!`);
         }
       }
       // Advance clockwise to the next eligible shopper (max 1 trade per player)
@@ -2883,11 +2829,11 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         const slotLbl = getActivePathSlotLabel(state, slotIdx);
         const key = `${state.chosenPath}:${slotIdx}`;
         for (const pl of state.players) pl.knownPathCards[key] = sl.card;
-        recordRevealedCard(state, 'Premonition (Light)', slotLbl, sl.card, sl.card.cardType, p.index);
+        recordRevealedCard(state, 'Premonition (King\'s Road)', slotLbl, sl.card, sl.card.cardType, p.index);
         addLog(
           state,
           'event',
-          `Premonition (Light): ${slotLbl} turned face up → ${sl.card.name}!`
+          `Premonition (King's Road): ${slotLbl} turned face up → ${sl.card.name}!`
         );
         if (p.pathHand.length > 0) {
           state.pendingPrompt = {
@@ -2896,7 +2842,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
             card,
             playerIndex: p.index,
             extra: { slotIdx, slotLbl },
-            title: `Premonition (Light): Swap ${sl.card.name}?`,
+            title: `Premonition (King's Road): Swap ${sl.card.name}?`,
             subtitle: `${slotLbl} revealed ${sl.card.name}. You may swap it with a Path card from your hand.`,
             options: [
               ...p.pathHand.map(c => ({
@@ -2934,22 +2880,22 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           addLog(
             state,
             'event',
-            `Premonition (Light): ${p.name} swaps ${oldCard.name} on ${slotLbl} with ${replacement.name} from hand!`
+            `Premonition (King's Road): ${p.name} swaps ${oldCard.name} on ${slotLbl} with ${replacement.name} from hand!`
           );
         }
       } else if (sl) {
-        addLog(state, 'event', `Premonition (Light): ${p.name} leaves ${sl.card.name} on ${slotLbl}.`);
+        addLog(state, 'event', `Premonition (King's Road): ${p.name} leaves ${sl.card.name} on ${slotLbl}.`);
       }
     } else if (eventId === 'premonition_dark' && optionId.startsWith('camp_')) {
       const campIdx = Number(optionId.split('_')[1]);
       const m = state.camp[campIdx];
       if (m) {
         m.faceUpInCamp = true;
-        recordRevealedCard(state, 'Premonition (Dark)', `Camp Slot ${campIdx + 1}`, m, 'maiden', p.index);
+        recordRevealedCard(state, 'Premonition (Danger!)', `Camp Slot ${campIdx + 1}`, m, 'maiden', p.index);
         addLog(
           state,
           m.isWitch ? 'warn' : 'event',
-          `Premonition (Dark): Camp Slot ${campIdx + 1} turned face up → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
+          `Premonition (Danger!): Camp Slot ${campIdx + 1} turned face up → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
         );
       }
     } else if (eventId === 'dark_forest_injury') {
@@ -2967,21 +2913,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         state.pathDeck = shuffle(state.pathDeck);
         state.pathDiscard.push(card);
         addLog(state, 'event', `Dark Forest reveals ${chosenEv.name} from the Path Deck!`);
-        if ((chosenEv.lightEffect || chosenEv.darkEffect) && p.alignment === 2) {
-          state.pendingPrompt = {
-            type: 'alignment_choice',
-            playerIndex: p.index,
-            card: chosenEv,
-            title: `${chosenEv.name}: Choose Light or Dark Effect`,
-            subtitle: `${p.name} is Neutral — choose which path effect resolves!`,
-            options: [
-              { id: 'light', label: '☀ Light Effect', desc: chosenEv.lightEffect || 'No special Light effect.' },
-              { id: 'dark', label: '☾ Dark Effect', desc: chosenEv.darkEffect || 'No special Dark effect.' },
-            ],
-          };
-          return true;
-        }
-        resolveRevealedCardWithAlignment(state, chosenEv, p.alignment >= 2 ? 'light' : 'dark');
+        resolveRevealedCardWithAlignment(state, chosenEv, getActiveRoadMode(state));
         return true;
       }
     }
@@ -3078,9 +3010,9 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
   if (enemy.id === 'angel' && alignmentMode === 'light') {
     const favorBefore = revealer.alignment;
     for (let i = 0; i < 4; i++) {
-      deltaAlignment(state, i, 1, 'Angel (Light)');
+      deltaAlignment(state, i, 1, 'Angel (King\'s Road)');
     }
-    addLog(state, 'event', `Angel (Light): ${revealer.name} skips the battle and all players are Blessed!`);
+    addLog(state, 'event', `Angel (King's Road): ${revealer.name} skips the battle and all players are Blessed!`);
     recordEnemyFx(state, {
       kind: 'light_blessing',
       enemyId: 'angel',
@@ -3101,7 +3033,7 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
       type: 'warrior_princess_skip',
       playerIndex: revealer.index,
       card: enemy,
-      title: 'Warrior Princess (Light): Parley or Fight?',
+      title: 'Warrior Princess (King\'s Road): Parley or Fight?',
       subtitle: 'Skip encounter to Bless yourself, or fight to recruit her as a +1 Black / +1 Blue Companion!',
       options: [
         { id: 'skip', label: 'Skip Encounter (☀ Bless Yourself)', desc: `Avoid combat and move Status ${statusLabel(revealer.alignment)} → ${statusLabel(Math.min(3, revealer.alignment + 1))}.` },
@@ -3357,7 +3289,7 @@ export function rollEnemyDangerDice(state) {
 
   // Remaining queue: Double Claws first, then Single Claws.
   // Double Claws are always assigned 1 at a time (already 2 claws);
-  // Voracious Wolves / Blue Dragon (Dark) pair only Single Claw dice 2 at a time.
+  // Voracious Wolves / Blue Dragon (Danger!) pair only Single Claw dice 2 at a time.
   const queue = [...doubleDice, ...singleDice];
   const takeChunkFromQueue = () => {
     if (queue.length === 0) return [];
@@ -3959,13 +3891,13 @@ function handleEnemyDefeated(state) {
   const isOrcDark = enemy.id === 'orc' && mode === 'dark';
 
   if (enemy.id === 'angel' && mode === 'dark') {
-    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Defeated Angel (Dark)');
+    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Defeated Angel (Danger!)');
     treasureRewards += 4;
   }
   if (isBanditGangLight) {
     const rev = state.players[revealerIdx];
     const favorBefore = rev.alignment;
-    deltaAlignment(state, revealerIdx, 1, 'Bandit Gang (Light)');
+    deltaAlignment(state, revealerIdx, 1, 'Bandit Gang (King\'s Road)');
     recordEnemyFx(state, {
       kind: 'light_blessing',
       enemyId: 'bandit_gang',
@@ -3979,7 +3911,7 @@ function handleEnemyDefeated(state) {
   if (['bandit', 'bandit_gang'].includes(enemy.id) && mode === 'dark') {
     const extraT = enemy.id === 'bandit_gang' ? 2 : 1;
     treasureRewards += extraT;
-    addLog(state, 'event', `${enemy.name} (Dark): +${extraT} bonus Treasure!`);
+    addLog(state, 'event', `${enemy.name} (Danger!): +${extraT} bonus Treasure!`);
   }
   if (enemy.id === 'rabbit') {
     const hpBefore = state.players.map(pl => pl.hp);
@@ -4082,7 +4014,7 @@ function handleEnemyDefeated(state) {
 
   state.pathDiscard.push(enemy);
 
-  // Orc (Dark): Leader searches Treasure Deck for an Equipment of their choice
+  // Orc (Danger!): Leader searches Treasure Deck for an Equipment of their choice
   if (isOrcDark) {
     const equips = state.treasureDeck.filter(t => t.type === 'Equipment');
     if (equips.length > 0) {
@@ -4091,7 +4023,7 @@ function handleEnemyDefeated(state) {
         rewardKind: 'orc_equipment',
         playerIndex: leaderIdx,
         card: enemy,
-        title: 'Orc (Dark): Search Treasure Deck for an Equipment',
+        title: 'Orc (Danger!): Search Treasure Deck for an Equipment',
         subtitle: 'Choose an Equipment card from the Treasure Deck (deck will shuffle afterwards).',
         options: [
           ...equips.map(eq => ({

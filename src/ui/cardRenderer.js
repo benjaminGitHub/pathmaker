@@ -118,21 +118,26 @@ function renderLootMedallion(type, count) {
   `;
 }
 
-function renderSunSvg() {
+export function renderKingRoadSvg() {
   return `
-    <svg class="pm-align-svg" viewBox="0 0 20 20" aria-hidden="true">
-      <circle cx="10" cy="10" r="4.2" fill="#f3c64c" stroke="#7a4e0c" stroke-width="1.1"/>
-      <path d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M15.8 4.2l-1.7 1.7M5.9 14.1l-1.7 1.7"
-            stroke="#c58a1c" stroke-width="1.6" stroke-linecap="round"/>
+    <svg class="pm-align-svg pm-road-crown-svg" viewBox="0 0 16 14" aria-hidden="true">
+      <path d="M 2 11 L 1 4 L 5 7 L 8 2.2 L 11 7 L 15 4 L 14 11 Z"
+            fill="#f5cc70" stroke="#2b1908" stroke-width="1.2" stroke-linejoin="round" />
+      <rect x="2" y="11" width="12" height="2" rx="0.6"
+            fill="#d9a441" stroke="#2b1908" stroke-width="1" />
     </svg>
   `;
 }
 
-function renderMoonSvg() {
+export function renderDangerRoadSvg() {
   return `
-    <svg class="pm-align-svg" viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M14.6 13.4A6.2 6.2 0 0 1 7.2 3.7a6.6 6.6 0 1 0 9.1 9.1c-.5.3-1.1.5-1.7.6z"
-            fill="#f2c4cf" stroke="#f497ad" stroke-width="1.1"/>
+    <svg class="pm-align-svg pm-road-skull-svg" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M 8 2 C 4.8 2 3 4.2 3 7.2 C 3 9.1 4 10.4 5.2 11.1 L 5.2 13.2 L 10.8 13.2 L 10.8 11.1 C 12 10.4 13 9.1 13 7.2 C 13 4.2 11.2 2 8 2 Z"
+            fill="#f3d7cf" stroke="#1e0b0c" stroke-width="1.3" stroke-linejoin="round" />
+      <circle cx="6.2" cy="7.3" r="1.15" fill="#2a0d0e" />
+      <circle cx="9.8" cy="7.3" r="1.15" fill="#2a0d0e" />
+      <line x1="7" y1="11.2" x2="7" y2="13.2" stroke="#1e0b0c" stroke-width="1" />
+      <line x1="9" y1="11.2" x2="9" y2="13.2" stroke="#1e0b0c" stroke-width="1" />
     </svg>
   `;
 }
@@ -335,8 +340,8 @@ function renderParchmentScrollBanner(card, kind, opts = {}) {
     if (card.lightEffect) {
       totalChars += card.lightEffect.length;
       blocks.push(`
-        <div class="pm-band pm-band-light ${activeMode === 'light' ? 'is-active-align' : ''}">
-          <span class="pm-band-ico">${renderSunSvg()}</span>
+        <div class="pm-band pm-band-king ${activeMode === 'light' ? 'is-active-align' : ''}">
+          <span class="pm-band-ico">${renderKingRoadSvg()}</span>
           <span class="pm-band-text">${formatCardRulesHtml(card.lightEffect)}</span>
         </div>
       `);
@@ -344,8 +349,8 @@ function renderParchmentScrollBanner(card, kind, opts = {}) {
     if (card.darkEffect) {
       totalChars += card.darkEffect.length;
       blocks.push(`
-        <div class="pm-band pm-band-dark ${activeMode === 'dark' ? 'is-active-align' : ''}">
-          <span class="pm-band-ico">${renderMoonSvg()}</span>
+        <div class="pm-band pm-band-danger ${activeMode === 'dark' ? 'is-active-align' : ''}">
+          <span class="pm-band-ico">${renderDangerRoadSvg()}</span>
           <span class="pm-band-text">${formatCardRulesHtml(card.darkEffect)}</span>
         </div>
       `);
@@ -376,8 +381,8 @@ function renderParchmentScrollBanner(card, kind, opts = {}) {
     if (card.lightEffect) {
       totalChars += card.lightEffect.length;
       blocks.push(`
-        <div class="pm-band pm-band-light">
-          <span class="pm-band-ico">${renderSunSvg()}</span>
+        <div class="pm-band pm-band-king">
+          <span class="pm-band-ico">${renderKingRoadSvg()}</span>
           <span class="pm-band-text">${formatCardRulesHtml(card.lightEffect)}</span>
         </div>
       `);
@@ -385,8 +390,8 @@ function renderParchmentScrollBanner(card, kind, opts = {}) {
     if (card.darkEffect) {
       totalChars += card.darkEffect.length;
       blocks.push(`
-        <div class="pm-band pm-band-dark">
-          <span class="pm-band-ico">${renderMoonSvg()}</span>
+        <div class="pm-band pm-band-danger">
+          <span class="pm-band-ico">${renderDangerRoadSvg()}</span>
           <span class="pm-band-text">${formatCardRulesHtml(card.darkEffect)}</span>
         </div>
       `);
@@ -421,15 +426,6 @@ function renderParchmentScrollBanner(card, kind, opts = {}) {
     if (card.effect) {
       totalChars += card.effect.length;
       blocks.push(`<div class="pm-rule-line">${formatCardRulesHtml(card.effect)}</div>`);
-    }
-    if (card.lightEffect) {
-      totalChars += card.lightEffect.length;
-      blocks.push(`
-        <div class="pm-band pm-band-light">
-          <span class="pm-band-ico">${renderSunSvg()}</span>
-          <span class="pm-band-text">${formatCardRulesHtml(card.lightEffect)}</span>
-        </div>
-      `);
     }
     innerHtml = blocks.join('');
   } else if (kind === 'class') {
@@ -557,8 +553,11 @@ export function renderGameCard(card, kind, opts = {}) {
     `;
   } else if (k === 'event') {
     leftCrests = '';
-    if (card.lightEffect && card.darkEffect) {
-      rightCrests = `<div class="pm-align-duo" title="Light / Dark Event">${renderSunSvg()}${renderMoonSvg()}</div>`;
+    if (card.lightEffect || card.darkEffect) {
+      const roadPips = [];
+      if (card.lightEffect) roadPips.push(`<span class="pm-road-pip is-king" title="King's Road Effect">${renderKingRoadSvg()}</span>`);
+      if (card.darkEffect) roadPips.push(`<span class="pm-road-pip is-danger" title="Danger! Effect">${renderDangerRoadSvg()}</span>`);
+      rightCrests = `<div class="pm-road-duo">${roadPips.join('')}</div>`;
     }
   } else if (k === 'maiden') {
     leftCrests = card.isWitch
@@ -567,7 +566,10 @@ export function renderGameCard(card, kind, opts = {}) {
     rightCrests = renderDicePoolCrests(card.companionDice);
   } else if (k === 'treasure') {
     const isEquip = card.type === 'Equipment';
-    leftCrests = `<div class="pm-seal ${isEquip ? 'pm-seal-equip' : 'pm-seal-item'}">${isEquip ? '⚔ EQUIP' : '✦ ITEM'}</div>`;
+    leftCrests =
+      mode === 'full'
+        ? `<div class="pm-seal ${isEquip ? 'pm-seal-equip' : 'pm-seal-item'}">${isEquip ? '⚔ EQUIP' : '✦ ITEM'}</div>`
+        : '';
     const dieCrests = renderDicePoolCrests(card.dice);
     rightCrests = dieCrests ? `<div class="pm-stat-stack">${dieCrests}</div>` : '';
   } else if (k === 'class') {
