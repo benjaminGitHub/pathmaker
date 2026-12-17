@@ -123,16 +123,33 @@ function evaluateCardForParty(state, card, routeKey = null) {
     if (card.id === 'trailblaze') {
       return isDangerousDestination(state) ? 3.8 : 1.0;
     }
+    if (card.id === 'chapel') {
+      const hasTr = state.players.some(p => getPayableTreasures(p).length > 0);
+      const classless = state.players.some(p => !p.classId);
+      const knownWitch = state.camp.some(m => m.faceUpInCamp && m.isWitch);
+      if (isKing) return hasTr ? (classless ? 4.0 : 2.6) : 0.6;
+      if (isDanger) return hasTr && knownWitch ? 5.2 : hasTr && state.camp.length >= 2 ? 2.4 : 0.6;
+      return 3.4;
+    }
+    if (card.id === 'inn') {
+      const classless = state.players.some(p => !p.classId);
+      if (isKing) return hpTotal < 13 ? 4.0 : 1.4;
+      if (isDanger) return (classless ? 2.8 : 0.8) + (hpTotal >= 13 ? 1.6 : -0.4);
+      return hpTotal < 13 ? 3.6 : 2.2;
+    }
+    if (card.id === 'gift') {
+      const needsTr = state.players.some(p => p.treasureHand.length < 2);
+      if (isKing) return 1.5;
+      if (isDanger) return needsTr ? 2.2 : 0.2;
+      return 1.8;
+    }
     const goodEvents = {
-      chapel: 4.0,
       brief_respite: hpTotal < 13 ? 4.2 : 2.8,
-      inn: hpTotal < 13 ? 4.2 : 2.3,
       romantic_vista: 3.5,
       dark_shrine: -0.6,
       inquisition: state.camp.length > 0 ? 1.5 : 0.2,
       wingman: 3.0,
       betrothal: 0.5,
-      gift: 1.5,
       dark_forest: 0.5,
       separation: -2.0,
     };
@@ -196,6 +213,7 @@ function evaluateCardForParty(state, card, routeKey = null) {
     if (isDanger) baseScore -= 1.3; // Danger!: HP loss Curses!
   }
   if (card.id === 'blue_dragon' && isDanger) baseScore -= 1.5; // Single Claws 2 at a time!
+  if (card.id === 'voracious_wolves' && isDanger) baseScore -= 1.2; // Danger!: Single Claws 2 at a time!
 
   return baseScore;
 }
@@ -1372,24 +1390,15 @@ function handleBotPrompt(state, botIdx) {
     if (id === 'inn') {
       const canHeal = opts.find(o => o.id === 'heal');
       if (canHeal && bot.hp <= 2) {
-        return resolvePendingPrompt(state, 'heal', `Healing from ${bot.hp}/4 HP.`);
+        return resolvePendingPrompt(state, 'heal', `Paying 1 Treasure to heal from ${bot.hp}/4 HP at the Inn.`);
       }
-      // Healthy (or saving Treasure): cycle a bad non-Boss Path card!
-      const badPath = bot.pathHand
-        .filter(c => !c.isBoss)
-        .map(c => ({ c, sc: evaluateCardForParty(state, c) }))
-        .sort((a, b) => a.sc - b.sc)[0];
-      if (badPath && badPath.sc < 0.4) {
-        const cycleOpt = opts.find(o => o.id === `cycle_path_${badPath.c.uid}`);
-        if (cycleOpt) {
-          return resolvePendingPrompt(
-            state,
-            cycleOpt.id,
-            `Healthy (${bot.hp}/4 HP) — cycling weak Path card (${badPath.c.name}) at the Inn.`
-          );
-        }
+      if (!bot.classId && opts.some(o => o.id === 'class_berserker') && !isClassPairTaken(state, 'berserker', botIdx)) {
+        return resolvePendingPrompt(state, 'class_berserker', 'No class yet — recruiting unclaimed Berserker at the rowdy Inn!');
       }
-      return resolvePendingPrompt(state, 'skip', `HP (${bot.hp}/4) and Path hand are solid; saving Treasure.`);
+      if (opts.some(o => o.id === 'brawl_loot') && bot.hp >= 3 && bot.treasureHand.length < 2) {
+        return resolvePendingPrompt(state, 'brawl_loot', `Healthy (${bot.hp}/4 HP) — taking 1 damage for a free Treasure draw at the Inn!`);
+      }
+      return resolvePendingPrompt(state, 'skip', `Keeping current HP (${bot.hp}/4), class, and Treasures at the Inn.`);
     }
     if (id === 'barracks') {
       if (!bot.classId) {
