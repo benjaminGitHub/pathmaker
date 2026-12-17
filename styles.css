@@ -9819,5 +9819,1234 @@ button.scenic-zone-head:hover .scenic-zone-name {
   }
 }
 
+/* =====================================================================
+   MOBILE-NATIVE ARCHITECTURE (Desktop > 900px untouched; Phone <= 900px)
+   ===================================================================== */
+.mobile-slim-bar,
+.mobile-ally-strip,
+.mobile-converge-pill,
+.mobile-self-bar,
+.mobile-place-popover,
+.mobile-only-inline,
+.mobile-hand-tabs {
+  display: none;
+}
+
+/* Bottom Sheet Drawer (Camp, Escaped Bosses, Ally Inspector, Table Menu) */
+.mobile-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 5, 3, 0.76);
+  backdrop-filter: blur(2px);
+  z-index: 120;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.mobile-sheet-panel {
+  width: 100%;
+  max-width: 520px;
+  max-height: 82dvh;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #281b14 0%, #19110c 100%);
+  border-top: 1.5px solid rgba(226, 188, 114, 0.62);
+  border-radius: 16px 16px 0 0;
+  padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.78);
+  color: #f5e7cb;
+}
+
+.mobile-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(214, 174, 102, 0.25);
+}
+
+.mobile-sheet-title {
+  margin: 0;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8de9f;
+  letter-spacing: 0.04em;
+}
+
+.mobile-sheet-sub {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  color: #c8b497;
+  line-height: 1.35;
+}
+
+.mobile-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mobile-sheet-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #2e2017;
+  border: 1px solid rgba(206, 166, 98, 0.35);
+  color: #f3e4c5;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mobile-sheet-tile.is-on {
+  background: #3d2c19;
+  border-color: rgba(244, 206, 118, 0.75);
+}
+
+.mobile-sheet-decks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.mobile-deck-pill {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #211610;
+  border: 1px solid rgba(182, 146, 92, 0.38);
+  color: #e4d2b4;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.mobile-sheet-cta {
+  width: 100%;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mobile-camp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.mobile-escaped-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mobile-camp-slot {
+  aspect-ratio: 5 / 7;
+  border-radius: 8px;
+  overflow: hidden;
+  padding: 0;
+  border: 1.5px dashed rgba(196, 158, 96, 0.45);
+  background: rgba(16, 10, 7, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9e8a70;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mobile-camp-slot.is-danger {
+  border-color: rgba(212, 96, 86, 0.55);
+  color: #c27b73;
+}
+
+.mobile-camp-slot.is-filled,
+.mobile-camp-slot.is-hidden {
+  border-style: solid;
+  border-color: rgba(216, 178, 108, 0.75);
+  cursor: pointer;
+}
+
+.mobile-camp-slot.is-hidden img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mobile-ally-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.mobile-ally-sheet-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 18%;
+  border: 2px solid #e0b868;
+  flex-shrink: 0;
+}
+
+.mobile-ally-sheet-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.mobile-ally-sheet-hp strong {
+  color: #f06e67;
+}
+
+.mobile-ally-sheet-dice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.mobile-ally-sheet-counts {
+  font-size: 11px;
+  color: #bda88c;
+}
+
+.mobile-ally-boss-alert {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(94, 24, 22, 0.85);
+  border: 1px solid rgba(235, 114, 102, 0.75);
+  color: #ffd3cc;
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.mobile-ally-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mobile-ally-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #231812;
+  border: 1px solid rgba(196, 158, 96, 0.35);
+  color: #f2e2c4;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mobile-ally-slot-row.is-empty {
+  opacity: 0.62;
+  cursor: default;
+}
+
+@media (max-width: 900px) {
+  /* 1. Strict 100% viewport lock — fixes 736px horizontal blowout completely */
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  #app {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: clip;
+  }
+
+  .workspace {
+    display: flex !important;
+    flex-direction: column;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: visible !important;
+    flex: 1;
+  }
+
+  .tabletop {
+    display: flex !important;
+    flex-direction: column;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 5px 6px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 5px !important;
+    flex: 1;
+    overflow: visible !important;
+  }
+
+  .center-board,
+  .center-board.playmat-felt,
+  .paths-layout,
+  .paths-column,
+  .scenic-path-board,
+  .battle-arena,
+  .battle-controls-col,
+  .battle-section,
+  .player-dock,
+  .hand-groups,
+  .hand-group {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box;
+  }
+
+  /* 2. Slim 44px Single-Row Header */
+  .top-bar {
+    padding: 0 7px !important;
+    padding-top: env(safe-area-inset-top, 0px) !important;
+    min-height: 44px;
+    flex-wrap: nowrap !important;
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .top-bar .brand-group,
+  .top-bar .hud-counters,
+  .top-bar .hud-controls,
+  .journal-edge-tab {
+    display: none !important;
+  }
+
+  .mobile-slim-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    height: 44px;
+  }
+
+  .mobile-slim-left {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .mobile-phase-pill {
+    font-size: 10.5px !important;
+    font-weight: 800;
+    padding: 4px 7px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-boss-top-pip {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: #5c1918;
+    border: 1px solid #e87a6c;
+    color: #ffe0da;
+    white-space: nowrap;
+  }
+
+  .mobile-slim-right {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .mobile-hdr-pill {
+    height: 32px;
+    padding: 0 7px;
+    border-radius: 8px;
+    background: #271b14;
+    border: 1px solid rgba(206, 166, 98, 0.45);
+    color: #f4e4c4;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .mobile-hdr-pill.is-camp {
+    background: #2d1f14;
+    border-color: rgba(226, 182, 102, 0.62);
+    color: #fce4b2;
+  }
+
+  .mobile-hdr-pill.is-escaped {
+    background: #2e1717;
+    border-color: rgba(212, 102, 92, 0.55);
+    color: #f8cbc3;
+  }
+
+  .mobile-hdr-pill.is-escaped.has-escaped {
+    background: #591c1a;
+    border-color: #f08476;
+    color: #fff;
+  }
+
+  .mobile-hdr-pill.is-menu {
+    width: 34px;
+    padding: 0;
+    font-size: 15px;
+  }
+
+  .mobile-hdr-pill.is-active {
+    border-color: #f8d882;
+    box-shadow: 0 0 8px rgba(248, 216, 130, 0.45);
+  }
+
+  /* 3. Compact 3-Column Teammate Strip (all 3 allies visible at once!) */
+  .bots-row {
+    display: none !important;
+  }
+
+  .mobile-ally-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    width: 100%;
+    flex-shrink: 0;
+  }
+
+  .mobile-ally-pill {
+    background: linear-gradient(180deg, rgba(50, 29, 21, 0.96), rgba(31, 18, 13, 0.98));
+    border: 1px solid rgba(214, 174, 102, 0.38);
+    border-radius: 9px;
+    padding: 4px 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    text-align: left;
+    color: #f5e7cb;
+    cursor: pointer;
+    min-width: 0;
+  }
+
+  .mobile-ally-pill.is-active {
+    border-color: #f6d47a;
+    box-shadow: 0 0 10px rgba(246, 212, 122, 0.35);
+  }
+
+  .mobile-ally-pill.is-lethal {
+    border-color: #f07668;
+    background: linear-gradient(180deg, rgba(84, 24, 22, 0.96), rgba(48, 15, 14, 0.98));
+  }
+
+  .mobile-ally-pill.is-council-target {
+    border-color: #6ee09e;
+    box-shadow: 0 0 10px rgba(110, 224, 158, 0.4);
+  }
+
+  .mobile-ally-top {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .mobile-ally-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: center 18%;
+    border: 1.5px solid rgba(226, 188, 114, 0.72);
+    flex-shrink: 0;
+  }
+
+  .mobile-ally-meta {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.1;
+  }
+
+  .mobile-ally-name-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+  }
+
+  .mobile-ally-name {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #f8ecd2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-ally-boss-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #e84c42;
+    box-shadow: 0 0 0 1.5px rgba(255, 180, 170, 0.8);
+    flex-shrink: 0;
+  }
+
+  .mobile-ally-stats {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 9.5px;
+    margin-top: 2px;
+  }
+
+  .mobile-ally-hp {
+    color: #f2716b;
+    font-weight: 800;
+  }
+
+  .mobile-ally-status.is-blessed { color: #f8d87a; font-weight: 800; }
+  .mobile-ally-status.is-cursed { color: #c7a2ff; font-weight: 800; }
+  .mobile-ally-status.is-neutral { color: #b9a78f; }
+
+  .mobile-ally-dice {
+    color: #a9957b;
+    font-weight: 700;
+  }
+
+  .mobile-ally-foot {
+    display: flex;
+    align-items: center;
+    min-height: 15px;
+  }
+
+  .mobile-ally-role {
+    font-size: 9.5px;
+    color: #cbb79a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-ally-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .mobile-ally-badge.is-main {
+    background: #523618;
+    border: 1px solid rgba(235, 194, 110, 0.72);
+    color: #fff0c7;
+  }
+
+  .mobile-ally-badge.is-danger {
+    background: #5c201e;
+    border: 1px solid rgba(235, 128, 112, 0.75);
+    color: #ffded8;
+  }
+
+  .mobile-ally-badge.is-claws {
+    background: #6c1c1a;
+    border: 1px solid rgba(242, 128, 114, 0.78);
+    color: #ffe2dc;
+  }
+
+  .mobile-ally-badge.is-lethal {
+    background: #991b1b;
+    border: 1px solid #ffa49c;
+    color: #fff;
+  }
+
+  .mobile-ally-badge.is-safe {
+    background: #1f2e22;
+    border: 1px solid rgba(114, 178, 126, 0.52);
+    color: #bde6c4;
+  }
+
+  .mobile-ally-badge.is-council {
+    background: #1d4d32;
+    border: 1px solid #7ee3a8;
+    color: #e6fff0;
+  }
+
+  .mobile-ally-badge.is-dim {
+    background: rgba(255, 255, 255, 0.06);
+    color: #a99882;
+  }
+
+  /* 4. Center Board, Action Banner & Converging 2-Track Mobile Map */
+  .center-board,
+  .center-board.playmat-felt {
+    padding: 6px !important;
+    gap: 5px !important;
+    flex: 1 0 auto;
+    overflow: visible !important;
+  }
+
+  .center-board.playmat-felt .action-banner {
+    padding: 6px 8px;
+    font-size: 11px;
+    line-height: 1.3;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+
+  .action-banner-text {
+    flex: 1 1 200px;
+    min-width: 0;
+    word-break: break-word;
+  }
+
+  .deck-piles-col,
+  .scenic-board-zones,
+  .scenic-roads-svg,
+  .scenic-post-svg,
+  .scenic-dest-ribbon {
+    display: none !important;
+  }
+
+  .paths-layout,
+  .paths-layout.is-pathing {
+    display: flex !important;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .scenic-path-board {
+    min-height: 0 !important;
+    padding: 8px 7px 9px !important;
+    overflow: visible !important;
+  }
+
+  /* 2-Column Carved Signpost Vote Bar (King's Road | Danger!) with Vote Portraits Below */
+  .scenic-crossroads-assembly {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    height: auto !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 6px;
+    margin-bottom: 7px;
+    pointer-events: auto;
+  }
+
+  .scenic-signpost {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    height: 40px !important;
+    padding: 0 14px 2px 16px !important;
+    justify-content: center;
+    font-size: 10.5px;
+  }
+
+  .scenic-signpost.plank-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .scenic-signpost.plank-shortcut {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .scenic-crossroads-assembly .scenic-vote-cluster {
+    position: static !important;
+    display: flex;
+    justify-content: center;
+    margin: 0 !important;
+    gap: 4px;
+  }
+
+  .scenic-crossroads-assembly .cluster-main {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .scenic-crossroads-assembly .cluster-shortcut {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .scenic-vote-token {
+    width: 22px;
+    height: 22px;
+  }
+
+  .scenic-travel-pill {
+    position: static !important;
+    transform: none !important;
+    display: inline-flex !important;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 6px;
+    padding: 3px 10px;
+    font-size: 10.5px;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  /* Converging 2-Track Grid: Row 1 = Main 1/2/3, Row 2 = Danger! | Converges -> | Dest */
+  .scenic-slots-layer {
+    position: relative !important;
+    inset: auto !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    align-items: center;
+    justify-items: stretch;
+  }
+
+  .desktop-only-inline {
+    display: none !important;
+  }
+
+  .mobile-only-inline {
+    display: inline;
+  }
+
+  .scenic-slot-anchor {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    aspect-ratio: 5 / 6.35;
+  }
+
+  .mobile-converge-pill {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 6px;
+    border-radius: 999px;
+    background: rgba(18, 12, 8, 0.86);
+    border: 1px solid rgba(218, 178, 106, 0.52);
+    color: #f5dea8;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  /* 5. Compact Bottom Hand Dock + Zero-Scroll Hand Tabs + Tap-to-Place Popover */
+  .player-dock {
+    position: relative;
+    display: flex !important;
+    flex-direction: column;
+    gap: 5px !important;
+    padding: 6px 7px 7px !important;
+    overflow: visible !important;
+  }
+
+  .desktop-self-mat-wrap {
+    display: none !important;
+  }
+
+  .mobile-self-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .mobile-self-id {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: transparent;
+    border: none;
+    padding: 0;
+    text-align: left;
+    color: inherit;
+    min-width: 0;
+    flex: 1;
+    cursor: pointer;
+  }
+
+  .mobile-self-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: center 18%;
+    border: 2px solid #ecc26c;
+    flex-shrink: 0;
+  }
+
+  .mobile-self-meta {
+    min-width: 0;
+    line-height: 1.15;
+  }
+
+  .mobile-self-name-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    color: #faecd0;
+  }
+
+  .mobile-self-hp {
+    color: #f26f68;
+    font-size: 10.5px;
+    letter-spacing: -0.05em;
+  }
+
+  .mobile-self-status {
+    font-size: 11px;
+    color: #f6d67a;
+  }
+
+  .mobile-self-sub {
+    font-size: 10px;
+    color: #c8b498;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-self-sub span {
+    color: #f7d887;
+    font-weight: 700;
+  }
+
+  .mobile-self-controls {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .mobile-self-bg-btn {
+    min-height: 32px !important;
+    padding: 4px 8px !important;
+    font-size: 10.5px !important;
+  }
+
+  .mobile-btab-pill {
+    min-height: 32px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: #2b1d14;
+    border: 1px solid rgba(214, 174, 102, 0.55);
+    color: #f7e4be;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .mobile-btab-pill.is-active {
+    background: #533619;
+    border-color: #f8d882;
+    color: #fff4d2;
+  }
+
+  /* Compact 1-Row Hand Category Tabs (keeps Mapping & Travel Vote strictly zero-scroll!) */
+  .mobile-hand-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    width: 100%;
+  }
+
+  .mobile-hand-tab {
+    min-height: 28px;
+    padding: 3px 6px;
+    border-radius: 7px;
+    background: rgba(25, 16, 11, 0.9);
+    border: 1px solid rgba(176, 138, 86, 0.3);
+    color: #b7a286;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-hand-tab.has-cards {
+    color: #f2ddb8;
+    border-color: rgba(214, 174, 102, 0.52);
+  }
+
+  .mobile-hand-tab.is-active {
+    background: linear-gradient(180deg, #4b3119 0%, #2f1e10 100%);
+    border-color: #ecc673;
+    color: #fff2ce;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Floating Tap-to-Place Popover directly above Hand Dock (zero scrolling!) */
+  .mobile-place-popover {
+    display: block;
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: calc(100% + 6px);
+    background: linear-gradient(180deg, #2f2017 0%, #1d130d 100%);
+    border: 1.5px solid #ecc46e;
+    border-radius: 12px;
+    padding: 8px 9px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.85);
+    z-index: 55;
+  }
+
+  .mobile-place-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+    color: #fae4b0;
+    margin-bottom: 7px;
+  }
+
+  .boss-tag-inline {
+    color: #ff9c8f;
+    font-style: normal;
+    font-weight: 800;
+  }
+
+  .mobile-place-pop-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .mobile-place-slot-btn {
+    flex: 1 1 88px;
+    min-height: 42px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mobile-place-slot-btn.is-gold {
+    background: linear-gradient(180deg, #8b5f32 0%, #5b3818 65%, #3d240f 100%);
+    border: 1.5px solid #ecc673;
+    color: #fff3d4;
+  }
+
+  .mobile-place-slot-btn.is-danger {
+    background: linear-gradient(180deg, #5d2624 0%, #381718 65%, #230e10 100%);
+    border: 1.5px solid #e48270;
+    color: #ffe2dc;
+  }
+
+  .mobile-place-slot-btn.is-inspect {
+    flex: 0 1 78px;
+    background: #2b2018;
+    border: 1px solid rgba(182, 146, 92, 0.55);
+    color: #f0dfc0;
+  }
+
+  /* Compact 3-Column Hand inside Dock */
+  .hand-groups {
+    display: flex !important;
+    flex-direction: column;
+    gap: 6px !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .player-dock:not(.is-battle-dock) .hand-group-label {
+    display: none;
+  }
+
+  .player-dock.mobile-htab-path .hand-group-maiden,
+  .player-dock.mobile-htab-path .hand-group-treasure,
+  .player-dock.mobile-htab-maiden .hand-group-path,
+  .player-dock.mobile-htab-maiden .hand-group-treasure,
+  .player-dock.mobile-htab-treasure .hand-group-path,
+  .player-dock.mobile-htab-treasure .hand-group-maiden {
+    display: none !important;
+  }
+
+  .hand-group-label {
+    font-size: 10px;
+    margin-bottom: 3px;
+  }
+
+  .hand-cards-row.fanned-row {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .hand-card.fanned-card {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    transform: none !important;
+    margin: 0 !important;
+  }
+
+  .hand-card-thumb {
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 5 / 6.05;
+  }
+
+  /* Hide redundant text caption below full-bleed Path cards (outside Council) */
+  .player-dock:not(.is-council-picking) .hand-group-path .hand-card-body {
+    display: none;
+  }
+
+  .hand-group-path .hand-card.draggable-path-card.selected {
+    box-shadow: 0 0 0 2px #ffe28a, 0 0 14px rgba(255, 220, 120, 0.65);
+  }
+
+  /* During Battle, toggle Cards tray cleanly while keeping Enemy HP visible at top */
+  .player-dock.is-battle-dock.mobile-btab-skills .hand-groups {
+    display: none !important;
+  }
+
+  .player-dock.is-battle-dock.mobile-btab-cards .hand-group-path {
+    display: none !important;
+  }
+
+  .tabletop.is-mobile-battle-cards .battle-controls-col {
+    display: none !important;
+  }
+
+  .tabletop.is-mobile-battle-cards .center-board.playmat-felt {
+    flex: 0 0 auto !important;
+  }
+
+  /* 6. Single-Screen Mobile Battle Arena & Full-Width 3D Dice Box */
+  .battle-arena {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+  }
+
+  .enemy-stage {
+    display: grid !important;
+    grid-template-columns: 74px minmax(0, 1fr) !important;
+    grid-template-rows: auto auto !important;
+    gap: 4px 8px !important;
+    align-items: center;
+    width: 100% !important;
+    padding: 6px !important;
+  }
+
+  .enemy-card-frame {
+    grid-row: 1 / 3;
+    width: 74px !important;
+    max-width: 74px !important;
+  }
+
+  .enemy-stage > button.enemy-rules-box[data-action="open-camp"] {
+    display: none !important;
+  }
+
+  .enemy-hp-bar-wrap {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: 22px !important;
+  }
+
+  .enemy-hp-label {
+    font-size: 11px !important;
+    left: 0;
+    right: 0;
+    text-align: center;
+  }
+
+  .enemy-rules-box {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    font-size: 10.5px !important;
+    padding: 5px 7px !important;
+    line-height: 1.3 !important;
+  }
+
+  /* Hide duplicate Pending Injuries table on mobile (live Claws sit on 3-col ally strip & self bar!) */
+  .battle-controls-col > .battle-section:first-child {
+    display: none !important;
+  }
+
+  .battle-controls-col {
+    display: flex !important;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .battle-section {
+    padding: 6px 7px !important;
+  }
+
+  .wooden-felt-tray {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: 196px !important;
+    height: 206px !important;
+    padding: 6px !important;
+    margin: 0 !important;
+  }
+
+  .wooden-felt-tray .dice-tray,
+  .wooden-felt-tray .dice-tray.tray-roll-prompt {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    min-height: 180px !important;
+  }
+
+  .wooden-felt-tray canvas {
+    max-width: 100% !important;
+  }
+
+  .tray-roll-cta-pill,
+  .tray-confirm-pill {
+    max-width: calc(100% - 16px) !important;
+    min-height: 44px;
+    padding: 8px 14px !important;
+    font-size: 11.5px !important;
+    white-space: normal;
+    text-align: center;
+  }
+
+  /* 7. Welcome & Lobby Thumb-Safe Above-the-Fold CTAs */
+  .welcome-gate-overlay {
+    padding: 8px !important;
+  }
+
+  .welcome-gate-card {
+    max-height: 95dvh;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 12px 13px !important;
+    gap: 8px;
+  }
+
+  .welcome-gate-header {
+    margin-bottom: 4px !important;
+  }
+
+  .welcome-gate-title {
+    font-size: 22px !important;
+    margin: 2px 0 4px !important;
+  }
+
+  .welcome-gate-lore {
+    font-size: 11.5px !important;
+    line-height: 1.35 !important;
+    margin: 0 auto 4px !important;
+  }
+
+  .welcome-pillars-grid {
+    gap: 7px !important;
+    margin: 4px 0 6px !important;
+  }
+
+  .welcome-pillar-card {
+    padding: 8px 9px !important;
+    gap: 9px !important;
+  }
+
+  .welcome-pillar-text {
+    font-size: 11px !important;
+    line-height: 1.32 !important;
+  }
+
+  .welcome-gate-footer {
+    padding-top: 10px !important;
+    gap: 8px !important;
+  }
+
+  .welcome-cta-primary,
+  .welcome-cta-secondary {
+    min-height: 44px !important;
+    padding: 8px 14px !important;
+    font-size: 12px !important;
+  }
+
+  .modal-card {
+    max-height: 92dvh !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .modal-body {
+    overflow-y: auto !important;
+    flex: 1 1 auto;
+  }
+
+  .modal-footer {
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  .modal-footer .btn {
+    min-height: 44px !important;
+    font-size: 13px !important;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+
 
 

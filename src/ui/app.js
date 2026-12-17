@@ -41,6 +41,9 @@ const ui = {
   dragState: null, // { uid, card, pointerId, startX, startY, offsetX, offsetY, width, active, ghostEl, hoveredSlot }
   mobileSelectedPathUid: null,
   mobileLogOpen: false,
+  mobileSheet: null, // null | { kind: 'menu' | 'camp' | 'escaped' | 'ally', playerIndex?: number }
+  mobileBattleTab: 'skills', // 'skills' | 'cards'
+  mobileHandTab: 'path', // 'path' | 'maiden' | 'treasure'
   suppressClickUntil: 0,
   loadedDieActiveUid: null,
   loadedDieSelectedIndex: null,
@@ -4543,8 +4546,38 @@ function renderTopBar() {
   const botActor = mp.mode !== 'guest' ? getNextBotActor(s) : null;
   const hasAnyBots = s.players.some(p => p.isBot);
 
+  const mobilePhaseLabel = {
+    placement: `R${s.turnNumber} · Mapping`,
+    voting: `R${s.turnNumber} · Vote`,
+    pathing: `R${s.turnNumber} · ${s.chosenPath === 'shortcut' ? 'Danger!' : "King's Rd"} ${Math.min(totalSteps, s.pathProgress + 1)}/${totalSteps}`,
+    battle: `Battle · R${s.battle?.round || 1}`,
+  }[s.phase] || phaseLabel;
+  const topIsBossMobile = Boolean(s.pathDeck[s.pathDeck.length - 1]?.isBoss);
+
   return `
     <header class="top-bar" data-phase="${s.phase}">
+      <div class="mobile-slim-bar">
+        <div class="mobile-slim-left">
+          <span class="phase-badge mobile-phase-pill ${s.phase === 'battle' ? 'phase-battle' : ''}">${esc(mobilePhaseLabel)}</span>
+          ${topIsBossMobile ? `<span class="mobile-boss-top-pip" title="Boss on top of Path Deck!">🔥 Boss</span>` : ''}
+        </div>
+        <div class="mobile-slim-right">
+          ${
+            ui.botSpeed === 'step' && botActor
+              ? `<button type="button" class="mobile-hdr-pill is-step" data-action="step-bot" title="Step ${esc(s.players[botActor.playerIndex].name)}">▶</button>`
+              : ''
+          }
+          <button type="button" class="mobile-hdr-pill is-camp ${ui.mobileSheet?.kind === 'camp' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="camp" title="View Camp (${s.camp.length}/4)">
+            🔥 <strong>${s.camp.length}/4</strong>
+          </button>
+          <button type="button" class="mobile-hdr-pill is-escaped ${s.escapedBosses.length > 0 ? 'has-escaped' : ''} ${ui.mobileSheet?.kind === 'escaped' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="escaped" title="View Escaped Bosses (${s.escapedBosses.length}/3)">
+            💀 <strong>${s.escapedBosses.length}/3</strong>
+          </button>
+          <button type="button" class="mobile-hdr-pill ${ui.mobileLogOpen ? 'is-active' : ''}" data-action="toggle-mobile-log" title="Chronicle &amp; Chat">📜</button>
+          <button type="button" class="mobile-hdr-pill is-menu ${ui.mobileSheet?.kind === 'menu' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="menu" aria-label="Menu" title="Table Menu">☰</button>
+        </div>
+      </div>
+
       <div class="brand-group">
         <h1 class="brand-title">TREASURES AND MAIDENS</h1>
         <span class="phase-badge ${s.phase === 'battle' ? 'phase-battle' : ''}">${esc(phaseLabel)}</span>
@@ -4602,6 +4635,248 @@ function renderTopBar() {
         <button id="btn-new-game" class="btn btn-sm" data-action="open-setup">${mp.mode !== 'solo' ? 'Lobby' : 'New Game'}</button>
       </div>
     </header>
+  `;
+}
+
+function renderMobileAllyStrip() {
+  const s = ui.state;
+  const isBattle = s.phase === 'battle' && Boolean(s.battle);
+  const b = s.battle;
+  const attackerIdx = isBattle ? b.attackerOrder[b.attackerPos] : -1;
+  const councilSel = isMyCouncilPrompt(s) ? getCouncilSelectedCard(s) : null;
+
+  const alliesHtml = [1, 2, 3]
+    .map(off => {
+      const p = s.players[(ui.mySeatIndex + off) % 4];
+      const cls = getClassDef(p);
+      const pool = getPlayerAttackDicePool(s, p.index);
+      const diceCount = Object.values(pool).reduce((a, c) => a + c, 0);
+      const isLeader = s.leaderIndex === p.index;
+      const shownHp = getDisplayedPlayerHp(p.index);
+      const shownKo = shownHp <= 0 || p.knockedOut;
+      const pendingX = isBattle ? getDisplayedPendingInjury(p.index) : 0;
+      const isLethal = isBattle && pendingX > 0 && pendingX >= shownHp;
+      const doneThisRound = isBattle && Boolean(b.resolvedThisRound?.[p.index]) && !isPendingChipAnimatingFor(p.index);
+      const isActive =
+        (isBattle && b.substep !== 'roll_danger' && attackerIdx === p.index) ||
+        ((s.phase === 'placement' || s.phase === 'pathing') && s.activePlayerIndex === p.index);
+      const hasBoss = p.pathHand.some(c => c.isBoss);
+      const statusGlyph = p.alignment === 3 ? '☀' : p.alignment === 1 ? '☾' : '○';
+      const statusCls = p.alignment === 3 ? 'is-blessed' : p.alignment === 1 ? 'is-cursed' : 'is-neutral';
+
+      // Council gift target shortcut on mobile
+      let actionAttrs = `data-action="open-mobile-sheet" data-sheet="ally" data-player="${p.index}"`;
+      let councilCanGive = false;
+      if (councilSel) {
+        const cap = councilSel.kind === 'path' ? 3 : councilSel.kind === 'maiden' ? 1 : 2;
+        const cnt =
+          councilSel.kind === 'path'
+            ? p.pathHand.length
+            : councilSel.kind === 'maiden'
+              ? p.maidenHand.length
+              : p.treasureHand.length;
+        if (cnt < cap) {
+          councilCanGive = true;
+          actionAttrs = `data-action="resolve-prompt" data-option="pass_${councilSel.kind}_${esc(councilSel.uid)}_${p.index}"`;
+        }
+      }
+
+      let contextBadge = '';
+      if (councilCanGive) {
+        contextBadge = `<span class="mobile-ally-badge is-council">🎁 Give</span>`;
+      } else if (s.phase === 'voting') {
+        const v = s.votes[p.index];
+        contextBadge =
+          v === 'shortcut'
+            ? `<span class="mobile-ally-badge is-danger">Danger!</span>`
+            : v === 'main'
+              ? `<span class="mobile-ally-badge is-main">King's Rd</span>`
+              : `<span class="mobile-ally-badge is-dim">Voting…</span>`;
+      } else if (isBattle) {
+        if (shownKo) {
+          contextBadge = `<span class="mobile-ally-badge is-lethal">K.O.</span>`;
+        } else if (pendingX > 0) {
+          contextBadge = `<span class="mobile-ally-badge ${isLethal ? 'is-lethal' : 'is-claws'}">🩸 ${pendingX} ${pendingX === 1 ? 'Claw' : 'Claws'}</span>`;
+        } else if (doneThisRound) {
+          contextBadge = `<span class="mobile-ally-badge is-safe">✓ Done</span>`;
+        } else {
+          contextBadge = `<span class="mobile-ally-badge is-safe">Safe</span>`;
+        }
+      } else {
+        contextBadge = `<span class="mobile-ally-role">${esc(cls ? cls.name : p.background.name)}</span>`;
+      }
+
+      return `
+        <button type="button" class="mobile-ally-pill ${isActive ? 'is-active' : ''} ${isLethal ? 'is-lethal' : ''} ${councilCanGive ? 'is-council-target' : ''}" ${actionAttrs}>
+          <div class="mobile-ally-top">
+            <img class="mobile-ally-avatar" src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
+            <div class="mobile-ally-meta">
+              <div class="mobile-ally-name-row">
+                <span class="mobile-ally-name">${esc(p.name)}${isLeader ? ' 👑' : ''}</span>
+                ${hasBoss ? `<span class="mobile-ally-boss-dot" title="Holding crimson-backed Boss"></span>` : ''}
+              </div>
+              <div class="mobile-ally-stats">
+                <span class="mobile-ally-hp">♥${shownHp}</span>
+                <span class="mobile-ally-status ${statusCls}">${statusGlyph}</span>
+                <span class="mobile-ally-dice">${diceCount}d</span>
+              </div>
+            </div>
+          </div>
+          <div class="mobile-ally-foot">${contextBadge}</div>
+        </button>
+      `;
+    })
+    .join('');
+
+  return `<section class="mobile-ally-strip" aria-label="Teammates">${alliesHtml}</section>`;
+}
+
+function renderMobileSheets() {
+  const sh = ui.mobileSheet;
+  if (!sh) return '';
+  const s = ui.state;
+  const hasAnyBots = s.players.some(p => p.isBot);
+  let title = '';
+  let body = '';
+
+  if (sh.kind === 'menu') {
+    title = 'Table Menu';
+    const speedLabel = ui.botSpeed === 'step' ? 'Step-by-Step' : ui.botSpeed === 'fast' ? 'Fast' : 'Normal';
+    body = `
+      <div class="mobile-sheet-grid">
+        ${
+          canUseGodmode()
+            ? `<button type="button" class="mobile-sheet-tile ${isGodmodeOn() ? 'is-on' : ''}" data-action="toggle-godmode">
+                 <span>👁 Godmode</span><strong>${isGodmodeOn() ? 'ON' : 'OFF'}</strong>
+               </button>`
+            : ''
+        }
+        ${
+          mp.mode !== 'guest' && hasAnyBots
+            ? `<button type="button" class="mobile-sheet-tile" data-action="mobile-cycle-bot-speed">
+                 <span>⚡ Bot Speed</span><strong>${speedLabel}</strong>
+               </button>`
+            : ''
+        }
+        <button type="button" class="mobile-sheet-tile ${music.isMuted() ? '' : 'is-on'}" data-action="toggle-music">
+          <span>🎵 Music</span><strong>${music.isMuted() ? 'OFF' : 'ON'}</strong>
+        </button>
+        <button type="button" class="mobile-sheet-tile ${sfx.isMuted() ? '' : 'is-on'}" data-action="toggle-sfx">
+          <span>🔊 SFX</span><strong>${sfx.isMuted() ? 'OFF' : 'ON'}</strong>
+        </button>
+        <button type="button" class="mobile-sheet-tile" data-action="open-codex">
+          <span>⚔ Classes</span><strong>Codex</strong>
+        </button>
+        <button type="button" class="mobile-sheet-tile" data-action="open-rules">
+          <span>📖 Rules</span><strong>Guide</strong>
+        </button>
+      </div>
+      <div class="mobile-sheet-decks">
+        <button type="button" class="mobile-deck-pill" data-action="open-discard" data-deck="path">Path Deck <strong>${s.pathDeck.length}</strong> (${s.pathDiscard.length} disc.)</button>
+        <button type="button" class="mobile-deck-pill" data-action="open-discard" data-deck="maiden">Maidens <strong>${s.maidenDeck.length}</strong></button>
+        <button type="button" class="mobile-deck-pill" data-action="open-discard" data-deck="treasure">Treasures <strong>${s.treasureDeck.length}</strong></button>
+      </div>
+      <button type="button" class="btn btn-danger mobile-sheet-cta" data-action="open-setup">${mp.mode !== 'solo' ? 'Open Lobby' : 'Start New Game'}</button>
+    `;
+  } else if (sh.kind === 'camp') {
+    title = `🔥 Camp (${s.camp.length} / 4 Maidens)`;
+    body = `
+      <p class="mobile-sheet-sub">Reach 4 safe Maidens in Camp (0 Witches) to win immediately. Tap any face-up Maiden to inspect.</p>
+      <div class="mobile-camp-grid">
+        ${[0, 1, 2, 3]
+          .map(i => {
+            const m = s.camp[i];
+            if (!m) {
+              return `<div class="mobile-camp-slot is-empty"><span>${['I', 'II', 'III', 'IV'][i]}</span></div>`;
+            }
+            const showFace = (m.faceUpInCamp || isGodmodeOn()) && !m.hidden;
+            return showFace
+              ? `<button type="button" class="mobile-camp-slot is-filled" data-action="inspect-camp-card" data-idx="${i}">
+                   ${renderGameCard(m, 'maiden', { mode: 'compact' })}
+                 </button>`
+              : `<div class="mobile-camp-slot is-hidden">
+                   <img src="${artUrl(BACKS.maiden)}" alt="Hidden Camp Maiden" />
+                 </div>`;
+          })
+          .join('')}
+      </div>
+    `;
+  } else if (sh.kind === 'escaped') {
+    title = `💀 Escaped Bosses (${s.escapedBosses.length} / 3)`;
+    body = `
+      <p class="mobile-sheet-sub">If 3 Bosses escape from unchosen routes or discards, the party loses.</p>
+      <div class="mobile-escaped-grid">
+        ${[0, 1, 2]
+          .map(i => {
+            const b = s.escapedBosses[i];
+            if (!b) {
+              return `<div class="mobile-camp-slot is-empty is-danger"><span>${['I', 'II', 'III'][i]}</span></div>`;
+            }
+            return `<button type="button" class="mobile-camp-slot is-filled is-danger" data-action="inspect-escaped-boss" data-idx="${i}">
+                      ${renderGameCard(b, 'enemy', { mode: 'compact' })}
+                    </button>`;
+          })
+          .join('')}
+      </div>
+    `;
+  } else if (sh.kind === 'ally') {
+    const p = s.players[sh.playerIndex];
+    if (!p) return '';
+    const cls = getClassDef(p);
+    const pool = getPlayerAttackDicePool(s, p.index);
+    const hasBoss = p.pathHand.some(c => c.isBoss);
+    const shownHp = getDisplayedPlayerHp(p.index);
+    const stLabel = statusLabel(p.alignment);
+    title = `${p.name} · ${stLabel}`;
+    body = `
+      <div class="mobile-ally-sheet-head">
+        <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" class="mobile-ally-sheet-avatar" />
+        <div class="mobile-ally-sheet-info">
+          <div class="mobile-ally-sheet-hp">HP: <strong>${'♥'.repeat(Math.max(0, shownHp))}</strong> (${shownHp}/${p.maxHp}) ${s.leaderIndex === p.index ? '· 👑 Leader' : ''}</div>
+          <div class="mobile-ally-sheet-dice">Attack Dice: ${renderDicePoolChips(pool)}</div>
+          <div class="mobile-ally-sheet-counts">Path: ${p.pathHand.length}/3 · Maiden: ${p.maidenHand.length}/1 · Treasures: ${p.treasureHand.length}/2</div>
+        </div>
+      </div>
+      ${hasBoss ? `<div class="mobile-ally-boss-alert">⚠ Holding a crimson-backed Boss card!</div>` : ''}
+      <div class="mobile-ally-slots">
+        <button type="button" class="mobile-ally-slot-row" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="background">
+          <span>✦ Background</span><strong>${esc(p.background.name)}${p.background.used ? ' (Used)' : ''}</strong>
+        </button>
+        ${
+          cls
+            ? `<button type="button" class="mobile-ally-slot-row" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="class">
+                 <span>${categoryIcon(cls.category)} Class</span><strong>${esc(cls.name)}</strong>
+               </button>`
+            : `<div class="mobile-ally-slot-row is-empty"><span>Class</span><strong>Empty</strong></div>`
+        }
+        ${
+          p.equipment
+            ? `<button type="button" class="mobile-ally-slot-row" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="equipment">
+                 <span>⚔ Equipment</span><strong>${esc(p.equipment.name)}</strong>
+               </button>`
+            : `<div class="mobile-ally-slot-row is-empty"><span>⚔ Equipment</span><strong>Empty</strong></div>`
+        }
+        ${
+          p.companion
+            ? `<button type="button" class="mobile-ally-slot-row" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="companion">
+                 <span>${p.companionLocked ? '💍' : '♥'} Companion</span><strong>${esc(p.companion.name)}</strong>
+               </button>`
+            : `<div class="mobile-ally-slot-row is-empty"><span>♥ Companion</span><strong>Empty</strong></div>`
+        }
+      </div>
+    `;
+  }
+
+  return `
+    <div class="mobile-sheet-backdrop" data-action="close-mobile-sheet">
+      <div class="mobile-sheet-panel">
+        <div class="mobile-sheet-header">
+          <h3 class="mobile-sheet-title">${title}</h3>
+          <button type="button" class="btn btn-xs" data-action="close-mobile-sheet" aria-label="Close">✕</button>
+        </div>
+        <div class="mobile-sheet-body">${body}</div>
+      </div>
+    </div>
   `;
 }
 
@@ -4892,6 +5167,7 @@ function renderActionBanner() {
     if (active.index === myIdx && !active.isBot) {
       const isMyLeader = myIdx === s.leaderIndex;
       let bannerMsg = '';
+      let mobileBannerMsg = '';
       if (isMyLeader) {
         const needMain1 = !s.leaderPlacedMain1 && s.mainRoad[0] === null;
         const needDest = !s.leaderPlacedDest && s.destination === null;
@@ -4901,14 +5177,21 @@ function renderActionBanner() {
             : needMain1
               ? '1 FACE-UP card on Main Road Slot 1'
               : '1 FACE-UP card on Destination';
+        const mobileLeft =
+          needMain1 && needDest ? 'Main 1 & Dest. face-up' : needMain1 ? 'Main 1 face-up' : 'Dest. face-up';
         bannerMsg = `<strong>Your Mapping Turn (Leader):</strong> Place ${whatLeft}. Drag a Path card onto a highlighted slot!`;
+        mobileBannerMsg = `<strong>Your Turn (Leader):</strong> Tap a card below → ${mobileLeft}.`;
       } else {
         bannerMsg = `<strong>Your Mapping Turn:</strong> Place 1 face-down Path card on Main Road (Slot 2/3) or Shortcut.`;
+        mobileBannerMsg = `<strong>Your Turn:</strong> Tap a card below → Main 2/3 or Danger! (hidden).`;
       }
       return `
         <div class="action-banner">
-          <div class="action-banner-text">${bannerMsg}</div>
-          <div class="action-banner-actions">
+          <div class="action-banner-text">
+            <span class="desktop-only-inline">${bannerMsg}</span>
+            <span class="mobile-only-inline">${mobileBannerMsg}</span>
+          </div>
+          <div class="action-banner-actions desktop-only-inline">
             <span style="font-size:11px;color:var(--text-muted)">Round Leader: <strong>${esc(leader.name)}</strong> · Main Road 1 &amp; Destination are Face-Up</span>
           </div>
         </div>
@@ -4921,7 +5204,7 @@ function renderActionBanner() {
     return `
       <div class="action-banner">
         <div class="action-banner-text">
-          <strong>${esc(active.name)}</strong> is Mapping (${roleHint})... (Round Leader: <strong>${esc(leader.name)}</strong>)
+          <strong>${esc(active.name)}</strong> is Mapping (${roleHint})... <span class="desktop-only-inline">(Round Leader: <strong>${esc(leader.name)}</strong>)</span>
         </div>
         <div class="action-banner-actions">
           ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step ${esc(active.name)} ▶</button>` : ''}
@@ -4935,11 +5218,20 @@ function renderActionBanner() {
     return `
       <div class="action-banner">
         <div class="action-banner-text">
-          <strong>Travel Vote!</strong> ${
-            !myVote
-              ? 'Click <strong>King\'s Road</strong> (Main Road · 4 encounters) or <strong>Danger!</strong> (Shortcut · 2 encounters) on the signpost to point!'
-              : 'Waiting for remaining votes...'
-          } Unchosen route is discarded (Bosses escape!); <strong>Destination</strong> is always kept. Leader (${esc(leader.name)}) breaks ties.
+          <span class="desktop-only-inline">
+            <strong>Travel Vote!</strong> ${
+              !myVote
+                ? 'Click <strong>King\'s Road</strong> (Main Road · 4 encounters) or <strong>Danger!</strong> (Shortcut · 2 encounters) on the signpost to point!'
+                : 'Waiting for remaining votes...'
+            } Unchosen route is discarded (Bosses escape!); <strong>Destination</strong> is always kept. Leader (${esc(leader.name)}) breaks ties.
+          </span>
+          <span class="mobile-only-inline">
+            <strong>Travel Vote!</strong> ${
+              !myVote
+                ? 'Tap <strong>King\'s Road</strong> or <strong>Danger!</strong> below. Leader breaks ties.'
+                : 'Waiting for remaining votes...'
+            }
+          </span>
         </div>
         <div class="action-banner-actions">
           ${myVote ? `<span class="wooden-vote-chit chit-${myVote}">You pointed: ${getRouteLabel(myVote)}</span>` : ''}
@@ -5413,6 +5705,8 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
             flipKeyPrefix: isShortTravel ? 'active' : 'shortcut',
           })}
         </div>
+
+        <div class="mobile-converge-pill" aria-hidden="true">Converges ➔</div>
 
         <div class="scenic-slot-anchor anchor-dest" style="--slot-rot:-0.7deg">
           ${renderSingleMapSlot({
@@ -6079,6 +6373,43 @@ function renderDiceEventToast() {
   `;
 }
 
+function renderMobilePlacePopover(s, me, isMyPlacement) {
+  if (!isMyPlacement || !ui.mobileSelectedPathUid) return '';
+  const selCard = me.pathHand.find(c => c.uid === ui.mobileSelectedPathUid);
+  if (!selCard) return '';
+  const iAmLeader = s.leaderIndex === me.index;
+  const slots = [];
+  if (iAmLeader) {
+    if (!s.leaderPlacedMain1 && s.mainRoad[0] === null) {
+      slots.push({ pathKey: 'main', slotIdx: 0, label: '☀ Main 1', tone: 'gold' });
+    }
+    if (!s.leaderPlacedDest && s.destination === null) {
+      slots.push({ pathKey: 'dest', slotIdx: 0, label: '★ Dest.', tone: 'gold' });
+    }
+  } else {
+    if (s.mainRoad[1] === null) slots.push({ pathKey: 'main', slotIdx: 1, label: 'Main 2', tone: 'gold' });
+    if (s.mainRoad[2] === null) slots.push({ pathKey: 'main', slotIdx: 2, label: 'Main 3', tone: 'gold' });
+    if (s.shortcut[0] === null) slots.push({ pathKey: 'shortcut', slotIdx: 0, label: '💀 Danger!', tone: 'danger' });
+  }
+
+  return `
+    <div class="mobile-place-popover" role="dialog" aria-label="Place ${esc(selCard.name)}">
+      <div class="mobile-place-pop-head">
+        <span>Place <strong>${esc(selCard.name)}</strong>${selCard.isBoss ? ' <em class="boss-tag-inline">(BOSS)</em>' : ''}:</span>
+        <button type="button" class="btn btn-xs" data-action="cancel-mobile-place" aria-label="Cancel">✕</button>
+      </div>
+      <div class="mobile-place-pop-actions">
+        ${slots
+          .map(
+            sl => `<button type="button" class="mobile-place-slot-btn is-${sl.tone}" data-action="mobile-place-now" data-uid="${esc(selCard.uid)}" data-path="${sl.pathKey}" data-slot="${sl.slotIdx}">${sl.label}</button>`
+          )
+          .join('')}
+        <button type="button" class="mobile-place-slot-btn is-inspect" data-action="inspect-my-card" data-kind="${selCard.cardType}" data-uid="${esc(selCard.uid)}">Inspect</button>
+      </div>
+    </div>
+  `;
+}
+
 function renderPlayerDock() {
   const s = ui.state;
   const myIdx = ui.mySeatIndex;
@@ -6092,12 +6423,65 @@ function renderPlayerDock() {
     !me.background.used &&
     s.status === 'playing' &&
     (me.background.timing === 'anytime' || (me.background.timing === 'battle' && isBattle));
+  const mobileCardsCount = me.maidenHand.length + me.treasureHand.length;
+  const myShownHp = getDisplayedPlayerHp(me.index);
+  const myPendingX = isBattle ? getDisplayedPendingInjury(me.index) : 0;
+  const myPool = getPlayerAttackDicePool(s, me.index);
+  const myCls = getClassDef(me);
+
+  const activeHandTab = ui.mobileHandTab || 'path';
+  const showMobileHandTabs = !isBattle;
 
   return `
-    <section class="player-dock ${isCouncilTurn ? 'is-council-picking' : ''}">
-      <div>
+    <section class="player-dock ${isCouncilTurn ? 'is-council-picking' : ''} ${isBattle ? `is-battle-dock mobile-btab-${ui.mobileBattleTab}` : `mobile-htab-${activeHandTab}`} ${s.phase === 'voting' ? 'is-voting-dock' : ''}">
+      ${renderMobilePlacePopover(s, me, isMyPlacement)}
+
+      <!-- Compact Mobile Hero Strip (shown <= 900px; desktop uses full renderCharacterMat below) -->
+      <div class="mobile-self-bar">
+        <button type="button" class="mobile-self-id" data-action="open-mobile-sheet" data-sheet="ally" data-player="${me.index}" title="Tap to inspect your Class, Equipment &amp; Companion">
+          <img class="mobile-self-avatar" src="${artUrl(me.portrait)}" alt="${esc(me.name)}" />
+          <div class="mobile-self-meta">
+            <div class="mobile-self-name-row">
+              <strong>YOU</strong>
+              ${s.leaderIndex === me.index ? '<span class="mobile-self-leader">👑</span>' : ''}
+              <span class="mobile-self-hp">${'♥'.repeat(Math.max(0, myShownHp))}</span>
+              <span class="mobile-self-status">${me.alignment === 3 ? '☀' : me.alignment === 1 ? '☾' : '○'}</span>
+            </div>
+            <div class="mobile-self-sub">
+              ${esc(myCls ? myCls.name : me.background.name)}${me.equipment ? ` · ${esc(me.equipment.name)}` : ''} · <span>${Object.values(myPool).reduce((a, c) => a + c, 0)}d</span>
+            </div>
+          </div>
+        </button>
+        <div class="mobile-self-controls">
+          ${isBattle && myPendingX > 0 ? `<span class="mobile-ally-badge ${myPendingX >= myShownHp ? 'is-lethal' : 'is-claws'}">🩸 ${myPendingX}</span>` : ''}
+          ${
+            canUseBg
+              ? `<button type="button" class="btn btn-xs btn-primary mobile-self-bg-btn" data-action="use-background">✦ ${esc(me.background.name)}</button>`
+              : ''
+          }
+          ${
+            isBattle
+              ? `<button type="button" class="mobile-btab-pill ${ui.mobileBattleTab === 'cards' ? 'is-active' : ''}" data-action="switch-mobile-battle-tab" data-tab="${ui.mobileBattleTab === 'cards' ? 'skills' : 'cards'}">
+                   ${ui.mobileBattleTab === 'cards' ? '⚔ Arena' : `🃏 Cards (${mobileCardsCount})`}
+                 </button>`
+              : ''
+          }
+        </div>
+      </div>
+
+      ${
+        showMobileHandTabs
+          ? `<div class="mobile-hand-tabs" role="tablist">
+               <button type="button" class="mobile-hand-tab ${activeHandTab === 'path' ? 'is-active' : ''}" data-action="switch-mobile-hand-tab" data-tab="path">🗺 Path (${me.pathHand.length}/3)</button>
+               <button type="button" class="mobile-hand-tab ${activeHandTab === 'maiden' ? 'is-active' : ''} ${me.maidenHand.length > 0 ? 'has-cards' : ''}" data-action="switch-mobile-hand-tab" data-tab="maiden">♥ Maiden (${me.maidenHand.length})</button>
+               <button type="button" class="mobile-hand-tab ${activeHandTab === 'treasure' ? 'is-active' : ''} ${me.treasureHand.length > 0 ? 'has-cards' : ''}" data-action="switch-mobile-hand-tab" data-tab="treasure">💰 Loot (${me.treasureHand.length})</button>
+             </div>`
+          : ''
+      }
+
+      <div class="desktop-self-mat-wrap">
         ${renderCharacterMat(me, false)}
-        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+        <div class="self-skill-actions" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
           ${
             canUseBg
               ? `<button class="btn btn-xs btn-primary" data-action="use-background">Use ${esc(me.background.name)} BG</button>`
@@ -6117,7 +6501,7 @@ function renderPlayerDock() {
       </div>
 
       <div class="hand-groups">
-        <div class="hand-group">
+        <div class="hand-group hand-group-path">
           <div class="hand-group-label">Path Hand (${me.pathHand.length}/3)</div>
           <div class="hand-cards-row fanned-row" data-hand-row="path">
             ${
@@ -6136,7 +6520,7 @@ function renderPlayerDock() {
                              data-hand-uid="${esc(c.uid)}"
                              style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
                              ${isMyPlacement ? `data-drag-kind="path" data-drag-uid="${esc(c.uid)}" data-drag-path-uid="${esc(c.uid)}"` : ''}>
-                          <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">
+                          <div class="hand-card-thumb has-live-card" data-action="${isMyPlacement ? 'path-card-tap' : 'inspect-my-card'}" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">
                             ${renderGameCard(c, c.cardType, { mode: 'compact' })}
                           </div>
                           <div class="hand-card-body">
@@ -6160,7 +6544,7 @@ function renderPlayerDock() {
           </div>
         </div>
 
-        <div class="hand-group">
+        <div class="hand-group hand-group-maiden">
           <div class="hand-group-label">Maiden (${me.maidenHand.length}/1)</div>
           <div class="hand-cards-row fanned-row" data-hand-row="maiden">
             ${
@@ -6170,7 +6554,7 @@ function renderPlayerDock() {
                     .map((m, idx) => {
                       const mid = (me.maidenHand.length - 1) / 2;
                       const fanRot = ((idx - mid) * 2.5).toFixed(1);
-                      const fanY = (Math.abs(idx - mid) * 2).toFixed(1);
+                      const fanY = (Math.abs(idx - mid) * 2.5).toFixed(1);
                       const canInstantPlay =
                         s.status === 'playing' && m.canPlay && (m.id === 'selfless_heroine' ? isBattle : true);
                       const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === m.uid);
@@ -6207,7 +6591,7 @@ function renderPlayerDock() {
           </div>
         </div>
 
-        <div class="hand-group">
+        <div class="hand-group hand-group-treasure">
           <div class="hand-group-label">Treasures (${me.treasureHand.length}/2)</div>
           <div class="hand-cards-row fanned-row" data-hand-row="treasure">
             ${
@@ -7552,7 +7936,8 @@ function render() {
   appEl.innerHTML = `
     ${renderTopBar()}
     <main class="workspace" data-phase="${s.phase}">
-      <div class="tabletop">
+      <div class="tabletop ${s.phase === 'battle' && ui.mobileBattleTab === 'cards' ? 'is-mobile-battle-cards' : ''}">
+        ${renderMobileAllyStrip()}
         <section class="bots-row">
           ${topSeatsHtml}
         </section>
@@ -7567,6 +7952,7 @@ function render() {
       ${renderLogSidebar()}
     </main>
     ${renderModals()}
+    ${renderMobileSheets()}
   `;
 
   // Bind non-click controls
@@ -7788,7 +8174,78 @@ appEl.addEventListener('click', e => {
   const myIdx = ui.mySeatIndex;
   const me = s.players[myIdx];
 
+  // Auto-dismiss mobile sheet when jumping from inside a sheet into a full modal or inspector
+  if (
+    ui.mobileSheet &&
+    ['open-setup', 'open-codex', 'open-rules', 'open-discard', 'inspect-seat-slot', 'inspect-camp-card', 'inspect-my-card', 'inspect-escaped-boss', 'toggle-mobile-log', 'resolve-prompt'].includes(
+      action
+    )
+  ) {
+    ui.mobileSheet = null;
+  }
+
   switch (action) {
+    case 'open-mobile-sheet': {
+      const kind = target.dataset.sheet;
+      const pIdx = target.dataset.player !== undefined ? Number(target.dataset.player) : undefined;
+      if (ui.mobileSheet && ui.mobileSheet.kind === kind && ui.mobileSheet.playerIndex === pIdx) {
+        ui.mobileSheet = null;
+      } else {
+        ui.mobileSheet = { kind, playerIndex: pIdx };
+        ui.mobileLogOpen = false;
+      }
+      sfx.uiClick();
+      render();
+      break;
+    }
+
+    case 'close-mobile-sheet':
+      if (target.classList.contains('mobile-sheet-backdrop') && e.target !== target) break;
+      if (ui.mobileSheet) {
+        ui.mobileSheet = null;
+        sfx.uiClick();
+        render();
+      }
+      break;
+
+    case 'mobile-cycle-bot-speed': {
+      const order = ['fast', 'normal', 'step'];
+      const next = order[(order.indexOf(ui.botSpeed) + 1) % order.length];
+      ui.botSpeed = next;
+      sfx.uiClick();
+      render();
+      scheduleBotIfNeeded();
+      break;
+    }
+
+    case 'inspect-escaped-boss': {
+      const idx = Number(target.dataset.idx);
+      const boss = s.escapedBosses[idx];
+      if (boss) {
+        ui.inspectedCard = { card: boss, kind: 'enemy' };
+        render();
+      }
+      break;
+    }
+
+    case 'switch-mobile-battle-tab': {
+      ui.mobileBattleTab = target.dataset.tab === 'cards' ? 'cards' : 'skills';
+      sfx.uiClick();
+      render();
+      break;
+    }
+
+    case 'switch-mobile-hand-tab': {
+      const tab = target.dataset.tab;
+      if (tab === 'path' || tab === 'maiden' || tab === 'treasure') {
+        ui.mobileHandTab = tab;
+        if (tab !== 'path') ui.mobileSelectedPathUid = null;
+        sfx.uiClick();
+        render();
+      }
+      break;
+    }
+
     case 'toggle-mobile-log':
       ui.mobileLogOpen = !ui.mobileLogOpen;
       render();
@@ -7801,17 +8258,45 @@ appEl.addEventListener('click', e => {
       }
       break;
 
+    case 'path-card-tap': {
+      const uid = target.dataset.uid;
+      const kind = target.dataset.kind;
+      if (typeof window !== 'undefined' && window.innerWidth <= 900 && isMyPlacementTurn()) {
+        ui.mobileSelectedPathUid = ui.mobileSelectedPathUid === uid ? null : uid;
+        sfx.uiClick();
+        render();
+      } else {
+        const card = me.pathHand.find(c => c.uid === uid);
+        if (card && !card.hidden) {
+          ui.inspectedCard = { card, kind };
+          render();
+        }
+      }
+      break;
+    }
+
     case 'select-mobile-path': {
       if (!isMyPlacementTurn()) break;
       const uid = target.dataset.uid;
       ui.mobileSelectedPathUid = ui.mobileSelectedPathUid === uid ? null : uid;
       sfx.uiClick();
       render();
-      if (ui.mobileSelectedPathUid) {
-        const board = appEl.querySelector('.center-board');
-        if (board && window.innerWidth <= 900) {
-          board.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
+      break;
+    }
+
+    case 'cancel-mobile-place':
+      ui.mobileSelectedPathUid = null;
+      render();
+      break;
+
+    case 'mobile-place-now': {
+      if (!isMyPlacementTurn()) break;
+      const uid = target.dataset.uid;
+      const pathKey = target.dataset.path;
+      const slotIdx = Number(target.dataset.slot);
+      ui.mobileSelectedPathUid = null;
+      if (uid && pathKey && Number.isInteger(slotIdx)) {
+        dispatchAction('place-path-card', { uid, pathKey, slotIdx });
       }
       break;
     }
