@@ -4638,15 +4638,54 @@ function renderTopBar() {
   `;
 }
 
+const BOT_CHATTER_TTL_MS = 4600;
+
+function getActiveBotChatter(s, playerIndex) {
+  if (!s || s.status !== 'playing' || playerIndex === ui.mySeatIndex) return null;
+  const c = s.botChatter?.[playerIndex];
+  if (!c || !c.text) return null;
+  if (c.stickyPhase === 'map_vote') {
+    return c.round === s.round && (s.phase === 'placement' || s.phase === 'voting') ? c : null;
+  }
+  if (c.stickyPhase === 'voting') {
+    return c.round === s.round && s.phase === 'voting' ? c : null;
+  }
+  const age = Date.now() - (c.at || 0);
+  return age >= 0 && age < BOT_CHATTER_TTL_MS ? c : null;
+}
+
+function scheduleBotChatterCleanup(s) {
+  if (ui.chatterCleanupTimer) {
+    clearTimeout(ui.chatterCleanupTimer);
+    ui.chatterCleanupTimer = null;
+  }
+  if (!s?.botChatter || s.status !== 'playing') return;
+  let soonest = Infinity;
+  const now = Date.now();
+  for (const [idxStr, c] of Object.entries(s.botChatter)) {
+    const idx = Number(idxStr);
+    if (!c || idx === ui.mySeatIndex || c.stickyPhase) continue;
+    const rem = BOT_CHATTER_TTL_MS - (now - (c.at || 0));
+    if (rem > 0 && rem < soonest) soonest = rem;
+  }
+  if (soonest < Infinity) {
+    ui.chatterCleanupTimer = setTimeout(() => {
+      ui.chatterCleanupTimer = null;
+      render();
+    }, Math.max(120, soonest + 40));
+  }
+}
+
 function renderMobileAllyStrip() {
   const s = ui.state;
   const isBattle = s.phase === 'battle' && Boolean(s.battle);
   const b = s.battle;
   const attackerIdx = isBattle ? b.attackerOrder[b.attackerPos] : -1;
   const councilSel = isMyCouncilPrompt(s) ? getCouncilSelectedCard(s) : null;
+  let latestSpeaker = null;
 
   const alliesHtml = [1, 2, 3]
-    .map(off => {
+    .map((off, colIdx) => {
       const p = s.players[(ui.mySeatIndex + off) % 4];
       const cls = getClassDef(p);
       const pool = getPlayerAttackDicePool(s, p.index);
@@ -4663,6 +4702,10 @@ function renderMobileAllyStrip() {
       const hasBoss = p.pathHand.some(c => c.isBoss);
       const statusGlyph = p.alignment === 3 ? '☀' : p.alignment === 1 ? '☾' : '○';
       const statusCls = p.alignment === 3 ? 'is-blessed' : p.alignment === 1 ? 'is-cursed' : 'is-neutral';
+      const chatter = getActiveBotChatter(s, p.index);
+      if (chatter && (!latestSpeaker || chatter.seq > latestSpeaker.chatter.seq)) {
+        latestSpeaker = { player: p, colIdx, chatter };
+      }
 
       // Council gift target shortcut on mobile
       let actionAttrs = `data-action="open-mobile-sheet" data-sheet="ally" data-player="${p.index}"`;
@@ -4728,7 +4771,14 @@ function renderMobileAllyStrip() {
     })
     .join('');
 
-  return `<section class="mobile-ally-strip" aria-label="Teammates">${alliesHtml}</section>`;
+  const mobileBubbleHtml = latestSpeaker
+    ? `<div class="mobile-chatter-bubble from-col-${latestSpeaker.colIdx} tone-${esc(latestSpeaker.chatter.tone)}" data-chatter-seq="${latestSpeaker.chatter.seq}" role="status">
+         <span class="mobile-chatter-who">${esc(latestSpeaker.player.name)}:</span>
+         <span class="mobile-chatter-text">“${esc(latestSpeaker.chatter.text)}”</span>
+       </div>`
+    : '';
+
+  return `<section class="mobile-ally-strip" aria-label="Teammates">${alliesHtml}${mobileBubbleHtml}</section>`;
 }
 
 function renderMobileSheets() {
@@ -5039,6 +5089,13 @@ function renderCharacterMat(p, isTopRow) {
     }
   }
 
+  const chatter = isTopRow ? getActiveBotChatter(s, p.index) : null;
+  const chatterHtml = chatter
+    ? `<div class="bot-chatter-bubble tone-${esc(chatter.tone)}" data-chatter-seq="${chatter.seq}" role="status">
+         <span class="bot-chatter-quote">“${esc(chatter.text)}”</span>
+       </div>`
+    : '';
+
   return `
     <div class="seat-card ${s.phase === 'battle' ? 'in-battle-mat' : ''} ${isLeader ? 'is-leader' : ''} ${isActiveActor ? 'is-active-actor' : ''} ${shownKo ? 'is-ko' : ''} ${pendingX > 0 ? 'has-pending-claws' : ''} ${isLethalThreat ? 'is-lethal-threat' : ''} ${councilSeatEligible ? 'is-council-target' : ''}"
          data-seat-index="${p.index}"
@@ -5094,6 +5151,7 @@ function renderCharacterMat(p, isTopRow) {
 
       ${handHtml}
       ${councilTargetBarHtml}
+      ${chatterHtml}
     </div>
   `;
 }
@@ -5361,7 +5419,7 @@ function renderSingleMapSlot({
       ${
         canSee
           ? renderGameCard(card, card.cardType, {
-              mode: 'full',
+              mode: 'compact',
               attrs: canRevealHere
                 ? ''
                 : `data-action="inspect-board-card" data-path="${pathKey}" data-slot="${slotIdx}" title="Click to inspect ${esc(card.name)}"`,
@@ -7954,6 +8012,7 @@ function render() {
     ${renderModals()}
     ${renderMobileSheets()}
   `;
+  scheduleBotChatterCleanup(s);
 
   // Bind non-click controls
   const speedEl = document.getElementById('select-bot-speed');

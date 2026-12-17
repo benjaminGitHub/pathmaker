@@ -238,21 +238,21 @@ function getCompactFooterText(card, kind) {
   if (kind === 'event') {
     const eventShortLabels = {
       romantic_vista: 'Reward 1 Maiden',
-      traveling_merchant: '☀ Shop 4 / ☾ +1 Tr',
+      traveling_merchant: '☀ Shop 4 · ☾ +1 Tr',
       inn: 'Full Heal · Cycle Path',
       barracks: 'Heal 1 · Shield Class',
-      sirens_song: '☀ Discard / ☾ +1 Maiden',
+      sirens_song: '☀ Discard · ☾ +1 Maiden',
       dark_shrine: 'Sacrifice → Crescent',
       wingman: 'Deal Maiden to Ally',
       chapel: 'Bless · Star · Purge',
       betrothal: 'Swap Companion',
-      premonition: '☀ Peek+Swap / ☾ Camp',
-      quiet_graveyard: '☀ Heal+Bless / ☾ Loot',
-      dark_forest: 'Roll Red → Search Event',
+      premonition: '☀ Peek+Swap · ☾ Camp',
+      quiet_graveyard: '☀ Heal+Bless · ☾ Loot',
+      dark_forest: 'Red Die → Find Event',
       brief_respite: 'Heal 1 · ☀/☾ Bonus',
       magic_tower: 'Wand Class · Peek',
-      abandoned_cart: 'Roll Purple → +2 Tr',
-      conscription: '☀ Soldier / ☾ Curse',
+      abandoned_cart: 'Purple Die → +2 Tr',
+      conscription: '☀ Soldier · ☾ Curse',
       back_alley: 'Rogue · Gambler · Swap',
       separation: 'Discard Companion',
       gift: 'Give Treasure to Ally',
@@ -556,7 +556,7 @@ export function renderGameCard(card, kind, opts = {}) {
       </div>
     `;
   } else if (k === 'event') {
-    leftCrests = `<div class="pm-seal pm-seal-event">✦ EVENT</div>`;
+    leftCrests = '';
     if (card.lightEffect && card.darkEffect) {
       rightCrests = `<div class="pm-align-duo" title="Light / Dark Event">${renderSunSvg()}${renderMoonSvg()}</div>`;
     }

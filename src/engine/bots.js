@@ -228,6 +228,111 @@ function getBotPersonality(botIdx) {
   return BOT_PERSONALITIES[botIdx % BOT_PERSONALITIES.length];
 }
 
+let _chatterSeq = 0;
+
+const BOT_CHATTER = {
+  tactician: {
+    baitMain: ["Don't touch King's Road.", 'Take Danger!—skip Main.'],
+    stockShortcut: ['Left a clean play on Danger!.', 'Shortcut is the smart line.'],
+    buryMain: ["King's Road just got risky.", "I'd skip Main this round."],
+    goodMain: ["King's Road is solid.", 'Good value down Main.'],
+    weakShortcut: ['Skip Danger!—go Main.', "Nothing worth it on Danger!."],
+    forcedBoss: ['Watch that crimson back.', 'Had to drop a Boss—careful.'],
+    bossReady: ["We're ready. End the Boss!", 'Time to slay this Boss.'],
+    voteMain: ["King's Road is optimal.", "Let's take King's Road."],
+    voteShortcut: ['Danger! trims the risk.', 'Shortcut—keep it tight.'],
+    voteUrgentBoss: ["Can't let that Boss escape!"],
+    kill: ['Clean finish.', 'Target down.'],
+    bigHit: ['Solid strike.', 'Right on target.'],
+    bigBlock: ['Shields held.', 'Blocked clean.'],
+    lowHp: ['Need healing soon!', 'Running dangerously low.'],
+    campSafe: ['One closer to Camp 4.'],
+    campSus: ['Might want to peek Camp soon...'],
+    equip: ['Good upgrade.'],
+  },
+  pathfinder: {
+    baitMain: ["Trust me—don't go Main!", 'Avoid King\'s Road this round.'],
+    stockShortcut: ['Shortcut is worth a look.', 'Left a gift on Danger!.'],
+    buryMain: ["King's Road just turned ugly.", 'Stay off Main if you can.'],
+    goodMain: ["King's Road looks clear.", 'Good trail on Main.'],
+    weakShortcut: ['Danger! is a trap—go Main.', "Wouldn't bother with Danger!."],
+    forcedBoss: ['Oof... watch that Boss back!', 'Sorry—had to place a Boss.'],
+    bossReady: ["Geared up—let's hunt that Boss!"],
+    voteMain: ["King's Road—trust the map.", 'Need the stops on Main.'],
+    voteShortcut: ['Short & fast—take Danger!.', 'Danger! looks cleaner.'],
+    voteUrgentBoss: ["Stop! Can't let that Boss flee!"],
+    kill: ['Trail cleared!', 'Down it goes!'],
+    bigHit: ["That'll leave a mark!", 'Direct hit!'],
+    bigBlock: ['Barely grazed me!', 'Dodged the worst!'],
+    lowHp: ['Rough trail... need a heal!', 'Hanging by a thread!'],
+    campSafe: ['Safe by the campfire.'],
+    campSus: ['Uh... check Camp at a Chapel.'],
+    equip: ['Handy gear for the road.'],
+  },
+  caretaker: {
+    baitMain: ["Stay off King's Road, please!", "That road's trouble..."],
+    stockShortcut: ["Let's keep this round short.", 'Quick path on Danger!.'],
+    buryMain: ['Main Road got dangerous!', "Let's avoid Main this time."],
+    goodMain: ['Put some relief on Main.', "King's Road will patch us up."],
+    weakShortcut: ["Stay on King's Road with me.", "Danger! isn't safe."],
+    forcedBoss: ['Oh no... had to drop a Boss!', 'Careful—Boss on the board!'],
+    bossReady: ["We're strong enough. Let's win!"],
+    voteMain: ["King's Road has what we need.", 'We need the stops on Main.'],
+    voteShortcut: ["Too hurt for the long road!", 'Danger!—get us through safe.'],
+    voteUrgentBoss: ["We can't let a 3rd Boss escape!"],
+    kill: ['Everyone still standing?', 'Phew—got it!'],
+    bigHit: ['Nice blow!', 'Keep pressing!'],
+    bigBlock: ['Not today!', 'Held the line!'],
+    lowHp: ['Oof—anyone have a Potion?', "I'm badly hurt!"],
+    campSafe: ['Another Maiden safe in Camp!'],
+    campSus: ['Let\'s visit Chapel before Camp fills...'],
+    equip: ['That will help protect us.'],
+  },
+  treasure_hunter: {
+    baitMain: ['King\'s Road looks nasty.', 'Even I\'d skip Main here.'],
+    stockShortcut: ['Fine—Danger! has a prize.', 'Quick grab on Danger!.'],
+    buryMain: ['Oops—Main just got spicy.', 'Might wanna duck Main.'],
+    goodMain: ["King's Road is stacked!", 'Good loot down Main!'],
+    weakShortcut: ['Nothing good on Danger!.', 'Skip the shortcut—go Main!'],
+    forcedBoss: ['Hope we\'re feeling brave!', 'Big bounty—or big trouble...'],
+    bossReady: ['Time to collect that Boss bounty!'],
+    voteMain: ['More road, more treasure!', "King's Road—let's get paid."],
+    voteShortcut: ['Alright, alright—Danger! it is.', 'Fine, let\'s rush Destination.'],
+    voteUrgentBoss: ["Don't let that Boss walk!"],
+    kill: ["Bounty's ours!", 'Payday!'],
+    bigHit: ['Boom! Felt that one!', 'Now THAT is damage!'],
+    bigBlock: ['Can\'t touch this!', 'Not a scratch!'],
+    lowHp: ['Okay, okay—need a heal!', 'Too close for comfort!'],
+    campSafe: ['Camp is filling up nicely!'],
+    campSus: ['Heh... maybe peek Camp later.'],
+    equip: ['Shiny upgrade!', 'Now we\'re talking!'],
+  },
+};
+
+function pickChatterLine(personaId, key) {
+  const bank = BOT_CHATTER[personaId] || BOT_CHATTER.tactician;
+  const arr = bank[key] || BOT_CHATTER.tactician[key];
+  if (!arr || arr.length === 0) return null;
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function setBotChatter(state, botIdx, key, { tone = 'neutral', stickyPhase = null } = {}) {
+  const persona = getBotPersonality(botIdx);
+  const text = pickChatterLine(persona.id, key);
+  if (!text) return;
+  if (!state.botChatter || typeof state.botChatter !== 'object') {
+    state.botChatter = {};
+  }
+  state.botChatter[botIdx] = {
+    text,
+    tone,
+    stickyPhase,
+    round: state.round,
+    seq: ++_chatterSeq,
+    at: Date.now(),
+  };
+}
+
 // ---------- BOT MAPPING (CONVERGING 5-CARD BOARD) ----------
 
 function handleBotPlacement(state, botIdx) {
@@ -401,6 +506,25 @@ function handleBotPlacement(state, botIdx) {
         ? 'Shortcut'
         : `Main Road Slot ${chosenSlot + 1}`;
   const reason = `[${persona.label}] Hand [${scored.map(s => `${s.card.name}(${s.score.toFixed(1)})`).join(', ')}]; placed ${chosen.card.name} on ${slotLabel} (${slotNote}).`;
+
+  // In-character fair-knowledge table-talk nudge during Mapping
+  if (chosen.card.isBoss) {
+    setBotChatter(state, botIdx, readyToFightBoss ? 'bossReady' : 'forcedBoss', {
+      tone: readyToFightBoss ? 'boss' : 'warn',
+      stickyPhase: 'map_vote',
+    });
+  } else if (slotNote.includes('frontloading')) {
+    setBotChatter(state, botIdx, 'baitMain', { tone: 'danger', stickyPhase: 'map_vote' });
+  } else if (targetPath === 'shortcut' && chosen.score >= 1.2) {
+    setBotChatter(state, botIdx, 'stockShortcut', { tone: 'danger', stickyPhase: 'map_vote' });
+  } else if (targetPath === 'shortcut' && chosen.score < 0.2) {
+    setBotChatter(state, botIdx, 'weakShortcut', { tone: 'main', stickyPhase: 'map_vote' });
+  } else if (targetPath === 'main' && chosen.score < 0) {
+    setBotChatter(state, botIdx, 'buryMain', { tone: 'warn', stickyPhase: 'map_vote' });
+  } else if (targetPath === 'main' && chosen.score >= 1.8) {
+    setBotChatter(state, botIdx, 'goodMain', { tone: 'main', stickyPhase: 'map_vote' });
+  }
+
   addLog(state, 'bot', `${bot.name} maps ${slotLabel}.`, reason);
   return placePathCard(state, botIdx, chosen.card.uid, targetPath, chosenSlot);
 }
@@ -587,6 +711,15 @@ function handleBotVote(state, botIdx) {
     : '';
   const choice = adjMain >= adjShort ? 'main' : 'shortcut';
   const reason = `[${persona.label}] Main Road (${adjMain.toFixed(1)}): [${evalMain.knownNames.join(', ') || 'all hidden'}] vs Shortcut (${adjShort.toFixed(1)}): [${evalShort.knownNames.join(', ') || 'hidden'}]${destNote}${bossUrgency}`;
+
+  if (bossUrgency) {
+    setBotChatter(state, botIdx, 'voteUrgentBoss', { tone: 'boss', stickyPhase: 'voting' });
+  } else if (choice === 'main') {
+    setBotChatter(state, botIdx, 'voteMain', { tone: 'main', stickyPhase: 'voting' });
+  } else {
+    setBotChatter(state, botIdx, 'voteShortcut', { tone: 'danger', stickyPhase: 'voting' });
+  }
+
   return castPathVote(state, botIdx, choice, reason);
 }
 
@@ -652,6 +785,7 @@ function handleBotPathPrepAndReveal(state, botIdx) {
           `${bot.name} rescues a Maiden into Camp.`,
           `Secretly slipping ${maiden.name} (WITCH) into early Camp (${state.camp.length}/4) to clear hand for new Maidens.`
         );
+        setBotChatter(state, botIdx, 'campSus', { tone: 'warn' });
         rescueMaidenToCamp(state, botIdx, maiden.uid);
       } else {
         addLog(state, 'bot', `${bot.name} holds onto their Maiden card.`, `Secretly holding ${maiden.name} (WITCH) — Camp already has ${state.camp.length}/4 cards, too risky to dump.`);
@@ -678,6 +812,7 @@ function handleBotPathPrepAndReveal(state, botIdx) {
         setMaidenAsCompanion(state, botIdx, maiden.uid);
       } else if (state.camp.length >= 2 && !hasKnownCampWitch) {
         addLog(state, 'bot', `${bot.name} rescues a Maiden into Camp.`, `${maiden.name} is safe (non-Witch) and Camp is at ${state.camp.length}/4.`);
+        setBotChatter(state, botIdx, 'campSafe', { tone: 'good' });
         rescueMaidenToCamp(state, botIdx, maiden.uid);
       } else if (maiden.id === 'bard' && bot.treasureHand.length === 0) {
         addLog(state, 'bot', `${bot.name} plays Bard for Treasures!`, 'Treasure hand empty — drawing 2 Treasures.');
@@ -844,6 +979,19 @@ function handleBotBattlePostRoll(state, botIdx) {
         addLog(state, 'bot', `${bot.name} uses Loaded Die to survive!`, 'Turns Blank → Block to prevent K.O.');
         playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: nonRedBlankIdx, newFace: 'block' });
       }
+    }
+  }
+
+  const finalOut = previewRollOutcome(state);
+  if (finalOut) {
+    if (finalOut.totalDamage >= b.enemyHp) {
+      setBotChatter(state, botIdx, 'kill', { tone: 'good' });
+    } else if (finalOut.selfDamage > 0 && bot.hp - finalOut.selfDamage <= 1) {
+      setBotChatter(state, botIdx, 'lowHp', { tone: 'warn' });
+    } else if (finalOut.totalDamage >= 3) {
+      setBotChatter(state, botIdx, 'bigHit', { tone: 'good' });
+    } else if (finalOut.blocked >= 2 && finalOut.selfDamage === 0) {
+      setBotChatter(state, botIdx, 'bigBlock', { tone: 'main' });
     }
   }
 
