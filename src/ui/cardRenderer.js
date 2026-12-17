@@ -245,24 +245,24 @@ function getCompactFooterText(card, kind) {
       romantic_vista: 'Reward 1 Maiden',
       traveling_merchant: 'Shop 4 · +1 Tr',
       inn: 'Full Heal · Cycle Path',
-      barracks: 'Heal 1 · Shield Class',
+      barracks: 'Heal 1 · Knight/Archer / Berserker',
       sirens_song: 'Face-Up · Lures Path · Curse',
-      dark_shrine: 'Sacrifice → Crescent',
+      dark_shrine: 'Danger/Dest · Sacrifice → Acolyte',
       wingman: 'Deal Maiden to Ally',
-      chapel: 'Bless · Star · Purge',
+      chapel: 'Bless · Purge · Dawn/Priest',
       betrothal: 'Swap Companion',
       premonition: 'Peek 1 Camp Card',
       quiet_graveyard: 'Heal+Bless · Discard Loot',
       dark_forest: 'Red Die → Find Event',
       brief_respite: 'All Heal 1 HP',
-      magic_tower: 'Wand Class · Peek',
+      magic_tower: 'Mage · Mystic / Camp Peek',
       abandoned_cart: '+1 Tr · -1 HP',
       conscription: 'Soldier · Curse',
-      back_alley: 'Rogue · Gambler · Swap',
+      back_alley: 'Rogue+Peek · Gambler+Maiden',
       separation: 'Discard Companion',
       gift: 'Give Treasure to Ally',
-      trailblaze: 'Cycle Hand · Status',
-      council: 'Pass Card · Cycle Path',
+      trailblaze: 'Replace Destination',
+      council: 'Refresh All Backgrounds',
       inquisition: 'Purge Camp Maiden',
     };
     if (eventShortLabels[card.id]) return eventShortLabels[card.id];
@@ -536,7 +536,7 @@ export function renderGameCard(card, kind, opts = {}) {
       }
       leftCrests = lootItems.length
         ? `<div class="pm-loot-stack">${lootItems.join('')}</div>`
-        : `<div class="pm-seal pm-seal-enemy">FOE</div>`;
+        : '';
     }
 
     rightCrests = `
@@ -573,8 +573,7 @@ export function renderGameCard(card, kind, opts = {}) {
     const dieCrests = renderDicePoolCrests(card.dice);
     rightCrests = dieCrests ? `<div class="pm-stat-stack">${dieCrests}</div>` : '';
   } else if (k === 'class') {
-    const cat = renderCategoryGlyph(card.category);
-    leftCrests = `<div class="pm-cat-medallion ${cat.cls}" title="Category: ${cat.label}">${cat.glyph}</div>`;
+    leftCrests = '';
     rightCrests = `<div class="pm-stat-stack">${renderDicePoolCrests(card.dice)}</div>`;
   } else if (k === 'background') {
     leftCrests = `<div class="pm-seal pm-seal-bg">✦ ORIGIN</div>`;

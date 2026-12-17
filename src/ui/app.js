@@ -4527,7 +4527,14 @@ function positionDragGhost(ghostEl, clientX, clientY, offsetX, offsetY) {
 
 function getValidDropTargets(dragKind, card) {
   if (dragKind === 'path') {
-    return Array.from(appEl.querySelectorAll('.path-slot.drop-ready[data-drop-path][data-drop-slot]'));
+    const slots = Array.from(appEl.querySelectorAll('.path-slot.drop-ready[data-drop-path][data-drop-slot]'));
+    if (card?.id === 'dark_shrine') {
+      const me = ui.state.players[ui.mySeatIndex];
+      if ((me?.pathHand?.length || 0) > 1) {
+        return slots.filter(el => el.dataset.dropPath === 'shortcut' || el.dataset.dropPath === 'dest');
+      }
+    }
+    return slots;
   }
   const s = ui.state;
   const me = s.players[ui.mySeatIndex];
@@ -6543,6 +6550,11 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
     if (s.shortcut[0] === null) slots.push({ pathKey: 'shortcut', slotIdx: 0, label: '💀 Danger!', tone: 'danger' });
   }
 
+  const restrictedSlots =
+    selCard.id === 'dark_shrine' && me.pathHand.length > 1
+      ? slots.filter(sl => sl.pathKey === 'shortcut' || sl.pathKey === 'dest')
+      : slots;
+
   return `
     <div class="mobile-place-popover" role="dialog" aria-label="Place ${esc(selCard.name)}">
       <div class="mobile-place-pop-head">
@@ -6550,11 +6562,15 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
         <button type="button" class="btn btn-xs" data-action="cancel-mobile-place" aria-label="Cancel">✕</button>
       </div>
       <div class="mobile-place-pop-actions">
-        ${slots
-          .map(
-            sl => `<button type="button" class="mobile-place-slot-btn is-${sl.tone}" data-action="mobile-place-now" data-uid="${esc(selCard.uid)}" data-path="${sl.pathKey}" data-slot="${sl.slotIdx}">${sl.label}</button>`
-          )
-          .join('')}
+        ${
+          restrictedSlots.length > 0
+            ? restrictedSlots
+                .map(
+                  sl => `<button type="button" class="mobile-place-slot-btn is-${sl.tone}" data-action="mobile-place-now" data-uid="${esc(selCard.uid)}" data-path="${sl.pathKey}" data-slot="${sl.slotIdx}">${sl.label}</button>`
+                )
+                .join('')
+            : `<span style="font-size:11px;color:var(--crimson-bright);padding:4px 6px">Only playable on Danger! or Destination</span>`
+        }
         <button type="button" class="mobile-place-slot-btn is-inspect" data-action="inspect-my-card" data-kind="${selCard.cardType}" data-uid="${esc(selCard.uid)}">Inspect</button>
       </div>
     </div>
@@ -7489,11 +7505,10 @@ function renderModals() {
       if (card.effect) blocks.push(['Effect', card.effect]);
     } else if (kind === 'class') {
       const other = CLASS_BY_ID[card.flipTo];
-      blocks.push(['Category', `${categoryIcon(card.category)} ${card.category}`]);
       blocks.push(['Effect 1', card.effect1]);
       if (card.effect2) blocks.push(['Effect 2', card.effect2]);
       if (card.condition) blocks.push(['Flip Condition', card.condition]);
-      if (other) blocks.push(['Opposite Side', `${other.name} (${other.category}): ${other.effect1} ${other.effect2}`]);
+      if (other) blocks.push(['Opposite Side', `${other.name}: ${other.effect1} ${other.effect2}`]);
     } else if (kind === 'background') {
       blocks.push(['Base Bonus', '+1 Black die to all attack rolls.']);
       blocks.push(['Once-Per-Game Ability', card.ability]);
@@ -7871,7 +7886,7 @@ function renderModals() {
                         face => `
                         <div class="codex-face" data-action="inspect-class-id" data-id="${face.id}">
                           <div class="codex-face-card">${renderGameCard(face, 'class', { mode: 'full' })}</div>
-                          <strong>${categoryIcon(face.category)} ${esc(face.name)} ${owner && owner.classId === face.id ? `<span class="tag tag-leader">${esc(owner.name)}</span>` : ''}</strong>
+                          <strong>${esc(face.name)} ${owner && owner.classId === face.id ? `<span class="tag tag-leader">${esc(owner.name)}</span>` : ''}</strong>
                         </div>
                       `
                       )

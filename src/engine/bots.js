@@ -94,23 +94,47 @@ function evaluateCardForParty(state, card, routeKey = null) {
       if (isDanger) return hpTotal <= 10 ? -2.8 : -1.8; // Danger!: Lose 1 hit point
       return 1.4;
     }
+    if (card.id === 'barracks') {
+      const classless = state.players.some(p => !p.classId);
+      if (isKing) return (hpTotal < 14 ? 3.2 : 2.2) + (classless ? 2.2 : 0.4);
+      if (isDanger) return (hpTotal < 14 ? 3.0 : 2.0) + (classless ? 1.8 : 0.2);
+      return 4.2;
+    }
+    if (card.id === 'magic_tower') {
+      const hasTr = state.players.some(p => getPayableTreasures(p).length > 0);
+      const classless = state.players.some(p => !p.classId);
+      const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
+      if (isKing) return hasTr && classless ? 3.4 : 0.8;
+      if (isDanger) return hasTr && (classless || hiddenCamp >= 2) ? 3.6 : 1.0;
+      return 3.0;
+    }
+    if (card.id === 'back_alley') {
+      const classless = state.players.some(p => !p.classId);
+      const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
+      const has2Tr = state.players.some(p => getPayableTreasures(p).length >= 2);
+      if (isKing) return (classless ? 3.0 : 1.0) + (hiddenCamp >= 2 ? 1.4 : 0.4);
+      if (isDanger) return (classless ? 3.2 : 1.2) + (has2Tr ? 1.6 : 0.3);
+      return 3.2;
+    }
+    if (card.id === 'council') {
+      const usedBgs = state.players.filter(p => p.background?.used).length;
+      return usedBgs >= 2 ? 4.4 : usedBgs === 1 ? 2.6 : 0.8;
+    }
+    if (card.id === 'trailblaze') {
+      return isDangerousDestination(state) ? 3.8 : 1.0;
+    }
     const goodEvents = {
-      barracks: 4.5,
       chapel: 4.0,
       brief_respite: hpTotal < 13 ? 4.2 : 2.8,
       inn: hpTotal < 13 ? 4.2 : 2.3,
-      magic_tower: 3.5,
-      back_alley: 3.4,
       romantic_vista: 3.5,
-      dark_shrine: 1.5,
+      dark_shrine: -0.6,
       inquisition: state.camp.length > 0 ? 1.5 : 0.2,
-      council: 2.0,
       wingman: 3.0,
       betrothal: 0.5,
       gift: 1.5,
       dark_forest: 0.5,
       separation: -2.0,
-      trailblaze: 2.2,
     };
     return goodEvents[card.id] ?? 1.0;
   }
@@ -600,6 +624,22 @@ function handleBotPlacement(state, botIdx) {
         targetPath = 'shortcut';
         chosenSlot = 0;
         slotNote = 'forced Boss placement on Shortcut (only slot left)';
+      }
+    }
+  }
+
+  // Enforce Dark Shrine's placement rule: only playable on Danger! (Shortcut) or Destination when holding another card
+  if (chosen.card.id === 'dark_shrine' && targetPath === 'main' && bot.pathHand.length > 1) {
+    const shortcutOpenNow = !isLeader && state.shortcut[0] === null;
+    if (shortcutOpenNow) {
+      targetPath = 'shortcut';
+      chosenSlot = 0;
+      slotNote = `${persona.label}: Dark Shrine must be placed on Danger! (Shortcut)`;
+    } else {
+      const legalAlt = scored.find(s => s.card.id !== 'dark_shrine' && !s.card.isBoss) || scored.find(s => s.card.id !== 'dark_shrine');
+      if (legalAlt) {
+        chosen = legalAlt;
+        slotNote = `${persona.label}: holding Dark Shrine (cannot be placed on Main Road); placing ${legalAlt.card.name} instead`;
       }
     }
   }
@@ -1329,11 +1369,13 @@ function handleBotPrompt(state, botIdx) {
     }
     if (id === 'barracks') {
       if (!bot.classId) {
-        const pick = ['knight', 'berserker', 'archer'].find(cid => !isClassPairTaken(state, cid, botIdx));
+        const pick = ['knight', 'berserker', 'archer'].find(
+          cid => !isClassPairTaken(state, cid, botIdx) && opts.some(o => o.id === `class_${cid}`)
+        );
         if (pick) {
-          return resolvePendingPrompt(state, `class_${pick}`, `No current class — claiming unclaimed Shield class (${pick}).`);
+          return resolvePendingPrompt(state, `class_${pick}`, `No current class — becoming unclaimed ${pick} at Barracks.`);
         }
-        return resolvePendingPrompt(state, 'skip', 'All Shield classes are already held by teammates — refusing to steal.');
+        return resolvePendingPrompt(state, 'skip', 'Available Barracks classes are already held by teammates — refusing to steal.');
       }
       return resolvePendingPrompt(state, 'skip', `Keeping current class (${getClassDef(bot).name}).`);
     }
@@ -1352,42 +1394,48 @@ function handleBotPrompt(state, botIdx) {
         return resolvePendingPrompt(state, 'purge_maiden', `Purging Witch (${bot.maidenHand[0].name}) safely with zero penalty!`);
       }
       if (!bot.classId) {
-        const star = ['white_mage', 'priest'].find(cid => !isClassPairTaken(state, cid, botIdx));
-        const opt = star ? opts.find(o => o.id === `class_${star}`) : null;
-        if (opt) return resolvePendingPrompt(state, opt.id, `No class yet — upgrading to unclaimed ${star}.`);
+        const chapelCls = ['white_mage', 'priest'].find(cid => !isClassPairTaken(state, cid, botIdx));
+        const opt = chapelCls ? opts.find(o => o.id === `class_${chapelCls}`) : null;
+        if (opt) return resolvePendingPrompt(state, opt.id, `No class yet — becoming unclaimed ${chapelCls} at Chapel.`);
       }
       if (bot.alignment === 1 && opts.some(o => o.id === 'align')) {
         return resolvePendingPrompt(state, 'align', 'Cursed — paying 1 Treasure at Chapel to Bless back to Neutral.');
       }
-      return resolvePendingPrompt(state, 'skip', 'Saving Treasure (or all Star classes already taken).');
+      return resolvePendingPrompt(state, 'skip', 'Saving Treasure at Chapel.');
     }
     if (id === 'dark_shrine') {
-      // If holding a Witch in hand (or force-bound to a 0-die Witch companion), sacrifice it for an unclaimed Crescent class or heal!
+      // If holding a Witch in hand (or force-bound to a 0-die Witch companion), sacrifice it for Dark Acolyte or full heal!
       const witchSrc = bot.maidenHand.some(m => m.isWitch)
         ? 'hand'
         : bot.companion && !bot.companion.canCompanion && bot.companion.id !== 'old_witch'
         ? 'comp'
         : null;
       if (witchSrc) {
-        const freeCrescent = !bot.classId
-          ? ['dark_acolyte', 'black_mage']
-              .filter(cid => !isClassPairTaken(state, cid, botIdx))
-              .map(cid => opts.find(o => o.id === `class_${cid}__${witchSrc}`))
-              .find(Boolean)
-          : null;
-        const pick = freeCrescent || opts.find(o => o.id === `heal__${witchSrc}`);
+        const freeAcolyte =
+          !bot.classId && !isClassPairTaken(state, 'dark_acolyte', botIdx)
+            ? opts.find(o => o.id === `class_dark_acolyte__${witchSrc}`)
+            : null;
+        const pick = freeAcolyte || opts.find(o => o.id === `heal__${witchSrc}`);
         const witchName = witchSrc === 'hand' ? bot.maidenHand[0].name : bot.companion.name;
-        if (pick) return resolvePendingPrompt(state, pick.id, `Sacrificing ${witchSrc === 'hand' ? 'held' : 'force-bound'} Witch (${witchName}) without stealing teammate Class!`);
+        if (pick) return resolvePendingPrompt(state, pick.id, `Sacrificing ${witchSrc === 'hand' ? 'held' : 'force-bound'} Witch (${witchName}) at Dark Shrine!`);
       }
       return resolvePendingPrompt(state, 'skip', 'Preserving non-Witch Maiden & Status.');
     }
     if (id === 'magic_tower') {
       if (!bot.classId) {
-        const wandId = ['blue_mage', 'mage'].find(cid => !isClassPairTaken(state, cid, botIdx));
-        const wand = wandId ? opts.find(o => o.id === `class_${wandId}`) : null;
-        if (wand) return resolvePendingPrompt(state, wand.id, `No class yet — claiming unclaimed Wand class (${wandId}).`);
+        const towerId = ['blue_mage', 'mage'].find(
+          cid => !isClassPairTaken(state, cid, botIdx) && opts.some(o => o.id === `class_${cid}`)
+        );
+        if (towerId) {
+          return resolvePendingPrompt(state, `class_${towerId}`, `No class yet — paying 1 Treasure for unclaimed ${towerId}.`);
+        }
       }
-      return resolvePendingPrompt(state, 'skip', 'Saving Treasure (or all Wand classes already taken).');
+      const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
+      const peekOpt = opts.find(o => o.id.startsWith('peek_camp_'));
+      if (peekOpt && hiddenCamp >= 2 && getPayableTreasures(bot).length >= 1) {
+        return resolvePendingPrompt(state, peekOpt.id, `Magic Tower (Danger!): Paying 1 Treasure to Peek Camp (${hiddenCamp} hidden).`);
+      }
+      return resolvePendingPrompt(state, 'skip', 'Saving Treasure at Magic Tower.');
     }
     if (id === 'back_alley') {
       if (!bot.classId) {
@@ -1395,17 +1443,19 @@ function handleBotPrompt(state, botIdx) {
           cid => !isClassPairTaken(state, cid, botIdx) && opts.some(o => o.id === `class_${cid}`)
         );
         if (freeBackAlley) {
-          return resolvePendingPrompt(state, `class_${freeBackAlley}`, `Free unclaimed ${freeBackAlley} class for classless character.`);
+          return resolvePendingPrompt(state, `class_${freeBackAlley}`, `Free unclaimed ${freeBackAlley} class at Back Alley.`);
         }
       }
-      const hasBadPath = bot.pathHand.some(c => !c.isBoss && evaluateCardForParty(state, c) < 0.3);
-      if (hasBadPath && opts.some(o => o.id === 'cycle_paths_start')) {
-        return resolvePendingPrompt(state, 'cycle_paths_start', 'Cycling weak Path cards in Back Alley.');
+      const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
+      const peekOpt = opts.find(o => o.id.startsWith('peek_camp_'));
+      if (peekOpt && hiddenCamp >= 2 && getPayableTreasures(bot).length >= 1) {
+        return resolvePendingPrompt(state, peekOpt.id, `Back Alley (King's Road): Spending 1 Treasure to Peek Camp.`);
       }
-      if (bot.treasureHand.some(t => t.id === 'mimic') && opts.some(o => o.id === 'swap_treasure')) {
-        return resolvePendingPrompt(state, 'swap_treasure', 'Swapping Mimic for a fresh Treasure in Back Alley.');
+      const buyMaidenOpt = opts.find(o => o.id === 'buy_maiden');
+      if (buyMaidenOpt && (!bot.companion || state.camp.length >= 2) && getPayableTreasures(bot).length >= 2) {
+        return resolvePendingPrompt(state, 'buy_maiden', 'Back Alley (Danger!): Trading 2 Treasures for a Maiden.');
       }
-      return resolvePendingPrompt(state, 'skip', 'Keeping current class, Treasures, and Path hand.');
+      return resolvePendingPrompt(state, 'skip', 'Keeping current class and Treasures at Back Alley.');
     }
   }
 
