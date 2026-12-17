@@ -299,6 +299,13 @@ function captureBattleAnimRects() {
     const rc = rectCenter(chipEl);
     if (rc) next.pendingChips[chipEl.dataset.pendingPlayer] = rc;
   }
+  for (const mobileSeat of appEl.querySelectorAll('[data-mobile-seat]')) {
+    const idx = mobileSeat.dataset.mobileSeat;
+    if (idx !== undefined && !next.pendingChips[idx]) {
+      const rc = getSeatClawTargetRect(Number(idx)) || rectCenter(mobileSeat);
+      if (rc) next.pendingChips[idx] = rc;
+    }
+  }
   ui.diceAnim.cachedBattleRects = next;
 }
 
@@ -1140,6 +1147,20 @@ function renderHpPipsHtml(hp, maxHp, pendingCount = 0) {
   return html;
 }
 
+function getVisibleSeatEl(playerIndex) {
+  const desktop = appEl.querySelector(`.seat-card[data-seat-index="${playerIndex}"]`);
+  if (desktop) {
+    const r = desktop.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return desktop;
+  }
+  const mobile = appEl.querySelector(`[data-mobile-seat="${playerIndex}"]`);
+  if (mobile) {
+    const r = mobile.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return mobile;
+  }
+  return desktop || mobile || null;
+}
+
 function getSeatClawTargetRect(playerIndex, heartIdx = -1) {
   const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${playerIndex}"]`);
   const pipsWrap = seatCard?.querySelector(`[data-hp-pips="${playerIndex}"]`);
@@ -1176,12 +1197,35 @@ function getSeatClawTargetRect(playerIndex, heartIdx = -1) {
   }
   const dstChip = appEl.querySelector(`.pending-chip[data-pending-player="${playerIndex}"]`);
   const chipRc = rectCenter(dstChip);
-  if (chipRc) {
+  if (chipRc && chipRc.width > 0 && chipRc.height > 0) {
     return {
       ...chipRc,
       cx: chipRc.left + Math.max(chipRc.width * 0.55, chipRc.width - 18),
       heartCy: chipRc.cy,
     };
+  }
+  // Mobile (<= 900px) visible ally pill or bottom self-bar target
+  const mobileSeat = appEl.querySelector(`[data-mobile-seat="${playerIndex}"]`);
+  if (mobileSeat) {
+    const selfThreat = mobileSeat.querySelector(`[data-mobile-self-threat="${playerIndex}"]`);
+    const footEl = mobileSeat.querySelector(`[data-mobile-foot="${playerIndex}"]`);
+    const hpEl = mobileSeat.querySelector(`[data-mobile-hp="${playerIndex}"]`);
+    const candidates = [selfThreat, footEl, hpEl, mobileSeat];
+    for (const el of candidates) {
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        return {
+          cx: r.left + r.width / 2,
+          cy: r.top + r.height / 2,
+          heartCy: r.top + r.height / 2,
+          left: r.left,
+          top: r.top,
+          width: r.width,
+          height: r.height,
+        };
+      }
+    }
   }
   return null;
 }
@@ -1198,9 +1242,56 @@ function spawnTransientHeartOverlay(pipEl, className, svgHtml, durationMs = 440)
   }, durationMs);
 }
 
+function syncMobileSeatClawsDom(playerIndex, safeHp, safePending, isLethal, opts = {}) {
+  const mobileSeat = appEl.querySelector(`[data-mobile-seat="${playerIndex}"]`);
+  if (!mobileSeat) return;
+  const isBattle = ui.state.phase === 'battle' && Boolean(ui.state.battle);
+  mobileSeat.classList.toggle('is-lethal', isBattle && isLethal);
+
+  const hpEl = mobileSeat.querySelector(`[data-mobile-hp="${playerIndex}"]`);
+  if (hpEl) {
+    if (hpEl.classList.contains('mobile-self-hp')) {
+      hpEl.textContent = '♥'.repeat(Math.max(0, safeHp));
+    } else {
+      hpEl.textContent = `♥${Math.max(0, safeHp)}`;
+    }
+  }
+
+  const selfThreat = mobileSeat.querySelector(`[data-mobile-self-threat="${playerIndex}"]`);
+  if (selfThreat) {
+    if (isBattle && safePending > 0) {
+      selfThreat.style.display = '';
+      selfThreat.className = `mobile-ally-badge mobile-self-claw-badge ${isLethal ? 'is-lethal' : 'is-claws'}`;
+      selfThreat.textContent = `🩸 ${safePending}`;
+      if (opts.justLatchedIdx != null) pulseElementClass(selfThreat, 'injury-impact', 360);
+      if (opts.blockedIdx != null) pulseElementClass(selfThreat, 'block-impact', 360);
+    } else {
+      selfThreat.style.display = 'none';
+    }
+  }
+
+  const footEl = mobileSeat.querySelector(`[data-mobile-foot="${playerIndex}"]`);
+  if (footEl && isBattle) {
+    if (safeHp <= 0) {
+      footEl.innerHTML = `<span class="mobile-ally-badge is-lethal">K.O.</span>`;
+    } else if (safePending > 0) {
+      footEl.innerHTML = `<span class="mobile-ally-badge ${isLethal ? 'is-lethal' : 'is-claws'}">🩸 ${safePending} ${safePending === 1 ? 'Claw' : 'Claws'}</span>`;
+    } else {
+      footEl.innerHTML = `<span class="mobile-ally-badge is-safe">Safe</span>`;
+    }
+    const badge = footEl.firstElementChild;
+    if (badge) {
+      if (opts.justLatchedIdx != null) pulseElementClass(badge, 'injury-impact', 360);
+      if (opts.blockedIdx != null) pulseElementClass(badge, 'block-impact', 360);
+    }
+  }
+
+  if (opts.justLatchedIdx != null) pulseElementClass(mobileSeat, 'injury-impact', 360);
+  if (opts.blockedIdx != null) pulseElementClass(mobileSeat, 'block-impact', 360);
+  if (opts.slashedIdx != null) pulseElementClass(mobileSeat, 'seat-damage-hit', 380);
+}
+
 function syncSeatHpClawsDom(playerIndex, hp, pendingCount, opts = {}) {
-  const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${playerIndex}"]`);
-  if (!seatCard) return;
   const pl = ui.state.players[playerIndex];
   const safeHp = Math.max(0, hp ?? (pl?.hp || 0));
   const safeMax = Math.max(1, pl?.maxHp || 4);
@@ -1209,6 +1300,11 @@ function syncSeatHpClawsDom(playerIndex, hp, pendingCount, opts = {}) {
   const firstThreatIdx = Math.max(0, safeHp - threatenedCount);
   const isLethal = safeHp > 0 && safePending >= safeHp;
   const overflow = Math.max(0, safePending - safeHp);
+
+  syncMobileSeatClawsDom(playerIndex, safeHp, safePending, isLethal, opts);
+
+  const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${playerIndex}"]`);
+  if (!seatCard) return;
 
   seatCard.classList.toggle('has-pending-claws', safePending > 0);
   seatCard.classList.toggle('is-lethal-threat', isLethal);
@@ -2655,7 +2751,7 @@ function ensureDiceAnimLoop() {
             const sx = sr ? sr.cx : window.innerWidth * 0.22;
             const sy = sr ? sr.top + sr.height * 0.4 : window.innerHeight * 0.45;
 
-            const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+            const seatCard = getVisibleSeatEl(st.playerIndex);
             const hpBefore = db.hpBefore[st.playerIndex] || 1;
             const hitPipIdx = Math.max(0, hpBefore - 1);
             const pipEl =
@@ -2716,7 +2812,7 @@ function ensureDiceAnimLoop() {
             }
 
             syncSeatHpClawsDom(st.playerIndex, nextHp, getDisplayedPendingInjury(st.playerIndex));
-            const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+            const seatCard = getVisibleSeatEl(st.playerIndex);
             const pl = ui.state.players[st.playerIndex];
             if (seatCard) {
               const lostPip = seatCard.querySelector(`[data-hp-pips="${st.playerIndex}"] [data-hp-idx="${Math.max(0, prevHp - 1)}"]`);
@@ -2857,7 +2953,7 @@ function ensureDiceAnimLoop() {
               const enemyFrame = appEl.querySelector('.enemy-card-frame');
               const sr = rectCenter(enemyFrame);
               const slider = appEl.querySelector(`.favor-slider[data-favor-slider="${st.playerIndex}"]`);
-              const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+              const seatCard = getVisibleSeatEl(st.playerIndex);
               const tr = rectCenter(slider || seatCard);
               if (tr) {
                 st.sx = sr ? sr.cx : window.innerWidth * 0.22;
@@ -2874,7 +2970,7 @@ function ensureDiceAnimLoop() {
                 st.tokenEl = orb;
               }
             } else if (st.kind === 'despot_card') {
-              const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+              const seatCard = getVisibleSeatEl(st.playerIndex);
               const pile =
                 seatCard?.querySelector(`[data-bot-hand-pile="${st.playerIndex}:treasure"]`) ||
                 (st.playerIndex === ui.mySeatIndex ? appEl.querySelector('.hand-group:last-child') : null) ||
@@ -2907,7 +3003,7 @@ function ensureDiceAnimLoop() {
                 st.tokenEl = cardEl;
               }
             } else if (st.kind === 'vizir_flip') {
-              const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+              const seatCard = getVisibleSeatEl(st.playerIndex);
               const clsBtn = seatCard?.querySelector('[data-slot="class"]') || seatCard;
               if (clsBtn) {
                 pulseElementClass(clsBtn, 'vizir-class-flipping', 700);
@@ -3000,8 +3096,9 @@ function ensureDiceAnimLoop() {
           if (now >= st.launchAtMs) {
             st.launched = true;
             const srcDie = dangerTray?.querySelector(`[data-die-idx="${st.dieIdx}"]`);
+            const sr = rectCenter(srcDie) || rectCenter(dangerTray);
             const dstRect = getSeatClawTargetRect(st.playerIndex, st.targetHeartIdx);
-            if (srcDie && dstRect) {
+            if (sr && dstRect) {
               if (st.isTwin) {
                 if (st.isTwinLead) {
                   sfx.twinClawStrike(st.twinTheme || 'pack');
@@ -3021,10 +3118,9 @@ function ensureDiceAnimLoop() {
               } else {
                 sfx.injuryLaunch();
               }
-              const sr = srcDie.getBoundingClientRect();
-              pulseElementClass(srcDie, 'injury-dispatch-pulse', 320);
-              st.sx = sr.left + sr.width / 2;
-              st.sy = sr.top + sr.height / 2;
+              if (srcDie) pulseElementClass(srcDie, 'injury-dispatch-pulse', 320);
+              st.sx = sr.cx;
+              st.sy = sr.cy;
               st.tx = dstRect.cx;
               st.ty = dstRect.cy;
               st.twinSpread = st.isTwin ? (st.pairSlot === 0 ? -15 : 15) : 0;
@@ -3076,7 +3172,7 @@ function ensureDiceAnimLoop() {
             }
 
             syncSeatHpClawsDom(st.playerIndex, shownHp, count, { justLatchedIdx: st.targetHeartIdx });
-            const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+            const seatCard = getVisibleSeatEl(st.playerIndex);
             if (seatCard) {
               pulseElementClass(seatCard, 'injury-impact', 360);
             }
@@ -3157,7 +3253,7 @@ function ensureDiceAnimLoop() {
                 );
               }
 
-              const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${ra.playerIndex}"]`);
+              const seatCard = getVisibleSeatEl(ra.playerIndex);
               const pl = ui.state.players[ra.playerIndex];
               const pipEl =
                 hitIdx >= 0
@@ -3415,7 +3511,7 @@ function ensureDiceAnimLoop() {
           updatePendingChipDisplay(finishedPlayerIdx, false, 0);
         }
         const pl = ui.state.players[finishedPlayerIdx];
-        const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${finishedPlayerIdx}"]`);
+        const seatCard = getVisibleSeatEl(finishedPlayerIdx);
         if (pl && seatCard) {
           syncSeatHpClawsDom(finishedPlayerIdx, pl.hp, sameBattle ? getDisplayedPendingInjury(finishedPlayerIdx) : 0);
           seatCard.classList.toggle('is-ko', Boolean(pl.knockedOut));
@@ -3464,7 +3560,7 @@ function ensureDiceAnimLoop() {
               st.launched = true;
               if (st.kind === 'favor_wisp') {
                 sfx.favorShiftFx(st.theme || 'necrotic');
-                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                const seatCard = getVisibleSeatEl(st.playerIndex);
                 const hpEl = seatCard?.querySelector(`[data-hp-pips="${st.playerIndex}"]`) || seatCard;
                 const sliderEl = seatCard?.querySelector(`.favor-slider[data-favor-slider="${st.playerIndex}"]`) || seatCard;
                 const sr = rectCenter(hpEl);
@@ -3487,7 +3583,7 @@ function ensureDiceAnimLoop() {
                   st.tokenEl = orb;
                 }
               } else if (st.kind === 'rabbit_mote') {
-                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                const seatCard = getVisibleSeatEl(st.playerIndex);
                 const hpEl = seatCard?.querySelector(`[data-hp-pips="${st.playerIndex}"]`) || seatCard;
                 const tr = rectCenter(hpEl);
                 if (tr) {
@@ -3503,7 +3599,7 @@ function ensureDiceAnimLoop() {
                 }
               } else if (st.kind === 'blessing_pulse') {
                 const sliderEl = appEl.querySelector(`.favor-slider[data-favor-slider="${st.playerIndex}"]`);
-                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                const seatCard = getVisibleSeatEl(st.playerIndex);
                 if (sliderEl) pulseElementClass(sliderEl, 'favor-bless-hit', 780);
                 const tr = rectCenter(sliderEl || seatCard);
                 if (tr) {
@@ -3517,7 +3613,7 @@ function ensureDiceAnimLoop() {
                   );
                 }
               } else if (st.kind === 'recruit_spark') {
-                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                const seatCard = getVisibleSeatEl(st.playerIndex);
                 const slotEl = seatCard?.querySelector(`[data-slot="${st.slot}"]`) || seatCard;
                 const tr = rectCenter(slotEl);
                 if (tr) {
@@ -3566,13 +3662,13 @@ function ensureDiceAnimLoop() {
                   spawnTransientVfx(`enemy-fx-float ${flCls}`, st.tx, st.ty - 14, st.label, 960, fx.popups);
                 }
               } else if (st.kind === 'rabbit_mote') {
-                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                const seatCard = getVisibleSeatEl(st.playerIndex);
                 if (seatCard) pulseElementClass(seatCard, 'seat-heal-glow', 580);
                 if (st.tx || st.ty) {
                   spawnTransientVfx('enemy-fx-float is-heal', st.tx, st.ty - 14, '+1 HP', 960, fx.popups);
                 }
               } else if (st.kind === 'recruit_spark') {
-                const seatCard = appEl.querySelector(`.seat-card[data-seat-index="${st.playerIndex}"]`);
+                const seatCard = getVisibleSeatEl(st.playerIndex);
                 const slotEl = seatCard?.querySelector(`[data-slot="${st.slot}"]`);
                 if (slotEl) pulseElementClass(slotEl, 'recruit-slot-flash', 660);
                 if (st.tx || st.ty) {
@@ -3991,7 +4087,7 @@ function launchPendingDrawAnims() {
     } else if (item.targetSeat !== undefined) {
       destEl =
         appEl.querySelector(`[data-bot-hand-pile="${item.targetSeat}:${item.deckKind}"]`) ||
-        appEl.querySelector(`.seat-card[data-seat-index="${item.targetSeat}"]`);
+        getVisibleSeatEl(item.targetSeat);
     }
 
     if (!src || !destEl) return;
@@ -4253,7 +4349,7 @@ function launchPendingEventFloaters() {
     let anchor = null;
     let key = '';
     if (item.targetType === 'seat') {
-      anchor = appEl.querySelector(`.seat-card[data-seat-index="${item.seatIndex}"]`);
+      anchor = getVisibleSeatEl(item.seatIndex);
       key = `seat:${item.seatIndex}`;
     } else if (item.targetType === 'camp') {
       anchor = appEl.querySelector('.camp-zone-box');
@@ -4747,7 +4843,7 @@ function renderMobileAllyStrip() {
       }
 
       return `
-        <button type="button" class="mobile-ally-pill ${isActive ? 'is-active' : ''} ${isLethal ? 'is-lethal' : ''} ${councilCanGive ? 'is-council-target' : ''}" ${actionAttrs}>
+        <button type="button" class="mobile-ally-pill ${isActive ? 'is-active' : ''} ${isLethal ? 'is-lethal' : ''} ${councilCanGive ? 'is-council-target' : ''}" data-mobile-seat="${p.index}" ${actionAttrs}>
           <div class="mobile-ally-top">
             <img class="mobile-ally-avatar" src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
             <div class="mobile-ally-meta">
@@ -4756,13 +4852,13 @@ function renderMobileAllyStrip() {
                 ${hasBoss ? `<span class="mobile-ally-boss-dot" title="Holding crimson-backed Boss"></span>` : ''}
               </div>
               <div class="mobile-ally-stats">
-                <span class="mobile-ally-hp">♥${shownHp}</span>
+                <span class="mobile-ally-hp" data-mobile-hp="${p.index}">♥${shownHp}</span>
                 <span class="mobile-ally-status ${statusCls}">${statusGlyph}</span>
                 <span class="mobile-ally-dice">${diceCount}d</span>
               </div>
             </div>
           </div>
-          <div class="mobile-ally-foot">${contextBadge}</div>
+          <div class="mobile-ally-foot" data-mobile-foot="${p.index}">${contextBadge}</div>
         </button>
       `;
     })
@@ -6492,14 +6588,14 @@ function renderPlayerDock() {
       ${renderMobilePlacePopover(s, me, isMyPlacement)}
 
       <!-- Compact Mobile Hero Strip (shown <= 900px; desktop uses full renderCharacterMat below) -->
-      <div class="mobile-self-bar">
+      <div class="mobile-self-bar" data-mobile-seat="${me.index}">
         <button type="button" class="mobile-self-id" data-action="open-mobile-sheet" data-sheet="ally" data-player="${me.index}" title="Tap to inspect your Class, Equipment &amp; Companion">
           <img class="mobile-self-avatar" src="${artUrl(me.portrait)}" alt="${esc(me.name)}" />
           <div class="mobile-self-meta">
             <div class="mobile-self-name-row">
               <strong>YOU</strong>
               ${s.leaderIndex === me.index ? '<span class="mobile-self-leader">👑</span>' : ''}
-              <span class="mobile-self-hp">${'♥'.repeat(Math.max(0, myShownHp))}</span>
+              <span class="mobile-self-hp" data-mobile-hp="${me.index}">${'♥'.repeat(Math.max(0, myShownHp))}</span>
               <span class="mobile-self-status">${me.alignment === 3 ? '☀' : me.alignment === 1 ? '☾' : '○'}</span>
             </div>
             <div class="mobile-self-sub">
@@ -6508,7 +6604,7 @@ function renderPlayerDock() {
           </div>
         </button>
         <div class="mobile-self-controls">
-          ${isBattle && myPendingX > 0 ? `<span class="mobile-ally-badge ${myPendingX >= myShownHp ? 'is-lethal' : 'is-claws'}">🩸 ${myPendingX}</span>` : ''}
+          <span class="mobile-ally-badge mobile-self-claw-badge ${myPendingX >= myShownHp ? 'is-lethal' : 'is-claws'}" data-mobile-self-threat="${me.index}" style="${isBattle && myPendingX > 0 ? '' : 'display:none'}">🩸 ${myPendingX}</span>
           ${
             canUseBg
               ? `<button type="button" class="btn btn-xs btn-primary mobile-self-bg-btn" data-action="use-background">✦ ${esc(me.background.name)}</button>`
