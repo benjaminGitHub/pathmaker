@@ -7799,7 +7799,7 @@ body {
   border-color: rgba(196, 168, 222, 0.45);
 }
 
-/* Framed Compact Art Window + Solid 2-Line Effect Plaque (calms busy art for instant scanning) */
+/* Framed Compact Card Preview Art Window (clean header + full art + crests, no summary clutter) */
 .pm-card.pm-mode-compact .pm-header-bar {
   height: 16.5%;
   padding: 0 4cqw;
@@ -7807,7 +7807,7 @@ body {
 
 .pm-card.pm-mode-compact .pm-art-stage {
   top: 16.5%;
-  bottom: 24%;
+  bottom: 0;
   background: #120d0a;
 }
 
@@ -7823,46 +7823,17 @@ body {
   object-position: center 22%;
   -webkit-mask-image: none;
   mask-image: none;
-  filter: saturate(0.92) contrast(0.96);
+  filter: saturate(0.94) contrast(0.98);
 }
 
 .pm-card.pm-mode-compact .pm-art-vignette {
   background:
-    radial-gradient(ellipse at center 45%, transparent 56%, rgba(10, 7, 5, 0.44) 100%),
-    linear-gradient(180deg, rgba(10, 7, 5, 0.22) 0%, transparent 22%, transparent 78%, rgba(10, 7, 5, 0.32) 100%);
+    radial-gradient(ellipse at center 48%, transparent 58%, rgba(10, 7, 5, 0.42) 100%),
+    linear-gradient(180deg, rgba(10, 7, 5, 0.24) 0%, transparent 20%, transparent 82%, rgba(10, 7, 5, 0.34) 100%);
 }
 
 .pm-card.pm-mode-compact .pm-crest-col {
   top: 19%;
-}
-
-.pm-card.pm-mode-compact .pm-compact-ribbon {
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 24.5%;
-  padding: 2cqw 4.5cqw;
-  border-radius: 0;
-  border: none;
-  border-top: 1.5px solid var(--pm-accent);
-  background: var(--pm-plaque-bg, linear-gradient(180deg, #211813 0%, #120d0a 100%));
-  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.14);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.pm-card.pm-mode-compact .pm-compact-ribbon-text {
-  font-size: clamp(8px, 8.1cqw, 10.5px);
-  font-weight: 700;
-  color: #fbf0d9;
-  line-height: 1.18;
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Warm leather Chronicle drawer & edge tab */

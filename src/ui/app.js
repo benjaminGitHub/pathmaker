@@ -4419,9 +4419,6 @@ function createDragGhost(card, renderKind) {
     <div class="hand-card-thumb has-live-card">
       ${renderGameCard(card, renderKind || card.cardType, { mode: 'compact' })}
     </div>
-    <div class="hand-card-body">
-      <div class="hand-card-title">${esc(card.name)}</div>
-    </div>
   `;
   return ghost;
 }
@@ -6578,11 +6575,10 @@ function renderPlayerDock() {
                              data-hand-uid="${esc(c.uid)}"
                              style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
                              ${isMyPlacement ? `data-drag-kind="path" data-drag-uid="${esc(c.uid)}" data-drag-path-uid="${esc(c.uid)}"` : ''}>
-                          <div class="hand-card-thumb has-live-card" data-action="${isMyPlacement ? 'path-card-tap' : 'inspect-my-card'}" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">
+                          <div class="hand-card-thumb has-live-card" data-action="${isMyPlacement ? 'path-card-tap' : 'inspect-my-card'}" data-kind="${c.cardType}" data-uid="${esc(c.uid)}" title="${esc(c.name)}">
                             ${renderGameCard(c, c.cardType, { mode: 'compact' })}
                           </div>
                           <div class="hand-card-body">
-                            <div class="hand-card-title" title="${esc(c.name)}">${esc(c.name)}</div>
                             <div class="hand-card-actions">
                               <button class="btn btn-xs" data-action="inspect-my-card" data-kind="${c.cardType}" data-uid="${esc(c.uid)}">Inspect</button>
                               ${
@@ -6617,30 +6613,36 @@ function renderPlayerDock() {
                         s.status === 'playing' && m.canPlay && (m.id === 'selfless_heroine' ? isBattle : true);
                       const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === m.uid);
                       const isCouncilPicked = Boolean(councilSel && councilSel.kind === 'maiden' && councilSel.uid === m.uid);
+                      const maidenActionsHtml = isCouncilTurn
+                        ? `<button class="btn btn-xs" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}">Inspect</button>
+                           <button class="btn btn-xs ${isCouncilPicked ? 'btn-primary' : 'btn-emerald'}" data-action="council-select-card" data-kind="maiden" data-uid="${esc(m.uid)}">${isCouncilPicked ? '✓ Picked' : '⚖️ Pick'}</button>`
+                        : [
+                            outsideBattle
+                              ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (or drag to Camp)">Camp</button>`
+                              : '',
+                            outsideBattle && m.canCompanion && !me.companion
+                              ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (or drag to Companion socket)">Comp</button>`
+                              : '',
+                            canInstantPlay ? `<button class="btn btn-xs btn-primary" data-action="maiden-play" data-uid="${esc(m.uid)}">Play</button>` : '',
+                            s.status === 'playing' && me.classId === 'dark_acolyte'
+                              ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend" data-uid="${esc(m.uid)}" title="Dark Acolyte: Discard this Maiden to Curse yourself twice and flip into Dark Knight">Sacrifice</button>`
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join('');
                       return `
                         <div class="hand-card fanned-card ${m.isWitch ? 'witch-card' : ''} ${outsideBattle && !isCouncilTurn ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isCouncilTurn ? 'council-selectable' : ''} ${isCouncilPicked ? 'council-selected' : ''}"
                              data-hand-uid="${esc(m.uid)}"
                              style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
                              ${outsideBattle && !isCouncilTurn ? `data-drag-kind="maiden" data-drag-uid="${esc(m.uid)}" title="Drag to Camp or Companion socket"` : ''}>
-                          <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}">
+                          <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}" title="${esc(m.name)}">
                             ${renderGameCard(m, 'maiden', { mode: 'compact' })}
                           </div>
-                          <div class="hand-card-body">
-                            <div class="hand-card-title" title="${esc(m.name)}">${esc(m.name)}</div>
-                            <div class="hand-card-actions">
-                              ${
-                                isCouncilTurn
-                                  ? `<button class="btn btn-xs" data-action="inspect-my-card" data-kind="maiden" data-uid="${esc(m.uid)}">Inspect</button>
-                                     <button class="btn btn-xs ${isCouncilPicked ? 'btn-primary' : 'btn-emerald'}" data-action="council-select-card" data-kind="maiden" data-uid="${esc(m.uid)}">${isCouncilPicked ? '✓ Picked' : '⚖️ Pick'}</button>`
-                                  : `
-                                    ${outsideBattle ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (or drag to Camp)">Camp</button>` : ''}
-                                    ${outsideBattle && m.canCompanion && !me.companion ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (or drag to Companion socket)">Comp</button>` : ''}
-                                    ${canInstantPlay ? `<button class="btn btn-xs btn-primary" data-action="maiden-play" data-uid="${esc(m.uid)}">Play</button>` : ''}
-                                    ${s.status === 'playing' && me.classId === 'dark_acolyte' ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend" data-uid="${esc(m.uid)}" title="Dark Acolyte: Discard this Maiden to Curse yourself twice and flip into Dark Knight">Sacrifice</button>` : ''}
-                                  `
-                              }
-                            </div>
-                          </div>
+                          ${
+                            maidenActionsHtml
+                              ? `<div class="hand-card-body"><div class="hand-card-actions">${maidenActionsHtml}</div></div>`
+                              : ''
+                          }
                         </div>
                       `;
                     })
@@ -6673,28 +6675,28 @@ function renderPlayerDock() {
                           t.id === 'bottled_favor' ||
                           (t.id === 'wedding_ring' && Boolean(me.companion) && !me.companionLocked) ||
                           (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb'].includes(t.id)));
+                      const treasureActionsHtml = isCouncilTurn
+                        ? `<button class="btn btn-xs" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}">Inspect</button>
+                           <button class="btn btn-xs ${isCouncilPicked ? 'btn-primary' : 'btn-emerald'}" data-action="council-select-card" data-kind="treasure" data-uid="${esc(t.uid)}">${isCouncilPicked ? '✓ Picked' : '⚖️ Pick'}</button>`
+                        : [
+                            canEquip ? `<button class="btn btn-xs btn-primary" data-action="equip-treasure" data-uid="${esc(t.uid)}">Equip</button>` : '',
+                            canUse ? `<button class="btn btn-xs btn-emerald" data-action="use-treasure" data-uid="${esc(t.uid)}">Use</button>` : '',
+                          ]
+                            .filter(Boolean)
+                            .join('');
                       return `
                         <div class="hand-card fanned-card ${dragKind ? 'draggable-hand-card' : ''} ${isDraggingThis ? 'dragging-source' : ''} ${isCouncilTurn ? 'council-selectable' : ''} ${isCouncilPicked ? 'council-selected' : ''}"
                              data-hand-uid="${esc(t.uid)}"
                              style="--fan-rot:${fanRot}deg;--fan-y:${fanY}px"
                              ${dragKind ? `data-drag-kind="${dragKind}" data-drag-uid="${esc(t.uid)}" title="${dragKind === 'equip' ? 'Drag to your Equip socket' : 'Drag onto any player to heal'}"` : ''}>
-                          <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}">
+                          <div class="hand-card-thumb has-live-card" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}" title="${esc(t.name)}">
                             ${renderGameCard(t, 'treasure', { mode: 'compact' })}
                           </div>
-                          <div class="hand-card-body">
-                            <div class="hand-card-title" title="${esc(t.name)}">${esc(t.name)}</div>
-                            <div class="hand-card-actions">
-                              ${
-                                isCouncilTurn
-                                  ? `<button class="btn btn-xs" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}">Inspect</button>
-                                     <button class="btn btn-xs ${isCouncilPicked ? 'btn-primary' : 'btn-emerald'}" data-action="council-select-card" data-kind="treasure" data-uid="${esc(t.uid)}">${isCouncilPicked ? '✓ Picked' : '⚖️ Pick'}</button>`
-                                  : `
-                                    ${canEquip ? `<button class="btn btn-xs btn-primary" data-action="equip-treasure" data-uid="${esc(t.uid)}">Equip</button>` : ''}
-                                    ${canUse ? `<button class="btn btn-xs btn-emerald" data-action="use-treasure" data-uid="${esc(t.uid)}">Use</button>` : ''}
-                                  `
-                              }
-                            </div>
-                          </div>
+                          ${
+                            treasureActionsHtml
+                              ? `<div class="hand-card-body"><div class="hand-card-actions">${treasureActionsHtml}</div></div>`
+                              : ''
+                          }
                         </div>
                       `;
                     })

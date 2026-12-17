@@ -584,17 +584,8 @@ export function renderGameCard(card, kind, opts = {}) {
     ? `<div class="pm-status-ribbon tone-${opts.ribbonTone || 'god'}">${esc(opts.ribbonText)}</div>`
     : '';
 
-  // Compact mode renders a streamlined parchment title/summary ribbon; full mode renders the full tapered scroll banner
-  const bottomHtml =
-    mode === 'mini'
-      ? ''
-      : mode === 'compact'
-        ? `
-          <div class="pm-compact-ribbon">
-            <div class="pm-compact-ribbon-text">${esc(getCompactFooterText(card, k))}</div>
-          </div>
-        `
-        : renderParchmentScrollBanner(card, k, opts);
+  // Card previews (compact & mini) omit the summary strip so artwork and crests breathe; full mode renders the rules scroll
+  const bottomHtml = mode === 'full' ? renderParchmentScrollBanner(card, k, opts) : '';
 
   return `
     <div class="pm-card ${deckClass} pm-mode-${mode} ${card.used ? 'is-used' : ''} ${extraClass}" ${attrs}>
