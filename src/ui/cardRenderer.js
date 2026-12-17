@@ -229,35 +229,35 @@ function getCompactFooterText(card, kind) {
     if (card.isBoss) return 'BOSS · Defeat to Win';
     const enemyShortLabels = {
       living_weapon: 'Loot: +1 Black, +1 Blue',
-      warrior_princess: '☀ Skip · Loot: Companion',
-      angel: '☀ Bless All / ☾ +4 Tr',
+      warrior_princess: 'Skip & Bless · Loot: Comp',
+      angel: 'Bless All · +4 Tr',
     };
     if (enemyShortLabels[card.id]) return enemyShortLabels[card.id];
     const parts = [];
     if (card.maidens) parts.push(`${card.maidens} Maiden${card.maidens > 1 ? 's' : ''}`);
     if (card.treasures) parts.push(`${card.treasures} Treasure${card.treasures > 1 ? 's' : ''}`);
     if (parts.length) return parts.join(' · ');
-    if (card.lightEffect || card.darkEffect) return '☀ Light / ☾ Dark';
+    if (card.lightEffect || card.darkEffect) return 'Road Effect';
     return 'Enemy';
   }
   if (kind === 'event') {
     const eventShortLabels = {
       romantic_vista: 'Reward 1 Maiden',
-      traveling_merchant: '☀ Shop 4 · ☾ +1 Tr',
+      traveling_merchant: 'Shop 4 · +1 Tr',
       inn: 'Full Heal · Cycle Path',
       barracks: 'Heal 1 · Shield Class',
-      sirens_song: '☀ Discard · ☾ +1 Maiden',
+      sirens_song: 'Face-Up · Lures Path · Curse',
       dark_shrine: 'Sacrifice → Crescent',
       wingman: 'Deal Maiden to Ally',
       chapel: 'Bless · Star · Purge',
       betrothal: 'Swap Companion',
-      premonition: '☀ Peek+Swap · ☾ Camp',
-      quiet_graveyard: '☀ Heal+Bless · ☾ Loot',
+      premonition: 'Peek 1 Camp Card',
+      quiet_graveyard: 'Heal+Bless · Discard Loot',
       dark_forest: 'Red Die → Find Event',
-      brief_respite: 'Heal 1 · ☀/☾ Bonus',
+      brief_respite: 'All Heal 1 HP',
       magic_tower: 'Wand Class · Peek',
-      abandoned_cart: 'Purple Die → +2 Tr',
-      conscription: '☀ Soldier · ☾ Curse',
+      abandoned_cart: '+1 Tr · -1 HP',
+      conscription: 'Soldier · Curse',
       back_alley: 'Rogue · Gambler · Swap',
       separation: 'Discard Companion',
       gift: 'Give Treasure to Ally',

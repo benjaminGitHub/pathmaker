@@ -618,6 +618,10 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
   }
 
   const [card] = p.pathHand.splice(cardIdx, 1);
+  const forcedFaceUp = card.id === 'sirens_song';
+  if (forcedFaceUp) {
+    faceUp = true;
+  }
   const slotObj = {
     card,
     faceUp,
@@ -646,7 +650,7 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
   addLog(
     state,
     'phase',
-    `${p.name} placed ${faceUp ? card.name + ' (FACE-UP)' : 'a face-down card'} on ${slotLabel}.`
+    `${p.name} placed ${faceUp ? card.name + (forcedFaceUp && !isLeader ? ' (ALWAYS FACE-UP)' : ' (FACE-UP)') : 'a face-down card'} on ${slotLabel}.`
   );
 
   // Determine whether this player's Mapping turn is complete
@@ -664,14 +668,48 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
       state.destination !== null;
 
     if (mapFull) {
-      state.phase = 'voting';
-      state.votes = [null, null, null, null];
-      state.voteReasons = ['', '', '', ''];
-      addLog(
-        state,
-        'phase',
-        `The Map is complete! Entering Travel Vote — point to Main Road or Shortcut (Leader ${state.players[state.leaderIndex].name} breaks ties).`
-      );
+      const sirenOnMain = state.mainRoad.find(s => s?.card?.id === 'sirens_song') || null;
+      const sirenOnShortcut = state.shortcut[0]?.card?.id === 'sirens_song' ? state.shortcut[0] : null;
+      if (sirenOnMain || sirenOnShortcut) {
+        const luredRoute = sirenOnShortcut ? 'shortcut' : 'main';
+        const sirenSlot = sirenOnShortcut || sirenOnMain;
+        const luredLabel = luredRoute === 'shortcut' ? 'Danger! (Shortcut)' : "King's Road (Main Road)";
+        const loserLabel = luredRoute === 'main' ? 'Shortcut' : 'Main Road';
+        const bossesBefore = state.escapedBosses.length;
+        commitChosenPath(
+          state,
+          luredRoute,
+          `Siren's Song lures the party onto ${luredLabel}! Skipping Travel Vote and discarding ${loserLabel} — Destination remains ahead.`
+        );
+        const bossDelta = state.escapedBosses.length - bossesBefore;
+        pushEventFx(state, {
+          kind: 'event_resolved',
+          card: sirenSlot.card,
+          actorIndex: sirenSlot.placedBy ?? playerIndex,
+          actorName: state.players[sirenSlot.placedBy ?? playerIndex]?.name || p.name,
+          actorIsBot: Boolean(state.players[sirenSlot.placedBy ?? playerIndex]?.isBot),
+          slotLabel: luredRoute === 'shortcut' ? 'Danger!' : "King's Road",
+          slotIndex: 0,
+          mode: luredRoute === 'shortcut' ? 'dark' : 'light',
+          summaryLines: [
+            `Siren's Song lures the party onto ${luredLabel}!`,
+            `Travel Vote skipped — ${loserLabel} discarded.`,
+          ],
+          deltas: [],
+          campDelta: 0,
+          bossDelta,
+          tone: bossDelta > 0 ? 'danger' : 'dark',
+        });
+      } else {
+        state.phase = 'voting';
+        state.votes = [null, null, null, null];
+        state.voteReasons = ['', '', '', ''];
+        addLog(
+          state,
+          'phase',
+          `The Map is complete! Entering Travel Vote — point to Main Road or Shortcut (Leader ${state.players[state.leaderIndex].name} breaks ties).`
+        );
+      }
     } else {
       state.activePlayerIndex = (state.activePlayerIndex + 1) % 4;
       // Safety top-up if the next player is below 3 Path cards
@@ -697,18 +735,7 @@ export function castPathVote(state, playerIndex, choice, aiReason = null) {
   return true;
 }
 
-function resolvePathVote(state) {
-  const countMain = state.votes.filter(v => v === 'main').length;
-  const countShort = state.votes.filter(v => v === 'shortcut').length;
-  let winner = 'main';
-  let tieBreak = '';
-  if (countMain > countShort) winner = 'main';
-  else if (countShort > countMain) winner = 'shortcut';
-  else {
-    winner = state.votes[state.leaderIndex];
-    tieBreak = ` (Tie broken by Leader ${state.players[state.leaderIndex].name})`;
-  }
-
+function commitChosenPath(state, winner, logText) {
   state.chosenPath = winner;
   const loserLabel = winner === 'main' ? 'Shortcut' : 'Main Road';
   const discardedArr = winner === 'main' ? [state.shortcut[0]] : [...state.mainRoad];
@@ -717,11 +744,7 @@ function resolvePathVote(state) {
       ? [...state.mainRoad, state.destination]
       : [state.shortcut[0], state.destination];
 
-  addLog(
-    state,
-    'phase',
-    `Party takes ${getRouteLabel(winner)} (${countMain}–${countShort})${tieBreak}! Discarding ${loserLabel} — Destination remains ahead.`
-  );
+  addLog(state, 'phase', logText);
 
   for (const slot of discardedArr) {
     if (slot && slot.card) {
@@ -736,6 +759,26 @@ function resolvePathVote(state) {
   state.phase = 'pathing';
   state.pathSubstep = 'prep';
   state.maidenPlayedThisTurn = false;
+}
+
+function resolvePathVote(state) {
+  const countMain = state.votes.filter(v => v === 'main').length;
+  const countShort = state.votes.filter(v => v === 'shortcut').length;
+  let winner = 'main';
+  let tieBreak = '';
+  if (countMain > countShort) winner = 'main';
+  else if (countShort > countMain) winner = 'shortcut';
+  else {
+    winner = state.votes[state.leaderIndex];
+    tieBreak = ` (Tie broken by Leader ${state.players[state.leaderIndex].name})`;
+  }
+
+  const loserLabel = winner === 'main' ? 'Shortcut' : 'Main Road';
+  commitChosenPath(
+    state,
+    winner,
+    `Party takes ${getRouteLabel(winner)} (${countMain}–${countShort})${tieBreak}! Discarding ${loserLabel} — Destination remains ahead.`
+  );
 }
 
 // ---------- START-OF-TURN & PLAYER ACTIONS ----------
@@ -1601,74 +1644,38 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'sirens_song') {
-    if (mode === 'light') {
-      while (leader.pathHand.length > 0) discardPathCard(state, leader.pathHand.pop(), "Siren's Song");
-      while (leader.maidenHand.length > 0) discardMaidenCard(state, leader.index, leader.maidenHand.pop(), false);
-      while (leader.treasureHand.length > 0) discardTreasureCard(state, leader.treasureHand.pop());
-      addLog(state, 'warn', `${leader.name} discarded their entire hand to Siren's Song!`);
-    } else {
-      const m = drawFromMaidenDeck(state);
-      if (m) {
-        if (leader.maidenHand.length < 1) {
-          leader.maidenHand.push(m);
-          addLog(state, 'event', `${leader.name} draws a Maiden card from Siren's Song (Danger!)!`);
-        } else {
-          addMaidenToCamp(state, m, "Siren's Song overflow (hand full)");
-          addLog(state, 'event', `${leader.name}'s Maiden hand is full — Maiden from Siren's Song goes face down to Camp.`);
-        }
-      }
+    const wasCursed = leader.alignment === 1;
+    setPlayerAlignment(state, leader.index, 1, "Siren's Song");
+    if (wasCursed) {
+      addLog(state, 'warn', `Siren's Song: ${leader.name} is already Cursed.`);
+    } else if (leader.alignment === 1) {
+      addLog(state, 'warn', `Siren's Song: ${leader.name} becomes Cursed!`);
     }
     return done();
   }
 
   if (id === 'premonition') {
-    if (mode === 'light') {
-      const hiddenSlots = [];
-      for (let i = state.pathProgress + 1; i < state.activePath.length; i++) {
-        const sl = state.activePath[i];
-        if (sl && !sl.faceUp) hiddenSlots.push(i);
-      }
-      if (hiddenSlots.length === 0) {
-        addLog(state, 'event', 'Premonition (King\'s Road): No face-down cards remain in the current Path.');
-        return done();
-      }
-      state.pendingPrompt = {
-        type: 'event_choice',
-        eventId: 'premonition_light',
-        card,
-        playerIndex: leader.index,
-        title: 'Premonition (King\'s Road): Peek a Path Card',
-        subtitle: 'Choose a face-down card on the current Path to Peek (turn face up). You may then swap it with a Path card from your hand.',
-        options: hiddenSlots.map(i => ({
-          id: `slot_${i}`,
-          label: `Peek ${getActivePathSlotLabel(state, i)}`,
-          desc: `Placed by ${state.players[state.activePath[i].placedBy].name}.`,
-        })),
-      };
-      return;
-    } else {
-      const hiddenCamp = state.camp
-        .map((m, idx) => ({ m, idx }))
-        .filter(({ m }) => !m.faceUpInCamp);
-      if (hiddenCamp.length === 0) {
-        addLog(state, 'event', 'Premonition (Danger!): No face-down cards in Camp to Peek.');
-        return done();
-      }
-      state.pendingPrompt = {
-        type: 'event_choice',
-        eventId: 'premonition_dark',
-        card,
-        playerIndex: leader.index,
-        title: 'Premonition (Danger!): Peek a Camp Card',
-        subtitle: 'Choose a face-down Maiden in Camp to Peek (turn face up).',
-        options: hiddenCamp.map(({ idx }) => ({
-          id: `camp_${idx}`,
-          label: `Peek Camp Slot ${idx + 1}`,
-          desc: 'Reveal whether this Camp card is a safe Maiden or a Witch.',
-        })),
-      };
-      return;
+    const hiddenCamp = state.camp
+      .map((m, idx) => ({ m, idx }))
+      .filter(({ m }) => !m.faceUpInCamp);
+    if (hiddenCamp.length === 0) {
+      addLog(state, 'event', 'Premonition: No face-down cards in Camp to Peek.');
+      return done();
     }
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: 'premonition_dark',
+      card,
+      playerIndex: leader.index,
+      title: 'Premonition: Peek a Camp Card',
+      subtitle: 'Choose a face-down Maiden in Camp to Peek (turn face up).',
+      options: hiddenCamp.map(({ idx }) => ({
+        id: `camp_${idx}`,
+        label: `Peek Camp Slot ${idx + 1}`,
+        desc: 'Reveal whether this Camp card is a safe Maiden or a Witch.',
+      })),
+    };
+    return;
   }
 
   if (id === 'quiet_graveyard') {
@@ -1809,19 +1816,23 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'abandoned_cart') {
-    state.pendingPrompt = {
-      type: 'event_choice',
-      eventId: id,
-      card,
-      playerIndex: leader.index,
-      title: 'Abandoned Cart',
-      subtitle: 'Roll 1 Purple die (4/6 Hit → +2 Treasures, 2/6 Blank → Curse yourself)?',
-      options: [
-        { id: 'roll', label: 'Search Cart (Roll Purple Die)', desc: 'Hit: +2 Treasures. Blank: Curse yourself.' },
-        { id: 'skip', label: 'Leave It', desc: 'Do nothing.' },
-      ],
-    };
-    return;
+    if (mode === 'light') {
+      const t = drawFromTreasureDeck(state);
+      if (t) {
+        if (leader.treasureHand.length < 2) {
+          leader.treasureHand.push(t);
+          addLog(state, 'event', `Abandoned Cart (King's Road): ${leader.name} draws ${t.name}!`);
+        } else {
+          state.treasureDiscard.push(t);
+          addLog(state, 'event', `Abandoned Cart (King's Road): ${leader.name}'s Treasure hand is full (2/2) — ${t.name} discarded.`);
+        }
+      } else {
+        addLog(state, 'event', "Abandoned Cart (King's Road): Treasure Deck is empty.");
+      }
+    } else {
+      damagePlayer(state, leader.index, 1, 'Abandoned Cart (Danger!)');
+    }
+    return done();
   }
 
   if (id === 'trailblaze') {
@@ -2891,11 +2902,11 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       const m = state.camp[campIdx];
       if (m) {
         m.faceUpInCamp = true;
-        recordRevealedCard(state, 'Premonition (Danger!)', `Camp Slot ${campIdx + 1}`, m, 'maiden', p.index);
+        recordRevealedCard(state, 'Premonition', `Camp Slot ${campIdx + 1}`, m, 'maiden', p.index);
         addLog(
           state,
           m.isWitch ? 'warn' : 'event',
-          `Premonition (Danger!): Camp Slot ${campIdx + 1} turned face up → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
+          `Premonition: Camp Slot ${campIdx + 1} turned face up → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
         );
       }
     } else if (eventId === 'dark_forest_injury') {
@@ -3027,19 +3038,26 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
     return;
   }
 
-  // Warrior Princess Light effect: optional skip & Bless revealing player
+  // Warrior Princess King's Road effect: mandatory skip & Bless revealing player
   if (enemy.id === 'warrior_princess' && alignmentMode === 'light') {
-    state.pendingPrompt = {
-      type: 'warrior_princess_skip',
+    const favorBefore = revealer.alignment;
+    deltaAlignment(state, revealer.index, 1, "Warrior Princess (King's Road)");
+    addLog(
+      state,
+      'event',
+      `Warrior Princess (King's Road): ${revealer.name} skips the encounter and is Blessed (${statusLabel(favorBefore)} → ${statusLabel(revealer.alignment)})!`
+    );
+    recordEnemyFx(state, {
+      kind: 'light_blessing',
+      enemyId: 'warrior_princess',
+      enemyName: 'Warrior Princess',
       playerIndex: revealer.index,
-      card: enemy,
-      title: 'Warrior Princess (King\'s Road): Parley or Fight?',
-      subtitle: 'Skip encounter to Bless yourself, or fight to recruit her as a +1 Black / +1 Blue Companion!',
-      options: [
-        { id: 'skip', label: 'Skip Encounter (☀ Bless Yourself)', desc: `Avoid combat and move Status ${statusLabel(revealer.alignment)} → ${statusLabel(Math.min(3, revealer.alignment + 1))}.` },
-        { id: 'fight', label: 'Fight Warrior Princess', desc: '12 HP, Danger 5. Defeat to recruit her as a Companion!' },
-      ],
-    };
+      favorBefore,
+      favorAfter: revealer.alignment,
+      label: '☀ WARRIOR PRINCESS · BLESSED!',
+    });
+    state.pathDiscard.push(enemy);
+    finishCurrentPathCard(state);
     return;
   }
 
@@ -3047,16 +3065,19 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
 }
 
 function beginBattleState(state, enemy, alignmentMode) {
-  let effectiveDanger = enemy.danger;
+  const effectiveDanger = enemy.danger;
+  let startHp = enemy.hp;
+  let hpModNote = '';
   if (enemy.id === 'black_dragon' && alignmentMode === 'light') {
-    effectiveDanger = Math.max(1, effectiveDanger - 1);
+    startHp = Math.max(1, enemy.hp - 4);
+    hpModNote = " (King's Road: -4 HP)";
   }
   state.phase = 'battle';
   state.battle = {
     enemy,
     alignmentMode,
     revealerIndex: state.activePlayerIndex,
-    enemyHp: enemy.hp,
+    enemyHp: startHp,
     enemyMaxHp: enemy.hp,
     danger: effectiveDanger,
     round: 1,
@@ -3077,7 +3098,7 @@ function beginBattleState(state, enemy, alignmentMode) {
   addLog(
     state,
     'combat',
-    `BATTLE BEGINS vs ${enemy.name}${enemy.isBoss ? ' [BOSS]' : ''} (${enemy.hp} HP, Danger ${effectiveDanger})!`
+    `BATTLE BEGINS vs ${enemy.name}${enemy.isBoss ? ' [BOSS]' : ''} (${startHp}/${enemy.hp} HP${hpModNote}, Danger ${effectiveDanger})!`
   );
 }
 

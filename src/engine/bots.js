@@ -65,9 +65,7 @@ function evaluateCardForParty(state, card, routeKey = null) {
 
   if (card.cardType === 'event') {
     if (card.id === 'sirens_song') {
-      if (isKing) return -3.2; // King's Road: Discard your hand!
-      if (isDanger) return 4.2; // Danger!: Draw a Maiden card!
-      return 0.5;
+      return -1.4; // Always face-up, lures party onto its road, Curses revealer
     }
     if (card.id === 'conscription') {
       const needsClass = state.players.some(p => !p.classId);
@@ -89,9 +87,12 @@ function evaluateCardForParty(state, card, routeKey = null) {
     }
     if (card.id === 'premonition') {
       const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
-      if (isKing) return 3.0;
-      if (isDanger) return hiddenCamp >= 2 ? 3.6 : hiddenCamp >= 1 ? 2.2 : 0.6;
-      return 2.6;
+      return hiddenCamp >= 2 ? 3.6 : hiddenCamp >= 1 ? 2.2 : 0.6;
+    }
+    if (card.id === 'abandoned_cart') {
+      if (isKing) return 3.2; // King's Road: Draw 1 Treasure!
+      if (isDanger) return hpTotal <= 10 ? -2.8 : -1.8; // Danger!: Lose 1 hit point
+      return 1.4;
     }
     const goodEvents = {
       barracks: 4.5,
@@ -101,7 +102,6 @@ function evaluateCardForParty(state, card, routeKey = null) {
       magic_tower: 3.5,
       back_alley: 3.4,
       romantic_vista: 3.5,
-      abandoned_cart: 2.0,
       dark_shrine: 1.5,
       inquisition: state.camp.length > 0 ? 1.5 : 0.2,
       council: 2.0,
@@ -130,9 +130,10 @@ function evaluateCardForParty(state, card, routeKey = null) {
   }
 
   if (card.id === 'warrior_princess') {
-    if (isKing) return 2.4; // King's Road: Safe skip & Bless OR fight for Companion
-    // Danger!: Must fight (tough early, huge Companion reward when ready)
-    return diceTotal >= 10 && hpTotal >= 13 ? 3.2 : -3.4;
+    if (isKing) return 2.6; // King's Road: Mandatory skip & Bless revealer
+    // Danger!: Fight to recruit her as a +1 Black / +1 Blue Companion!
+    const openCompSlot = state.players.some(pl => !pl.companion);
+    return diceTotal >= 10 && hpTotal >= 13 ? (openCompSlot ? 4.4 : 2.4) : -3.4;
   }
 
   let baseScore = 0;
@@ -158,8 +159,8 @@ function evaluateCardForParty(state, card, routeKey = null) {
   }
   if (card.id === 'bandit' && isDanger && diceTotal >= 5 && hpTotal >= 9) baseScore += 1.1; // +1 bonus Treasure!
   if (card.id === 'black_dragon') {
-    if (isKing) baseScore += 1.6; // -1 Danger!
-    if (isDanger) baseScore -= 1.3; // HP loss Curses!
+    if (isKing) baseScore += 1.8; // King's Road: Starts with 4 fewer HP (12/16)!
+    if (isDanger) baseScore -= 1.3; // Danger!: HP loss Curses!
   }
   if (card.id === 'blue_dragon' && isDanger) baseScore -= 1.5; // Single Claws 2 at a time!
 
@@ -460,17 +461,27 @@ function handleBotPlacement(state, botIdx) {
 
     const main1Score = state.mainRoad[0]?.card ? evaluateCardForParty(state, state.mainRoad[0].card, 'main') : 0;
     const { hpTotal } = partyPowerScore(state);
+    const sirenOnMain = state.mainRoad.some(s => s?.card?.id === 'sirens_song');
+    const sirenOnShortcut = state.shortcut[0]?.card?.id === 'sirens_song';
 
-    if (bossScored.length > 0 && readyToFightBoss) {
+    if (bossScored.length > 0 && readyToFightBoss && !(sirenOnMain && openMain.length === 0) && !(sirenOnShortcut && !shortcutOpen)) {
       chosen = bossScored[0];
-      if (shortcutOpen) {
+      if (sirenOnMain && openMain.length > 0) {
+        targetPath = 'main';
+        chosenSlot = openMain[0];
+        slotNote = "party is Boss-ready — placing Boss on Siren-lured Main Road";
+      } else if (shortcutOpen && !sirenOnMain) {
         targetPath = 'shortcut';
         chosenSlot = 0;
         slotNote = 'party is Boss-ready — placing Boss on Shortcut for quick kill';
-      } else {
+      } else if (openMain.length > 0) {
         targetPath = 'main';
         chosenSlot = openMain[0];
         slotNote = 'party is Boss-ready — placing Boss on Main Road';
+      } else {
+        targetPath = 'shortcut';
+        chosenSlot = 0;
+        slotNote = 'party is Boss-ready — placing Boss on Shortcut';
       }
     } else if (nonBossScored.length > 0) {
       const best = nonBossScored[0];
@@ -478,77 +489,106 @@ function handleBotPlacement(state, botIdx) {
       const holdingNote = bossScored.length > 0 ? '; holding Boss safely in hand' : '';
       const destDangerous = isDangerousDestination(state);
 
-      // Check if we hold a card that is specifically way better on Danger! (e.g. Siren's Song, Orc, Bandit Gang, Bandit)
-      const dangerSpecialist = shortcutOpen
-        ? nonBossScored
-            .map(item => ({
-              ...item,
-              mainSc: evaluateCardForParty(state, item.card, 'main'),
-              dangerSc: evaluateCardForParty(state, item.card, 'shortcut'),
-            }))
-            .filter(item => item.dangerSc >= 2.6 && item.dangerSc >= item.mainSc + 1.0)
-            .sort((a, b) => b.dangerSc - a.dangerSc)[0] || null
-        : null;
-
-      if (shortcutOpen && openMain.length > 0) {
-        const wantsToStockShortcut =
-          Boolean(dangerSpecialist) ||
-          main1Score <= 0.6 ||
-          (hpTotal <= 12 && !destDangerous && persona.id !== 'treasure_hunter') ||
-          (persona.id === 'pathfinder' && !destDangerous && best.score >= 2.2) ||
-          (persona.id === 'caretaker' && !destDangerous && (isHealingCard(best.card) || isMaidenCard(best.card)) && hpTotal <= 14);
-
-        if (wantsToStockShortcut) {
+      // If Siren's Song is already face-up on Main or Shortcut, the party's road is locked in!
+      if (sirenOnMain) {
+        if (shortcutOpen && (worst.score < 0.8 || openMain.length === 0)) {
           targetPath = 'shortcut';
           chosenSlot = 0;
-          chosen = dangerSpecialist || best;
-          slotNote = dangerSpecialist
-            ? `${persona.label}: stocking Danger! (Shortcut) for ${dangerSpecialist.card.name}'s Danger! bonus${holdingNote}`
-            : `${persona.label}: stocking Danger! (Shortcut) with strong card ${best.card.name}${holdingNote}`;
-        } else if (destDangerous && (isHealingCard(best.card) || isMaidenCard(best.card) || isUpgradeCard(best.card))) {
+          chosen = worst;
+          slotNote = `${persona.label}: dumping ${worst.card.name} on Shortcut (Siren's Song forces Main Road)${holdingNote}`;
+        } else if (openMain.length > 0) {
           targetPath = 'main';
           chosenSlot = openMain[0];
           chosen = best;
-          slotNote = `${persona.label}: prepping Main Road with ${best.card.name} before dangerous Destination (${state.destination.card.name})${holdingNote}`;
-        } else if (worst.score < 0 && best.score >= 1.0 && persona.id === 'treasure_hunter') {
+          slotNote = `${persona.label}: stocking Siren-lured Main Road with ${best.card.name}${holdingNote}`;
+        } else {
           targetPath = 'shortcut';
           chosenSlot = 0;
           chosen = worst;
-          slotNote = `${persona.label}: tucking weak card onto Shortcut so Main Road stays clean${holdingNote}`;
-        } else if (worst.score < 0 && persona.baitBadMain1) {
-          // Dump the trap on Main Road so Shortcut remains the cleaner escape route!
-          targetPath = 'main';
-          chosenSlot = openMain[0];
-          chosen = worst;
-          slotNote = `${persona.label}: burying risky card on Main Road to keep Danger! (Shortcut) clean${holdingNote}`;
+          slotNote = `${persona.label}: filling Shortcut (will be discarded by Siren's Song)${holdingNote}`;
+        }
+      } else if (sirenOnShortcut) {
+        targetPath = 'main';
+        chosenSlot = openMain[0];
+        chosen = worst;
+        slotNote = `${persona.label}: dumping ${worst.card.name} on Main Road (Siren's Song forces Danger!)${holdingNote}`;
+      } else {
+        // Check if we hold a card that is specifically way better on Danger! (e.g. Orc, Bandit Gang, Bandit, Warrior Princess when strong)
+        const dangerSpecialist = shortcutOpen
+          ? nonBossScored
+              .map(item => ({
+                ...item,
+                mainSc: evaluateCardForParty(state, item.card, 'main'),
+                dangerSc: evaluateCardForParty(state, item.card, 'shortcut'),
+              }))
+              .filter(item => item.dangerSc >= 2.6 && item.dangerSc >= item.mainSc + 1.0)
+              .sort((a, b) => b.dangerSc - a.dangerSc)[0] || null
+          : null;
+
+        if (shortcutOpen && openMain.length > 0) {
+          const wantsToStockShortcut =
+            Boolean(dangerSpecialist) ||
+            main1Score <= 0.6 ||
+            (hpTotal <= 12 && !destDangerous && persona.id !== 'treasure_hunter') ||
+            (persona.id === 'pathfinder' && !destDangerous && best.score >= 2.2) ||
+            (persona.id === 'caretaker' && !destDangerous && (isHealingCard(best.card) || isMaidenCard(best.card)) && hpTotal <= 14);
+
+          if (wantsToStockShortcut) {
+            targetPath = 'shortcut';
+            chosenSlot = 0;
+            chosen = dangerSpecialist || best;
+            slotNote = dangerSpecialist
+              ? `${persona.label}: stocking Danger! (Shortcut) for ${dangerSpecialist.card.name}'s Danger! bonus${holdingNote}`
+              : `${persona.label}: stocking Danger! (Shortcut) with strong card ${best.card.name}${holdingNote}`;
+          } else if (destDangerous && (isHealingCard(best.card) || isMaidenCard(best.card) || isUpgradeCard(best.card))) {
+            targetPath = 'main';
+            chosenSlot = openMain[0];
+            chosen = best;
+            slotNote = `${persona.label}: prepping Main Road with ${best.card.name} before dangerous Destination (${state.destination.card.name})${holdingNote}`;
+          } else if (worst.score < 0 && worst.card.id !== 'sirens_song' && best.score >= 1.0 && persona.id === 'treasure_hunter') {
+            targetPath = 'shortcut';
+            chosenSlot = 0;
+            chosen = worst;
+            slotNote = `${persona.label}: tucking weak card onto Shortcut so Main Road stays clean${holdingNote}`;
+          } else if (worst.score < 0 && worst.card.id !== 'sirens_song' && persona.baitBadMain1) {
+            // Dump the trap on Main Road so Shortcut remains the cleaner escape route!
+            targetPath = 'main';
+            chosenSlot = openMain[0];
+            chosen = worst;
+            slotNote = `${persona.label}: burying risky card on Main Road to keep Danger! (Shortcut) clean${holdingNote}`;
+          } else {
+            targetPath = 'main';
+            chosenSlot = openMain[0];
+            chosen = best;
+            slotNote = `${persona.label}: reinforcing Main Road with ${best.card.name}${holdingNote}`;
+          }
+        } else if (shortcutOpen) {
+          targetPath = 'shortcut';
+          chosenSlot = 0;
+          const preferGoodOnShortcut =
+            main1Score <= 0.6 ||
+            persona.id === 'pathfinder' ||
+            (persona.id === 'caretaker' && hpTotal <= 13 && !destDangerous);
+          chosen = preferGoodOnShortcut ? best : worst.score < 0 && worst.card.id !== 'sirens_song' ? worst : best;
+          slotNote =
+            chosen === best
+              ? `${persona.label}: placing helpful card on Shortcut${holdingNote}`
+              : `${persona.label}: tucking weaker card on Shortcut (Main Road looks safer)${holdingNote}`;
         } else {
           targetPath = 'main';
           chosenSlot = openMain[0];
-          chosen = best;
-          slotNote = `${persona.label}: reinforcing Main Road with ${best.card.name}${holdingNote}`;
+          chosen = main1Score >= 0.8 ? best : worst.card.id !== 'sirens_song' ? worst : best;
+          slotNote = `${persona.label}: filling open Main Road hidden slot${holdingNote}`;
         }
-      } else if (shortcutOpen) {
-        targetPath = 'shortcut';
-        chosenSlot = 0;
-        const preferGoodOnShortcut =
-          main1Score <= 0.6 ||
-          persona.id === 'pathfinder' ||
-          (persona.id === 'caretaker' && hpTotal <= 13 && !destDangerous);
-        chosen = preferGoodOnShortcut ? best : worst.score < 0 ? worst : best;
-        slotNote =
-          chosen === best
-            ? `${persona.label}: placing helpful card on Shortcut${holdingNote}`
-            : `${persona.label}: tucking weaker card on Shortcut (Main Road looks safer)${holdingNote}`;
-      } else {
-        targetPath = 'main';
-        chosenSlot = openMain[0];
-        chosen = main1Score >= 0.8 ? best : worst;
-        slotNote = `${persona.label}: filling open Main Road hidden slot${holdingNote}`;
       }
     } else {
       // Forced Boss placement
       chosen = bossScored[0];
-      if (shortcutOpen && main1Score >= 0) {
+      if (sirenOnMain && shortcutOpen && state.escapedBosses.length < 2) {
+        targetPath = 'shortcut';
+        chosenSlot = 0;
+        slotNote = "forced Boss placement on Shortcut (discarded safely via Siren's Song)";
+      } else if (shortcutOpen && main1Score >= 0 && !sirenOnShortcut) {
         targetPath = 'shortcut';
         chosenSlot = 0;
         slotNote = 'forced Boss placement — hiding on Shortcut so party can take Main Road';
@@ -602,7 +642,7 @@ function isHealingCard(card) {
 
 function isMaidenCard(card) {
   if (!card) return false;
-  if (['romantic_vista', 'wingman', 'sirens_song'].includes(card.id)) return true;
+  if (['romantic_vista', 'wingman'].includes(card.id)) return true;
   return card.cardType === 'enemy' && (card.maidens || 0) > 0 && (card.danger || 0) <= 4;
 }
 
