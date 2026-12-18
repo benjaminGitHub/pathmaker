@@ -1050,7 +1050,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/dark_shrine.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Can only be placed on Danger! or Destination. Each player may discard a Maiden or Companion and Curse twice to restore all hit points or become a Dark Acolyte. If none do, Leader loses 1 hit point.',
+    effect: 'Can only be placed on Danger!. Each player may discard a Maiden or Companion and Curse twice to restore all hit points or become a Dark Acolyte. If none do, Leader loses 1 hit point.',
   },
   {
     id: 'wingman',

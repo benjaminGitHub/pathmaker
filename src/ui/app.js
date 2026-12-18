@@ -4531,7 +4531,7 @@ function getValidDropTargets(dragKind, card) {
     if (card?.id === 'dark_shrine') {
       const me = ui.state.players[ui.mySeatIndex];
       if ((me?.pathHand?.length || 0) > 1) {
-        return slots.filter(el => el.dataset.dropPath === 'shortcut' || el.dataset.dropPath === 'dest');
+        return slots.filter(el => el.dataset.dropPath === 'shortcut');
       }
     }
     return slots;
@@ -5205,7 +5205,7 @@ function renderCharacterMat(p, isTopRow) {
         <div class="seat-identity">
           <div class="seat-name-row">
             <span class="seat-name">${esc(p.name)}${isMe ? ' (You)' : ''}</span>
-            ${isLeader ? '<span class="leader-medallion" title="Round Leader — maps Main Road 1 &amp; Destination face-up, breaks ties, rolls Danger">👑 Leader</span>' : ''}
+            ${isLeader ? '<span class="leader-medallion" title="Round Leader — maps Main Road 1 face-up, breaks ties, reveals encounters, rolls Danger">👑 Leader</span>' : ''}
             ${
               (s.phase === 'placement' || s.phase === 'pathing') && s.activePlayerIndex === p.index && !isLeader
                 ? `<span class="tag" style="background:#2c5f9e;color:#eef6ff">${s.phase === 'placement' ? 'Mapping' : 'Revealing'}</span>`
@@ -5327,20 +5327,10 @@ function renderActionBanner() {
       let bannerMsg = '';
       let mobileBannerMsg = '';
       if (isMyLeader) {
-        const needMain1 = !s.leaderPlacedMain1 && s.mainRoad[0] === null;
-        const needDest = !s.leaderPlacedDest && s.destination === null;
-        const whatLeft =
-          needMain1 && needDest
-            ? '2 FACE-UP cards — Main Road Slot 1 and Destination'
-            : needMain1
-              ? '1 FACE-UP card on Main Road Slot 1'
-              : '1 FACE-UP card on Destination';
-        const mobileLeft =
-          needMain1 && needDest ? 'Main 1 & Dest. face-up' : needMain1 ? 'Main 1 face-up' : 'Dest. face-up';
-        bannerMsg = `<strong>Your Mapping Turn (Leader):</strong> Place ${whatLeft}. Drag a Path card onto a highlighted slot!`;
-        mobileBannerMsg = `<strong>Your Turn (Leader):</strong> Tap a card below → ${mobileLeft}.`;
+        bannerMsg = `<strong>Your Mapping Turn (Leader):</strong> Destination is set! Place 1 FACE-UP card on King's Road Slot 1.`;
+        mobileBannerMsg = `<strong>Your Turn (Leader):</strong> Tap a card below → Main 1 (face-up).`;
       } else {
-        bannerMsg = `<strong>Your Mapping Turn:</strong> Place 1 face-down Path card on Main Road (Slot 2/3) or Shortcut.`;
+        bannerMsg = `<strong>Your Mapping Turn:</strong> Place 1 face-down Path card on King's Road (Slot 2/3) or Danger!.`;
         mobileBannerMsg = `<strong>Your Turn:</strong> Tap a card below → Main 2/3 or Danger! (hidden).`;
       }
       return `
@@ -5350,14 +5340,14 @@ function renderActionBanner() {
             <span class="mobile-only-inline">${mobileBannerMsg}</span>
           </div>
           <div class="action-banner-actions desktop-only-inline">
-            <span style="font-size:11px;color:var(--text-muted)">Round Leader: <strong>${esc(leader.name)}</strong> · Main Road 1 &amp; Destination are Face-Up</span>
+            <span style="font-size:11px;color:var(--text-muted)">Round Leader: <strong>${esc(leader.name)}</strong> · Destination flipped from deck · Main 1 is Face-Up</span>
           </div>
         </div>
       `;
     }
     const roleHint =
       active.index === s.leaderIndex
-        ? 'placing Main Road 1 & Destination face-up'
+        ? 'placing Main Road 1 face-up'
         : 'placing 1 hidden Path card';
     return `
       <div class="action-banner">
@@ -5558,7 +5548,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
   const iAmLeader = myIdx === s.leaderIndex;
 
   const canDropMain0 = myTurnToMap && iAmLeader && !s.leaderPlacedMain1 && s.mainRoad[0] === null;
-  const canDropDest = myTurnToMap && iAmLeader && !s.leaderPlacedDest && s.destination === null;
+  const canDropDest = false;
   const canDropMain1 = myTurnToMap && !iAmLeader && s.mainRoad[1] === null;
   const canDropMain2 = myTurnToMap && !iAmLeader && s.mainRoad[2] === null;
   const canDropShortcut = myTurnToMap && !iAmLeader && s.shortcut[0] === null;
@@ -6539,10 +6529,7 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
   const slots = [];
   if (iAmLeader) {
     if (!s.leaderPlacedMain1 && s.mainRoad[0] === null) {
-      slots.push({ pathKey: 'main', slotIdx: 0, label: '☀ Main 1', tone: 'gold' });
-    }
-    if (!s.leaderPlacedDest && s.destination === null) {
-      slots.push({ pathKey: 'dest', slotIdx: 0, label: '★ Dest.', tone: 'gold' });
+      slots.push({ pathKey: 'main', slotIdx: 0, label: '👑 Main 1', tone: 'gold' });
     }
   } else {
     if (s.mainRoad[1] === null) slots.push({ pathKey: 'main', slotIdx: 1, label: 'Main 2', tone: 'gold' });
@@ -6552,7 +6539,7 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
 
   const restrictedSlots =
     selCard.id === 'dark_shrine' && me.pathHand.length > 1
-      ? slots.filter(sl => sl.pathKey === 'shortcut' || sl.pathKey === 'dest')
+      ? slots.filter(sl => sl.pathKey === 'shortcut')
       : slots;
 
   return `
@@ -6569,7 +6556,7 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
                   sl => `<button type="button" class="mobile-place-slot-btn is-${sl.tone}" data-action="mobile-place-now" data-uid="${esc(selCard.uid)}" data-path="${sl.pathKey}" data-slot="${sl.slotIdx}">${sl.label}</button>`
                 )
                 .join('')
-            : `<span style="font-size:11px;color:var(--crimson-bright);padding:4px 6px">Only playable on Danger! or Destination</span>`
+            : `<span style="font-size:11px;color:var(--crimson-bright);padding:4px 6px">Only playable on Danger!</span>`
         }
         <button type="button" class="mobile-place-slot-btn is-inspect" data-action="inspect-my-card" data-kind="${selCard.cardType}" data-uid="${esc(selCard.uid)}">Inspect</button>
       </div>
@@ -7036,7 +7023,7 @@ function renderModals() {
         <div class="primer-map-head">
           <div>
             <div class="primer-row-title" style="font-family:'Cinzel',Georgia,serif;font-size:15px">Build Two Routes in Secret — Then Point to Vote</div>
-            <div class="primer-row-desc">The Leader places <strong>Main 1</strong> and <strong>Destination</strong> face up. Players 2–4 hide 1 card on Main 2, Main 3, or Shortcut. <strong>Boss card backs are always crimson.</strong></div>
+            <div class="primer-row-desc">Each round starts by flipping the top Path card face up onto <strong>Destination</strong>. The Leader places <strong>Main 1</strong> face up, and Players 2–4 each hide 1 card on Main 2, Main 3, or Shortcut. <strong>Boss card backs are always crimson.</strong></div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn btn-xs ${votePrev === 'main' ? 'btn-emerald' : ''}" data-action="primer-vote-preview" data-route="main">Preview: Main Road</button>
@@ -7932,11 +7919,12 @@ function renderModals() {
               <div style="margin-top:4px"><strong>Curse:</strong> Move 1 step toward Cursed (Blessed → Neutral → Cursed). You cannot pay a Curse cost while already Cursed.</div>
               <div style="margin-top:4px"><strong>Peek:</strong> Turn a face-down card on the current Path or in Camp face up so all players can see it.</div>
               <div style="margin-top:4px"><strong>Purge:</strong> Discard a card (from hand or Camp), ignoring any discard penalty it has.</div>
+              <div style="margin-top:4px"><strong>Pay:</strong> Discard 1 Treasure card from your hand.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
-              <div><strong>1. Mapping:</strong> Each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>2 Path cards face up</strong>: 1 on <strong>King's Road Slot 1</strong> and 1 on <strong>Destination</strong>. Each remaining player places <strong>1 Path card face down</strong> into any open hidden space (<strong>King's Road 2</strong>, <strong>King's Road 3</strong>, or <strong>Danger!</strong>). <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
-              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Danger!</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses go to Escaped Bosses), while the <strong>Destination</strong> is always kept and resolved last. Every encounter on the traveled route—including <strong>Destination</strong>—uses the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Danger!). When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
+              <div><strong>1. Mapping:</strong> At the start of each round, flip the top card of the Path Deck face up onto <strong>Destination</strong>. Then each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>1 Path card face up</strong> on <strong>King's Road Slot 1</strong>. Each remaining player places <strong>1 Path card face down</strong> into any open hidden space (<strong>King's Road 2</strong>, <strong>King's Road 3</strong>, or <strong>Danger!</strong>). <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
+              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Danger!</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses go to Escaped Bosses), while the <strong>Destination</strong> is always kept and resolved last. The Leader flips and resolves each encounter in order, using the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Danger!). When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
               <div style="margin-top:4px"><strong>3. Battle:</strong> The Round Leader rolls Red Danger dice equal to Danger Value. Assign rolled Claw <strong>dice</strong> clockwise (Double Claws first, then Single Claws): Tanks (Soldier, Knight, Paladin, Shield) each claim 1 Double Claw die first (clockwise from Leader, max 1 per player, skipping their first normal pass). Then remaining Claw dice go clockwise from the Leader. Attacks resolve clockwise; Hits reduce Enemy HP (0 = victory!) and Shields block Pending Injuries (including Claws from your own Red attack dice).</div>
             </div>
             <div class="rule-block">

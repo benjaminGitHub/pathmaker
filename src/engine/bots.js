@@ -464,26 +464,37 @@ function handleBotPlacement(state, botIdx) {
   let slotNote = '';
 
   if (isLeader) {
-    // Leader places Main Road Slot 1 (face-up) AND Destination (face-up)
-    const needMain1 = !state.leaderPlacedMain1 && state.mainRoad[0] === null;
-    const needDest = !state.leaderPlacedDest && state.destination === null;
+    // Leader places 1 FACE-UP card on Main Road Slot 1 (Destination is already revealed from the Path Deck!)
+    if (state.leaderPlacedMain1 || state.mainRoad[0] !== null) return false;
+    targetPath = 'main';
+    chosenSlot = 0;
 
-    if (needDest && bossScored.length > 0 && readyToFightBoss) {
-      targetPath = 'dest';
-      chosenSlot = 0;
+    const destCard = state.destination?.card || null;
+    const destDangerous = isDangerousDestination(state);
+    const legalMain = nonBossMain.filter(s => s.card.id !== 'dark_shrine');
+    const bestMain = legalMain[0] || nonBossMain[0] || null;
+    const worstMain = legalMain.length > 1 ? legalMain[legalMain.length - 1] : null;
+    const trailblazeCard = legalMain.find(s => s.card.id === 'trailblaze') || null;
+    const destVeryScary =
+      destCard &&
+      ((destCard.isBoss && !readyToFightBoss) ||
+        (destDangerous && evaluateCardForParty(state, destCard, 'main') <= -2.0));
+
+    if (bossScored.length > 0 && readyToFightBoss && !destCard?.isBoss) {
       chosen = bossScored[0];
-      slotNote = 'party is Boss-ready — placing Boss face-up at Destination';
-    } else if (needMain1) {
-      targetPath = 'main';
-      chosenSlot = 0;
-      const legalMain = nonBossMain.filter(s => s.card.id !== 'dark_shrine');
-      const bestMain = legalMain[0] || nonBossMain[0] || null;
-      const worstMain = legalMain.length > 1 ? legalMain[legalMain.length - 1] : null;
+      slotNote = 'party is Boss-ready — placing Boss face-up on Main 1';
+    } else if (trailblazeCard && destVeryScary) {
+      chosen = trailblazeCard;
+      slotNote = `${persona.label}: placing Trailblaze face-up on Main 1 to reroll scary Destination (${destCard.name})!`;
+    } else {
       // Tactical "Main 1 Garbage Disposal": if holding a genuinely bad/scary card on King's Road alongside a good card,
       // Pathfinder / Caretaker / Tactician leaders intentionally put the bad card face-up on Main 1
       // to signal the table to take Shortcut (Danger!) and discard the threat for free!
+      // (Avoid baiting Shortcut when Destination is dangerous and we have a strong prep card for King's Road.)
+      const bestIsPrep = bestMain && (isHealingCard(bestMain.card) || isMaidenCard(bestMain.card) || isUpgradeCard(bestMain.card));
       const shouldBaitShortcut =
         persona.baitBadMain1 &&
+        !(destDangerous && bestIsPrep) &&
         worstMain &&
         bestMain &&
         worstMain.card.uid !== bestMain.card.uid &&
@@ -498,19 +509,11 @@ function handleBotPlacement(state, botIdx) {
         chosen = bestMain || bossScored[0];
         slotNote =
           bestMain
-            ? `${persona.label}: setting face-up opener on Main Road${bossScored.length > 0 ? ' (holding Boss in hand)' : ''}`
+            ? destDangerous && bestIsPrep
+              ? `${persona.label}: prepping Main 1 with ${bestMain.card.name} before dangerous Destination (${destCard.name})`
+              : `${persona.label}: setting face-up opener on Main Road${bossScored.length > 0 ? ' (holding Boss in hand)' : ''}`
             : 'forced Boss opener on Main Road';
       }
-    } else if (needDest) {
-      targetPath = 'dest';
-      chosenSlot = 0;
-      chosen = nonBossScored.length > 0 ? nonBossScored[0] : bossScored[0];
-      slotNote =
-        nonBossScored.length > 0
-          ? `${persona.label}: setting strong face-up Destination${bossScored.length > 0 ? ' (holding Boss in hand)' : ''}`
-          : 'forced Boss at Destination';
-    } else {
-      return false;
     }
   } else {
     // Players 2, 3, 4 place 1 face-down card on Main Road Slot 2, Main Road Slot 3, or Shortcut

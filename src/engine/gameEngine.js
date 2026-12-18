@@ -136,6 +136,7 @@ export function createInitialGame({
   for (let i = 0; i < 4; i++) {
     drawPathToHandLimit(state, i);
   }
+  revealRoundDestination(state);
   return state;
 }
 
@@ -572,6 +573,31 @@ export function getActivePathSlotLabel(state, slotIndex) {
   return `Main Road Slot ${slotIndex + 1}`;
 }
 
+export function revealRoundDestination(state) {
+  const card = drawFromPathDeck(state);
+  if (!card) {
+    state.destination = null;
+    state.leaderPlacedDest = false;
+    return null;
+  }
+  state.destination = {
+    card,
+    faceUp: true,
+    placedBy: null,
+    resolved: false,
+  };
+  state.leaderPlacedDest = true;
+  for (const pl of state.players) {
+    pl.knownPathCards['dest:0'] = card;
+  }
+  addLog(
+    state,
+    'phase',
+    `Destination revealed from Path Deck: ${card.name} (${card.isBoss ? 'BOSS' : card.cardType.toUpperCase()})!`
+  );
+  return state.destination;
+}
+
 export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 0) {
   if (state.status !== 'playing' || state.phase !== 'placement') return false;
   if (playerIndex !== state.activePlayerIndex) return false;
@@ -589,17 +615,12 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
   let slotLabel = '';
 
   if (isLeader) {
-    // Leader places 2 FACE-UP cards: Main Road Slot 1 and Destination
+    // Leader places 1 FACE-UP card on Main Road Slot 1 (Destination is already revealed from the Path Deck)
     if (pathKey === 'main' && slotIndex === 0) {
       if (state.leaderPlacedMain1 || state.mainRoad[0] !== null) return false;
       faceUp = true;
       knowledgeKey = 'main:0';
       slotLabel = 'Main Road Slot 1';
-    } else if (pathKey === 'dest' && slotIndex === 0) {
-      if (state.leaderPlacedDest || state.destination !== null) return false;
-      faceUp = true;
-      knowledgeKey = 'dest:0';
-      slotLabel = 'Destination';
     } else {
       return false;
     }
@@ -637,9 +658,6 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
     if (isLeader && slotIndex === 0) state.leaderPlacedMain1 = true;
   } else if (pathKey === 'shortcut') {
     state.shortcut[0] = slotObj;
-  } else if (pathKey === 'dest') {
-    state.destination = slotObj;
-    if (isLeader) state.leaderPlacedDest = true;
   }
 
   // Record fair bot knowledge
@@ -656,10 +674,8 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
     `${p.name} placed ${faceUp ? card.name + (forcedFaceUp && !isLeader ? ' (ALWAYS FACE-UP)' : ' (FACE-UP)') : 'a face-down card'} on ${slotLabel}.`
   );
 
-  // Determine whether this player's Mapping turn is complete
-  const turnFinished = isLeader
-    ? (state.leaderPlacedMain1 && state.leaderPlacedDest) || p.pathHand.length === 0
-    : true;
+  // Every player places exactly 1 card per Mapping phase
+  const turnFinished = true;
 
   if (turnFinished) {
     // Immediately redraw back up to 3 Path cards so the player can plan ahead
@@ -996,7 +1012,7 @@ function getFortunetellerTargets(state) {
         options.push({
           id: `path_${i}`,
           label: `Turn ${slotLbl} Face Up`,
-          desc: `Placed by ${state.players[sl.placedBy].name}.`,
+          desc: `Placed by ${state.players[sl.placedBy]?.name || 'Path Deck'}.`,
         });
       }
     }
@@ -1007,7 +1023,7 @@ function getFortunetellerTargets(state) {
         options.push({
           id: `main_${i}`,
           label: `Turn Main Road Slot ${i + 1} Face Up`,
-          desc: `Placed by ${state.players[sl.placedBy].name}.`,
+          desc: `Placed by ${state.players[sl.placedBy]?.name || 'Path Deck'}.`,
         });
       }
     }
@@ -1016,7 +1032,7 @@ function getFortunetellerTargets(state) {
       options.push({
         id: 'shortcut_0',
         label: 'Turn Shortcut Face Up',
-        desc: `Placed by ${state.players[sc.placedBy].name}.`,
+        desc: `Placed by ${state.players[sc.placedBy]?.name || 'Path Deck'}.`,
       });
     }
   }
@@ -1593,6 +1609,7 @@ export function finishCurrentPathCard(state) {
       `Destination resolved! Leadership passes clockwise to ${state.players[state.leaderIndex].name} for Round ${state.turnNumber} Mapping.`
     );
     drawPathToHandLimit(state, state.activePlayerIndex);
+    revealRoundDestination(state);
   } else {
     state.activePlayerIndex = state.leaderIndex;
     state.phase = 'pathing';
@@ -1875,9 +1892,56 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'trailblaze') {
     const destIdx = state.activePath.length - 1;
+    const isAtDest = destIdx === state.pathProgress;
+    if (isAtDest) {
+      const destSlot = state.activePath[destIdx];
+      state.pathDiscard.push(card);
+      const newDest = drawFromPathDeck(state);
+      if (!newDest || newDest.id === 'trailblaze') {
+        addLog(state, 'event', 'Trailblaze at Destination: No replacement Path card available.');
+        if (state.status === 'playing') finishCurrentPathCard(state);
+        return;
+      }
+      if (destSlot) {
+        destSlot.card = newDest;
+        destSlot.faceUp = true;
+        destSlot.resolved = false;
+      }
+      if (state.destination) {
+        state.destination.card = newDest;
+        state.destination.faceUp = true;
+      }
+      for (const pl of state.players) {
+        pl.knownPathCards['dest:0'] = newDest;
+      }
+      recordRevealedCard(state, 'Trailblaze', 'New Destination', newDest, newDest.cardType, leader.index);
+      addLog(
+        state,
+        'event',
+        `Trailblaze at Destination! Revealing ${newDest.name} (${newDest.cardType.toUpperCase()}) in its place!`
+      );
+      if (newDest.cardType === 'event') {
+        state.activeEventTracker = {
+          card: { ...newDest },
+          actorIndex: leader.index,
+          actorName: leader.name,
+          actorIsBot: Boolean(leader.isBot),
+          slotLabel: 'Destination',
+          slotIndex: destIdx,
+          mode: null,
+          hasAlignmentBranch: Boolean(newDest.lightEffect || newDest.darkEffect),
+          logAnchorId: state.log[0]?.id || null,
+          snapshot: captureEventSnapshot(state),
+        };
+      } else {
+        state.activeEventTracker = null;
+      }
+      resolveRevealedCardWithAlignment(state, newDest, mode);
+      return;
+    }
     const destSlot = destIdx > state.pathProgress ? state.activePath[destIdx] : null;
     if (!destSlot || !destSlot.card) {
-      addLog(state, 'event', 'Trailblaze: Already at Destination — no Destination ahead to replace.');
+      addLog(state, 'event', 'Trailblaze: No Destination ahead to replace.');
       return done();
     }
     const oldDest = destSlot.card;

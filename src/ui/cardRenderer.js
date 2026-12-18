@@ -247,7 +247,7 @@ function getCompactFooterText(card, kind) {
       inn: 'Pay 1 Heal · Brawl / Brawler',
       barracks: 'Heal 1 · Knight/Archer / Brawler',
       sirens_song: 'Face-Up · Lures Path · Curse',
-      dark_shrine: 'Danger/Dest · Sacrifice → Acolyte',
+      dark_shrine: 'Danger! Only · Sacrifice → Acolyte',
       wingman: 'Deal Maiden to Ally',
       chapel: 'Pay 1: Bless/Class · Purge',
       betrothal: 'Swap Companion',
