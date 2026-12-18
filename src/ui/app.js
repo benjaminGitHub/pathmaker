@@ -4351,15 +4351,14 @@ function syncRoundStartBeforeRender() {
   }
   if (
     s.status !== 'playing' ||
-    !s.destination?.card ||
     ui.activeModal === 'welcome' ||
     ui.activeModal === 'setup' ||
     ui.activeModal === 'primer'
   ) {
     return;
   }
-  const destCard = s.destination.card;
-  const key = `${s.turnNumber}:${destCard.uid || destCard.name}`;
+  const destCard = s.destination?.card || null;
+  const key = `${s.turnNumber}:${destCard ? destCard.uid || destCard.name : 'no_dest'}`;
   if (key === ri.seenKey) return;
 
   ri.seenKey = key;
@@ -4369,22 +4368,24 @@ function syncRoundStartBeforeRender() {
   const isFast = ui.botSpeed === 'fast';
   const now = Date.now();
   const bannerMs = reduced ? 900 : isFast ? 1450 : 2100;
-  const botHoldMs = reduced ? 180 : isFast ? 620 : 1080;
+  const botHoldMs = reduced ? 180 : isFast ? 620 : destCard ? 1080 : 850;
 
   ri.banner = {
     seq,
     turnNumber: s.turnNumber,
     leaderName: s.players[s.leaderIndex]?.name || 'Leader',
     leaderIdx: s.leaderIndex,
-    destName: destCard.name,
-    isBoss: Boolean(destCard.isBoss),
+    destName: destCard ? destCard.name : 'Final Stretch (Deck Empty)',
+    isBoss: Boolean(destCard?.isBoss),
     durationMs: bannerMs,
   };
-  ri.pendingDestFlight = {
-    card: destCard,
-    isBoss: Boolean(destCard.isBoss),
-    turnNumber: s.turnNumber,
-  };
+  ri.pendingDestFlight = destCard
+    ? {
+        card: destCard,
+        isBoss: Boolean(destCard.isBoss),
+        turnNumber: s.turnNumber,
+      }
+    : null;
   ri.boardIntroUntil = now + (reduced ? 180 : 740);
   ri.botHoldUntil = now + botHoldMs;
 
@@ -5653,15 +5654,21 @@ function renderActionBanner() {
   }
 
   if (s.phase === 'placement') {
+    const deckEmpty = s.pathDeck.length === 0;
+    const noDest = !s.destination;
     if (active.index === myIdx && !active.isBot) {
       const isMyLeader = myIdx === s.leaderIndex;
       let bannerMsg = '';
       let mobileBannerMsg = '';
       if (isMyLeader) {
-        bannerMsg = `<strong>Your Mapping Turn (Leader):</strong> Destination is set! Place 1 FACE-UP card on any open road space (King's Road 1–3 or Danger!).`;
+        bannerMsg = noDest
+          ? `<strong>Final Stretch (Leader):</strong> Path Deck is empty (no Destination, no redraws)! Place 1 FACE-UP card on any open road space.`
+          : `<strong>Your Mapping Turn (Leader):</strong> Destination is set! Place 1 FACE-UP card on any open road space (King's Road 1–3 or Danger!).`;
         mobileBannerMsg = `<strong>Your Turn (Leader):</strong> Tap a card below → any road slot (face-up).`;
       } else {
-        bannerMsg = `<strong>Your Mapping Turn:</strong> Place 1 face-down Path card on any open road space (King's Road or Danger!).`;
+        bannerMsg = deckEmpty
+          ? `<strong>Final Stretch:</strong> Path Deck is empty (no redraws)! Place 1 face-down Path card on any open road space.`
+          : `<strong>Your Mapping Turn:</strong> Place 1 face-down Path card on any open road space (King's Road or Danger!).`;
         mobileBannerMsg = `<strong>Your Turn:</strong> Tap a card below → any open road slot (hidden).`;
       }
       return `
@@ -5671,7 +5678,11 @@ function renderActionBanner() {
             <span class="mobile-only-inline">${mobileBannerMsg}</span>
           </div>
           <div class="action-banner-actions desktop-only-inline">
-            <span style="font-size:11px;color:var(--text-muted)">Round Leader: <strong>${esc(leader.name)}</strong> · Destination flipped from deck · Leader places 1 Face-Up</span>
+            <span style="font-size:11px;color:${deckEmpty ? '#f5b870' : 'var(--text-muted)'}">${
+              deckEmpty
+                ? '⚠ Path Deck Empty · Play out remaining hands (lose if all cards run dry)'
+                : `Round Leader: <strong>${esc(leader.name)}</strong> · Destination flipped from deck · Leader places 1 Face-Up`
+            }</span>
           </div>
         </div>
       `;
@@ -5683,7 +5694,7 @@ function renderActionBanner() {
     return `
       <div class="action-banner">
         <div class="action-banner-text">
-          <strong>${esc(active.name)}</strong> is Mapping (${roleHint})... <span class="desktop-only-inline">(Round Leader: <strong>${esc(leader.name)}</strong>)</span>
+          <strong>${esc(active.name)}</strong> is Mapping (${roleHint})... <span class="desktop-only-inline">${deckEmpty ? '(⚠ Path Deck Empty · Final Stretch)' : `(Round Leader: <strong>${esc(leader.name)}</strong>)`}</span>
         </div>
         <div class="action-banner-actions">
           ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step ${esc(active.name)} ▶</button>` : ''}
@@ -5694,15 +5705,17 @@ function renderActionBanner() {
 
   if (s.phase === 'voting') {
     const myVote = s.votes[myIdx];
+    const mainCount = s.mainRoad.filter(Boolean).length + (s.destination ? 1 : 0);
+    const shortCount = (s.shortcut[0] ? 1 : 0) + (s.destination ? 1 : 0);
     return `
       <div class="action-banner">
         <div class="action-banner-text">
           <span class="desktop-only-inline">
             <strong>Travel Vote!</strong> ${
               !myVote
-                ? 'Click <strong>King\'s Road</strong> (Main Road · 4 encounters) or <strong>Danger!</strong> (Shortcut · 2 encounters) on the signpost to point!'
+                ? `Click <strong>King's Road</strong> (${mainCount} encounter${mainCount === 1 ? '' : 's'}) or <strong>Danger!</strong> (${shortCount} encounter${shortCount === 1 ? '' : 's'}) on the signpost to point!`
                 : 'Waiting for remaining votes...'
-            } Unchosen route is discarded (Bosses join The Convergence!); <strong>Destination</strong> is always kept. Leader (${esc(leader.name)}) breaks ties.
+            } Unchosen route is discarded (Bosses join The Convergence!); ${s.destination ? '<strong>Destination</strong> is always kept.' : 'no Destination (Path Deck empty).'} Leader (${esc(leader.name)}) breaks ties.
           </span>
           <span class="mobile-only-inline">
             <strong>Travel Vote!</strong> ${
@@ -5908,13 +5921,48 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
   const isShortTravel = chosenRoad === 'shortcut';
 
   // Resolve slot data for each physical landmark space across Mapping, Voting, and Travel
-  const m1Slot = isMainTravel ? activeSlots[0] : s.mainRoad[0];
-  const m2Slot = isMainTravel ? activeSlots[1] : s.mainRoad[1];
-  const m3Slot = isMainTravel ? activeSlots[2] : s.mainRoad[2];
-  const s1Slot = isShortTravel ? activeSlots[0] : s.shortcut[0];
-  const destSlot = isTravel ? activeSlots[activeSlots.length - 1] : s.destination;
+  let m1Slot = s.mainRoad[0];
+  let m2Slot = s.mainRoad[1];
+  let m3Slot = s.mainRoad[2];
+  let s1Slot = s.shortcut[0];
+  let destSlot = s.destination;
+  let m1ActiveIdx = -1;
+  let m2ActiveIdx = -1;
+  let m3ActiveIdx = -1;
+  let s1ActiveIdx = -1;
+  let destActiveIdx = -1;
 
-  const destIdx = isTravel ? activeSlots.length - 1 : 0;
+  if (isTravel) {
+    m1Slot = null;
+    m2Slot = null;
+    m3Slot = null;
+    s1Slot = null;
+    destSlot = null;
+    activeSlots.forEach((sl, idx) => {
+      if (!sl) return;
+      if (sl.isDestination) {
+        destSlot = sl;
+        destActiveIdx = idx;
+      } else if (sl.origin === 'shortcut' || (!sl.origin && isShortTravel)) {
+        s1Slot = sl;
+        s1ActiveIdx = idx;
+      } else {
+        const rIdx = sl.roadSlotIndex ?? idx;
+        if (rIdx === 0) {
+          m1Slot = sl;
+          m1ActiveIdx = idx;
+        } else if (rIdx === 1) {
+          m2Slot = sl;
+          m2ActiveIdx = idx;
+        } else {
+          m3Slot = sl;
+          m3ActiveIdx = idx;
+        }
+      }
+    });
+  }
+
+  const destIdx = isTravel ? destActiveIdx : 0;
   const isRoundEntering = !isTravel && s.phase === 'placement' && (ui.roundIntro?.boardIntroUntil || 0) > Date.now();
 
   return `
@@ -6146,12 +6194,12 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           ${renderSingleMapSlot({
             slot: m1Slot,
             pathKey: isMainTravel ? 'active' : 'main',
-            slotIdx: 0,
+            slotIdx: isMainTravel ? Math.max(0, m1ActiveIdx) : 0,
             slotTitle: 'Main 1',
             numeral: 'I',
             isFaceUpRule: activeMappingFaceUp,
             canDropHere: canDropMain0,
-            isCurrentStep: isMainTravel && s.pathProgress === 0,
+            isCurrentStep: isMainTravel && m1ActiveIdx >= 0 && s.pathProgress === m1ActiveIdx,
             flipKeyPrefix: isMainTravel ? 'active' : 'main',
           })}
         </div>
@@ -6160,12 +6208,12 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           ${renderSingleMapSlot({
             slot: m2Slot,
             pathKey: isMainTravel ? 'active' : 'main',
-            slotIdx: 1,
+            slotIdx: isMainTravel ? Math.max(0, m2ActiveIdx) : 1,
             slotTitle: 'Main 2',
             numeral: 'II',
             isFaceUpRule: activeMappingFaceUp,
             canDropHere: canDropMain1,
-            isCurrentStep: isMainTravel && s.pathProgress === 1,
+            isCurrentStep: isMainTravel && m2ActiveIdx >= 0 && s.pathProgress === m2ActiveIdx,
             flipKeyPrefix: isMainTravel ? 'active' : 'main',
           })}
         </div>
@@ -6174,12 +6222,12 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           ${renderSingleMapSlot({
             slot: m3Slot,
             pathKey: isMainTravel ? 'active' : 'main',
-            slotIdx: 2,
+            slotIdx: isMainTravel ? Math.max(0, m3ActiveIdx) : 2,
             slotTitle: 'Main 3',
             numeral: 'III',
             isFaceUpRule: activeMappingFaceUp,
             canDropHere: canDropMain2,
-            isCurrentStep: isMainTravel && s.pathProgress === 2,
+            isCurrentStep: isMainTravel && m3ActiveIdx >= 0 && s.pathProgress === m3ActiveIdx,
             flipKeyPrefix: isMainTravel ? 'active' : 'main',
           })}
         </div>
@@ -6188,12 +6236,12 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           ${renderSingleMapSlot({
             slot: s1Slot,
             pathKey: isShortTravel ? 'active' : 'shortcut',
-            slotIdx: 0,
+            slotIdx: isShortTravel ? Math.max(0, s1ActiveIdx) : 0,
             slotTitle: 'Danger!',
             numeral: '💀',
             isFaceUpRule: activeMappingFaceUp,
             canDropHere: canDropShortcut,
-            isCurrentStep: isShortTravel && s.pathProgress === 0,
+            isCurrentStep: isShortTravel && s1ActiveIdx >= 0 && s.pathProgress === s1ActiveIdx,
             isShortcutSlot: true,
             flipKeyPrefix: isShortTravel ? 'active' : 'shortcut',
           })}
@@ -6201,20 +6249,20 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
 
         <div class="mobile-converge-pill" aria-hidden="true">Converges ➔</div>
 
-        <div class="scenic-slot-anchor anchor-dest" style="--slot-rot:-0.7deg">
+        <div class="scenic-slot-anchor anchor-dest ${!destSlot ? 'is-dimmed' : ''}" style="--slot-rot:-0.7deg">
           ${renderSingleMapSlot({
             slot: destSlot,
             pathKey: isTravel ? 'active' : 'dest',
-            slotIdx: destIdx,
-            slotTitle: 'Destination',
-            numeral: '✦',
-            isFaceUpRule: true,
+            slotIdx: Math.max(0, destIdx),
+            slotTitle: !destSlot && s.pathDeck.length === 0 ? 'Deck Empty' : 'Destination',
+            numeral: !destSlot && s.pathDeck.length === 0 ? '—' : '✦',
+            isFaceUpRule: Boolean(destSlot),
             canDropHere: canDropDest,
-            isCurrentStep: isTravel && s.pathProgress === destIdx,
+            isCurrentStep: isTravel && destActiveIdx >= 0 && s.pathProgress === destActiveIdx,
             isDestinationSlot: true,
             flipKeyPrefix: isTravel ? 'active' : 'dest',
           })}
-          <span class="scenic-dest-ribbon">Destination</span>
+          <span class="scenic-dest-ribbon">${!destSlot && s.pathDeck.length === 0 ? 'No Dest' : 'Destination'}</span>
         </div>
       </div>
 
@@ -6298,8 +6346,7 @@ function renderConvergingMap() {
 function renderActiveTravelTrack() {
   const s = ui.state;
   const slots = s.activePath || [];
-  const expectedLen = s.chosenPath === 'shortcut' ? 2 : 4;
-  if (slots.length === expectedLen) {
+  if (slots.length > 0 && slots.length <= 4) {
     return renderScenicPathBoard({ isTravel: true });
   }
   const totalSteps = Math.max(1, slots.length);
@@ -8622,8 +8669,8 @@ function render() {
     ui.pendingClassStealConfirm = null;
   }
   const isPathingSingle = s.phase === 'pathing' && Boolean(s.chosenPath);
-  const expectedTravelLen = s.chosenPath === 'shortcut' ? 2 : 4;
-  const usesScenicBoard = !isPathingSingle || (s.activePath || []).length === expectedTravelLen;
+  const activeLen = (s.activePath || []).length;
+  const usesScenicBoard = !isPathingSingle || (activeLen > 0 && activeLen <= 4);
   const centerContent =
     s.phase === 'battle' && s.battle
       ? renderBattleArena()

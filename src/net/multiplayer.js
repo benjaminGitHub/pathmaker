@@ -143,6 +143,8 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     placedBThisTurn: state.leaderPlacedDest,
     leaderPlacedMain1: state.leaderPlacedMain1,
     leaderPlacedDest: state.leaderPlacedDest,
+    placedThisRound: [...(state.placedThisRound || [false, false, false, false])],
+    pathDeckExhaustedNotified: Boolean(state.pathDeckExhaustedNotified),
     maidenPlayedThisTurn: state.maidenPlayedThisTurn,
 
     pathDeck: godmode ? state.pathDeck : makeHiddenDeck(state.pathDeck.length, topPathIsBoss),

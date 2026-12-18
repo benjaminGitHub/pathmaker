@@ -77,6 +77,8 @@ export function createInitialGame({
     phase: 'placement', // 'placement' (Mapping) | 'voting' (Travel Vote) | 'pathing' (Travel) | 'battle' (Battle)
     leaderPlacedMain1: false,
     leaderPlacedDest: false,
+    placedThisRound: [false, false, false, false],
+    pathDeckExhaustedNotified: false,
     maidenPlayedThisTurn: false,
 
     // Decks & Discards
@@ -98,7 +100,7 @@ export function createInitialGame({
     votes: [null, null, null, null], // 'main' | 'shortcut'
     voteReasons: ['', '', '', ''],
     chosenPath: null, // 'main' | 'shortcut'
-    activePath: [], // 4 slots for Main Road or 2 slots for Shortcut (Destination always last)
+    activePath: [], // 4 slots for Main Road or 2 slots for Shortcut (Destination always last when dealt)
     pathProgress: 0, // 0..activePath.length-1
     pathSubstep: 'prep', // 'prep' | 'resolving'
 
@@ -138,6 +140,7 @@ export function createInitialGame({
     drawPathToHandLimit(state, i);
   }
   revealRoundDestination(state);
+  startRoundMappingTurn(state);
   return state;
 }
 
@@ -194,14 +197,26 @@ function recordRevealedCard(state, source, location, card, kind, byPlayerIndex) 
 
 export function drawFromPathDeck(state) {
   if (state.pathDeck.length === 0) {
-    // Recycle non-boss discarded path cards so playtest never softlocks
-    const recyclable = state.pathDiscard.filter(c => !c.isBoss);
-    if (recyclable.length === 0) return null;
-    state.pathDeck = shuffle(recyclable);
-    state.pathDiscard = state.pathDiscard.filter(c => c.isBoss);
-    addLog(state, 'system', `Path Deck depleted — reshuffled ${state.pathDeck.length} discarded Path cards.`);
+    if (!state.pathDeckExhaustedNotified) {
+      state.pathDeckExhaustedNotified = true;
+      addLog(
+        state,
+        'warn',
+        'Path Deck exhausted — no more redraws! Play out your remaining Path cards (Destination is skipped until all cards run dry).'
+      );
+    }
+    return null;
   }
-  return state.pathDeck.pop() || null;
+  const card = state.pathDeck.pop() || null;
+  if (state.pathDeck.length === 0 && !state.pathDeckExhaustedNotified) {
+    state.pathDeckExhaustedNotified = true;
+    addLog(
+      state,
+      'warn',
+      'The last card has been drawn from the Path Deck! No more redraws — play out your remaining Path cards.'
+    );
+  }
+  return card;
 }
 
 export function drawPathToHandLimit(state, playerIndex) {
@@ -568,10 +583,11 @@ export function getRouteLabel(routeKey) {
 }
 
 export function getActivePathSlotLabel(state, slotIndex) {
-  const len = state.activePath?.length || 0;
-  if (len > 0 && slotIndex === len - 1) return 'Destination';
-  if (state.chosenPath === 'shortcut') return 'Shortcut';
-  return `Main Road Slot ${slotIndex + 1}`;
+  const sl = state.activePath?.[slotIndex];
+  if (sl?.isDestination) return 'Destination';
+  if (sl?.origin === 'shortcut' || (!sl?.origin && state.chosenPath === 'shortcut')) return 'Shortcut';
+  const roadIdx = sl?.roadSlotIndex ?? slotIndex;
+  return `Main Road Slot ${roadIdx + 1}`;
 }
 
 export function revealRoundDestination(state) {
@@ -579,6 +595,11 @@ export function revealRoundDestination(state) {
   if (!card) {
     state.destination = null;
     state.leaderPlacedDest = false;
+    addLog(
+      state,
+      'warn',
+      `Path Deck is empty — no Destination dealt for Round ${state.turnNumber}. Play out your remaining Path cards!`
+    );
     return null;
   }
   state.destination = {
@@ -586,6 +607,8 @@ export function revealRoundDestination(state) {
     faceUp: true,
     placedBy: null,
     resolved: false,
+    isDestination: true,
+    origin: 'dest',
   };
   state.leaderPlacedDest = true;
   for (const pl of state.players) {
@@ -597,6 +620,115 @@ export function revealRoundDestination(state) {
     `Destination revealed from Path Deck: ${card.name} (${card.isBoss ? 'BOSS' : card.cardType.toUpperCase()})!`
   );
   return state.destination;
+}
+
+function finalizeMappingPhase(state, actorIndex) {
+  const actor = state.players[actorIndex] || state.players[state.leaderIndex];
+  const sirenOnMain = state.mainRoad.find(s => s?.card?.id === 'sirens_song') || null;
+  const sirenOnShortcut = state.shortcut[0]?.card?.id === 'sirens_song' ? state.shortcut[0] : null;
+  if (sirenOnMain || sirenOnShortcut) {
+    const luredRoute = sirenOnShortcut ? 'shortcut' : 'main';
+    const sirenSlot = sirenOnShortcut || sirenOnMain;
+    const luredLabel = luredRoute === 'shortcut' ? 'Danger! (Shortcut)' : "King's Road (Main Road)";
+    const loserLabel = luredRoute === 'main' ? 'Shortcut' : 'Main Road';
+    const bossesBefore = state.escapedBosses.length;
+    commitChosenPath(
+      state,
+      luredRoute,
+      `Siren's Song lures the party onto ${luredLabel}! Skipping Travel Vote and discarding ${loserLabel}${state.destination ? ' — Destination remains ahead' : ''}.`
+    );
+    const bossDelta = state.escapedBosses.length - bossesBefore;
+    pushEventFx(state, {
+      kind: 'event_resolved',
+      card: sirenSlot.card,
+      actorIndex: sirenSlot.placedBy ?? actorIndex,
+      actorName: state.players[sirenSlot.placedBy ?? actorIndex]?.name || actor?.name || 'Leader',
+      actorIsBot: Boolean(state.players[sirenSlot.placedBy ?? actorIndex]?.isBot),
+      slotLabel: luredRoute === 'shortcut' ? 'Danger!' : "King's Road",
+      slotIndex: 0,
+      mode: luredRoute === 'shortcut' ? 'dark' : 'light',
+      summaryLines: [
+        `Siren's Song lures the party onto ${luredLabel}!`,
+        `Travel Vote skipped — ${loserLabel} discarded.`,
+      ],
+      deltas: [],
+      campDelta: 0,
+      bossDelta,
+      tone: bossDelta > 0 ? 'danger' : 'dark',
+    });
+    return;
+  }
+
+  const mainEncounters = state.mainRoad.filter(Boolean).length + (state.destination ? 1 : 0);
+  const shortEncounters = (state.shortcut[0] ? 1 : 0) + (state.destination ? 1 : 0);
+  if (mainEncounters > 0 && shortEncounters === 0) {
+    commitChosenPath(
+      state,
+      'main',
+      "Only King's Road has encounters remaining — proceeding straight onto King's Road!"
+    );
+    return;
+  }
+  if (shortEncounters > 0 && mainEncounters === 0) {
+    commitChosenPath(
+      state,
+      'shortcut',
+      'Only Danger! (Shortcut) has encounters remaining — proceeding straight onto Danger!!'
+    );
+    return;
+  }
+
+  state.phase = 'voting';
+  state.votes = [null, null, null, null];
+  state.voteReasons = ['', '', '', ''];
+  addLog(
+    state,
+    'phase',
+    `The Map is complete! Entering Travel Vote — point to Main Road or Shortcut (Leader ${state.players[state.leaderIndex].name} breaks ties).`
+  );
+}
+
+export function startRoundMappingTurn(state) {
+  if (state.status !== 'playing') return;
+  state.placedThisRound = [false, false, false, false];
+  state.activePlayerIndex = state.leaderIndex;
+
+  // Top up any player below 3 Path cards while Path Deck still has cards
+  for (let off = 0; off < 4; off++) {
+    const idx = (state.leaderIndex + off) % 4;
+    if (state.pathDeck.length > 0 && state.players[idx].pathHand.length < 3) {
+      drawPathToHandLimit(state, idx);
+    }
+  }
+
+  const anyPlayerHasPath = state.players.some(pl => pl.pathHand.length > 0);
+  if (!anyPlayerHasPath) {
+    if (!state.destination) {
+      state.status = 'lost';
+      state.endReason =
+        'The road has run dry! The Path Deck and all players\' hands are exhausted without defeating a Boss or securing 4 safe Maidens.';
+      addLog(state, 'lose', state.endReason);
+      return;
+    }
+    // Edge case: 1 final card dealt to Destination while all hands are empty
+    commitChosenPath(
+      state,
+      'main',
+      'All Path hands are empty — proceeding directly to the final Destination!'
+    );
+    return;
+  }
+
+  // Advance clockwise past any player who has 0 Path cards left in hand
+  for (let off = 0; off < 4; off++) {
+    const idx = (state.leaderIndex + off) % 4;
+    if (state.players[idx].pathHand.length > 0) {
+      state.activePlayerIndex = idx;
+      break;
+    }
+    state.placedThisRound[idx] = true;
+    addLog(state, 'phase', `${state.players[idx].name} has no Path cards left and skips Mapping.`);
+  }
 }
 
 export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 0) {
@@ -639,6 +771,9 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
     faceUp,
     placedBy: playerIndex,
     resolved: false,
+    origin: pathKey,
+    roadSlotIndex: pathKey === 'main' ? slotIndex : 0,
+    isDestination: false,
   };
 
   if (pathKey === 'main') {
@@ -647,6 +782,8 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
     state.shortcut[0] = slotObj;
   }
   if (isLeader) state.leaderPlacedMain1 = true;
+  if (!Array.isArray(state.placedThisRound)) state.placedThisRound = [false, false, false, false];
+  state.placedThisRound[playerIndex] = true;
 
   // Record fair bot knowledge
   p.knownPathCards[knowledgeKey] = card;
@@ -662,66 +799,33 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
     `${p.name} placed ${faceUp ? card.name + (forcedFaceUp && !isLeader ? ' (ALWAYS FACE-UP)' : ' (FACE-UP)') : 'a face-down card'} on ${slotLabel}.`
   );
 
-  // Every player places exactly 1 card per Mapping phase
-  const turnFinished = true;
+  // Immediately redraw back up to 3 Path cards (only if Path Deck still has cards)
+  drawPathToHandLimit(state, playerIndex);
 
-  if (turnFinished) {
-    // Immediately redraw back up to 3 Path cards so the player can plan ahead
-    drawPathToHandLimit(state, playerIndex);
+  const allRoadSlotsFilled =
+    state.mainRoad.every(s => s !== null) && state.shortcut[0] !== null;
 
-    const mapFull =
-      state.mainRoad.every(s => s !== null) &&
-      state.shortcut[0] !== null &&
-      state.destination !== null;
-
-    if (mapFull) {
-      const sirenOnMain = state.mainRoad.find(s => s?.card?.id === 'sirens_song') || null;
-      const sirenOnShortcut = state.shortcut[0]?.card?.id === 'sirens_song' ? state.shortcut[0] : null;
-      if (sirenOnMain || sirenOnShortcut) {
-        const luredRoute = sirenOnShortcut ? 'shortcut' : 'main';
-        const sirenSlot = sirenOnShortcut || sirenOnMain;
-        const luredLabel = luredRoute === 'shortcut' ? 'Danger! (Shortcut)' : "King's Road (Main Road)";
-        const loserLabel = luredRoute === 'main' ? 'Shortcut' : 'Main Road';
-        const bossesBefore = state.escapedBosses.length;
-        commitChosenPath(
-          state,
-          luredRoute,
-          `Siren's Song lures the party onto ${luredLabel}! Skipping Travel Vote and discarding ${loserLabel} — Destination remains ahead.`
-        );
-        const bossDelta = state.escapedBosses.length - bossesBefore;
-        pushEventFx(state, {
-          kind: 'event_resolved',
-          card: sirenSlot.card,
-          actorIndex: sirenSlot.placedBy ?? playerIndex,
-          actorName: state.players[sirenSlot.placedBy ?? playerIndex]?.name || p.name,
-          actorIsBot: Boolean(state.players[sirenSlot.placedBy ?? playerIndex]?.isBot),
-          slotLabel: luredRoute === 'shortcut' ? 'Danger!' : "King's Road",
-          slotIndex: 0,
-          mode: luredRoute === 'shortcut' ? 'dark' : 'light',
-          summaryLines: [
-            `Siren's Song lures the party onto ${luredLabel}!`,
-            `Travel Vote skipped — ${loserLabel} discarded.`,
-          ],
-          deltas: [],
-          campDelta: 0,
-          bossDelta,
-          tone: bossDelta > 0 ? 'danger' : 'dark',
-        });
-      } else {
-        state.phase = 'voting';
-        state.votes = [null, null, null, null];
-        state.voteReasons = ['', '', '', ''];
-        addLog(
-          state,
-          'phase',
-          `The Map is complete! Entering Travel Vote — point to Main Road or Shortcut (Leader ${state.players[state.leaderIndex].name} breaks ties).`
-        );
+  let nextPlacer = -1;
+  if (!allRoadSlotsFilled) {
+    for (let off = 1; off < 4; off++) {
+      const cand = (playerIndex + off) % 4;
+      if (state.placedThisRound[cand]) continue;
+      if (state.pathDeck.length > 0 && state.players[cand].pathHand.length < 3) {
+        drawPathToHandLimit(state, cand);
       }
-    } else {
-      state.activePlayerIndex = (state.activePlayerIndex + 1) % 4;
-      // Safety top-up if the next player is below 3 Path cards
-      drawPathToHandLimit(state, state.activePlayerIndex);
+      if (state.players[cand].pathHand.length > 0) {
+        nextPlacer = cand;
+        break;
+      }
+      state.placedThisRound[cand] = true;
+      addLog(state, 'phase', `${state.players[cand].name} has no Path cards left and skips Mapping.`);
     }
+  }
+
+  if (allRoadSlotsFilled || nextPlacer < 0) {
+    finalizeMappingPhase(state, playerIndex);
+  } else {
+    state.activePlayerIndex = nextPlacer;
   }
   return true;
 }
@@ -1602,6 +1706,7 @@ export function finishCurrentPathCard(state) {
     state.destination = null;
     state.leaderPlacedMain1 = false;
     state.leaderPlacedDest = false;
+    state.placedThisRound = [false, false, false, false];
     state.activePath = [];
     state.chosenPath = null;
     state.votes = [null, null, null, null];
@@ -1612,10 +1717,10 @@ export function finishCurrentPathCard(state) {
     addLog(
       state,
       'phase',
-      `Destination resolved! Leadership passes clockwise to ${state.players[state.leaderIndex].name} for Round ${state.turnNumber} Mapping.`
+      `Round complete! Leadership passes clockwise to ${state.players[state.leaderIndex].name} for Round ${state.turnNumber} Mapping.`
     );
-    drawPathToHandLimit(state, state.activePlayerIndex);
     revealRoundDestination(state);
+    startRoundMappingTurn(state);
   } else {
     state.activePlayerIndex = state.leaderIndex;
     state.phase = 'pathing';
@@ -1897,7 +2002,11 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'trailblaze') {
-    const destIdx = state.activePath.length - 1;
+    const destIdx = state.activePath.findIndex(sl => sl && sl.isDestination);
+    if (destIdx < 0) {
+      addLog(state, 'event', 'Trailblaze: No Destination on the map (Path Deck is empty).');
+      return done();
+    }
     const isAtDest = destIdx === state.pathProgress;
     if (isAtDest) {
       const destSlot = state.activePath[destIdx];
