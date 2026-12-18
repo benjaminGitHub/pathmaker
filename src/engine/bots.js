@@ -1485,8 +1485,8 @@ function handleBotPrompt(state, botIdx) {
         return resolvePendingPrompt(state, peekOpt.id, `Back Alley (King's Road): Spending 1 Treasure to Peek Camp.`);
       }
       const buyMaidenOpt = opts.find(o => o.id === 'buy_maiden');
-      if (buyMaidenOpt && (!bot.companion || state.camp.length >= 2) && getPayableTreasures(bot).length >= 2) {
-        return resolvePendingPrompt(state, 'buy_maiden', 'Back Alley (Danger!): Trading 2 Treasures for a Maiden.');
+      if (buyMaidenOpt && (!bot.companion || state.camp.length >= 2) && getPayableTreasures(bot).length >= 1) {
+        return resolvePendingPrompt(state, 'buy_maiden', 'Back Alley (Danger!): Paying 1 Treasure for a Maiden.');
       }
       return resolvePendingPrompt(state, 'skip', 'Keeping current class and Treasures at Back Alley.');
     }
@@ -1658,6 +1658,88 @@ function handleBotPrompt(state, botIdx) {
         }
       }
       return resolvePendingPrompt(state, 'keep', `Premonition (Light): Keeping ${peeked?.name || 'card'} on the Path.`);
+    }
+    if (id === 'quiet_graveyard_light') {
+      const scored = opts
+        .map(o => {
+          const pl = state.players[Number(o.id.split('_')[1])];
+          if (!pl) return { o, sc: -99 };
+          const missing = pl.maxHp - pl.hp;
+          const wantsBless = pl.alignment < 3 && pl.classId !== 'dark_knight' && pl.classId !== 'black_mage' ? 3 - pl.alignment : -1;
+          return { o, pl, sc: missing * 3 + wantsBless * 2 };
+        })
+        .sort((a, b) => b.sc - a.sc);
+      const best = scored[0];
+      return resolvePendingPrompt(state, best.o.id, `Quiet Graveyard (King's Road): Healing & Blessing ${best.pl?.name || 'teammate'}.`);
+    }
+    if (id === 'quiet_graveyard_dark') {
+      const topCard = state.treasureDiscard[state.treasureDiscard.length - 1];
+      const wantsEquip = topCard && topCard.type === 'Equipment';
+      const scored = opts
+        .filter(o => o.id.startsWith('pick_'))
+        .map(o => {
+          const pl = state.players[Number(o.id.split('_')[1])];
+          if (!pl) return { o, sc: -99 };
+          let sc = wantsEquip && !pl.equipment ? 6 : 1.5;
+          if (pl.classId === 'dark_knight' || pl.classId === 'black_mage') sc += 4;
+          if (pl.classId === 'white_mage' || pl.classId === 'knight') sc -= 4;
+          if (pl.alignment === 3) sc += 1.5;
+          return { o, pl, sc };
+        })
+        .sort((a, b) => b.sc - a.sc);
+      if (scored[0] && scored[0].sc >= 3) {
+        return resolvePendingPrompt(state, scored[0].o.id, `Quiet Graveyard (Danger!): ${scored[0].pl.name} claims ${topCard?.name || 'discarded Treasure'}.`);
+      }
+      return resolvePendingPrompt(state, 'skip', 'Quiet Graveyard (Danger!): Skipping Curse for discarded Treasure.');
+    }
+    if (id === 'conscription_light') {
+      const classless = opts.find(o => {
+        const pl = state.players[Number(o.id.split('_')[1])];
+        return pl && !pl.classId;
+      });
+      if (classless) {
+        const pl = state.players[Number(classless.id.split('_')[1])];
+        return resolvePendingPrompt(state, classless.id, `Conscription: Assigning Soldier to classless ${pl.name}.`);
+      }
+      const soldierHolder = opts.find(o => {
+        const pl = state.players[Number(o.id.split('_')[1])];
+        return pl && (pl.classId === 'soldier' || pl.classId === 'veteran');
+      });
+      const pick = soldierHolder || opts[0];
+      return resolvePendingPrompt(state, pick.id, `Conscription: Assigning Soldier to ${pick.label}.`);
+    }
+    if (id === 'betrothal_pick') {
+      const scored = opts
+        .map(o => {
+          const pl = state.players[Number(o.id.split('_')[1])];
+          if (!pl) return { o, sc: -99 };
+          let sc = 0;
+          if (pl.companion && !pl.companion.canCompanion) sc = 10; // Replace a force-bound 0-die Witch!
+          else if (!pl.companion) sc = 6; // Empty Companion slot!
+          else sc = 1;
+          return { o, pl, sc };
+        })
+        .sort((a, b) => b.sc - a.sc);
+      const best = scored[0];
+      return resolvePendingPrompt(state, best.o.id, `Betrothal: Picking ${best.pl?.name || 'teammate'} for blind Companion.`);
+    }
+    if (id === 'choose_player_curse_treasure') {
+      const scored = opts
+        .filter(o => o.id.startsWith('pick_'))
+        .map(o => {
+          const pl = state.players[Number(o.id.split('_')[1])];
+          if (!pl) return { o, sc: -99 };
+          let sc = !pl.equipment ? 4 : 2;
+          if (pl.classId === 'dark_knight' || pl.classId === 'black_mage') sc += 4;
+          if (pl.classId === 'white_mage' || pl.classId === 'knight') sc -= 3;
+          if (pl.alignment === 3) sc += 2;
+          return { o, pl, sc };
+        })
+        .sort((a, b) => b.sc - a.sc);
+      if (scored[0] && scored[0].sc >= 2.5) {
+        return resolvePendingPrompt(state, scored[0].o.id, `${prompt.card?.name || 'Event'} (Danger!): ${scored[0].pl.name} volunteers to Curse self for 1 Treasure.`);
+      }
+      return resolvePendingPrompt(state, 'skip', 'Skipping Curse-for-Treasure trade.');
     }
   }
 

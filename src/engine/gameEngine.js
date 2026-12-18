@@ -1594,7 +1594,7 @@ export function finishCurrentPathCard(state) {
     );
     drawPathToHandLimit(state, state.activePlayerIndex);
   } else {
-    state.activePlayerIndex = (state.activePlayerIndex + 1) % 4;
+    state.activePlayerIndex = state.leaderIndex;
     state.phase = 'pathing';
     state.pathSubstep = 'prep';
     state.maidenPlayedThisTurn = false;
@@ -1602,7 +1602,7 @@ export function finishCurrentPathCard(state) {
     addLog(
       state,
       'phase',
-      `${state.players[state.activePlayerIndex].name} steps up to reveal ${nextLbl} (Leader remains ${state.players[state.leaderIndex].name}).`
+      `Leader ${state.players[state.leaderIndex].name} prepares to reveal ${nextLbl}.`
     );
   }
 }
@@ -1683,34 +1683,68 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'quiet_graveyard') {
     if (mode === 'light') {
-      healPlayer(state, leader.index, 1, 'Quiet Graveyard (King\'s Road)');
-      deltaAlignment(state, leader.index, 1, 'Quiet Graveyard (King\'s Road)');
-      addLog(state, 'event', `Quiet Graveyard (King's Road): ${leader.name} restores 1 HP and is Blessed.`);
-      return done();
+      state.pendingPrompt = {
+        type: 'event_choice',
+        eventId: 'quiet_graveyard_light',
+        card,
+        playerIndex: leader.index,
+        title: "Quiet Graveyard (King's Road): Choose a Player",
+        subtitle: 'One player restores 1 hit point and Blesses themselves.',
+        options: state.players.map(pl => ({
+          id: `pick_${pl.index}`,
+          label: `${pl.name} (${pl.hp}/${pl.maxHp} HP · ${statusLabel(pl.alignment)})`,
+          desc: `Restore to ${Math.min(pl.maxHp, pl.hp + 1)}/${pl.maxHp} HP and Bless (${statusLabel(pl.alignment)} → ${statusLabel(Math.min(3, pl.alignment + 1))}).`,
+        })),
+      };
+      return;
     }
-    // Dark: Curse yourself and take the top card of the Treasure Discard pile.
-    deltaAlignment(state, leader.index, -1, 'Quiet Graveyard (Danger!)');
     if (state.treasureDiscard.length === 0) {
-      addLog(state, 'event', `Quiet Graveyard (Danger!): ${leader.name} is Cursed, but the Treasure Discard pile is empty.`);
+      addLog(state, 'event', 'Quiet Graveyard (Danger!): Treasure Discard pile is empty.');
       return done();
     }
     const topCard = state.treasureDiscard[state.treasureDiscard.length - 1];
-    if (leader.treasureHand.length < 2) {
-      state.treasureDiscard.pop();
-      leader.treasureHand.push(topCard);
-      addLog(state, 'event', `Quiet Graveyard (Danger!): ${leader.name} is Cursed and takes ${topCard.name} from the top of the Treasure Discard pile!`);
-    } else {
-      addLog(state, 'event', `Quiet Graveyard (Danger!): ${leader.name} is Cursed, but their Treasure hand is full (2/2) — ${topCard.name} remains in Discard.`);
+    const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
+    if (eligible.length === 0) {
+      addLog(state, 'event', `Quiet Graveyard (Danger!): No eligible player (non-Cursed with <2 Treasures) to claim ${topCard.name}.`);
+      return done();
     }
-    return done();
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: 'quiet_graveyard_dark',
+      card,
+      playerIndex: leader.index,
+      title: `Quiet Graveyard (Danger!): Claim ${topCard.name}?`,
+      subtitle: `One player may Curse themselves to take ${topCard.name} (${topCard.effect}) from the top of the Treasure Discard pile.`,
+      options: [
+        ...eligible.map(pl => ({
+          id: `pick_${pl.index}`,
+          label: `${pl.name} Curses Self → Take ${topCard.name}`,
+          desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
+        })),
+        { id: 'skip', label: 'Skip', desc: `Leave ${topCard.name} in the Treasure Discard pile.` },
+      ],
+    };
+    return;
   }
 
   if (id === 'conscription') {
     if (mode === 'light') {
-      grantPlayerClass(state, leader.index, 'soldier');
-    } else {
-      deltaAlignment(state, leader.index, -1, 'Conscription (Danger!)');
+      state.pendingPrompt = {
+        type: 'event_choice',
+        eventId: 'conscription_light',
+        card,
+        playerIndex: leader.index,
+        title: "Conscription (King's Road): Choose a Player",
+        subtitle: 'One player becomes a Soldier (+1 Amber die, Tanks 1 Double Claw die; flips to Veteran after Danger 4+).',
+        options: state.players.map(pl => ({
+          id: `pick_${pl.index}`,
+          label: `${pl.name} (${pl.classId ? CLASS_BY_ID[pl.classId]?.name : 'No Class'})`,
+          desc: pl.classId ? `Replaces ${CLASS_BY_ID[pl.classId]?.name} with Soldier.` : 'Equips Soldier class!',
+        })),
+      };
+      return;
     }
+    deltaAlignment(state, leader.index, -1, 'Conscription (Danger!)');
     return done();
   }
 
@@ -1729,31 +1763,27 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'betrothal') {
-    if (leader.companion && (leader.companion.permanentCompanion || leader.companionLocked)) {
-      addLog(state, 'event', `Betrothal: ${leader.companion.name} cannot be replaced!`);
+    const eligible = state.players.filter(
+      pl => !pl.companion || (!pl.companion.permanentCompanion && !pl.companionLocked)
+    );
+    if (eligible.length === 0) {
+      addLog(state, 'event', 'Betrothal: Every player has a permanent/locked Companion — no change.');
       return done();
     }
-    if (leader.companion) {
-      const old = leader.companion;
-      leader.companion = null;
-      discardCompanionCard(state, leader.index, old, false);
-    }
-    const nm = drawFromMaidenDeck(state);
-    if (nm) {
-      leader.companion = nm;
-      if (nm.permanentCompanion) leader.companionLocked = true;
-      if (nm.canCompanion) {
-        addLog(state, 'event', `Betrothal: ${leader.name} draws and binds ${nm.name} as Companion!`);
-        if (nm.id === 'young_witch') flipPlayerClass(state, leader.index, 'Betrothal Young Witch');
-      } else {
-        addLog(
-          state,
-          'warn',
-          `Betrothal: ${leader.name} draws and is force-bound to ${nm.name} as Companion (0 bonus dice)!`
-        );
-      }
-    }
-    return done();
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: 'betrothal_pick',
+      card,
+      playerIndex: leader.index,
+      title: 'Betrothal: Choose a Player',
+      subtitle: 'One player discards their Companion and draws a new blind Maiden as their Companion.',
+      options: eligible.map(pl => ({
+        id: `pick_${pl.index}`,
+        label: `${pl.name} (${pl.companion ? `Replace ${pl.companion.name}` : 'No Companion'})`,
+        desc: pl.companion ? `Discards ${pl.companion.name} and binds a blind Maiden.` : 'Draws and binds a blind Maiden as Companion.',
+      })),
+    };
+    return;
   }
 
   if (id === 'dark_forest') {
@@ -1822,12 +1852,17 @@ function resolveEventCard(state, card, mode) {
     if (mode === 'light') {
       const t = drawFromTreasureDeck(state);
       if (t) {
-        if (leader.treasureHand.length < 2) {
-          leader.treasureHand.push(t);
-          addLog(state, 'event', `Abandoned Cart (King's Road): ${leader.name} draws ${t.name}!`);
+        // Standard Reward rule: fewest Treasures in hand, ties clockwise from Leader, skipping 2/2
+        const order = [0, 1, 2, 3].map(off => state.players[(leader.index + off) % 4]);
+        const eligible = order.filter(pl => pl.treasureHand.length < 2);
+        if (eligible.length > 0) {
+          eligible.sort((a, b) => a.treasureHand.length - b.treasureHand.length);
+          const recipient = eligible[0];
+          recipient.treasureHand.push(t);
+          addLog(state, 'event', `Abandoned Cart (King's Road): Rewarded ${t.name} to ${recipient.name}!`);
         } else {
           state.treasureDiscard.push(t);
-          addLog(state, 'event', `Abandoned Cart (King's Road): ${leader.name}'s Treasure hand is full (2/2) — ${t.name} discarded.`);
+          addLog(state, 'event', `Abandoned Cart (King's Road): All players at 2/2 Treasures — ${t.name} discarded.`);
         }
       } else {
         addLog(state, 'event', "Abandoned Cart (King's Road): Treasure Deck is empty.");
@@ -1912,20 +1947,28 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'gift') {
     if (mode === 'dark') {
-      const t = drawFromTreasureDeck(state);
-      if (t) {
-        if (leader.treasureHand.length < 2) {
-          leader.treasureHand.push(t);
-          addLog(state, 'event', `Gift (Danger!): ${leader.name} draws ${t.name} and is Cursed!`);
-        } else {
-          state.treasureDiscard.push(t);
-          addLog(state, 'event', `Gift (Danger!): ${leader.name}'s Treasure hand is full (2/2) — ${t.name} discarded. ${leader.name} is Cursed.`);
-        }
-      } else {
-        addLog(state, 'event', `Gift (Danger!): Treasure Deck is empty. ${leader.name} is Cursed.`);
+      const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
+      if (eligible.length === 0) {
+        addLog(state, 'event', 'Gift (Danger!): No eligible player (non-Cursed with <2 Treasures).');
+        return done();
       }
-      deltaAlignment(state, leader.index, -1, 'Gift (Danger!)');
-      return done();
+      state.pendingPrompt = {
+        type: 'event_choice',
+        eventId: 'choose_player_curse_treasure',
+        card,
+        playerIndex: leader.index,
+        title: 'Gift (Danger!): Curse for 1 Treasure?',
+        subtitle: 'One player may Curse themselves to draw 1 Treasure.',
+        options: [
+          ...eligible.map(pl => ({
+            id: `pick_${pl.index}`,
+            label: `${pl.name} Curses Self → Draw 1 Treasure`,
+            desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
+          })),
+          { id: 'skip', label: 'Skip', desc: 'Nobody takes a Curse.' },
+        ],
+      };
+      return;
     }
     const items = [];
     if (leader.equipment) {
@@ -2012,12 +2055,28 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'traveling_merchant') {
     if (mode === 'dark') {
-      const t = drawFromTreasureDeck(state);
-      if (t && leader.treasureHand.length < 2) leader.treasureHand.push(t);
-      else if (t) state.treasureDiscard.push(t);
-      deltaAlignment(state, leader.index, -1, 'Traveling Merchant (Danger!)');
-      addLog(state, 'event', `Traveling Merchant (Danger!): ${leader.name} draws 1 Treasure and is Cursed.`);
-      return done();
+      const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
+      if (eligible.length === 0) {
+        addLog(state, 'event', 'Traveling Merchant (Danger!): No eligible player (non-Cursed with <2 Treasures).');
+        return done();
+      }
+      state.pendingPrompt = {
+        type: 'event_choice',
+        eventId: 'choose_player_curse_treasure',
+        card,
+        playerIndex: leader.index,
+        title: 'Traveling Merchant (Danger!): Curse for 1 Treasure?',
+        subtitle: 'One player may Curse themselves to draw 1 Treasure.',
+        options: [
+          ...eligible.map(pl => ({
+            id: `pick_${pl.index}`,
+            label: `${pl.name} Curses Self → Draw 1 Treasure`,
+            desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
+          })),
+          { id: 'skip', label: 'Skip', desc: 'Nobody takes a Curse.' },
+        ],
+      };
+      return;
     }
     const peeked = [];
     for (let i = 0; i < 4; i++) {
@@ -2109,15 +2168,16 @@ function promptNextTravelingMerchantShopper(state, card, peeked, queue) {
 function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
   const meta = {
     mode: groupMeta.mode || getActiveRoadMode(state),
-    revealerIndex: groupMeta.revealerIndex ?? state.activePlayerIndex,
+    revealerIndex: groupMeta.revealerIndex ?? state.leaderIndex,
     anyAccepted: Boolean(groupMeta.anyAccepted),
+    alleySpecialUsed: Boolean(groupMeta.alleySpecialUsed),
   };
 
   if (queue.length === 0) {
     state.pendingPrompt = null;
     if (card.id === 'dark_shrine' && !meta.anyAccepted) {
-      addLog(state, 'warn', `Dark Shrine demands an offering — nobody paid a Maiden! ${state.players[meta.revealerIndex]?.name || 'Revealer'} loses 1 hit point.`);
-      damagePlayer(state, meta.revealerIndex, 1, 'Dark Shrine (no offering made)');
+      addLog(state, 'warn', `Dark Shrine demands an offering — nobody paid a Maiden! Leader ${state.players[state.leaderIndex]?.name || 'Leader'} loses 1 hit point.`);
+      damagePlayer(state, state.leaderIndex, 1, 'Dark Shrine (no offering made)');
     }
     state.pathDiscard.push(card);
     if (state.status === 'playing') finishCurrentPathCard(state);
@@ -2136,7 +2196,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
       if (p.hp < p.maxHp && payable.length > 0) {
         options.push({
           id: 'heal',
-          label: 'Pay 1 → Full HP',
+          label: 'Pay → Full HP',
           desc: `Restore ${p.name} from ${p.hp} to 4 HP.`,
         });
       }
@@ -2162,16 +2222,16 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
   } else if (card.id === 'chapel') {
     if (payable.length > 0) {
       if (roadMode === 'light') {
-        options.push({ id: 'align', label: 'Pay 1 → Bless Yourself', desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(Math.min(3, p.alignment + 1))}` });
+        options.push({ id: 'align', label: 'Pay → Bless Yourself', desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(Math.min(3, p.alignment + 1))}` });
         for (const cid of ['white_mage', 'priest']) {
           const c = CLASS_BY_ID[cid];
-          options.push({ id: `class_${cid}`, label: `Pay 1 → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
+          options.push({ id: `class_${cid}`, label: `Pay → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
         }
       } else {
         if (p.maidenHand.length > 0) {
           options.push({
             id: 'purge_maiden',
-            label: `Pay 1 → Purge ${p.maidenHand[0].name} (Hand)`,
+            label: `Pay → Purge ${p.maidenHand[0].name} (Hand)`,
             desc: 'Purge held Maiden (discard ignoring any Witch/discard penalty).',
           });
         }
@@ -2179,7 +2239,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
           const labelName = m.faceUpInCamp ? `${m.name}${m.isWitch ? ' [WITCH!]' : ''}` : 'Face-Down';
           options.push({
             id: `purge_camp_${idx}`,
-            label: `Pay 1 → Purge Camp Slot ${idx + 1} (${labelName})`,
+            label: `Pay → Purge Camp Slot ${idx + 1} (${labelName})`,
             desc: 'Purge this Maiden from Camp (discard ignoring any penalty).',
           });
         });
@@ -2200,21 +2260,21 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
     options.push({
       id: 'skip',
       label: 'Decline Dark Shrine',
-      desc: meta.anyAccepted ? 'Keep your Maiden and Status.' : 'If nobody sacrifices a Maiden, the revealer loses 1 hit point.',
+      desc: meta.anyAccepted ? 'Keep your Maiden and Status.' : 'If nobody sacrifices a Maiden, the Leader loses 1 hit point.',
     });
   } else if (card.id === 'magic_tower') {
     if (payable.length > 0) {
       if (roadMode === 'light') {
         const c = CLASS_BY_ID.mage;
-        options.push({ id: 'class_mage', label: `Pay 1 → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
+        options.push({ id: 'class_mage', label: `Pay → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
       } else {
         const c = CLASS_BY_ID.blue_mage;
-        options.push({ id: 'class_blue_mage', label: `Pay 1 → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
+        options.push({ id: 'class_blue_mage', label: `Pay → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
         state.camp.forEach((m, idx) => {
           if (!m.faceUpInCamp) {
             options.push({
               id: `peek_camp_${idx}`,
-              label: `Pay 1 → Peek Camp Slot ${idx + 1}`,
+              label: `Pay → Peek Camp Slot ${idx + 1}`,
               desc: 'Reveal whether this face-down Camp card is a safe Maiden or a Witch.',
             });
           }
@@ -2223,17 +2283,16 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
     }
     options.push({ id: 'skip', label: 'Leave Magic Tower', desc: 'Pay nothing.' });
   } else if (card.id === 'back_alley') {
-    const isRevealer = p.index === meta.revealerIndex;
     if (roadMode === 'light') {
       const c = CLASS_BY_ID.rogue;
       options.push({ id: 'class_rogue', label: `Become ${c.name} (Free)`, desc: `${c.effect1} ${c.effect2}` });
-      if (isRevealer && payable.length >= 1) {
+      if (!meta.alleySpecialUsed && payable.length >= 1) {
         state.camp.forEach((m, idx) => {
           if (!m.faceUpInCamp) {
             options.push({
               id: `peek_camp_${idx}`,
-              label: `Pay 1 → Peek Camp Slot ${idx + 1}`,
-              desc: 'Reveal whether this face-down Camp card is a safe Maiden or a Witch.',
+              label: `Pay → Peek Camp Slot ${idx + 1}`,
+              desc: 'One player may Pay 1 Treasure to Peek a face-down Camp card.',
             });
           }
         });
@@ -2241,11 +2300,11 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
     } else {
       const c = CLASS_BY_ID.gambler;
       options.push({ id: 'class_gambler', label: `Become ${c.name} (Free)`, desc: `${c.effect1} ${c.condition}` });
-      if (isRevealer && payable.length >= 2) {
+      if (!meta.alleySpecialUsed && payable.length >= 1) {
         options.push({
           id: 'buy_maiden',
-          label: 'Pay 2 → Draw 1 Maiden',
-          desc: 'Pay 2 Treasures from your hand to draw 1 Maiden card.',
+          label: 'Pay → Draw 1 Maiden',
+          desc: 'One player may Pay 1 Treasure to draw 1 Maiden card.',
         });
       }
     }
@@ -2626,6 +2685,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       } else if (optionId === 'class_gambler') {
         grantPlayerClass(state, p.index, 'gambler');
       } else if (optionId.startsWith('peek_camp_')) {
+        groupMeta.alleySpecialUsed = true;
         spendOneTreasure(state, p.index);
         const campIdx = Number(optionId.replace('peek_camp_', ''));
         const m = state.camp[campIdx];
@@ -2635,20 +2695,20 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           addLog(
             state,
             m.isWitch ? 'warn' : 'event',
-            `Back Alley (King's Road): ${p.name} spends 1 Treasure to Peek Camp Slot ${campIdx + 1} → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
+            `Back Alley (King's Road): ${p.name} Pays to Peek Camp Slot ${campIdx + 1} → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
           );
         }
       } else if (optionId === 'buy_maiden') {
-        spendOneTreasure(state, p.index);
+        groupMeta.alleySpecialUsed = true;
         spendOneTreasure(state, p.index);
         const drawn = drawFromMaidenDeck(state);
         if (drawn) {
           if (p.maidenHand.length < 1) {
             p.maidenHand.push(drawn);
-            addLog(state, 'event', `Back Alley (Danger!): ${p.name} spends 2 Treasures and draws a Maiden card!`);
+            addLog(state, 'event', `Back Alley (Danger!): ${p.name} Pays and draws a Maiden card!`);
           } else {
             addMaidenToCamp(state, drawn, 'Back Alley overflow (hand full)');
-            addLog(state, 'event', `Back Alley (Danger!): ${p.name} spends 2 Treasures — Maiden hand full, sent face down to Camp.`);
+            addLog(state, 'event', `Back Alley (Danger!): ${p.name} Pays — Maiden hand full, sent face down to Camp.`);
           }
         } else {
           addLog(state, 'event', 'Back Alley (Danger!): Maiden Deck is empty.');
@@ -2881,6 +2941,65 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         return true;
       }
       for (const rem of peeked) state.treasureDiscard.push(rem);
+    } else if (eventId === 'quiet_graveyard_light' && optionId.startsWith('pick_')) {
+      const tIdx = Number(optionId.split('_')[1]);
+      const target = state.players[tIdx];
+      if (target) {
+        healPlayer(state, tIdx, 1, "Quiet Graveyard (King's Road)");
+        deltaAlignment(state, tIdx, 1, "Quiet Graveyard (King's Road)");
+        addLog(state, 'event', `Quiet Graveyard (King's Road): ${target.name} restores 1 HP and is Blessed.`);
+      }
+    } else if (eventId === 'quiet_graveyard_dark' && optionId.startsWith('pick_')) {
+      const tIdx = Number(optionId.split('_')[1]);
+      const target = state.players[tIdx];
+      if (target && target.alignment > 1 && state.treasureDiscard.length > 0 && target.treasureHand.length < 2) {
+        const topCard = state.treasureDiscard.pop();
+        deltaAlignment(state, tIdx, -1, 'Quiet Graveyard (Danger!)');
+        target.treasureHand.push(topCard);
+        addLog(state, 'event', `Quiet Graveyard (Danger!): ${target.name} Curses themselves and claims ${topCard.name} from Treasure Discard!`);
+      }
+    } else if (eventId === 'conscription_light' && optionId.startsWith('pick_')) {
+      const tIdx = Number(optionId.split('_')[1]);
+      if (state.players[tIdx]) {
+        grantPlayerClass(state, tIdx, 'soldier');
+      }
+    } else if (eventId === 'betrothal_pick' && optionId.startsWith('pick_')) {
+      const tIdx = Number(optionId.split('_')[1]);
+      const target = state.players[tIdx];
+      if (target && (!target.companion || (!target.companion.permanentCompanion && !target.companionLocked))) {
+        if (target.companion) {
+          const old = target.companion;
+          target.companion = null;
+          discardCompanionCard(state, tIdx, old, false);
+        }
+        const nm = drawFromMaidenDeck(state);
+        if (nm) {
+          target.companion = nm;
+          if (nm.permanentCompanion) target.companionLocked = true;
+          if (nm.canCompanion) {
+            addLog(state, 'event', `Betrothal: ${target.name} draws and binds ${nm.name} as Companion!`);
+            if (nm.id === 'young_witch') flipPlayerClass(state, tIdx, 'Betrothal Young Witch');
+          } else {
+            addLog(state, 'warn', `Betrothal: ${target.name} draws and is force-bound to ${nm.name} as Companion (0 bonus dice)!`);
+          }
+        }
+      }
+    } else if (eventId === 'choose_player_curse_treasure' && optionId.startsWith('pick_')) {
+      const tIdx = Number(optionId.split('_')[1]);
+      const target = state.players[tIdx];
+      if (target && target.alignment > 1) {
+        deltaAlignment(state, tIdx, -1, `${card.name} (Danger!)`);
+        const t = drawFromTreasureDeck(state);
+        if (t) {
+          if (target.treasureHand.length < 2) {
+            target.treasureHand.push(t);
+            addLog(state, 'event', `${card.name} (Danger!): ${target.name} Curses themselves and draws ${t.name}!`);
+          } else {
+            state.treasureDiscard.push(t);
+            addLog(state, 'event', `${card.name} (Danger!): ${target.name}'s Treasure hand is full — ${t.name} discarded.`);
+          }
+        }
+      }
     } else if (eventId === 'premonition_light' && optionId.startsWith('slot_')) {
       const slotIdx = Number(optionId.split('_')[1]);
       const sl = state.activePath[slotIdx];
