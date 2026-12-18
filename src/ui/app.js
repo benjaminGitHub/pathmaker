@@ -8449,13 +8449,6 @@ function renderModals() {
           }
         }
       }
-      // Dark Forest event search (when cards are visible)
-      if (pr.eventId === 'dark_forest_search') {
-        const ev = s.pathDeck.find(c => c.uid === opt.id);
-        if (ev && !ev.hidden) {
-          return { card: ev, kind: ev.cardType || 'event', badge: 'Resolve Event' };
-        }
-      }
       return null;
     };
 

@@ -143,6 +143,22 @@ function evaluateCardForParty(state, card, routeKey = null) {
       if (isDanger) return needsTr ? 2.2 : 0.2;
       return 1.8;
     }
+    if (card.id === 'dark_forest') {
+      const knownWitchInCamp = state.camp.some(m => m.faceUpInCamp && m.isWitch);
+      const revealedInCamp = state.camp.filter(m => m.faceUpInCamp).length;
+      const baseRisk =
+        state.camp.length >= 3 && knownWitchInCamp
+          ? -4.2
+          : state.camp.length >= 3
+          ? -1.8
+          : knownWitchInCamp
+          ? -1.6
+          : -0.6;
+      if (isDanger) {
+        return baseRisk - (revealedInCamp > 0 ? 1.8 : 0.6);
+      }
+      return baseRisk;
+    }
     const goodEvents = {
       brief_respite: hpTotal < 13 ? 4.2 : 2.8,
       romantic_vista: 3.5,
@@ -150,7 +166,6 @@ function evaluateCardForParty(state, card, routeKey = null) {
       inquisition: state.camp.length > 0 ? 1.5 : 0.2,
       wingman: 3.0,
       betrothal: 0.5,
-      dark_forest: 0.5,
       separation: -2.0,
     };
     return goodEvents[card.id] ?? 1.0;
@@ -1579,15 +1594,6 @@ function handleBotPrompt(state, botIdx) {
         `give_${target.index}`,
         `Dealing a new Maiden blind to ${target.name} (${target.companion ? 'has Companion' : 'needs Companion'}).`
       );
-    }
-    if (id === 'dark_forest_injury') {
-      const handIsWitch = bot.maidenHand[0]?.isWitch;
-      const pick = handIsWitch ? 'hand' : 'comp';
-      return resolvePendingPrompt(state, pick, handIsWitch ? 'Discarding held Witch rather than Companion.' : 'Keeping hand Maiden.');
-    }
-    if (id === 'dark_forest_search') {
-      const bestOpt = opts.find(o => ['Barracks', 'Chapel', 'Brief Respite', 'Inn'].includes(o.label)) || opts[0];
-      return resolvePendingPrompt(state, bestOpt.id, `Searching Path Deck for helpful Event (${bestOpt.label}).`);
     }
     if (id === 'abandoned_cart') {
       return resolvePendingPrompt(state, 'roll', '4/6 chance for +2 Treasures is strong value.');

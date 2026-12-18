@@ -1915,65 +1915,30 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'dark_forest') {
-    const r = rollDie('red');
-    if (r.face === 'injury' || r.face === 'injury2') {
-      addLog(state, 'warn', `Dark Forest: ${leader.name} rolled Red INJURY!`);
-      recordDiceEvent(state, 'Dark Forest', leader.name, [r], 'Red INJURY → Discard a Maiden!');
-      const hasHand = leader.maidenHand.length > 0;
-      const hasComp = Boolean(leader.companion && !leader.companion.permanentCompanion && !leader.companionLocked);
-      if (hasHand && hasComp) {
-        state.pendingPrompt = {
-          type: 'event_choice',
-          eventId: 'dark_forest_injury',
-          card,
-          playerIndex: leader.index,
-          title: 'Dark Forest (Injury): Choose Maiden to Discard',
-          subtitle: 'Discard a Maiden from your hand OR your Companion.',
-          options: [
-            { id: 'hand', label: `Discard Hand Maiden (${leader.maidenHand[0].name})`, desc: leader.maidenHand[0].playEffect },
-            { id: 'comp', label: `Discard Companion (${leader.companion.name})`, desc: leader.companion.companionEffect },
-          ],
-        };
-        return;
-      } else if (hasHand) {
-        discardMaidenCard(state, leader.index, leader.maidenHand.pop(), false);
-      } else if (hasComp) {
-        const comp = leader.companion;
-        leader.companion = null;
-        discardCompanionCard(state, leader.index, comp, false);
-      } else {
-        addLog(state, 'event', `${leader.name} had no Maiden to lose.`);
-      }
-      return done();
+    const m = drawFromMaidenDeck(state);
+    if (m) {
+      addMaidenToCamp(state, m, 'Dark Forest');
     } else {
-      recordDiceEvent(state, 'Dark Forest', leader.name, [r], 'Red BLANK → Search Path Deck for an Event!');
-      // Search Path deck for ANY event of your choice (deduplicated by card id for clean selection)
-      const seen = new Set();
-      const availableEvents = [];
-      for (const c of state.pathDeck) {
-        if (c.cardType === 'event' && !seen.has(c.id)) {
-          seen.add(c.id);
-          availableEvents.push(c);
-        }
-      }
-      if (availableEvents.length > 0) {
-        state.pendingPrompt = {
-          type: 'event_choice',
-          eventId: 'dark_forest_search',
-          card,
-          playerIndex: leader.index,
-          title: 'Dark Forest (Safe!): Search Path Deck for an Event',
-          subtitle: 'Choose any Event remaining in the Path Deck to resolve immediately.',
-          options: availableEvents.map(ev => ({
-            id: ev.uid,
-            label: ev.name,
-            desc: ev.effect || ev.lightEffect || ev.darkEffect,
-          })),
-        };
-        return;
-      }
-      return done();
+      addLog(state, 'event', 'Dark Forest: Maiden Deck is empty.');
     }
+    if (state.status === 'playing' && mode === 'dark' && state.camp.length > 0) {
+      let flippedCount = 0;
+      for (const cm of state.camp) {
+        if (cm.faceUpInCamp) flippedCount++;
+        cm.faceUpInCamp = false;
+      }
+      state.camp = shuffle(state.camp);
+      addLog(
+        state,
+        'warn',
+        `Dark Forest (Danger!): ${
+          flippedCount > 0
+            ? `Flipped ${flippedCount} revealed Camp card${flippedCount > 1 ? 's' : ''} face down and shuffled`
+            : 'Shuffled'
+        } all ${state.camp.length} Camp card${state.camp.length > 1 ? 's' : ''} in the dark!`
+      );
+    }
+    return done();
   }
 
   if (id === 'abandoned_cart') {
@@ -3255,24 +3220,6 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           m.isWitch ? 'warn' : 'event',
           `Premonition: Camp Slot ${campIdx + 1} turned face up → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
         );
-      }
-    } else if (eventId === 'dark_forest_injury') {
-      if (optionId === 'hand' && p.maidenHand.length > 0) {
-        discardMaidenCard(state, p.index, p.maidenHand.pop(), false);
-      } else if (optionId === 'comp' && p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
-        const comp = p.companion;
-        p.companion = null;
-        discardCompanionCard(state, p.index, comp, false);
-      }
-    } else if (eventId === 'dark_forest_search') {
-      const idx = state.pathDeck.findIndex(c => c.uid === optionId);
-      if (idx >= 0) {
-        const [chosenEv] = state.pathDeck.splice(idx, 1);
-        state.pathDeck = shuffle(state.pathDeck);
-        state.pathDiscard.push(card);
-        addLog(state, 'event', `Dark Forest reveals ${chosenEv.name} from the Path Deck!`);
-        resolveRevealedCardWithAlignment(state, chosenEv, getActiveRoadMode(state));
-        return true;
       }
     }
 

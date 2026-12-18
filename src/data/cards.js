@@ -1109,8 +1109,8 @@ export const EVENT_DEFS = [
     copies: 1,
     img: 'assets/events/dark_forest.webp',
     lightEffect: '',
-    darkEffect: '',
-    effect: 'Leader rolls a red die: On injury, discard a Maiden from hand or Companion. Otherwise, search the Path deck for an Event of your choice and resolve it.',
+    darkEffect: 'Flip all Camp cards face down and shuffle.',
+    effect: 'Place the top card of the Maiden Deck face down into Camp.',
   },
   {
     id: 'brief_respite',
