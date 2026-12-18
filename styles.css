@@ -7393,6 +7393,18 @@ button.prompt-card-action-tag:active {
   z-index: 4 !important;
 }
 
+.dice-tray.has-webgl-dice .die-cube.is-box-die.clickable {
+  z-index: 6 !important;
+  cursor: pointer;
+}
+
+.dice-tray.has-webgl-dice .die-cube.is-box-die.clickable::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 10px;
+}
+
 .dice-tray.has-webgl-dice .die-cube.is-box-die .die-3d-rotor,
 .dice-tray.has-webgl-dice .die-cube.is-box-die .die-3d-shadow {
   opacity: 0 !important;

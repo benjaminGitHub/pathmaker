@@ -2483,6 +2483,9 @@ function syncWebGLDiceBoxFrame(now = performance.now()) {
     }
 
     if (dieEl) {
+      if (dieEl.classList.contains('is-box-die')) {
+        dieEl.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
+      }
       if (dieEl.classList.contains('die-purity-reroll')) {
         const st = ds?.steps?.find(s2 => s2.dieIdx === idx);
         const t = st?.flipStartMs ? clampNum((now - st.flipStartMs) / 480, 0, 1) : 0.5;
@@ -3866,7 +3869,7 @@ function dispatchAction(action, payload = {}) {
   return changed;
 }
 
-const PAUSE_BOT_MODALS = new Set(['setup', 'astrologist', 'evasive', 'heal_target', 'smoke_bomb', 'camp_viewer', 'discard_viewer']);
+const PAUSE_BOT_MODALS = new Set(['setup', 'astrologist', 'evasive', 'heal_target', 'smoke_bomb', 'loaded_die', 'camp_viewer', 'discard_viewer']);
 
 function isBotPausedByUI() {
   return Boolean(PAUSE_BOT_MODALS.has(ui.activeModal) || ui.revealedCardNotice || ui.pendingClassStealConfirm);
@@ -6306,6 +6309,11 @@ function renderBattleArena() {
                       : ''
                   }
                   ${
+                    isMyPostRoll && myLoadedDie
+                      ? `<button class="btn btn-sm btn-primary" data-action="open-loaded-die-modal" data-uid="${esc(myLoadedDie.uid)}">🎲 Use Loaded Die</button>`
+                      : ''
+                  }
+                  ${
                     isMyPostRoll && myBarmaid
                       ? `<button class="btn btn-sm" data-action="play-maiden-barmaid" data-uid="${esc(myBarmaid.uid)}">Play Barmaid (+2 Hits)</button>`
                       : ''
@@ -6761,6 +6769,12 @@ function renderPlayerDock() {
                       const dragKind = !isCouncilTurn ? (canEquip ? 'equip' : canDragPotion ? 'potion' : null) : null;
                       const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.uid === t.uid);
                       const isCouncilPicked = Boolean(councilSel && councilSel.kind === 'treasure' && councilSel.uid === t.uid);
+                      const isMyBattlePostRoll =
+                        isBattle &&
+                        s.battle?.substep === 'post_roll' &&
+                        s.battle?.lastRoll?.playerIndex === myIdx &&
+                        Boolean(s.battle?.lastRoll?.dice?.length) &&
+                        !me.isBot;
                       const canUse =
                         s.status === 'playing' &&
                         t.type === 'Consumable' &&
@@ -6768,6 +6782,7 @@ function renderPlayerDock() {
                         (t.id === 'potion' ||
                           t.id === 'bottled_favor' ||
                           (t.id === 'wedding_ring' && Boolean(me.companion) && !me.companionLocked) ||
+                          (t.id === 'loaded_die' && isMyBattlePostRoll) ||
                           (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb'].includes(t.id)));
                       const treasureActionsHtml = isCouncilTurn
                         ? `<button class="btn btn-xs" data-action="inspect-my-card" data-kind="treasure" data-uid="${esc(t.uid)}">Inspect</button>
@@ -7755,6 +7770,74 @@ function renderModals() {
     `;
   }
 
+  if (ui.activeModal === 'loaded_die') {
+    const dice = s.battle?.lastRoll?.dice || [];
+    const selIdx =
+      ui.loadedDieSelectedIndex !== null && dice[ui.loadedDieSelectedIndex] ? ui.loadedDieSelectedIndex : 0;
+    const selDie = dice[selIdx];
+    const legalFaces = [...new Set(DICE_DEFS[selDie?.color]?.faces || ['hit', 'block', 'blank'])];
+    const faceLabel = {
+      hit: '⚔ HIT',
+      block: '🛡 BLOCK',
+      blank: '· BLANK',
+      injury: '✕ 1× CLAW',
+      injury2: '✕✕ 2× CLAW',
+    };
+    const faceMeta = {
+      hit: { cls: 'btn-primary', label: 'Set to HIT ⚔' },
+      block: { cls: 'btn-emerald', label: 'Set to BLOCK 🛡' },
+      blank: { cls: '', label: 'Set to BLANK ·' },
+      injury: { cls: 'btn-danger', label: 'Set to 1× CLAW' },
+      injury2: { cls: 'btn-danger', label: 'Set to 2× CLAW' },
+    };
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card" style="max-width:480px">
+          <div class="modal-header">
+            <h2>🎲 Loaded Die — Change 1 Rolled Die</h2>
+            <button class="btn btn-sm" data-action="close-modal">Cancel</button>
+          </div>
+          <div class="modal-body">
+            <p style="font-size:12px;color:var(--text-muted);margin:0 0 10px">1. Choose a rolled die:</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+              ${dice
+                .map((d, idx) => {
+                  const def = DICE_DEFS[d.color] || DICE_DEFS.black;
+                  const isSel = idx === selIdx;
+                  return `
+                    <button type="button"
+                            class="btn btn-sm"
+                            data-action="pick-loaded-die-modal"
+                            data-index="${idx}"
+                            style="background:${def.color};color:${def.textColor};border:2px solid ${isSel ? '#ffe28a' : 'rgba(255,255,255,0.22)'};box-shadow:${isSel ? '0 0 0 2px rgba(255,226,138,0.45),0 4px 12px rgba(0,0,0,0.5)' : 'none'}">
+                      #${idx + 1} ${esc(def.name)} · ${esc(faceLabel[d.face] || d.face)}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+            ${
+              selDie
+                ? `
+                  <p style="font-size:12px;color:var(--text-muted);margin:0 0 8px">2. Set <strong>#${selIdx + 1} ${esc(DICE_DEFS[selDie.color]?.name || '')}</strong> die to:</p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    ${legalFaces
+                      .map(f => {
+                        const m = faceMeta[f] || { cls: '', label: f };
+                        return `<button type="button" class="btn btn-sm ${m.cls}" data-action="apply-loaded-die" data-index="${selIdx}" data-face="${f}">${m.label}</button>`;
+                      })
+                      .join('')}
+                  </div>
+                `
+                : `<p style="font-size:12px;color:var(--crimson-bright)">No rolled dice available to modify.</p>`
+            }
+          </div>
+          <div class="modal-footer"><button class="btn btn-sm" data-action="close-modal">Cancel</button></div>
+        </div>
+      </div>
+    `;
+  }
+
   if (ui.activeModal === 'astrologist') {
     const me = s.players[myIdx];
     const items = [
@@ -8723,6 +8806,7 @@ appEl.addEventListener('click', e => {
 
     case 'close-modal':
       if (target.classList.contains('modal-backdrop') && e.target !== target) break;
+      if (ui.activeModal === 'loaded_die') ui.loadedDieSelectedIndex = null;
       ui.activeModal = null;
       ui.pendingItemAction = null;
       render();
@@ -8847,6 +8931,12 @@ appEl.addEventListener('click', e => {
         pauseBotTimer();
         ui.pendingItemAction = { uid };
         ui.activeModal = 'smoke_bomb';
+        render();
+      } else if (item.id === 'loaded_die') {
+        pauseBotTimer();
+        ui.pendingItemAction = { uid };
+        if (ui.loadedDieSelectedIndex === null) ui.loadedDieSelectedIndex = 0;
+        ui.activeModal = 'loaded_die';
         render();
       } else {
         dispatchAction('use-treasure', { uid });
@@ -8973,6 +9063,23 @@ appEl.addEventListener('click', e => {
       dispatchAction('roll-attack');
       break;
 
+    case 'open-loaded-die-modal': {
+      const ld = me.treasureHand.find(t => t.uid === target.dataset.uid) || me.treasureHand.find(t => t.id === 'loaded_die');
+      if (ld && s.battle?.lastRoll?.dice?.length) {
+        pauseBotTimer();
+        ui.pendingItemAction = { uid: ld.uid };
+        if (ui.loadedDieSelectedIndex === null) ui.loadedDieSelectedIndex = 0;
+        ui.activeModal = 'loaded_die';
+        render();
+      }
+      break;
+    }
+
+    case 'pick-loaded-die-modal':
+      ui.loadedDieSelectedIndex = Number(target.dataset.index);
+      render();
+      break;
+
     case 'select-loaded-die':
       ui.loadedDieSelectedIndex = Number(target.dataset.index);
       render();
@@ -8984,10 +9091,15 @@ appEl.addEventListener('click', e => {
       break;
 
     case 'apply-loaded-die': {
-      const ld = me.treasureHand.find(t => t.id === 'loaded_die');
-      if (ld && ui.loadedDieSelectedIndex !== null) {
-        const dieIndex = ui.loadedDieSelectedIndex;
+      const ld =
+        me.treasureHand.find(t => t.uid === ui.pendingItemAction?.uid) ||
+        me.treasureHand.find(t => t.id === 'loaded_die');
+      const dieIndex =
+        target.dataset.index !== undefined ? Number(target.dataset.index) : ui.loadedDieSelectedIndex;
+      if (ld && dieIndex !== null && !Number.isNaN(dieIndex)) {
         ui.loadedDieSelectedIndex = null;
+        ui.pendingItemAction = null;
+        if (ui.activeModal === 'loaded_die') ui.activeModal = null;
         dispatchAction('use-treasure', {
           uid: ld.uid,
           targetArg: { dieIndex, newFace: target.dataset.face },
