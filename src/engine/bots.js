@@ -1393,7 +1393,7 @@ function handleBotPrompt(state, botIdx) {
         return resolvePendingPrompt(state, 'heal', `Paying 1 Treasure to heal from ${bot.hp}/4 HP at the Inn.`);
       }
       if (!bot.classId && opts.some(o => o.id === 'class_berserker') && !isClassPairTaken(state, 'berserker', botIdx)) {
-        return resolvePendingPrompt(state, 'class_berserker', 'No class yet — recruiting unclaimed Berserker at the rowdy Inn!');
+        return resolvePendingPrompt(state, 'class_berserker', 'No class yet — recruiting unclaimed Brawler at the rowdy Inn!');
       }
       if (opts.some(o => o.id === 'brawl_loot') && bot.hp >= 3 && bot.treasureHand.length < 2) {
         return resolvePendingPrompt(state, 'brawl_loot', `Healthy (${bot.hp}/4 HP) — taking 1 damage for a free Treasure draw at the Inn!`);

@@ -244,8 +244,8 @@ function getCompactFooterText(card, kind) {
     const eventShortLabels = {
       romantic_vista: 'Reward 1 Maiden',
       traveling_merchant: 'Shop 4 · +1 Tr',
-      inn: 'Pay 1 Heal · Brawl / Berserker',
-      barracks: 'Heal 1 · Knight/Archer / Berserker',
+      inn: 'Pay 1 Heal · Brawl / Brawler',
+      barracks: 'Heal 1 · Knight/Archer / Brawler',
       sirens_song: 'Face-Up · Lures Path · Curse',
       dark_shrine: 'Danger/Dest · Sacrifice → Acolyte',
       wingman: 'Deal Maiden to Ally',

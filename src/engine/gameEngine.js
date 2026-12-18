@@ -3781,17 +3781,6 @@ function finalizeAttackRoll(state, ctx) {
   const p = state.players[playerIndex];
   const cls = getClassDef(p);
 
-  // Class post-roll flip triggers
-  const bb = out.blanksByColor;
-  if (cls) {
-    if (cls.id === 'archer' && bb.amber >= 1 && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Amber+Black blank');
-    else if (cls.id === 'sniper') flipPlayerClass(state, playerIndex, 'After Sniper attack');
-    else if (cls.id === 'bloodrager') flipPlayerClass(state, playerIndex, 'After Bloodrager attack');
-    else if (cls.id === 'blue_mage' && bb.blue >= 3) flipPlayerClass(state, playerIndex, '3 Blue blanks');
-    else if (cls.id === 'gambler' && bb.black >= 2) flipPlayerClass(state, playerIndex, '2 Black blanks');
-    else if (cls.id === 'snake_eyes' && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Black blank');
-  }
-
   // Record public attack resolution snapshot for Hit -> Enemy HP, Class Special -> Enemy Card, Block -> Pending Injury, and Unblocked Injury -> Player HP animations
   const enemyHpBefore = b.enemyHp;
   const enemyHpAfter = Math.max(0, b.enemyHp - out.totalDamage);
@@ -3800,6 +3789,17 @@ function finalizeAttackRoll(state, ctx) {
   const playerHpBefore = p.hp;
   const unblockedInjuries = enemyHpAfter > 0 && !p.knockedOut ? Math.max(0, pendingBefore - out.effectiveBlocks) : 0;
   const playerHpAfter = Math.max(0, playerHpBefore - unblockedInjuries);
+
+  // Class post-roll flip triggers
+  const bb = out.blanksByColor;
+  if (cls) {
+    if (cls.id === 'archer' && bb.amber >= 1 && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Amber+Black blank');
+    else if (cls.id === 'sniper') flipPlayerClass(state, playerIndex, 'After Sniper attack');
+    else if (cls.id === 'bloodrager' && unblockedInjuries === 0) flipPlayerClass(state, playerIndex, 'Took no damage on Rampager attack');
+    else if (cls.id === 'blue_mage' && bb.blue >= 3) flipPlayerClass(state, playerIndex, '3 Blue blanks');
+    else if (cls.id === 'gambler' && bb.black >= 2) flipPlayerClass(state, playerIndex, '2 Black blanks');
+    else if (cls.id === 'snake_eyes' && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Black blank');
+  }
   const rolledDiceSnap = (b.lastRoll?.dice || []).map((d, idx) => ({
     idx,
     color: d.color,

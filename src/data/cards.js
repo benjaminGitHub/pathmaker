@@ -315,7 +315,7 @@ export const CLASS_PAIRS = [
     pairId: 'berserker_bloodrager',
     front: {
       id: 'berserker',
-      name: 'Berserker',
+      name: 'Brawler',
       category: 'Shield',
       img: 'assets/classes/berserker.webp',
       dice: { black: 1 },
@@ -326,13 +326,13 @@ export const CLASS_PAIRS = [
     },
     back: {
       id: 'bloodrager',
-      name: 'Bloodrager',
+      name: 'Rampager',
       category: 'None',
       img: 'assets/classes/bloodrager.webp',
       dice: { purple: 2 },
       effect1: 'Add 2 Purple dice to attack rolls.',
       effect2: '',
-      condition: 'After rolling an attack, turn this card over.',
+      condition: "If you don't take damage on an attack, turn this card over.",
       flipTo: 'berserker',
     },
   },
@@ -1019,7 +1019,7 @@ export const EVENT_DEFS = [
     copies: 1,
     img: 'assets/events/inn.webp',
     lightEffect: 'Each player may Pay 1 to restore all hit points.',
-    darkEffect: 'Each player may lose 1 hit point to draw 1 Treasure, or become a Berserker.',
+    darkEffect: 'Each player may lose 1 hit point to draw 1 Treasure, or become a Brawler.',
     effect: '',
   },
   {
@@ -1029,7 +1029,7 @@ export const EVENT_DEFS = [
     copies: 2,
     img: 'assets/events/barracks.webp',
     lightEffect: 'Each player restores 1 hit point. Any player may become a Knight or Archer.',
-    darkEffect: 'Each player restores 1 hit point. Any player may become a Berserker.',
+    darkEffect: 'Each player restores 1 hit point. Any player may become a Brawler.',
     effect: '',
   },
   {
