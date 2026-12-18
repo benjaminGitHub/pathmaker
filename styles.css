@@ -4696,7 +4696,7 @@ body {
 .hand-cards-row.fanned-row {
   padding-top: 2px;
   padding-bottom: 3px;
-  align-items: flex-end;
+  align-items: flex-start;
 }
 
 .hand-card.fanned-card {
@@ -10934,6 +10934,7 @@ button.scenic-zone-head:hover .scenic-zone-name {
   .hand-cards-row.fanned-row {
     display: grid !important;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
     gap: 6px !important;
     padding: 0 !important;
     overflow: visible !important;
