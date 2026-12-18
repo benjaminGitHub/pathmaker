@@ -244,11 +244,11 @@ export function discardPathCard(state, card, reason = '') {
     addLog(
       state,
       'warn',
-      `BOSS ESCAPED! ${card.name} enters Escaped Bosses (${state.escapedBosses.length}/3)${reason ? ` — ${reason}` : ''}.`
+      `CONVERGENCE GROWS! ${card.name} joins The Convergence (${state.escapedBosses.length}/3)${reason ? ` — ${reason}` : ''}.`
     );
     if (state.escapedBosses.length >= 3 && state.status === 'playing') {
       state.status = 'lost';
-      state.endReason = `3 Bosses escaped (${state.escapedBosses.map(b => b.name).join(', ')}). The Realm sinks into darkness.`;
+      state.endReason = `The Convergence is complete (${state.escapedBosses.map(b => b.name).join(', ')})! All 3 Bosses have gathered — the Realm falls.`;
       addLog(state, 'lose', state.endReason);
     }
   } else {
@@ -610,35 +610,22 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
   }
 
   const isLeader = playerIndex === state.leaderIndex;
-  let faceUp = false;
+  let faceUp = isLeader;
   let knowledgeKey = '';
   let slotLabel = '';
 
-  if (isLeader) {
-    // Leader places 1 FACE-UP card on Main Road Slot 1 (Destination is already revealed from the Path Deck)
-    if (pathKey === 'main' && slotIndex === 0) {
-      if (state.leaderPlacedMain1 || state.mainRoad[0] !== null) return false;
-      faceUp = true;
-      knowledgeKey = 'main:0';
-      slotLabel = 'Main Road Slot 1';
-    } else {
-      return false;
-    }
+  // Leader places 1 FACE-UP card on ANY open road slot (Main 1-3 or Shortcut);
+  // Players 2, 3, 4 each place 1 FACE-DOWN card on any remaining open road slot.
+  if (pathKey === 'main' && (slotIndex === 0 || slotIndex === 1 || slotIndex === 2)) {
+    if (state.mainRoad[slotIndex] !== null) return false;
+    knowledgeKey = `main:${slotIndex}`;
+    slotLabel = `Main Road Slot ${slotIndex + 1}`;
+  } else if (pathKey === 'shortcut' && slotIndex === 0) {
+    if (state.shortcut[0] !== null) return false;
+    knowledgeKey = 'shortcut:0';
+    slotLabel = 'Shortcut';
   } else {
-    // Players 2, 3, 4 each place 1 FACE-DOWN card into any open hidden space (Main 2, Main 3, or Shortcut)
-    if (pathKey === 'main' && (slotIndex === 1 || slotIndex === 2)) {
-      if (state.mainRoad[slotIndex] !== null) return false;
-      faceUp = false;
-      knowledgeKey = `main:${slotIndex}`;
-      slotLabel = `Main Road Slot ${slotIndex + 1}`;
-    } else if (pathKey === 'shortcut' && slotIndex === 0) {
-      if (state.shortcut[0] !== null) return false;
-      faceUp = false;
-      knowledgeKey = 'shortcut:0';
-      slotLabel = 'Shortcut';
-    } else {
-      return false;
-    }
+    return false;
   }
 
   const [card] = p.pathHand.splice(cardIdx, 1);
@@ -655,10 +642,10 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
 
   if (pathKey === 'main') {
     state.mainRoad[slotIndex] = slotObj;
-    if (isLeader && slotIndex === 0) state.leaderPlacedMain1 = true;
   } else if (pathKey === 'shortcut') {
     state.shortcut[0] = slotObj;
   }
+  if (isLeader) state.leaderPlacedMain1 = true;
 
   // Record fair bot knowledge
   p.knownPathCards[knowledgeKey] = card;
@@ -2427,7 +2414,7 @@ function openTrailblazeDiscardPrompt(state, card, playerIndex, discardedCount = 
       id: `tb_path_${pc.uid}`,
       label: `Discard ${pc.name} (Path)`,
       desc: pc.isBoss
-        ? '⚠️ WARNING: Discarding a Boss adds it to Escaped Bosses!'
+        ? '⚠️ WARNING: Discarding a Boss adds it to The Convergence!'
         : pc.cardType === 'enemy'
           ? `Enemy · Danger ${pc.danger} / ${pc.hp} HP`
           : 'Event Path card',
@@ -2481,7 +2468,7 @@ function openBackAlleyCyclePrompt(state, card, queue, playerIndex, discardedCoun
     id: `ba_path_${pc.uid}`,
     label: `Discard ${pc.name} (Path)`,
     desc: pc.isBoss
-      ? '⚠️ WARNING: Discarding a Boss adds it to Escaped Bosses!'
+      ? '⚠️ WARNING: Discarding a Boss adds it to The Convergence!'
       : pc.cardType === 'enemy'
         ? `Enemy · Danger ${pc.danger} / ${pc.hp} HP`
         : 'Event Path card',
@@ -3383,8 +3370,8 @@ export function rollEnemyDangerDice(state) {
   if (enemy.id === 'eternal_demon' && blanks >= 2) {
     const favorBefore = state.players.map(pl => pl.alignment);
     const targets = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
-    addLog(state, 'warn', `Eternal Demon rolled ${blanks} Red Blanks! All players are Cursed!`);
-    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Eternal Demon');
+    addLog(state, 'warn', `Abyssal Fiend rolled ${blanks} Red Blanks! All players are Cursed!`);
+    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Abyssal Fiend');
     state.lastEnemyDangerSpecial = {
       specialId: nextRollId(state),
       rollId: b.dangerRollId,
@@ -3401,7 +3388,7 @@ export function rollEnemyDangerDice(state) {
     const stolen = order
       .map(i => ({ playerIndex: i, count: state.players[i].treasureHand.length }))
       .filter(s => s.count > 0);
-    addLog(state, 'warn', `Unjust Despot rolled ${blanks} Red Blanks! Everyone discards their held Treasure cards!`);
+    addLog(state, 'warn', `Gilded Tyrant rolled ${blanks} Red Blanks! Everyone discards their held Treasure cards!`);
     for (const pl of state.players) {
       while (pl.treasureHand.length > 0) discardTreasureCard(state, pl.treasureHand.pop());
     }
@@ -4123,7 +4110,7 @@ function handleEnemyDefeated(state) {
   if (enemy.isBoss) {
     state.battle = null;
     state.status = 'won';
-    state.endReason = `You defeated the Boss ${enemy.name}! Peace returns to the Realm — YOU WIN!`;
+    state.endReason = `You defeated the Boss ${enemy.name}, shattering The Convergence — YOU WIN!`;
     addLog(state, 'win', state.endReason);
     return;
   }

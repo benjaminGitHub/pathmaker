@@ -343,7 +343,7 @@ const BOT_CHATTER = {
     bossReady: ["We're ready. End the Boss!", 'Time to slay this Boss.'],
     voteMain: ["King's Road is optimal.", "Let's take King's Road."],
     voteShortcut: ['Danger! trims the risk.', 'Shortcut—keep it tight.'],
-    voteUrgentBoss: ["Can't let that Boss escape!"],
+    voteUrgentBoss: ["Can't let that Boss converge!"],
     kill: ['Clean finish.', 'Target down.'],
     bigHit: ['Solid strike.', 'Right on target.'],
     bigBlock: ['Shields held.', 'Blocked clean.'],
@@ -381,7 +381,7 @@ const BOT_CHATTER = {
     bossReady: ["We're strong enough. Let's win!"],
     voteMain: ["King's Road has what we need.", 'We need the stops on Main.'],
     voteShortcut: ["Too hurt for the long road!", 'Danger!—get us through safe.'],
-    voteUrgentBoss: ["We can't let a 3rd Boss escape!"],
+    voteUrgentBoss: ["Can't let a 3rd Boss complete the Convergence!"],
     kill: ['Everyone still standing?', 'Phew—got it!'],
     bigHit: ['Nice blow!', 'Keep pressing!'],
     bigBlock: ['Not today!', 'Held the line!'],
@@ -464,33 +464,65 @@ function handleBotPlacement(state, botIdx) {
   let slotNote = '';
 
   if (isLeader) {
-    // Leader places 1 FACE-UP card on Main Road Slot 1 (Destination is already revealed from the Path Deck!)
-    if (state.leaderPlacedMain1 || state.mainRoad[0] !== null) return false;
-    targetPath = 'main';
-    chosenSlot = 0;
+    // Leader places 1 FACE-UP card on ANY open road slot (Main 1-3 or Shortcut/Danger!)
+    const openMain = [0, 1, 2].filter(i => state.mainRoad[i] === null);
+    const shortcutOpen = state.shortcut[0] === null;
+    if (openMain.length === 0 && !shortcutOpen) return false;
 
     const destCard = state.destination?.card || null;
     const destDangerous = isDangerousDestination(state);
+    const { hpTotal } = partyPowerScore(state);
     const legalMain = nonBossMain.filter(s => s.card.id !== 'dark_shrine');
     const bestMain = legalMain[0] || nonBossMain[0] || null;
     const worstMain = legalMain.length > 1 ? legalMain[legalMain.length - 1] : null;
+    const bestShort = nonBossShort[0] || null;
     const trailblazeCard = legalMain.find(s => s.card.id === 'trailblaze') || null;
     const destVeryScary =
       destCard &&
       ((destCard.isBoss && !readyToFightBoss) ||
         (destDangerous && evaluateCardForParty(state, destCard, 'main') <= -2.0));
+    const dangerSpecialist = shortcutOpen
+      ? nonBossShort.find(item => item.dangerScore >= 2.6 && item.dangerScore >= item.mainScore + 1.0) || null
+      : null;
 
     if (bossScored.length > 0 && readyToFightBoss && !destCard?.isBoss) {
       chosen = bossScored[0];
-      slotNote = 'party is Boss-ready — placing Boss face-up on Main 1';
+      if (shortcutOpen && !destDangerous) {
+        targetPath = 'shortcut';
+        chosenSlot = 0;
+        slotNote = 'party is Boss-ready — placing Boss face-up on Danger! for a fast kill';
+      } else {
+        targetPath = 'main';
+        chosenSlot = openMain[0];
+        slotNote = 'party is Boss-ready — placing Boss face-up on Main Road';
+      }
     } else if (trailblazeCard && destVeryScary) {
+      targetPath = 'main';
+      chosenSlot = openMain[0];
       chosen = trailblazeCard;
       slotNote = `${persona.label}: placing Trailblaze face-up on Main 1 to reroll scary Destination (${destCard.name})!`;
+    } else if (
+      shortcutOpen &&
+      !destDangerous &&
+      (dangerSpecialist ||
+        (bestShort &&
+          bestShort.dangerScore >= 1.8 &&
+          (persona.id === 'pathfinder' ||
+            (hpTotal <= 12 && persona.id !== 'treasure_hunter') ||
+            (bestShort.card.id === 'dark_shrine' && bestShort.dangerScore >= 1.8))))
+    ) {
+      targetPath = 'shortcut';
+      chosenSlot = 0;
+      chosen = dangerSpecialist || bestShort;
+      slotNote = dangerSpecialist
+        ? `${persona.label}: advertising ${dangerSpecialist.card.name} face-up on Danger! for its Danger! payoff`
+        : `${persona.label}: opening face-up on Danger! with ${bestShort.card.name} for a fast route`;
     } else {
+      targetPath = 'main';
+      chosenSlot = openMain[0];
       // Tactical "Main 1 Garbage Disposal": if holding a genuinely bad/scary card on King's Road alongside a good card,
       // Pathfinder / Caretaker / Tactician leaders intentionally put the bad card face-up on Main 1
-      // to signal the table to take Shortcut (Danger!) and discard the threat for free!
-      // (Avoid baiting Shortcut when Destination is dangerous and we have a strong prep card for King's Road.)
+      // to signal the table to take Danger! (Shortcut) and discard the threat for free!
       const bestIsPrep = bestMain && (isHealingCard(bestMain.card) || isMaidenCard(bestMain.card) || isUpgradeCard(bestMain.card));
       const shouldBaitShortcut =
         persona.baitBadMain1 &&
@@ -516,12 +548,18 @@ function handleBotPlacement(state, botIdx) {
       }
     }
   } else {
-    // Players 2, 3, 4 place 1 face-down card on Main Road Slot 2, Main Road Slot 3, or Shortcut
-    const openMain = [1, 2].filter(i => state.mainRoad[i] === null);
+    // Players 2, 3, 4 place 1 face-down card on ANY remaining open road slot (Main 1-3 or Shortcut)
+    const openMain = [0, 1, 2].filter(i => state.mainRoad[i] === null);
     const shortcutOpen = state.shortcut[0] === null;
     if (openMain.length === 0 && !shortcutOpen) return false;
 
-    const main1Score = state.mainRoad[0]?.card ? evaluateCardForParty(state, state.mainRoad[0].card, 'main') : 0;
+    const faceUpMainSlots = state.mainRoad.filter(s => s?.faceUp && s.card);
+    const main1Score =
+      faceUpMainSlots.length > 0
+        ? faceUpMainSlots.reduce((sum, s) => sum + evaluateCardForParty(state, s.card, 'main'), 0) / faceUpMainSlots.length
+        : state.shortcut[0]?.faceUp && state.shortcut[0]?.card
+          ? -evaluateCardForParty(state, state.shortcut[0].card, 'shortcut') * 0.4
+          : 0;
     const { hpTotal } = partyPowerScore(state);
     const sirenOnMain = state.mainRoad.some(s => s?.card?.id === 'sirens_song');
     const sirenOnShortcut = state.shortcut[0]?.card?.id === 'sirens_song';
@@ -669,9 +707,9 @@ function handleBotPlacement(state, botIdx) {
     }
   }
 
-  // Enforce Dark Shrine's placement rule: only playable on Danger! (Shortcut) or Destination when holding another card
+  // Enforce Dark Shrine's placement rule: only playable on Danger! (Shortcut) when holding another card
   if (chosen.card.id === 'dark_shrine' && targetPath === 'main' && bot.pathHand.length > 1) {
-    const shortcutOpenNow = !isLeader && state.shortcut[0] === null;
+    const shortcutOpenNow = state.shortcut[0] === null;
     if (shortcutOpenNow) {
       targetPath = 'shortcut';
       chosenSlot = 0;
@@ -816,9 +854,12 @@ function scoreRouteForBot(state, bot, routeKey) {
         score += unknownVal;
       }
     }
-    // If Destination is dangerous and Main Road 1 isn't itself a trap, Main Road gives 3 encounters to gear up/heal first
-    const main1Score = state.mainRoad[0]?.card ? evaluateCardForParty(state, state.mainRoad[0].card, 'main') : 0;
-    if (destDangerous && main1Score >= 0.5) {
+    // If Destination is dangerous and visible Main Road cards aren't traps, Main Road gives 3 encounters to gear up/heal first
+    const visibleMainScores = state.mainRoad
+      .filter(s => s && (s.faceUp || s.placedBy === bot.index) && s.card)
+      .map(s => evaluateCardForParty(state, s.card, 'main'));
+    const minVisibleMain = visibleMainScores.length > 0 ? Math.min(...visibleMainScores) : 0.6;
+    if (destDangerous && minVisibleMain >= 0.5) {
       score += destCard?.isBoss ? 2.2 : 1.3;
     }
   } else {
@@ -887,7 +928,7 @@ function handleBotVote(state, botIdx) {
   const evalMain = scoreRouteForBot(state, bot, 'main');
   const evalShort = scoreRouteForBot(state, bot, 'shortcut');
 
-  // NEVER discard a route if escapedBosses + knownBosses on that route would reach 3 (instant loss)!
+  // NEVER discard a route if Convergence + knownBosses on that route would reach 3 (instant loss)!
   let adjMain = evalMain.score;
   let adjShort = evalShort.score;
   let bossUrgency = '';
@@ -895,10 +936,10 @@ function handleBotVote(state, botIdx) {
   const fatalIfDiscardShort = state.escapedBosses.length + evalShort.knownBosses >= 3;
   if (fatalIfDiscardMain && !fatalIfDiscardShort) {
     adjMain += 20;
-    bossUrgency = ' [Urgent: discarding Main Road would reach 3 Escaped Bosses!]';
+    bossUrgency = ' [Urgent: discarding Main Road would complete The Convergence (3/3)!]';
   } else if (fatalIfDiscardShort && !fatalIfDiscardMain) {
     adjShort += 20;
-    bossUrgency = ' [Urgent: discarding Shortcut would reach 3 Escaped Bosses!]';
+    bossUrgency = ' [Urgent: discarding Shortcut would complete The Convergence (3/3)!]';
   }
 
   const destNote = isDangerousDestination(state)

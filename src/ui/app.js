@@ -4294,7 +4294,7 @@ function syncEventFxBeforeRender() {
         ef.pendingFloaters.push({ targetType: 'camp', text: `${item.campDelta} Camp Purged`, tone: 'gold' });
       }
       if (item.bossDelta > 0) {
-        ef.pendingFloaters.push({ targetType: 'boss', text: `⚠ Boss Escaped!`, tone: 'bad' });
+        ef.pendingFloaters.push({ targetType: 'boss', text: `⚠ Boss Converged!`, tone: 'bad' });
       }
     } else if (item.kind === 'seat_action') {
       const hasNegative =
@@ -4442,7 +4442,7 @@ function renderEventSpotlight() {
   }
   if (spot.campDelta > 0) chips.push(`<span class="event-delta-chip tone-good">Camp +${spot.campDelta}</span>`);
   else if (spot.campDelta < 0) chips.push(`<span class="event-delta-chip tone-gold">Camp ${spot.campDelta}</span>`);
-  if (spot.bossDelta > 0) chips.push(`<span class="event-delta-chip tone-bad">⚠ Escaped Boss +${spot.bossDelta}</span>`);
+  if (spot.bossDelta > 0) chips.push(`<span class="event-delta-chip tone-bad">⚠ Convergence +${spot.bossDelta}</span>`);
 
   return `
     <div id="event-spotlight" class="event-spotlight-stage tone-${esc(spot.tone || 'neutral')}" style="--spot-ms:${spot.durationMs || 2800}ms">
@@ -4670,7 +4670,7 @@ function renderTopBar() {
           <button type="button" class="mobile-hdr-pill is-camp ${ui.mobileSheet?.kind === 'camp' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="camp" title="View Camp (${s.camp.length}/4)">
             🔥 <strong>${s.camp.length}/4</strong>
           </button>
-          <button type="button" class="mobile-hdr-pill is-escaped ${s.escapedBosses.length > 0 ? 'has-escaped' : ''} ${ui.mobileSheet?.kind === 'escaped' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="escaped" title="View Escaped Bosses (${s.escapedBosses.length}/3)">
+          <button type="button" class="mobile-hdr-pill is-escaped ${s.escapedBosses.length > 0 ? 'has-escaped' : ''} ${ui.mobileSheet?.kind === 'escaped' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="escaped" title="View The Convergence (${s.escapedBosses.length}/3)">
             💀 <strong>${s.escapedBosses.length}/3</strong>
           </button>
           <button type="button" class="mobile-hdr-pill ${ui.mobileLogOpen ? 'is-active' : ''}" data-action="toggle-mobile-log" title="Chronicle &amp; Chat">📜</button>
@@ -4702,7 +4702,7 @@ function renderTopBar() {
         <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="maiden" data-deck-pile-hud="maiden" title="Maiden Deck (${s.maidenDeck.length} left · ${s.maidenDiscard.length} discarded) — click to browse discard">Maidens <strong>${s.maidenDeck.length}</strong></button>
         <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="treasure" data-deck-pile-hud="treasure" title="Treasure Deck (${s.treasureDeck.length} left · ${s.treasureDiscard.length} discarded) — click to browse discard">Treasures <strong>${s.treasureDeck.length}</strong></button>
         <button type="button" class="counter-chip camp-chip" data-action="open-camp" style="cursor:pointer" title="View Camp (${s.camp.length}/4 Maidens — click to inspect anytime, even in Battle)">Camp <strong>${s.camp.length}/4</strong>${s.camp.some(m => m.faceUpInCamp) ? ' 👁' : ''}</button>
-        <span class="counter-chip danger-chip" title="Escaped Bosses (3 to Lose)">Escaped Bosses <strong>${s.escapedBosses.length}/3</strong></span>
+        <span class="counter-chip danger-chip" title="The Convergence — If 3 Bosses converge, the party loses">Convergence <strong>${s.escapedBosses.length}/3</strong></span>
       </div>
 
       <div class="hud-controls">
@@ -4952,9 +4952,9 @@ function renderMobileSheets() {
       </div>
     `;
   } else if (sh.kind === 'escaped') {
-    title = `💀 Escaped Bosses (${s.escapedBosses.length} / 3)`;
+    title = `💀 The Convergence (${s.escapedBosses.length} / 3)`;
     body = `
-      <p class="mobile-sheet-sub">If 3 Bosses escape from unchosen routes or discards, the party loses.</p>
+      <p class="mobile-sheet-sub">When a Boss is discarded unchecked, it joins The Convergence. If all 3 converge, the party loses.</p>
       <div class="mobile-escaped-grid">
         ${[0, 1, 2]
           .map(i => {
@@ -5205,7 +5205,7 @@ function renderCharacterMat(p, isTopRow) {
         <div class="seat-identity">
           <div class="seat-name-row">
             <span class="seat-name">${esc(p.name)}${isMe ? ' (You)' : ''}</span>
-            ${isLeader ? '<span class="leader-medallion" title="Round Leader — maps Main Road 1 face-up, breaks ties, reveals encounters, rolls Danger">👑 Leader</span>' : ''}
+            ${isLeader ? '<span class="leader-medallion" title="Round Leader — places 1 road card face-up anywhere, breaks ties, reveals encounters, rolls Danger">👑 Leader</span>' : ''}
             ${
               (s.phase === 'placement' || s.phase === 'pathing') && s.activePlayerIndex === p.index && !isLeader
                 ? `<span class="tag" style="background:#2c5f9e;color:#eef6ff">${s.phase === 'placement' ? 'Mapping' : 'Revealing'}</span>`
@@ -5327,11 +5327,11 @@ function renderActionBanner() {
       let bannerMsg = '';
       let mobileBannerMsg = '';
       if (isMyLeader) {
-        bannerMsg = `<strong>Your Mapping Turn (Leader):</strong> Destination is set! Place 1 FACE-UP card on King's Road Slot 1.`;
-        mobileBannerMsg = `<strong>Your Turn (Leader):</strong> Tap a card below → Main 1 (face-up).`;
+        bannerMsg = `<strong>Your Mapping Turn (Leader):</strong> Destination is set! Place 1 FACE-UP card on any open road space (King's Road 1–3 or Danger!).`;
+        mobileBannerMsg = `<strong>Your Turn (Leader):</strong> Tap a card below → any road slot (face-up).`;
       } else {
-        bannerMsg = `<strong>Your Mapping Turn:</strong> Place 1 face-down Path card on King's Road (Slot 2/3) or Danger!.`;
-        mobileBannerMsg = `<strong>Your Turn:</strong> Tap a card below → Main 2/3 or Danger! (hidden).`;
+        bannerMsg = `<strong>Your Mapping Turn:</strong> Place 1 face-down Path card on any open road space (King's Road or Danger!).`;
+        mobileBannerMsg = `<strong>Your Turn:</strong> Tap a card below → any open road slot (hidden).`;
       }
       return `
         <div class="action-banner">
@@ -5340,14 +5340,14 @@ function renderActionBanner() {
             <span class="mobile-only-inline">${mobileBannerMsg}</span>
           </div>
           <div class="action-banner-actions desktop-only-inline">
-            <span style="font-size:11px;color:var(--text-muted)">Round Leader: <strong>${esc(leader.name)}</strong> · Destination flipped from deck · Main 1 is Face-Up</span>
+            <span style="font-size:11px;color:var(--text-muted)">Round Leader: <strong>${esc(leader.name)}</strong> · Destination flipped from deck · Leader places 1 Face-Up</span>
           </div>
         </div>
       `;
     }
     const roleHint =
       active.index === s.leaderIndex
-        ? 'placing Main Road 1 face-up'
+        ? 'placing 1 face-up Path card'
         : 'placing 1 hidden Path card';
     return `
       <div class="action-banner">
@@ -5371,7 +5371,7 @@ function renderActionBanner() {
               !myVote
                 ? 'Click <strong>King\'s Road</strong> (Main Road · 4 encounters) or <strong>Danger!</strong> (Shortcut · 2 encounters) on the signpost to point!'
                 : 'Waiting for remaining votes...'
-            } Unchosen route is discarded (Bosses escape!); <strong>Destination</strong> is always kept. Leader (${esc(leader.name)}) breaks ties.
+            } Unchosen route is discarded (Bosses join The Convergence!); <strong>Destination</strong> is always kept. Leader (${esc(leader.name)}) breaks ties.
           </span>
           <span class="mobile-only-inline">
             <strong>Travel Vote!</strong> ${
@@ -5545,13 +5545,13 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
   const s = ui.state;
   const myIdx = ui.mySeatIndex;
   const myTurnToMap = !isTravel && isMyPlacementTurn() && s.players[myIdx].pathHand.length > 0;
-  const iAmLeader = myIdx === s.leaderIndex;
+  const activeMappingFaceUp = !isTravel && s.phase === 'placement' && s.activePlayerIndex === s.leaderIndex;
 
-  const canDropMain0 = myTurnToMap && iAmLeader && !s.leaderPlacedMain1 && s.mainRoad[0] === null;
+  const canDropMain0 = myTurnToMap && s.mainRoad[0] === null;
   const canDropDest = false;
-  const canDropMain1 = myTurnToMap && !iAmLeader && s.mainRoad[1] === null;
-  const canDropMain2 = myTurnToMap && !iAmLeader && s.mainRoad[2] === null;
-  const canDropShortcut = myTurnToMap && !iAmLeader && s.shortcut[0] === null;
+  const canDropMain1 = myTurnToMap && s.mainRoad[1] === null;
+  const canDropMain2 = myTurnToMap && s.mainRoad[2] === null;
+  const canDropShortcut = myTurnToMap && s.shortcut[0] === null;
 
   const isVoting = s.phase === 'voting';
   const myVote = isVoting ? s.votes[myIdx] : null;
@@ -5804,7 +5804,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
             slotIdx: 0,
             slotTitle: 'Main 1',
             numeral: 'I',
-            isFaceUpRule: true,
+            isFaceUpRule: activeMappingFaceUp,
             canDropHere: canDropMain0,
             isCurrentStep: isMainTravel && s.pathProgress === 0,
             flipKeyPrefix: isMainTravel ? 'active' : 'main',
@@ -5818,7 +5818,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
             slotIdx: 1,
             slotTitle: 'Main 2',
             numeral: 'II',
-            isFaceUpRule: false,
+            isFaceUpRule: activeMappingFaceUp,
             canDropHere: canDropMain1,
             isCurrentStep: isMainTravel && s.pathProgress === 1,
             flipKeyPrefix: isMainTravel ? 'active' : 'main',
@@ -5832,7 +5832,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
             slotIdx: 2,
             slotTitle: 'Main 3',
             numeral: 'III',
-            isFaceUpRule: false,
+            isFaceUpRule: activeMappingFaceUp,
             canDropHere: canDropMain2,
             isCurrentStep: isMainTravel && s.pathProgress === 2,
             flipKeyPrefix: isMainTravel ? 'active' : 'main',
@@ -5844,9 +5844,9 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
             slot: s1Slot,
             pathKey: isShortTravel ? 'active' : 'shortcut',
             slotIdx: 0,
-            slotTitle: 'Shortcut',
-            numeral: '☾',
-            isFaceUpRule: false,
+            slotTitle: 'Danger!',
+            numeral: '💀',
+            isFaceUpRule: activeMappingFaceUp,
             canDropHere: canDropShortcut,
             isCurrentStep: isShortTravel && s.pathProgress === 0,
             isShortcutSlot: true,
@@ -5920,9 +5920,9 @@ function renderScenicBoardZones() {
         </div>
       </div>
 
-      <div class="scenic-landmark-zone scenic-boss-zone boss-zone-box" title="Escaped Bosses — If 3 Bosses are discarded, the party loses">
+      <div class="scenic-landmark-zone scenic-boss-zone boss-zone-box" title="The Convergence — If 3 Bosses are discarded unchecked, they converge and the party loses">
         <div class="scenic-zone-head is-boss">
-          <span class="scenic-zone-name">Escaped</span>
+          <span class="scenic-zone-name">Convergence</span>
           <span class="scenic-zone-count is-boss">${s.escapedBosses.length}/3</span>
         </div>
         <div class="scenic-boss-slots">
@@ -6129,10 +6129,10 @@ function renderSideZones() {
 
       <div class="zone-box boss-zone-box">
         <div class="zone-title">
-          <span>ESCAPED BOSSES</span>
+          <span>THE CONVERGENCE</span>
           <span style="color:#f4a2a2">${s.escapedBosses.length} / 3</span>
         </div>
-        <div class="zone-hint">If 3 Bosses are discarded, you lose.</div>
+        <div class="zone-hint">If 3 Bosses converge, you lose.</div>
         <div class="boss-grid">
           ${[0, 1, 2]
             .map(i => {
@@ -6527,15 +6527,10 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
   if (!selCard) return '';
   const iAmLeader = s.leaderIndex === me.index;
   const slots = [];
-  if (iAmLeader) {
-    if (!s.leaderPlacedMain1 && s.mainRoad[0] === null) {
-      slots.push({ pathKey: 'main', slotIdx: 0, label: '👑 Main 1', tone: 'gold' });
-    }
-  } else {
-    if (s.mainRoad[1] === null) slots.push({ pathKey: 'main', slotIdx: 1, label: 'Main 2', tone: 'gold' });
-    if (s.mainRoad[2] === null) slots.push({ pathKey: 'main', slotIdx: 2, label: 'Main 3', tone: 'gold' });
-    if (s.shortcut[0] === null) slots.push({ pathKey: 'shortcut', slotIdx: 0, label: '💀 Danger!', tone: 'danger' });
-  }
+  if (s.mainRoad[0] === null) slots.push({ pathKey: 'main', slotIdx: 0, label: iAmLeader ? '👑 Main 1' : 'Main 1', tone: 'gold' });
+  if (s.mainRoad[1] === null) slots.push({ pathKey: 'main', slotIdx: 1, label: iAmLeader ? '👑 Main 2' : 'Main 2', tone: 'gold' });
+  if (s.mainRoad[2] === null) slots.push({ pathKey: 'main', slotIdx: 2, label: iAmLeader ? '👑 Main 3' : 'Main 3', tone: 'gold' });
+  if (s.shortcut[0] === null) slots.push({ pathKey: 'shortcut', slotIdx: 0, label: '💀 Danger!', tone: 'danger' });
 
   const restrictedSlots =
     selCard.id === 'dark_shrine' && me.pathHand.length > 1
@@ -6917,7 +6912,7 @@ function renderModals() {
             </p>
             <p class="welcome-hook">
               Build the road together <strong>without speaking what’s in your hand</strong>.
-              Slay a <strong style="color:#f49386">Boss</strong> or rescue <strong style="color:#9ee6be">4 Maidens</strong> into Camp—before 3 Bosses escape or 2 Witches infiltrate Camp.
+              Slay a <strong style="color:#f49386">Boss</strong> or rescue <strong style="color:#9ee6be">4 Maidens</strong> into Camp—before 3 Bosses converge or 2 Witches infiltrate Camp.
             </p>
           </div>
 
@@ -6984,10 +6979,10 @@ function renderModals() {
           <div class="primer-panel is-win">
             <div class="primer-panel-head">Two Ways to Win Together</div>
             <div class="primer-row-card is-win-bg">
-              <img src="${cleanArtUrl('assets/enemies/eternal_demon.webp')}" alt="Eternal Demon" />
+              <img src="${cleanArtUrl('assets/enemies/eternal_demon.webp')}" alt="Abyssal Fiend" />
               <div>
                 <div class="primer-row-title">Slay Any 1 Boss</div>
-                <div class="primer-row-desc">Gear up with Classes, Equipment, and Companions, then defeat Infinite Purity, Eternal Demon, or Unjust Despot.</div>
+                <div class="primer-row-desc">Gear up with Classes, Equipment, and Companions, then defeat Infinite Purity, Abyssal Fiend, or Gilded Tyrant to shatter The Convergence.</div>
               </div>
             </div>
             <div class="primer-row-card is-win-bg">
@@ -7004,8 +6999,8 @@ function renderModals() {
             <div class="primer-row-card is-lose-bg">
               <img src="${artUrl(BACKS.boss)}" alt="Boss Card Back" />
               <div>
-                <div class="primer-row-title">3 Bosses Escape</div>
-                <div class="primer-row-desc">Any time a Boss is discarded—on an unchosen route, on a player KO, or in a wiped fight—it escapes. 3 Escaped Bosses = Defeat.</div>
+                <div class="primer-row-title">3 Bosses Converge</div>
+                <div class="primer-row-desc">Any time a Boss is discarded unchecked—on an unchosen route, on a player KO, or in a wiped fight—it joins The Convergence. At 3 Bosses, the Realm falls.</div>
               </div>
             </div>
             <div class="primer-row-card is-lose-bg">
@@ -7023,7 +7018,7 @@ function renderModals() {
         <div class="primer-map-head">
           <div>
             <div class="primer-row-title" style="font-family:'Cinzel',Georgia,serif;font-size:15px">Build Two Routes in Secret — Then Point to Vote</div>
-            <div class="primer-row-desc">Each round starts by flipping the top Path card face up onto <strong>Destination</strong>. The Leader places <strong>Main 1</strong> face up, and Players 2–4 each hide 1 card on Main 2, Main 3, or Shortcut. <strong>Boss card backs are always crimson.</strong></div>
+            <div class="primer-row-desc">Each round starts by flipping the top Path card face up onto <strong>Destination</strong>. The Leader places <strong>1 card face up</strong> on any road slot, and Players 2–4 each hide 1 card on any remaining slot. <strong>Boss card backs are always crimson.</strong></div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn btn-xs ${votePrev === 'main' ? 'btn-emerald' : ''}" data-action="primer-vote-preview" data-route="main">Preview: Main Road</button>
@@ -7034,7 +7029,7 @@ function renderModals() {
         <div class="primer-panel">
           <div class="primer-map-grid">
             <div class="primer-slot ${votePrev === 'short' ? 'is-dimmed' : ''}">
-              <div class="primer-slot-label">Main 1 (Face-Up)</div>
+              <div class="primer-slot-label">Main 1 (Leader Face-Up)</div>
               <img src="${cleanArtUrl('assets/events/chapel.webp')}" alt="Chapel" />
               <div class="primer-slot-sub">Chapel · Gear/Heal</div>
             </div>
@@ -7057,7 +7052,7 @@ function renderModals() {
             <div class="primer-shortcut-row ${votePrev === 'main' ? 'is-dimmed' : ''}">
               <img src="${artUrl(BACKS.boss)}" alt="Crimson Boss Card Back" />
               <div>
-                <div style="font-size:12px;font-weight:700;color:#ffb8ad">☾ Shortcut (1 Hidden Card) — CRIMSON BOSS BACK!</div>
+                <div style="font-size:12px;font-weight:700;color:#ffb8ad">💀 Danger! (1 Hidden Card) — CRIMSON BOSS BACK!</div>
                 <div class="primer-row-desc">Thorne placed a Boss here! Everyone sees the crimson back (but not which Boss it is).</div>
               </div>
             </div>
@@ -7066,7 +7061,7 @@ function renderModals() {
           <div class="primer-vote-caption ${votePrev === 'main' ? 'is-main' : 'is-short'}">
             ${
               votePrev === 'main'
-                ? '<strong>Main Road chosen:</strong> You play Chapel → Main 2 → Main 3 → Bandit. The unchosen <strong>Shortcut Boss is discarded to Escaped Bosses</strong>!'
+                ? '<strong>Main Road chosen:</strong> You play Chapel → Main 2 → Main 3 → Bandit. The unchosen <strong>Danger! Boss joins The Convergence</strong>!'
                 : '<strong>Shortcut chosen:</strong> Main Road is discarded, and you march straight into the <strong>face-down Boss</strong> (great when geared up—dangerous early!).'
             }
           </div>
@@ -7200,7 +7195,7 @@ function renderModals() {
       bodyHtml = `
         <p style="color:var(--text-muted)">
           Play cooperatively with 3 fair-knowledge AI teammates (<strong>Rowan</strong>, <strong>Elara</strong>, and <strong>Thorne</strong>).
-          Defeat a <strong>Boss</strong> or rescue <strong>4 non-Witch Maidens</strong> in Camp to win. If <strong>3 Bosses escape</strong> or <strong>2+ Witches</strong> are revealed in Camp, you lose.
+          Defeat a <strong>Boss</strong> or rescue <strong>4 non-Witch Maidens</strong> in Camp to win. If <strong>3 Bosses converge</strong> or <strong>2+ Witches</strong> are revealed in Camp, you lose.
         </p>
         ${renderBgPickerGrid()}
         <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:10px 12px;background:#1b1612;border:1px solid var(--border-subtle);border-radius:8px">
@@ -7900,8 +7895,8 @@ function renderModals() {
           <div class="modal-body">
             <div class="rule-block">
               <div class="rule-block-label">Win &amp; Lose Conditions</div>
-              <div><strong>WIN:</strong> Defeat any Boss (Infinite Purity, Eternal Demon, Unjust Despot) OR reveal 4 Maidens in Camp with 0 Witches.</div>
-              <div style="margin-top:4px"><strong>LOSE:</strong> 3 Bosses enter Escaped Bosses OR 2+ Witches are revealed in Camp.</div>
+              <div><strong>WIN:</strong> Defeat any Boss (Infinite Purity, Abyssal Fiend, Gilded Tyrant) to shatter The Convergence OR reveal 4 Maidens in Camp with 0 Witches.</div>
+              <div style="margin-top:4px"><strong>LOSE:</strong> 3 Bosses join The Convergence OR 2+ Witches are revealed in Camp.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Setup, Hand Limits &amp; Recovery</div>
@@ -7923,8 +7918,8 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
-              <div><strong>1. Mapping:</strong> At the start of each round, flip the top card of the Path Deck face up onto <strong>Destination</strong>. Then each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>1 Path card face up</strong> on <strong>King's Road Slot 1</strong>. Each remaining player places <strong>1 Path card face down</strong> into any open hidden space (<strong>King's Road 2</strong>, <strong>King's Road 3</strong>, or <strong>Danger!</strong>). <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
-              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Danger!</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses go to Escaped Bosses), while the <strong>Destination</strong> is always kept and resolved last. The Leader flips and resolves each encounter in order, using the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Danger!). When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
+              <div><strong>1. Mapping:</strong> At the start of each round, flip the top card of the Path Deck face up onto <strong>Destination</strong>. Then each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>1 Path card face up</strong> onto <strong>any open road space</strong> (<strong>King's Road 1–3</strong> or <strong>Danger!</strong>). Each remaining player places <strong>1 Path card face down</strong> into any remaining open road space. <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
+              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Danger!</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses join The Convergence), while the <strong>Destination</strong> is always kept and resolved last. The Leader flips and resolves each encounter in order, using the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Danger!). When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
               <div style="margin-top:4px"><strong>3. Battle:</strong> The Round Leader rolls Red Danger dice equal to Danger Value. Assign rolled Claw <strong>dice</strong> clockwise (Double Claws first, then Single Claws): Tanks (Soldier, Knight, Paladin, Shield) each claim 1 Double Claw die first (clockwise from Leader, max 1 per player, skipping their first normal pass). Then remaining Claw dice go clockwise from the Leader. Attacks resolve clockwise; Hits reduce Enemy HP (0 = victory!) and Shields block Pending Injuries (including Claws from your own Red attack dice).</div>
             </div>
             <div class="rule-block">

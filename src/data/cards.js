@@ -765,7 +765,7 @@ export const ENEMY_DEFS = [
   },
   {
     id: 'eternal_demon',
-    name: 'Eternal Demon',
+    name: 'Abyssal Fiend',
     cardType: 'enemy',
     isBoss: true,
     hp: 32,
@@ -779,7 +779,7 @@ export const ENEMY_DEFS = [
   },
   {
     id: 'unjust_despot',
-    name: 'Unjust Despot',
+    name: 'Gilded Tyrant',
     cardType: 'enemy',
     isBoss: true,
     hp: 34,
