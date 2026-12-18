@@ -278,6 +278,53 @@ class SoundEngine {
     this._playNoise(ctx, { duration: 0.048, filterType: 'bandpass', freq: 1300, freqEnd: 700, q: 1.6, gain: 0.24 });
   }
 
+  cardWhoosh() {
+    const ctx = this._ready('cardWhoosh', 40);
+    if (!ctx) return;
+    this._playNoise(ctx, { duration: 0.085, filterType: 'bandpass', freq: 1450, freqEnd: 2400, q: 1.5, gain: 0.14 });
+    this._playTone(ctx, { duration: 0.06, type: 'sine', freq: 210, freqEnd: 295, gain: 0.05, attack: 0.004 });
+  }
+
+  mapCardPlace({ faceUp = false, isBoss = false } = {}) {
+    const ctx = this._ready('mapCardPlace', 40);
+    if (!ctx) return;
+    // Warm wooden playmat thump + crisp cardstock snap
+    this._playTone(ctx, {
+      duration: 0.135,
+      type: 'triangle',
+      freq: isBoss ? 145 : 185,
+      freqEnd: isBoss ? 54 : 72,
+      gain: isBoss ? 0.38 : 0.34,
+      attack: 0.003,
+      lpFreq: 760,
+    });
+    this._playNoise(ctx, {
+      duration: 0.062,
+      filterType: 'bandpass',
+      freq: 1450,
+      freqEnd: 560,
+      q: 1.5,
+      gain: 0.29,
+    });
+    this._playNoise(ctx, {
+      when: 0.005,
+      duration: 0.028,
+      filterType: 'highpass',
+      freq: 2700,
+      q: 1.1,
+      gain: 0.13,
+    });
+    if (isBoss) {
+      // Ominous low sub-thump when a crimson Boss card back hits the road
+      this._playTone(ctx, { when: 0.015, duration: 0.34, type: 'sine', freq: 86, freqEnd: 46, gain: 0.3, attack: 0.008, lpFreq: 260 });
+      this._playTone(ctx, { when: 0.03, duration: 0.28, type: 'sawtooth', freq: 116.5, freqEnd: 110, gain: 0.08, attack: 0.012, lpFreq: 420 });
+    } else if (faceUp) {
+      // Subtle warm brass shimmer as the Leader's face-up card lands & turns
+      this._playTone(ctx, { when: 0.045, duration: 0.16, type: 'triangle', freq: 440, freqEnd: 587.33, gain: 0.11, attack: 0.01, lpFreq: 1800 });
+      this._playNoise(ctx, { when: 0.035, duration: 0.075, filterType: 'bandpass', freq: 1100, freqEnd: 2500, q: 1.5, gain: 0.12 });
+    }
+  }
+
   cardReveal() {
     const ctx = this._ready('cardReveal', 60);
     if (!ctx) return;

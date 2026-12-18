@@ -11663,9 +11663,100 @@ button.scenic-zone-head:hover .scenic-zone-name {
   }
 }
 
+/* Flying card from player hand/seat onto a Map road slot */
+.map-place-flight-card {
+  position: fixed;
+  z-index: 965;
+  pointer-events: none;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1.5px solid rgba(235, 200, 128, 0.82);
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.68),
+    0 0 14px rgba(235, 198, 120, 0.28);
+  will-change: transform, opacity;
+}
+
+.map-place-flight-card.is-faceup-flight {
+  border-color: rgba(252, 220, 134, 0.94);
+  box-shadow:
+    0 16px 30px rgba(0, 0, 0, 0.72),
+    0 0 22px rgba(248, 206, 102, 0.48);
+}
+
+.map-place-flight-card.is-boss-flight {
+  border-color: rgba(244, 96, 86, 0.94);
+  box-shadow:
+    0 16px 32px rgba(0, 0, 0, 0.78),
+    0 0 26px rgba(235, 68, 68, 0.62);
+}
+
+.map-place-flight-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.path-slot.map-card-incoming {
+  opacity: 0 !important;
+}
+
+.scenic-slot-anchor .path-slot.scenic-placed-slot.map-card-just-landed {
+  animation: mapCardLandSettle 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scenic-slot-anchor .path-slot.scenic-placed-slot.map-card-just-landed.is-boss-landed {
+  animation: mapBossCardLandSettle 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mapCardLandSettle {
+  0% {
+    transform: rotate(var(--slot-rot, 0deg)) translateY(-7px) scale(1.1);
+    box-shadow:
+      0 0 0 3px rgba(252, 220, 132, 0.92),
+      0 0 26px rgba(244, 198, 92, 0.66),
+      0 14px 26px rgba(0, 0, 0, 0.78);
+  }
+  42% {
+    transform: rotate(var(--slot-rot, 0deg)) translateY(1px) scale(0.97);
+    box-shadow:
+      0 0 0 2px rgba(246, 208, 120, 0.65),
+      0 0 18px rgba(244, 198, 92, 0.36),
+      0 6px 14px rgba(0, 0, 0, 0.72);
+  }
+  100% {
+    transform: rotate(var(--slot-rot, 0deg)) translateY(0) scale(1);
+    box-shadow: 0 8px 18px rgba(6, 4, 2, 0.72), 0 2px 5px rgba(6, 4, 2, 0.58);
+  }
+}
+
+@keyframes mapBossCardLandSettle {
+  0% {
+    transform: rotate(var(--slot-rot, 0deg)) translateY(-9px) scale(1.13);
+    box-shadow:
+      0 0 0 3.5px rgba(250, 98, 88, 0.96),
+      0 0 36px rgba(235, 58, 58, 0.84),
+      0 16px 30px rgba(0, 0, 0, 0.84);
+  }
+  45% {
+    transform: rotate(var(--slot-rot, 0deg)) translateY(2px) scale(0.96);
+    box-shadow:
+      0 0 0 2.5px rgba(242, 86, 78, 0.72),
+      0 0 24px rgba(235, 58, 58, 0.52),
+      0 8px 16px rgba(0, 0, 0, 0.78);
+  }
+  100% {
+    transform: rotate(var(--slot-rot, 0deg)) translateY(0) scale(1);
+    box-shadow: 0 8px 18px rgba(6, 4, 2, 0.72), 0 2px 5px rgba(6, 4, 2, 0.58);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .round-start-banner,
-  .scenic-path-board.is-round-entering .path-slot {
+  .scenic-path-board.is-round-entering .path-slot,
+  .scenic-slot-anchor .path-slot.scenic-placed-slot.map-card-just-landed,
+  .scenic-slot-anchor .path-slot.scenic-placed-slot.map-card-just-landed.is-boss-landed {
     animation: none !important;
   }
 }

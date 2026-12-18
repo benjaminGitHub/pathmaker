@@ -139,6 +139,14 @@ const ui = {
     campCount: 0,
   },
   pendingDrawAnims: [],
+  placeTracker: {
+    initialized: false,
+    turnNumber: null,
+    slots: {},
+    botHoldUntil: 0,
+  },
+  pendingMapPlaceAnims: [],
+  lastDragDropPoint: null,
 };
 
 const mp = new MultiplayerManager({
@@ -711,6 +719,9 @@ function resetDiceAnim() {
   ui.recentFlips = { pathUids: new Map(), campSlots: new Map(), classes: new Map() };
   ui.drawTracker = { initialized: false, playerHands: null, allKnownUids: new Set(), campCount: 0 };
   ui.pendingDrawAnims = [];
+  ui.placeTracker = { initialized: false, turnNumber: null, slots: {}, botHoldUntil: 0 };
+  ui.pendingMapPlaceAnims = [];
+  ui.lastDragDropPoint = null;
   if (ui.eventFx?.spotlightTimer) {
     clearTimeout(ui.eventFx.spotlightTimer);
   }
@@ -734,7 +745,7 @@ function resetDiceAnim() {
     botHoldUntil: 0,
     seq: 0,
   };
-  document.querySelectorAll('.draw-flight-card, .dest-flight-card, .event-seat-floater').forEach(el => el.remove());
+  document.querySelectorAll('.draw-flight-card, .dest-flight-card, .map-place-flight-card, .event-seat-floater').forEach(el => el.remove());
 }
 
 function startInjuryAssignmentAnim(rollId, assignments, startMs) {
@@ -3837,9 +3848,6 @@ function syncAudioFromState() {
     sfx.playerDamage(scaledAmt, { isKo: anyKo, totalDamage: totalPartyDmg });
   } else if (anyHeal && !(prev.phase === 'battle' && cur.phase !== 'battle')) sfx.heal();
 
-  if (cur.pathPlaced > prev.pathPlaced && cur.turnNumber === prev.turnNumber) {
-    sfx.cardPlace();
-  }
   if (cur.votesCount > prev.votesCount) {
     sfx.vote();
   }
@@ -4189,7 +4197,7 @@ function getDeckPileSourceRect(deckKind) {
   return null;
 }
 
-function launchPendingDrawAnims() {
+function launchPendingDrawAnims(extraDelayMs = 0) {
   const queue = ui.pendingDrawAnims;
   if (!queue || queue.length === 0) return;
   ui.pendingDrawAnims = [];
@@ -4220,7 +4228,7 @@ function launchPendingDrawAnims() {
     const destRect = destEl.getBoundingClientRect();
     if (destRect.width === 0 && destRect.height === 0) return;
 
-    const delay = idx * staggerMs;
+    const delay = (reduced ? 0 : extraDelayMs) + idx * staggerMs;
 
     if (reduced) {
       if (item.isLocal) {
@@ -4323,12 +4331,227 @@ function launchPendingDrawAnims() {
   });
 }
 
+function syncMapPlacementsBeforeRender() {
+  const s = ui.state;
+  const pt = ui.placeTracker;
+  if (!s || !pt) return;
+
+  const roadEntries = [
+    ['main:0', s.mainRoad?.[0], '.anchor-m1 .path-slot'],
+    ['main:1', s.mainRoad?.[1], '.anchor-m2 .path-slot'],
+    ['main:2', s.mainRoad?.[2], '.anchor-m3 .path-slot'],
+    ['shortcut:0', s.shortcut?.[0], '.anchor-s1 .path-slot'],
+  ];
+
+  const curSlots = {};
+  for (const [key, sl] of roadEntries) {
+    if (sl && sl.card) {
+      curSlots[key] = sl.card.uid || sl.card.name || 'placed';
+    }
+  }
+
+  const sameRound = pt.turnNumber === s.turnNumber;
+  const canAnimate =
+    pt.initialized &&
+    sameRound &&
+    ui.activeModal !== 'setup' &&
+    ui.activeModal !== 'welcome' &&
+    ui.activeModal !== 'primer';
+
+  const queued = [];
+  if (canAnimate) {
+    for (const [key, sl, anchorSelector] of roadEntries) {
+      if (sl && sl.card && !pt.slots[key]) {
+        queued.push({
+          slotKey: key,
+          anchorSelector,
+          placedBy: sl.placedBy,
+          isLocal: sl.placedBy === ui.mySeatIndex,
+          faceUp: Boolean(sl.faceUp),
+          isBoss: Boolean(sl.card.isBoss),
+          cardUid: sl.card.uid || sl.card.name || '',
+        });
+      }
+    }
+  }
+
+  pt.initialized = true;
+  pt.turnNumber = s.turnNumber;
+  pt.slots = curSlots;
+
+  if (queued.length > 0) {
+    const reduced = prefersReducedMotion();
+    const isFast = ui.botSpeed === 'fast';
+    const holdMs = reduced ? 60 : isFast ? 280 : 480;
+    pt.botHoldUntil = Math.max(pt.botHoldUntil || 0, Date.now() + holdMs);
+    ui.pendingMapPlaceAnims.push(...queued);
+  }
+}
+
+function launchPendingMapPlaceAnims() {
+  const queue = ui.pendingMapPlaceAnims;
+  if (!queue || queue.length === 0) return false;
+  ui.pendingMapPlaceAnims = [];
+
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const flightMs = reduced ? 0 : isFast ? 210 : 350;
+  let launchedFlight = false;
+
+  queue.forEach((item, idx) => {
+    const destEl = appEl.querySelector(item.anchorSelector);
+    const recentDragDrop =
+      item.isLocal && ui.lastDragDropPoint && Date.now() - ui.lastDragDropPoint.at < 950;
+    if (recentDragDrop) {
+      ui.lastDragDropPoint = null;
+    }
+
+    const triggerLanding = (restartFlip = false) => {
+      const liveDest = appEl.querySelector(item.anchorSelector) || destEl;
+      if (destEl) destEl.classList.remove('map-card-incoming');
+      if (liveDest) {
+        liveDest.classList.remove('map-card-incoming', 'map-card-just-landed', 'is-boss-landed');
+        void liveDest.offsetWidth;
+        liveDest.classList.add('map-card-just-landed');
+        if (item.isBoss) liveDest.classList.add('is-boss-landed');
+        if (restartFlip && item.faceUp) {
+          const flipper = liveDest.querySelector('.slot-card-flipper');
+          const front = liveDest.querySelector('.slot-card-flip-front');
+          if (flipper) {
+            flipper.style.animationDelay = '0ms';
+            flipper.style.animation = 'none';
+            void flipper.offsetWidth;
+            flipper.style.animation = '';
+          }
+          if (front) {
+            front.style.animationDelay = '0ms';
+            front.style.animation = 'none';
+            void front.offsetWidth;
+            front.style.animation = '';
+          }
+        }
+        setTimeout(() => {
+          liveDest.classList.remove('map-card-just-landed', 'is-boss-landed');
+        }, 520);
+      }
+      try {
+        sfx.mapCardPlace({ faceUp: item.faceUp, isBoss: item.isBoss });
+      } catch (_) {}
+    };
+
+    if (reduced || recentDragDrop || !destEl) {
+      triggerLanding(false);
+      return;
+    }
+
+    const destRect = destEl.getBoundingClientRect();
+    let srcEl = null;
+    if (item.isLocal) {
+      srcEl =
+        appEl.querySelector('.player-dock [data-hand-row="path"]') ||
+        appEl.querySelector('.player-dock');
+    } else if (item.placedBy !== null && item.placedBy !== undefined) {
+      srcEl =
+        appEl.querySelector(`[data-bot-hand-pile="${item.placedBy}:path"]`) ||
+        getVisibleSeatEl(item.placedBy);
+    }
+
+    const srcRect = srcEl ? srcEl.getBoundingClientRect() : null;
+    if (
+      !srcRect ||
+      (srcRect.width === 0 && srcRect.height === 0) ||
+      (destRect.width === 0 && destRect.height === 0)
+    ) {
+      triggerLanding(false);
+      return;
+    }
+
+    launchedFlight = true;
+    destEl.classList.add('map-card-incoming');
+
+    // Keep face-up flip timestamp aligned with landing so rapid re-renders don't finish the flip early
+    if (item.faceUp && item.cardUid && ui.recentFlips?.pathUids?.has(item.cardUid)) {
+      const fInfo = ui.recentFlips.pathUids.get(item.cardUid);
+      fInfo.startedAt = Date.now() + flightMs;
+    }
+
+    const startW = Math.max(46, Math.min(74, item.isLocal ? 66 : 52));
+    const startH = Math.round(startW * 1.4);
+    const startX = srcRect.left + srcRect.width / 2 - startW / 2;
+    const startY = srcRect.top + srcRect.height / 2 - startH / 2;
+    const endX = destRect.left + destRect.width / 2 - startW / 2;
+    const endY = destRect.top + destRect.height / 2 - startH / 2;
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const midX = dx * 0.48;
+    const midY = dy * 0.44 - Math.min(54, Math.max(22, Math.hypot(dx, dy) * 0.14));
+    const endScale = Math.max(0.85, Math.min(1.85, destRect.width / startW));
+    const tiltDeg = dx >= 0 ? 8 : -8;
+
+    const fly = document.createElement('div');
+    fly.className = `map-place-flight-card ${item.isBoss ? 'is-boss-flight' : ''} ${item.faceUp ? 'is-faceup-flight' : ''}`;
+    fly.style.width = `${startW}px`;
+    fly.style.height = `${startH}px`;
+    fly.style.left = `${Math.round(startX)}px`;
+    fly.style.top = `${Math.round(startY)}px`;
+    fly.innerHTML = `<img src="${artUrl(item.isBoss ? BACKS.boss : BACKS.path)}" alt="" draggable="false" />`;
+
+    const delay = idx * (isFast ? 60 : 95);
+    const startFlight = () => {
+      document.body.appendChild(fly);
+      try {
+        sfx.cardWhoosh();
+      } catch (_) {}
+
+      const anim = fly.animate(
+        [
+          {
+            transform: 'translate3d(0px, 0px, 0) scale(0.92) rotate(0deg)',
+            opacity: 0.94,
+          },
+          {
+            transform: `translate3d(${Math.round(midX)}px, ${Math.round(midY)}px, 0) scale(${(endScale * 1.1).toFixed(3)}) rotate(${tiltDeg}deg)`,
+            opacity: 1,
+            offset: 0.52,
+          },
+          {
+            transform: `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${endScale.toFixed(3)}) rotate(0deg)`,
+            opacity: 1,
+          },
+        ],
+        {
+          duration: flightMs,
+          easing: 'cubic-bezier(0.2, 0.85, 0.3, 1)',
+          fill: 'forwards',
+        }
+      );
+
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        if (fly.parentNode) fly.remove();
+        triggerLanding(true);
+      };
+      anim.addEventListener('finish', finish, { once: true });
+      anim.addEventListener('cancel', finish, { once: true });
+      setTimeout(finish, flightMs + 140);
+    };
+
+    if (delay > 0) setTimeout(startFlight, delay);
+    else startFlight();
+  });
+
+  return launchedFlight;
+}
+
 function getRemainingEventFxMs() {
   const ef = ui.eventFx;
   const now = Date.now();
   const roundHold = Math.max(0, (ui.roundIntro?.botHoldUntil || 0) - now);
   const flipHold = Math.max(0, (ui.flipTracker?.botHoldUntil || 0) - now);
-  const baseHold = Math.max(roundHold, flipHold);
+  const placeHold = Math.max(0, (ui.placeTracker?.botHoldUntil || 0) - now);
+  const baseHold = Math.max(roundHold, flipHold, placeHold);
   if (!ef) return baseHold;
   if (ef.spotlightPaused && ef.spotlight) return Math.max(550, baseHold);
   return Math.max(baseHold, Math.max(0, (ef.holdUntil || 0) - now));
@@ -8648,6 +8871,7 @@ function render() {
   syncDiceAnimationsBeforeRender();
   syncRevealedCardBeforeRender();
   syncCardFlipsBeforeRender();
+  syncMapPlacementsBeforeRender();
   syncCardDrawsBeforeRender();
   syncEventFxBeforeRender();
   syncRoundStartBeforeRender();
@@ -8797,7 +9021,8 @@ function render() {
     }
   }
 
-  launchPendingDrawAnims();
+  const launchedMapPlace = launchPendingMapPlaceAnims();
+  launchPendingDrawAnims(launchedMapPlace ? 220 : 0);
   launchRoundStartAnims();
   launchPendingEventFloaters();
   syncScenicSignpostAnchors();
@@ -9857,6 +10082,7 @@ window.addEventListener('pointerup', e => {
   cancelPathDrag();
 
   if (dragKind === 'path' && pathKey && Number.isInteger(slotIdx)) {
+    ui.lastDragDropPoint = { x: e.clientX, y: e.clientY, at: Date.now() };
     dispatchAction('place-path-card', { uid, pathKey, slotIdx });
   } else if (dragKind === 'maiden' && dropZone === 'camp') {
     dispatchAction('rescue-maiden', { uid });
