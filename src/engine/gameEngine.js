@@ -3495,7 +3495,7 @@ export function rollEnemyDangerDice(state) {
   }
 
   // Enemy Red-Blank Triggers
-  if (enemy.id === 'eternal_demon' && blanks >= 2) {
+  if (enemy.id === 'eternal_demon' && blanks >= 3) {
     const favorBefore = state.players.map(pl => pl.alignment);
     const targets = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
     addLog(state, 'warn', `Abyssal Fiend rolled ${blanks} Red Blanks! All players are Cursed!`);

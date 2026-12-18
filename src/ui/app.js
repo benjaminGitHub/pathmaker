@@ -2935,7 +2935,7 @@ function ensureDiceAnimLoop() {
             cardCls: 'enemy-demon-corrupt',
             vigCls: 'is-demon',
             banCls: 'is-demon',
-            banTxt: `☾ ETERNAL DEMON · CORRUPT FAVOR (${ds.delta} ALL)`,
+            banTxt: `☾ ABYSSAL FIEND · CURSE ALL!`,
             blankCls: 'die-demon-blank-flare',
           },
           unjust_despot: {
@@ -2943,7 +2943,7 @@ function ensureDiceAnimLoop() {
             cardCls: 'enemy-despot-seize',
             vigCls: 'is-despot',
             banCls: 'is-despot',
-            banTxt: `👑 UNJUST DESPOT · ROYAL SEIZURE!`,
+            banTxt: `👑 GILDED TYRANT · ROYAL SEIZURE!`,
             blankCls: 'die-despot-blank-flare',
           },
           smarmy_vizir: {

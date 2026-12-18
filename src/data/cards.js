@@ -775,7 +775,7 @@ export const ENEMY_DEFS = [
     img: 'assets/enemies/eternal_demon.webp',
     lightEffect: '',
     darkEffect: '',
-    special: 'When 2 red blanks are rolled, Curse all players.',
+    special: 'When 3 red blanks are rolled, Curse all players.',
   },
   {
     id: 'unjust_despot',
