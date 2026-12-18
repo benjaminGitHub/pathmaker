@@ -68,6 +68,15 @@ const ui = {
     pendingFloaters: [],
     holdUntil: 0,
   },
+  roundIntro: {
+    seenKey: '',
+    banner: null,
+    bannerTimer: null,
+    pendingDestFlight: null,
+    boardIntroUntil: 0,
+    botHoldUntil: 0,
+    seq: 0,
+  },
   evasiveSelected: [],
   seenRevealId: null,
   revealedCardNotice: null,
@@ -693,7 +702,19 @@ function resetDiceAnim() {
     pendingFloaters: [],
     holdUntil: 0,
   };
-  document.querySelectorAll('.draw-flight-card, .event-seat-floater').forEach(el => el.remove());
+  if (ui.roundIntro?.bannerTimer) {
+    clearTimeout(ui.roundIntro.bannerTimer);
+  }
+  ui.roundIntro = {
+    seenKey: '',
+    banner: null,
+    bannerTimer: null,
+    pendingDestFlight: null,
+    boardIntroUntil: 0,
+    botHoldUntil: 0,
+    seq: 0,
+  };
+  document.querySelectorAll('.draw-flight-card, .dest-flight-card, .event-seat-floater').forEach(el => el.remove());
 }
 
 function startInjuryAssignmentAnim(rollId, assignments, startMs) {
@@ -4202,9 +4223,198 @@ function launchPendingDrawAnims() {
 
 function getRemainingEventFxMs() {
   const ef = ui.eventFx;
-  if (!ef) return 0;
-  if (ef.spotlightPaused && ef.spotlight) return 550;
-  return Math.max(0, (ef.holdUntil || 0) - Date.now());
+  const roundHold = Math.max(0, (ui.roundIntro?.botHoldUntil || 0) - Date.now());
+  if (!ef) return roundHold;
+  if (ef.spotlightPaused && ef.spotlight) return Math.max(550, roundHold);
+  return Math.max(roundHold, Math.max(0, (ef.holdUntil || 0) - Date.now()));
+}
+
+function syncRoundStartBeforeRender() {
+  const s = ui.state;
+  const ri = ui.roundIntro;
+  if (!s || !ri) return;
+  const anyRoadPlaced = (s.mainRoad || []).some(Boolean) || Boolean(s.shortcut?.[0]);
+  if (s.phase !== 'placement' || anyRoadPlaced) {
+    if (ri.banner) {
+      ri.banner = null;
+      if (ri.bannerTimer) {
+        clearTimeout(ri.bannerTimer);
+        ri.bannerTimer = null;
+      }
+    }
+    return;
+  }
+  if (
+    s.status !== 'playing' ||
+    !s.destination?.card ||
+    ui.activeModal === 'welcome' ||
+    ui.activeModal === 'setup' ||
+    ui.activeModal === 'primer'
+  ) {
+    return;
+  }
+  const destCard = s.destination.card;
+  const key = `${s.turnNumber}:${destCard.uid || destCard.name}`;
+  if (key === ri.seenKey) return;
+
+  ri.seenKey = key;
+  ri.seq = (ri.seq || 0) + 1;
+  const seq = ri.seq;
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const now = Date.now();
+  const bannerMs = reduced ? 900 : isFast ? 1450 : 2100;
+  const botHoldMs = reduced ? 180 : isFast ? 620 : 1080;
+
+  ri.banner = {
+    seq,
+    turnNumber: s.turnNumber,
+    leaderName: s.players[s.leaderIndex]?.name || 'Leader',
+    leaderIdx: s.leaderIndex,
+    destName: destCard.name,
+    isBoss: Boolean(destCard.isBoss),
+    durationMs: bannerMs,
+  };
+  ri.pendingDestFlight = {
+    card: destCard,
+    isBoss: Boolean(destCard.isBoss),
+    turnNumber: s.turnNumber,
+  };
+  ri.boardIntroUntil = now + (reduced ? 180 : 740);
+  ri.botHoldUntil = now + botHoldMs;
+
+  if (ri.bannerTimer) clearTimeout(ri.bannerTimer);
+  ri.bannerTimer = setTimeout(() => {
+    ri.bannerTimer = null;
+    if (!ri.banner || ri.banner.seq !== seq) return;
+    ri.banner = null;
+    const el = document.getElementById('round-start-banner');
+    if (el) el.remove();
+  }, bannerMs);
+}
+
+function launchRoundStartAnims() {
+  const ri = ui.roundIntro;
+  const flight = ri?.pendingDestFlight;
+  if (!flight) return;
+  ri.pendingDestFlight = null;
+
+  const destSlotEl = appEl.querySelector('.anchor-dest .destination-slot');
+  if (!destSlotEl) return;
+
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const flightMs = reduced ? 120 : isFast ? 270 : 450;
+
+  const playArrivalFlip = () => {
+    const liveDest = appEl.querySelector('.anchor-dest .destination-slot');
+    if (!liveDest) return;
+    liveDest.classList.remove('dest-card-incoming');
+    liveDest.classList.remove('card-just-flipped', 'dest-just-arrived', 'is-boss-arrival');
+    void liveDest.offsetWidth;
+    liveDest.classList.add('card-just-flipped', 'dest-just-arrived');
+    if (flight.isBoss) liveDest.classList.add('is-boss-arrival');
+    try {
+      sfx.eventReveal?.(flight.isBoss ? 'danger' : 'light');
+    } catch (_) {}
+    setTimeout(() => {
+      liveDest.classList.remove('card-just-flipped', 'dest-just-arrived', 'is-boss-arrival');
+    }, 820);
+  };
+
+  if (reduced) {
+    playArrivalFlip();
+    return;
+  }
+
+  const src = getDeckPileSourceRect('path');
+  const destRect = destSlotEl.getBoundingClientRect();
+  if (!src || (destRect.width === 0 && destRect.height === 0)) {
+    playArrivalFlip();
+    return;
+  }
+
+  destSlotEl.classList.add('dest-card-incoming');
+
+  const startW = Math.max(46, Math.min(72, src.rect.width || 60));
+  const startH = Math.round(startW * 1.4);
+  const startX = src.rect.left + src.rect.width / 2 - startW / 2;
+  const startY = src.rect.top + src.rect.height / 2 - startH / 2;
+
+  const endX = destRect.left + destRect.width / 2 - startW / 2;
+  const endY = destRect.top + destRect.height / 2 - startH / 2;
+  const dx = endX - startX;
+  const dy = endY - startY;
+  const midX = dx * 0.5;
+  const midY = dy * 0.44 - Math.min(58, Math.max(24, Math.hypot(dx, dy) * 0.14));
+  const endScale = Math.max(0.85, Math.min(1.65, destRect.width / startW));
+
+  const fly = document.createElement('div');
+  fly.className = `dest-flight-card ${flight.isBoss ? 'is-boss-flight' : ''}`;
+  fly.style.width = `${startW}px`;
+  fly.style.height = `${startH}px`;
+  fly.style.left = `${Math.round(startX)}px`;
+  fly.style.top = `${Math.round(startY)}px`;
+  fly.innerHTML = `<img src="${artUrl(flight.isBoss ? BACKS.boss : BACKS.path)}" alt="" draggable="false" />`;
+  document.body.appendChild(fly);
+
+  src.el.classList.remove('deck-pile-draw-pulse');
+  void src.el.offsetWidth;
+  src.el.classList.add('deck-pile-draw-pulse');
+  setTimeout(() => src.el.classList.remove('deck-pile-draw-pulse'), 300);
+
+  try {
+    sfx.cardPlace?.();
+  } catch (_) {}
+
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    if (fly.parentNode) fly.remove();
+    playArrivalFlip();
+  };
+
+  const anim = fly.animate(
+    [
+      {
+        transform: 'translate3d(0px, 0px, 0) scale(0.96) rotate(-4deg)',
+        opacity: 0.96,
+      },
+      {
+        transform: `translate3d(${Math.round(midX)}px, ${Math.round(midY)}px, 0) scale(${(endScale * 1.12).toFixed(2)}) rotate(6deg)`,
+        opacity: 1,
+        offset: 0.54,
+      },
+      {
+        transform: `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${endScale.toFixed(2)}) rotate(0deg)`,
+        opacity: 1,
+      },
+    ],
+    {
+      duration: flightMs,
+      easing: 'cubic-bezier(0.2, 0.86, 0.28, 1)',
+      fill: 'forwards',
+    }
+  );
+  anim.onfinish = finish;
+  setTimeout(finish, flightMs + 140);
+}
+
+function renderRoundStartBanner() {
+  const b = ui.roundIntro?.banner;
+  if (!b || ui.state?.phase !== 'placement') return '';
+  return `
+    <div id="round-start-banner" class="round-start-banner ${b.isBoss ? 'is-boss-round' : ''}" style="--round-banner-ms:${b.durationMs}ms" aria-live="polite">
+      <div class="round-start-crest">
+        <span class="round-start-title">✦ Round ${b.turnNumber} ✦</span>
+        <span class="round-start-sep">·</span>
+        <span class="round-start-leader">👑 ${b.leaderName === 'You' ? 'You lead' : `${esc(b.leaderName)} leads`}</span>
+        <span class="round-start-sep">·</span>
+        <span class="round-start-dest ${b.isBoss ? 'is-boss' : ''}">${b.isBoss ? '⚠ Boss Destination: ' : 'Destination: '}<strong>${esc(b.destName)}</strong></span>
+      </div>
+    </div>
+  `;
 }
 
 function clearEventSpotlight() {
@@ -5575,9 +5785,11 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
   const destSlot = isTravel ? activeSlots[activeSlots.length - 1] : s.destination;
 
   const destIdx = isTravel ? activeSlots.length - 1 : 0;
+  const isRoundEntering = !isTravel && s.phase === 'placement' && (ui.roundIntro?.boardIntroUntil || 0) > Date.now();
 
   return `
-    <div class="scenic-path-board ${isTravel ? `is-travel-mode travel-${chosenRoad}` : ''} ${isVoting ? 'is-voting-mode' : ''}">
+    <div class="scenic-path-board ${isTravel ? `is-travel-mode travel-${chosenRoad}` : ''} ${isVoting ? 'is-voting-mode' : ''} ${isRoundEntering ? 'is-round-entering' : ''}">
+      ${renderRoundStartBanner()}
       <div class="scenic-board-vignette" aria-hidden="true"></div>
       <div class="scenic-board-stitch" aria-hidden="true"></div>
 
@@ -8145,6 +8357,7 @@ function render() {
   syncCardFlipsBeforeRender();
   syncCardDrawsBeforeRender();
   syncEventFxBeforeRender();
+  syncRoundStartBeforeRender();
   syncAudioFromState();
   syncMusicPhase();
   const s = ui.state;
@@ -8292,6 +8505,7 @@ function render() {
   }
 
   launchPendingDrawAnims();
+  launchRoundStartAnims();
   launchPendingEventFloaters();
   syncScenicSignpostAnchors();
   syncWebGLDiceBoxFrame();

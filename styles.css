@@ -11379,6 +11379,189 @@ button.scenic-zone-head:hover .scenic-zone-name {
   }
 }
 
+/* ============================================================
+   NEW ROUND TRANSITION & DESTINATION DEAL ANIMATION
+   ============================================================ */
+
+.round-start-banner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 44;
+  pointer-events: none;
+  max-width: calc(100% - 24px);
+  animation: roundBannerLife var(--round-banner-ms, 2100ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.round-start-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(235, 198, 118, 0.72);
+  background: linear-gradient(180deg, rgba(36, 24, 16, 0.94) 0%, rgba(20, 14, 10, 0.96) 100%);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.65),
+    0 0 18px rgba(235, 194, 108, 0.28),
+    inset 0 1px 0 rgba(255, 242, 200, 0.25);
+  font-size: 11.5px;
+  color: #f3e4c6;
+  white-space: nowrap;
+}
+
+.round-start-banner.is-boss-round .round-start-crest {
+  border-color: rgba(235, 96, 86, 0.85);
+  background: linear-gradient(180deg, rgba(58, 16, 18, 0.96) 0%, rgba(28, 9, 11, 0.98) 100%);
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.72),
+    0 0 22px rgba(224, 68, 68, 0.42),
+    inset 0 1px 0 rgba(255, 198, 190, 0.24);
+}
+
+.round-start-title {
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffe39d;
+}
+
+.round-start-banner.is-boss-round .round-start-title {
+  color: #ffb4aa;
+}
+
+.round-start-sep {
+  color: rgba(232, 198, 134, 0.45);
+}
+
+.round-start-leader {
+  font-weight: 600;
+  color: #ead8b8;
+}
+
+.round-start-dest strong {
+  color: #fff3d6;
+}
+
+.round-start-dest.is-boss,
+.round-start-dest.is-boss strong {
+  color: #ff9c92;
+}
+
+@keyframes roundBannerLife {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.94);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, 0px) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, 0px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.97);
+  }
+}
+
+/* Staggered board slot reset sweep when a new round begins */
+.scenic-path-board.is-round-entering .anchor-m1 .path-slot {
+  animation: roundSlotSweepIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
+.scenic-path-board.is-round-entering .anchor-m2 .path-slot {
+  animation: roundSlotSweepIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.11s both;
+}
+.scenic-path-board.is-round-entering .anchor-m3 .path-slot {
+  animation: roundSlotSweepIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+.scenic-path-board.is-round-entering .anchor-s1 .path-slot {
+  animation: roundSlotSweepIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+}
+
+@keyframes roundSlotSweepIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Flying card from Path Deck to Destination */
+.dest-flight-card {
+  position: fixed;
+  z-index: 970;
+  pointer-events: none;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1.5px solid rgba(242, 206, 128, 0.85);
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.68),
+    0 0 18px rgba(242, 206, 128, 0.36);
+  will-change: transform, opacity;
+}
+
+.dest-flight-card.is-boss-flight {
+  border-color: rgba(244, 96, 86, 0.92);
+  box-shadow:
+    0 16px 32px rgba(0, 0, 0, 0.78),
+    0 0 24px rgba(235, 68, 68, 0.58);
+}
+
+.dest-flight-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Hide real Destination card while the flight card is in transit */
+.destination-slot.dest-card-incoming {
+  opacity: 0 !important;
+}
+
+/* Golden / Crimson arrival glow burst as Destination flips face-up */
+.destination-slot.dest-just-arrived {
+  box-shadow:
+    0 0 0 2.5px rgba(252, 218, 128, 0.88),
+    0 0 28px rgba(244, 194, 86, 0.62) !important;
+}
+
+.destination-slot.dest-just-arrived.is-boss-arrival {
+  box-shadow:
+    0 0 0 3px rgba(248, 96, 88, 0.94),
+    0 0 34px rgba(235, 58, 58, 0.78) !important;
+}
+
+@media (max-width: 760px) {
+  .round-start-banner {
+    top: 4px;
+  }
+  .round-start-crest {
+    padding: 4px 10px;
+    font-size: 10.5px;
+    gap: 5px;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .round-start-banner,
+  .scenic-path-board.is-round-entering .path-slot {
+    animation: none !important;
+  }
+}
+
 
 
 
