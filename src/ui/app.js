@@ -4119,13 +4119,34 @@ function syncCardDrawsBeforeRender() {
   const myIdx = ui.mySeatIndex;
   const curHands = s.players.map(pl => ({
     pathCount: pl.pathHand.length,
+    bossCount: pl.pathHand.filter(c => c?.isBoss).length,
     maidenCount: pl.maidenHand.length,
     treasureCount: pl.treasureHand.length,
   }));
   const curKnownUids = collectPlayerOwnedUids(s);
   const anims = [];
 
-  if (dt.initialized && ui.activeModal !== 'setup' && dt.playerHands) {
+  // Count Path cards placed onto the map on this render per seat so multiplayer guests
+  // still see hidden-hand teammates draw replacement Path cards (3 -> 2 -> 3)!
+  const placedPathBySeat = [0, 0, 0, 0];
+  const placedBossBySeat = [0, 0, 0, 0];
+  for (const pAnim of ui.pendingMapPlaceAnims || []) {
+    if (pAnim.placedBy >= 0 && pAnim.placedBy < 4) {
+      placedPathBySeat[pAnim.placedBy]++;
+      if (pAnim.isBoss) placedBossBySeat[pAnim.placedBy]++;
+    }
+  }
+  const pathDeckShrank =
+    typeof dt.prevPathDeckLen === 'number' ? Math.max(0, dt.prevPathDeckLen - s.pathDeck.length) : null;
+
+  const canAnimate =
+    dt.initialized &&
+    ui.activeModal !== 'setup' &&
+    ui.activeModal !== 'welcome' &&
+    ui.activeModal !== 'primer' &&
+    Boolean(dt.playerHands);
+
+  if (canAnimate) {
     const me = s.players[myIdx];
     const handKinds = [
       { kind: 'path', prop: 'pathHand', countKey: 'pathCount' },
@@ -4138,7 +4159,13 @@ function syncCardDrawsBeforeRender() {
       for (const { kind, prop } of handKinds) {
         for (const c of me[prop]) {
           if (c?.uid && !dt.allKnownUids.has(c.uid)) {
-            anims.push({ deckKind: kind, targetSeat: myIdx, targetUid: c.uid, isLocal: true });
+            anims.push({
+              deckKind: kind,
+              targetSeat: myIdx,
+              targetUid: c.uid,
+              isLocal: true,
+              isBoss: Boolean(c.isBoss),
+            });
           }
         }
       }
@@ -4152,14 +4179,40 @@ function syncCardDrawsBeforeRender() {
       for (const { kind, prop, countKey } of handKinds) {
         const cards = pl[prop];
         const hasVisibleUids = cards.length > 0 && cards.every(c => c?.uid && !c.hidden);
-        let drawCount = 0;
         if (hasVisibleUids) {
-          drawCount = cards.filter(c => !dt.allKnownUids.has(c.uid)).length;
+          for (const c of cards) {
+            if (!dt.allKnownUids.has(c.uid)) {
+              anims.push({
+                deckKind: kind,
+                targetSeat: pl.index,
+                targetUid: null,
+                isLocal: false,
+                isBoss: Boolean(c.isBoss),
+              });
+            }
+          }
         } else {
-          drawCount = Math.max(0, cards.length - prevH[countKey]);
-        }
-        for (let k = 0; k < drawCount; k++) {
-          anims.push({ deckKind: kind, targetSeat: pl.index, targetUid: null, isLocal: false });
+          let drawCount = Math.max(0, cards.length - prevH[countKey]);
+          if (kind === 'path' && placedPathBySeat[pl.index] > 0 && (pathDeckShrank === null || pathDeckShrank > 0)) {
+            const baselineAfterPlace = Math.max(0, prevH.pathCount - placedPathBySeat[pl.index]);
+            drawCount = Math.max(drawCount, cards.length - baselineAfterPlace);
+            if (pathDeckShrank !== null) drawCount = Math.min(drawCount, pathDeckShrank);
+          }
+          let newBossCount = 0;
+          if (kind === 'path') {
+            const curBoss = curHands[pl.index].bossCount;
+            const prevBossAfterPlace = Math.max(0, (prevH.bossCount || 0) - placedBossBySeat[pl.index]);
+            newBossCount = Math.max(0, curBoss - prevBossAfterPlace);
+          }
+          for (let k = 0; k < drawCount; k++) {
+            anims.push({
+              deckKind: kind,
+              targetSeat: pl.index,
+              targetUid: null,
+              isLocal: false,
+              isBoss: kind === 'path' && k < newBossCount,
+            });
+          }
         }
       }
     }
@@ -4170,17 +4223,18 @@ function syncCardDrawsBeforeRender() {
         const m = s.camp[i];
         const isNewFromDeck = m?.uid ? !dt.allKnownUids.has(m.uid) : true;
         if (isNewFromDeck) {
-          anims.push({ deckKind: 'maiden', targetCampIdx: i, isCamp: true });
+          anims.push({ deckKind: 'maiden', targetCampIdx: i, isCamp: true, isLocal: false, isBoss: false });
         }
       }
     }
   }
 
-  dt.initialized = ui.activeModal !== 'setup';
+  dt.initialized = ui.activeModal !== 'setup' && ui.activeModal !== 'welcome' && ui.activeModal !== 'primer';
   dt.playerHands = curHands;
   dt.allKnownUids = curKnownUids;
   dt.campCount = s.camp.length;
-  ui.pendingDrawAnims = anims.slice(0, 8);
+  dt.prevPathDeckLen = s.pathDeck.length;
+  ui.pendingDrawAnims = anims.slice(0, 10);
 }
 
 function getDeckPileSourceRect(deckKind) {
@@ -4194,6 +4248,21 @@ function getDeckPileSourceRect(deckKind) {
     const r = hudChip.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) return { el: hudChip, rect: r };
   }
+  const mobilePill = appEl.querySelector(`.mobile-deck-pill[data-deck="${deckKind}"]`);
+  if (mobilePill) {
+    const r = mobilePill.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return { el: mobilePill, rect: r };
+  }
+  const board = appEl.querySelector('.center-board');
+  if (board) {
+    const b = board.getBoundingClientRect();
+    if (b.width > 0 && b.height > 0) {
+      return {
+        el: null,
+        rect: { left: b.left + 18, top: b.top + 18, width: 48, height: 68 },
+      };
+    }
+  }
   return null;
 }
 
@@ -4204,8 +4273,8 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
 
   const reduced = prefersReducedMotion();
   const isFast = ui.botSpeed === 'fast';
-  const staggerMs = reduced ? 20 : isFast ? 65 : 105;
-  const flightMs = reduced ? 120 : isFast ? 240 : 380;
+  const staggerMs = reduced ? 20 : isFast ? 70 : 120;
+  const flightMs = reduced ? 120 : isFast ? 250 : 440;
 
   queue.forEach((item, idx) => {
     const src = getDeckPileSourceRect(item.deckKind);
@@ -4224,17 +4293,23 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
         getVisibleSeatEl(item.targetSeat);
     }
 
-    if (!src || !destEl) return;
-    const destRect = destEl.getBoundingClientRect();
-    if (destRect.width === 0 && destRect.height === 0) return;
-
     const delay = (reduced ? 0 : extraDelayMs) + idx * staggerMs;
+    const destRect = destEl ? destEl.getBoundingClientRect() : null;
+    const hasGeometry = Boolean(src && destRect && (destRect.width > 0 || destRect.height > 0));
 
-    if (reduced) {
-      if (item.isLocal) {
-        destEl.classList.add('draw-card-arrived');
-        setTimeout(() => destEl.classList.remove('draw-card-arrived'), 280);
-      }
+    if (reduced || !hasGeometry) {
+      setTimeout(() => {
+        try {
+          sfx.cardDraw({ kind: item.deckKind, isBoss: item.isBoss, isLocal: item.isLocal });
+        } catch (_) {}
+        if (item.isLocal && destEl) {
+          destEl.classList.add('draw-card-arrived', `draw-arrived-${item.deckKind}`);
+          if (item.isBoss) destEl.classList.add('is-boss-arrived');
+          setTimeout(() => {
+            destEl.classList.remove('draw-card-arrived', `draw-arrived-${item.deckKind}`, 'is-boss-arrived');
+          }, 520);
+        }
+      }, delay);
       return;
     }
 
@@ -4243,7 +4318,7 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
       destEl.classList.add('draw-card-incoming');
     }
 
-    const startW = Math.max(36, Math.min(62, src.rect.width || 54));
+    const startW = Math.max(44, Math.min(68, src.rect.width || 56));
     const startH = Math.round(startW * 1.4);
     const startX = src.rect.left + src.rect.width / 2 - startW / 2;
     const startY = src.rect.top + src.rect.height / 2 - startH / 2;
@@ -4253,51 +4328,54 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
     const dx = endX - startX;
     const dy = endY - startY;
     const midX = dx * 0.48;
-    const midY = dy * 0.42 - Math.min(46, Math.max(18, Math.hypot(dx, dy) * 0.12));
-    const endScale = item.isLocal ? 1.18 : 0.48;
-    const tiltDeg = dx >= 0 ? 7 : -7;
+    const midY = dy * 0.4 - Math.min(64, Math.max(24, Math.hypot(dx, dy) * 0.14));
+    const endScale = item.isLocal
+      ? Math.max(1.05, Math.min(1.55, (destRect.width || startW) / startW))
+      : 0.66;
+    const tiltDeg = dx >= 0 ? 10 : -10;
+    const backArt = item.isBoss ? BACKS.boss : BACKS[item.deckKind] || BACKS.path;
 
     const fly = document.createElement('div');
-    fly.className = `draw-flight-card draw-kind-${item.deckKind}`;
+    fly.className = `draw-flight-card draw-kind-${item.deckKind} ${item.isBoss ? 'is-boss-draw' : ''}`;
     fly.style.width = `${startW}px`;
     fly.style.height = `${startH}px`;
     fly.style.left = `${Math.round(startX)}px`;
     fly.style.top = `${Math.round(startY)}px`;
-    fly.innerHTML = `<img src="${artUrl(BACKS[item.deckKind] || BACKS.path)}" alt="" draggable="false" />`;
+    fly.innerHTML = `<img src="${artUrl(backArt)}" alt="" draggable="false" />`;
 
     const startLaunch = () => {
       document.body.appendChild(fly);
-      // Subtle recoil pulse on source deck pile
-      src.el.classList.remove('deck-pile-draw-pulse');
-      void src.el.offsetWidth;
-      src.el.classList.add('deck-pile-draw-pulse');
-      setTimeout(() => src.el.classList.remove('deck-pile-draw-pulse'), 280);
-
-      if (idx === 0 || idx === 1) {
-        try {
-          sfx.cardPlace?.();
-        } catch (_) {}
+      // Tactile recoil lift & glow on source deck pile
+      if (src.el) {
+        src.el.classList.remove('deck-pile-draw-pulse');
+        void src.el.offsetWidth;
+        src.el.classList.add('deck-pile-draw-pulse');
+        setTimeout(() => src.el.classList.remove('deck-pile-draw-pulse'), 320);
       }
+
+      try {
+        sfx.cardDraw({ kind: item.deckKind, isBoss: item.isBoss, isLocal: item.isLocal });
+      } catch (_) {}
 
       const anim = fly.animate(
         [
           {
-            transform: 'translate3d(0px, 0px, 0) scale(1) rotate(0deg)',
-            opacity: 0.96,
+            transform: 'translate3d(0px, -6px, 0) scale(1.04) rotate(0deg)',
+            opacity: 0.98,
           },
           {
-            transform: `translate3d(${Math.round(midX)}px, ${Math.round(midY)}px, 0) scale(1.12) rotate(${tiltDeg}deg)`,
+            transform: `translate3d(${Math.round(midX)}px, ${Math.round(midY)}px, 0) scale(${(Math.max(1.14, endScale * 1.06)).toFixed(3)}) rotate(${tiltDeg}deg)`,
             opacity: 1,
             offset: 0.5,
           },
           {
-            transform: `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${endScale}) rotate(0deg)`,
-            opacity: item.isLocal ? 0.92 : 0.72,
+            transform: `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${endScale.toFixed(3)}) rotate(0deg)`,
+            opacity: item.isLocal ? 0.96 : 0.85,
           },
         ],
         {
           duration: flightMs,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          easing: 'cubic-bezier(0.22, 0.88, 0.32, 1)',
           fill: 'forwards',
         }
       );
@@ -4307,24 +4385,49 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
         if (cleaned) return;
         cleaned = true;
         fly.remove();
-        const liveDest =
-          item.isLocal && item.targetUid
-            ? appEl.querySelector(`.hand-card[data-hand-uid="${CSS.escape(item.targetUid)}"]`) || destEl
-            : destEl;
+        let liveDest = null;
+        if (item.isLocal && item.targetUid) {
+          liveDest =
+            appEl.querySelector(`.hand-card[data-hand-uid="${CSS.escape(item.targetUid)}"]`) ||
+            appEl.querySelector(`[data-hand-row="${item.deckKind}"]`);
+        } else if (item.isCamp) {
+          liveDest =
+            appEl.querySelector(`[data-camp-slot="${item.targetCampIdx}"]`) ||
+            appEl.querySelector('.camp-zone-box');
+        } else if (item.targetSeat !== undefined) {
+          liveDest =
+            appEl.querySelector(`[data-bot-hand-pile="${item.targetSeat}:${item.deckKind}"]`) ||
+            getVisibleSeatEl(item.targetSeat);
+        }
+        if (destEl && destEl !== liveDest) {
+          destEl.classList.remove('draw-card-incoming');
+        }
         if (item.isLocal && liveDest?.classList.contains('hand-card')) {
-          liveDest.classList.remove('draw-card-incoming');
-          liveDest.classList.add('draw-card-arrived');
-          setTimeout(() => liveDest.classList.remove('draw-card-arrived'), 360);
+          liveDest.classList.remove('draw-card-incoming', 'draw-card-arrived', `draw-arrived-${item.deckKind}`, 'is-boss-arrived');
+          void liveDest.offsetWidth;
+          liveDest.classList.add('draw-card-arrived', `draw-arrived-${item.deckKind}`);
+          if (item.isBoss) liveDest.classList.add('is-boss-arrived');
+          try {
+            sfx.cardHandSnap({ kind: item.deckKind, isBoss: item.isBoss });
+          } catch (_) {}
+          setTimeout(() => {
+            liveDest.classList.remove('draw-card-arrived', `draw-arrived-${item.deckKind}`, 'is-boss-arrived');
+          }, 520);
         } else if (liveDest) {
+          liveDest.classList.remove('draw-target-bump');
+          void liveDest.offsetWidth;
           liveDest.classList.add('draw-target-bump');
-          setTimeout(() => liveDest.classList.remove('draw-target-bump'), 280);
+          setTimeout(() => liveDest.classList.remove('draw-target-bump'), 380);
         }
       };
 
       anim.addEventListener('finish', finish, { once: true });
       anim.addEventListener('cancel', finish, { once: true });
-      setTimeout(finish, flightMs + 140);
+      setTimeout(finish, flightMs + 160);
     };
+
+    const holdUntil = Date.now() + delay + flightMs + (isFast ? 120 : 280);
+    ui.drawTracker.botHoldUntil = Math.max(ui.drawTracker.botHoldUntil || 0, holdUntil);
 
     if (delay > 0) setTimeout(startLaunch, delay);
     else startLaunch();
@@ -4551,7 +4654,8 @@ function getRemainingEventFxMs() {
   const roundHold = Math.max(0, (ui.roundIntro?.botHoldUntil || 0) - now);
   const flipHold = Math.max(0, (ui.flipTracker?.botHoldUntil || 0) - now);
   const placeHold = Math.max(0, (ui.placeTracker?.botHoldUntil || 0) - now);
-  const baseHold = Math.max(roundHold, flipHold, placeHold);
+  const drawHold = Math.max(0, (ui.drawTracker?.botHoldUntil || 0) - now);
+  const baseHold = Math.max(roundHold, flipHold, placeHold, drawHold);
   if (!ef) return baseHold;
   if (ef.spotlightPaused && ef.spotlight) return Math.max(550, baseHold);
   return Math.max(baseHold, Math.max(0, (ef.holdUntil || 0) - now));

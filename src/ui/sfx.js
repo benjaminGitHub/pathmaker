@@ -285,6 +285,65 @@ class SoundEngine {
     this._playTone(ctx, { duration: 0.06, type: 'sine', freq: 210, freqEnd: 295, gain: 0.05, attack: 0.004 });
   }
 
+  cardDraw({ kind = 'path', isBoss = false, isLocal = true } = {}) {
+    const ctx = this._ready('cardDraw', 32);
+    if (!ctx) return;
+    const gainScale = isLocal ? 1.0 : 0.78;
+    // Crisp paper-sliding-off-deck zip + high cardstock edge flick
+    this._playNoise(ctx, {
+      duration: 0.095,
+      filterType: 'bandpass',
+      freq: 1750,
+      freqEnd: 3400,
+      q: 1.55,
+      gain: 0.28 * gainScale,
+    });
+    this._playNoise(ctx, {
+      when: 0.014,
+      duration: 0.042,
+      filterType: 'highpass',
+      freq: 3300,
+      q: 1.1,
+      gain: 0.14 * gainScale,
+    });
+    this._playTone(ctx, {
+      duration: 0.075,
+      type: 'sine',
+      freq: 290,
+      freqEnd: 460,
+      gain: 0.09 * gainScale,
+      attack: 0.004,
+      lpFreq: 1600,
+    });
+    if (isBoss) {
+      // Subtle ominous sting when a crimson Boss back peels off the Path Deck
+      this._playTone(ctx, { when: 0.02, duration: 0.32, type: 'sine', freq: 92, freqEnd: 58, gain: 0.24 * gainScale, attack: 0.008, lpFreq: 280 });
+      this._playTone(ctx, { when: 0.04, duration: 0.24, type: 'triangle', freq: 138.6, freqEnd: 130.8, gain: 0.09 * gainScale, attack: 0.01, lpFreq: 520 });
+    } else if (kind === 'treasure') {
+      // Quick bright loot chime glint
+      this._playTone(ctx, { when: 0.03, duration: 0.13, type: 'triangle', freq: 987.77, freqEnd: 1318.5, gain: 0.11 * gainScale, attack: 0.005, lpFreq: 3400 });
+    } else if (kind === 'maiden') {
+      // Gentle airy shimmer
+      this._playTone(ctx, { when: 0.03, duration: 0.16, type: 'sine', freq: 659.25, freqEnd: 880, gain: 0.1 * gainScale, attack: 0.008, lpFreq: 2600 });
+    }
+  }
+
+  cardHandSnap({ kind = 'path', isBoss = false } = {}) {
+    const ctx = this._ready('cardHandSnap', 35);
+    if (!ctx) return;
+    // Soft crisp flick as the newly drawn card turns face-up into the player's hand
+    this._playNoise(ctx, { duration: 0.04, filterType: 'bandpass', freq: 2100, freqEnd: 1150, q: 1.7, gain: 0.16 });
+    this._playTone(ctx, {
+      duration: 0.065,
+      type: 'triangle',
+      freq: isBoss ? 140 : kind === 'treasure' ? 520 : kind === 'maiden' ? 440 : 310,
+      freqEnd: isBoss ? 88 : kind === 'treasure' ? 660 : kind === 'maiden' ? 554 : 210,
+      gain: 0.12,
+      attack: 0.003,
+      lpFreq: 1800,
+    });
+  }
+
   mapCardPlace({ faceUp = false, isBoss = false } = {}) {
     const ctx = this._ready('mapCardPlace', 40);
     if (!ctx) return;
