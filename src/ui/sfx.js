@@ -344,6 +344,54 @@ class SoundEngine {
     });
   }
 
+  partyMarchStep(stepIdx = 0, isDanger = false) {
+    const ctx = this._ready('partyMarchStep', 70);
+    if (!ctx) return;
+    const alt = stepIdx % 2 === 0 ? 1 : 0.88;
+    // Cozy wooden-pawn / boot-on-dirt step tap
+    this._playTone(ctx, {
+      duration: 0.055,
+      type: 'triangle',
+      freq: (isDanger ? 148 : 178) * alt,
+      freqEnd: (isDanger ? 76 : 92) * alt,
+      gain: 0.14,
+      attack: 0.003,
+      lpFreq: 680,
+    });
+    this._playNoise(ctx, {
+      duration: 0.032,
+      filterType: 'bandpass',
+      freq: (isDanger ? 920 : 1200) * alt,
+      freqEnd: 520,
+      q: 1.8,
+      gain: 0.11,
+    });
+  }
+
+  partyArrive(isDanger = false) {
+    const ctx = this._ready('partyArrive', 80);
+    if (!ctx) return;
+    // Soft lantern chime + settle as party reaches the next encounter card
+    this._playTone(ctx, {
+      duration: 0.11,
+      type: 'triangle',
+      freq: isDanger ? 330 : 440,
+      freqEnd: isDanger ? 392 : 554.37,
+      gain: 0.11,
+      attack: 0.006,
+      lpFreq: 2000,
+    });
+    this._playTone(ctx, {
+      when: 0.055,
+      duration: 0.14,
+      type: 'sine',
+      freq: isDanger ? 493.88 : 659.25,
+      gain: 0.08,
+      attack: 0.006,
+      lpFreq: 2400,
+    });
+  }
+
   mapCardPlace({ faceUp = false, isBoss = false } = {}) {
     const ctx = this._ready('mapCardPlace', 40);
     if (!ctx) return;

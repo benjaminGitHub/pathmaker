@@ -147,6 +147,21 @@ const ui = {
   },
   pendingMapPlaceAnims: [],
   lastDragDropPoint: null,
+  travelAnim: {
+    seenStepKey: '',
+    activeKey: '',
+    startedAt: 0,
+    durationMs: 0,
+    inFlightUntil: 0,
+    botHoldUntil: 0,
+    route: null,
+    fromSlotSelector: null,
+    toSlotSelector: null,
+    targetLabel: '',
+    timer: null,
+    rafId: null,
+    lastFootstepIdx: -1,
+  },
 };
 
 const mp = new MultiplayerManager({
@@ -722,6 +737,23 @@ function resetDiceAnim() {
   ui.placeTracker = { initialized: false, turnNumber: null, slots: {}, botHoldUntil: 0 };
   ui.pendingMapPlaceAnims = [];
   ui.lastDragDropPoint = null;
+  if (ui.travelAnim?.timer) clearTimeout(ui.travelAnim.timer);
+  if (ui.travelAnim?.rafId) cancelAnimationFrame(ui.travelAnim.rafId);
+  ui.travelAnim = {
+    seenStepKey: '',
+    activeKey: '',
+    startedAt: 0,
+    durationMs: 0,
+    inFlightUntil: 0,
+    botHoldUntil: 0,
+    route: null,
+    fromSlotSelector: null,
+    toSlotSelector: null,
+    targetLabel: '',
+    timer: null,
+    rafId: null,
+    lastFootstepIdx: -1,
+  };
   if (ui.eventFx?.spotlightTimer) {
     clearTimeout(ui.eventFx.spotlightTimer);
   }
@@ -4648,6 +4680,113 @@ function launchPendingMapPlaceAnims() {
   return launchedFlight;
 }
 
+function isPartyTraveling() {
+  return Date.now() < (ui.travelAnim?.inFlightUntil || 0);
+}
+
+function getSlotAnchorSelector(slot, isShortTravel = false) {
+  if (!slot) return null;
+  if (slot.isDestination) return '.anchor-dest';
+  if (slot.origin === 'shortcut' || (!slot.origin && isShortTravel)) return '.anchor-s1';
+  const rIdx = slot.roadSlotIndex ?? 0;
+  if (rIdx === 0) return '.anchor-m1';
+  if (rIdx === 1) return '.anchor-m2';
+  return '.anchor-m3';
+}
+
+function syncTravelAnimBeforeRender() {
+  const s = ui.state;
+  const ta = ui.travelAnim;
+  if (!s || !ta) return;
+
+  const isOverlayOpen =
+    ui.activeModal === 'setup' || ui.activeModal === 'welcome' || ui.activeModal === 'primer';
+
+  if (s.status !== 'playing' || isOverlayOpen) {
+    if (ta.timer) {
+      clearTimeout(ta.timer);
+      ta.timer = null;
+    }
+    if (ta.rafId) {
+      cancelAnimationFrame(ta.rafId);
+      ta.rafId = null;
+    }
+    ta.inFlightUntil = 0;
+    return;
+  }
+
+  if (s.phase !== 'pathing' || !s.chosenPath) {
+    if (s.phase !== 'battle') {
+      ta.seenStepKey = '';
+      ta.activeKey = '';
+    }
+    if (ta.timer) {
+      clearTimeout(ta.timer);
+      ta.timer = null;
+    }
+    if (ta.rafId) {
+      cancelAnimationFrame(ta.rafId);
+      ta.rafId = null;
+    }
+    ta.inFlightUntil = 0;
+    return;
+  }
+
+  if (s.pathSubstep !== 'prep') return;
+
+  const stepKey = `${s.turnNumber}:${s.chosenPath}:${s.pathProgress}`;
+  if (stepKey === ta.seenStepKey) return;
+
+  ta.seenStepKey = stepKey;
+  const slots = s.activePath || [];
+  const isShort = s.chosenPath === 'shortcut';
+  const fromSlot = s.pathProgress > 0 ? slots[s.pathProgress - 1] : null;
+  const toSlot = slots[s.pathProgress] || null;
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const durationMs = reduced ? 0 : isFast ? 520 : 1080;
+
+  if (ta.timer) {
+    clearTimeout(ta.timer);
+    ta.timer = null;
+  }
+  if (ta.rafId) {
+    cancelAnimationFrame(ta.rafId);
+    ta.rafId = null;
+  }
+
+  ta.activeKey = stepKey;
+  ta.route = s.chosenPath;
+  ta.fromSlotSelector = fromSlot ? getSlotAnchorSelector(fromSlot, isShort) : null;
+  ta.toSlotSelector = toSlot ? getSlotAnchorSelector(toSlot, isShort) : '.anchor-dest';
+  ta.targetLabel = getActivePathSlotLabel(s, s.pathProgress);
+  ta.lastFootstepIdx = -1;
+
+  if (durationMs <= 0) {
+    ta.startedAt = 0;
+    ta.durationMs = 0;
+    ta.inFlightUntil = 0;
+    return;
+  }
+
+  const now = Date.now();
+  ta.startedAt = now;
+  ta.durationMs = durationMs;
+  ta.inFlightUntil = now + durationMs;
+  ta.botHoldUntil = Math.max(ta.botHoldUntil || 0, now + durationMs + (isFast ? 140 : 280));
+
+  ta.timer = setTimeout(() => {
+    ta.timer = null;
+    if (ta.activeKey !== stepKey) return;
+    ta.inFlightUntil = 0;
+    try {
+      sfx.partyArrive(isShort);
+    } catch (_) {}
+    render();
+    scheduleBotIfNeeded();
+  }, durationMs + 28);
+}
+
 function getRemainingEventFxMs() {
   const ef = ui.eventFx;
   const now = Date.now();
@@ -4655,7 +4794,8 @@ function getRemainingEventFxMs() {
   const flipHold = Math.max(0, (ui.flipTracker?.botHoldUntil || 0) - now);
   const placeHold = Math.max(0, (ui.placeTracker?.botHoldUntil || 0) - now);
   const drawHold = Math.max(0, (ui.drawTracker?.botHoldUntil || 0) - now);
-  const baseHold = Math.max(roundHold, flipHold, placeHold, drawHold);
+  const travelHold = Math.max(0, (ui.travelAnim?.botHoldUntil || 0) - now);
+  const baseHold = Math.max(roundHold, flipHold, placeHold, drawHold, travelHold);
   if (!ef) return baseHold;
   if (ef.spotlightPaused && ef.spotlight) return Math.max(550, baseHold);
   return Math.max(baseHold, Math.max(0, (ef.holdUntil || 0) - now));
@@ -5969,6 +6109,18 @@ function renderActionBanner() {
     `;
   }
 
+  if (isPartyTraveling()) {
+    const roadName = s.chosenPath === 'shortcut' ? 'Danger!' : "King's Road";
+    const destLbl = ui.travelAnim?.targetLabel || getActivePathSlotLabel(s, s.pathProgress);
+    return `
+      <div class="action-banner is-travel-march ${s.chosenPath === 'shortcut' ? 'is-danger-march' : ''}">
+        <div class="action-banner-text">
+          <strong>🏮 Traveling along ${esc(roadName)}</strong> → heading to <strong>${esc(destLbl)}</strong>...
+        </div>
+      </div>
+    `;
+  }
+
   if (s.pendingPrompt && s.pendingPrompt.playerIndex !== myIdx && !s.players[s.pendingPrompt.playerIndex]?.isBot) {
     const waiter = s.players[s.pendingPrompt.playerIndex];
     return `
@@ -6158,9 +6310,11 @@ function renderSingleMapSlot({
   const isSelfPeek = !slot.faceUp && humanPlaced;
   const flipUid = card?.uid || card?.name || '';
   const flipInfo = slot.faceUp && canSee ? getActiveFlipInfo(ui.recentFlips?.pathUids, flipUid) : null;
+  const traveling = isPartyTraveling();
   const canRevealHere = Boolean(
     isCurrentStep &&
       !isResolved &&
+      !traveling &&
       s.phase === 'pathing' &&
       s.pathSubstep === 'prep' &&
       s.activePlayerIndex === myIdx &&
@@ -6199,10 +6353,10 @@ function renderSingleMapSlot({
 
   return `
     <div ${canRevealHere ? `id="btn-reveal-card" data-action="reveal-path" role="button" tabindex="0" title="${slot.faceUp ? `Click to enter ${esc(card?.name || slotTitle)}` : isBossBack ? `Click to reveal Face-Down BOSS at ${esc(slotTitle)}` : `Click to reveal ${esc(slotTitle)}`}"` : isBossBack ? `title="Face-down BOSS card placed by ${esc(s.players[slot.placedBy]?.name || '?')} (distinct Boss card back)"` : ''}
-         class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isBossBack ? 'is-boss-back' : ''} ${isCurrentStep ? 'current-step' : ''} ${canRevealHere ? 'is-reveal-clickable' : ''} ${isResolved ? 'resolved-step' : ''} ${flipInfo ? 'has-active-flip' : ''}">
+         class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isBossBack ? 'is-boss-back' : ''} ${isCurrentStep && !traveling ? 'current-step' : ''} ${canRevealHere ? 'is-reveal-clickable' : ''} ${isResolved ? 'resolved-step' : ''} ${flipInfo ? 'has-active-flip' : ''}">
       ${isDestinationSlot ? `<div class="scenic-dest-halo" aria-hidden="true"></div><div class="scenic-wax-seal" title="Destination Seal" aria-hidden="true">✦</div>` : ''}
       ${
-        isCurrentStep
+        isCurrentStep && !traveling
           ? `<div class="scenic-lantern-pawn" title="Party Lantern is currently here">
                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3h6v2h1a1 1 0 0 1 1 1v2h-1.2l1.2 9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2l1.2-9H7V6a1 1 0 0 1 1-1h1V3zm1.3 6-.9 7h5.2l-.9-7h-3.4zM12 10.5c1 1.1 1.4 2 1.4 2.8a1.4 1.4 0 0 1-2.8 0c0-.8.4-1.7 1.4-2.8z"/></svg>
              </div>`
@@ -6304,14 +6458,54 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           <filter id="scenicTrailShadow" x="-10%" y="-10%" width="120%" height="120%">
             <feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#0f0904" flood-opacity="0.88" />
           </filter>
+          <filter id="scenicLitGlow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="0" stdDeviation="3.4" flood-color="${isShortTravel ? '#ff6d59' : '#ffd86b'}" flood-opacity="0.95" />
+          </filter>
+          <mask id="scenicLitMask">
+            <path class="scenic-trail-mask-path"
+                  d="M 188 156 C 220 138, 244 122, 272 118 C 326 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168"
+                  fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" />
+          </mask>
         </defs>
-        <path class="scenic-trail-line trail-main ${isShortTravel ? 'is-dimmed' : ''}"
+        <path class="scenic-trail-line trail-main ${isShortTravel ? 'is-dimmed' : isMainTravel ? 'is-travel-base' : ''}"
               d="M 188 156 C 220 138, 244 122, 272 118 C 326 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168"
               filter="url(#scenicTrailShadow)" />
-        <path class="scenic-trail-line trail-shortcut ${isMainTravel ? 'is-dimmed' : ''}"
+        <path class="scenic-trail-line trail-shortcut ${isMainTravel ? 'is-dimmed' : isShortTravel ? 'is-travel-base' : ''}"
               d="M 188 202 C 236 242, 304 286, 392 292 C 496 298, 574 252, 646 176"
               filter="url(#scenicTrailShadow)" />
+        ${
+          isTravel
+            ? `<path class="scenic-trail-lit ${isShortTravel ? 'lit-shortcut' : 'lit-main'}"
+                     d="M 188 156 C 220 138, 244 122, 272 118 C 326 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168"
+                     mask="url(#scenicLitMask)"
+                     filter="url(#scenicLitGlow)" />`
+            : ''
+        }
       </svg>
+
+      ${
+        isTravel
+          ? `<div class="scenic-party-march ${isShortTravel ? 'is-danger-march' : 'is-king-march'} ${isPartyTraveling() ? 'is-marching' : 'is-parked'}" aria-hidden="true">
+               ${[0, 1, 2, 3]
+                 .map(orderIdx => {
+                   const p = s.players[(s.leaderIndex + orderIdx) % 4];
+                   if (!p) return '';
+                   return `
+                     <div class="march-pawn ${orderIdx === 0 ? 'is-leader-pawn' : ''} ${p.knockedOut ? 'is-ko-pawn' : ''}"
+                          data-march-idx="${orderIdx}"
+                          style="--bob-delay:${orderIdx * 105}ms">
+                       ${orderIdx === 0 ? '<span class="march-leader-crown" aria-hidden="true">👑</span>' : ''}
+                       <span class="march-pawn-disc">
+                         <img src="${artUrl(p.portrait)}" alt="" draggable="false" />
+                       </span>
+                       <span class="march-pawn-shadow" aria-hidden="true"></span>
+                     </div>
+                   `;
+                 })
+                 .join('')}
+             </div>`
+          : ''
+      }
 
       <!-- Illustrated Storybook Tactics Crossroads Signpost (clickable planks to vote) -->
       <div class="scenic-crossroads-assembly ${canClickSignpost ? 'is-voting' : ''}">
@@ -8972,6 +9166,7 @@ function render() {
   syncCardDrawsBeforeRender();
   syncEventFxBeforeRender();
   syncRoundStartBeforeRender();
+  syncTravelAnimBeforeRender();
   syncAudioFromState();
   syncMusicPhase();
   const s = ui.state;
@@ -9179,6 +9374,132 @@ function pointsToSmoothSvgPath(pts) {
   return d;
 }
 
+function findClosestPathDist(pathEl, totalLen, boardRect, selector) {
+  if (!pathEl || totalLen <= 0 || !selector) return 0;
+  if (selector === '.anchor-dest') return totalLen;
+  const anchorEl = pathEl.closest('.scenic-path-board')?.querySelector(selector);
+  if (!anchorEl) return totalLen * 0.5;
+  const r = anchorEl.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return totalLen * 0.5;
+  const cx = r.left - boardRect.left + r.width * 0.5;
+  const cy = r.top - boardRect.top + r.height * 0.5;
+  let bestDist = 0;
+  let bestD2 = Infinity;
+  const samples = 64;
+  for (let i = 0; i <= samples; i++) {
+    const d = (i / samples) * totalLen;
+    const pt = pathEl.getPointAtLength(d);
+    const dx = pt.x - cx;
+    const dy = pt.y - cy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestDist = d;
+    }
+  }
+  return bestDist;
+}
+
+function syncPartyTravelOnBoard(board, svg, mainD, shortD) {
+  const s = ui.state;
+  const ta = ui.travelAnim;
+  if (!s || s.phase !== 'pathing' || !s.chosenPath) return;
+
+  const isShort = s.chosenPath === 'shortcut';
+  const activeD = isShort ? shortD : mainD;
+  const litPath = svg?.querySelector('.scenic-trail-lit');
+  const maskPath = svg?.querySelector('.scenic-trail-mask-path');
+  const marchLayer = board.querySelector('.scenic-party-march');
+  if (!litPath || !maskPath || !marchLayer) return;
+
+  litPath.setAttribute('d', activeD);
+  maskPath.setAttribute('d', activeD);
+
+  let totalLen = 0;
+  try {
+    totalLen = litPath.getTotalLength();
+  } catch (_) {
+    totalLen = 0;
+  }
+  if (!totalLen || totalLen < 10) return;
+
+  const boardRect = board.getBoundingClientRect();
+  const slots = s.activePath || [];
+  const curSlot = slots[s.pathProgress] || null;
+  const prevSlot = s.pathProgress > 0 ? slots[s.pathProgress - 1] : null;
+  const toSel = ta?.toSlotSelector || getSlotAnchorSelector(curSlot, isShort) || '.anchor-dest';
+  const fromSel =
+    isPartyTraveling() && ta?.fromSlotSelector !== undefined
+      ? ta.fromSlotSelector
+      : prevSlot
+      ? getSlotAnchorSelector(prevSlot, isShort)
+      : null;
+
+  const toDist = findClosestPathDist(litPath, totalLen, boardRect, toSel);
+  const fromDist = fromSel ? findClosestPathDist(litPath, totalLen, boardRect, fromSel) : 0;
+  const pawns = Array.from(marchLayer.querySelectorAll('.march-pawn'));
+
+  const applyFrame = (headDist, marchingNow) => {
+    const clampedHead = Math.max(0, Math.min(totalLen, headDist));
+    maskPath.style.strokeDasharray = `${totalLen.toFixed(1)}`;
+    maskPath.style.strokeDashoffset = `${Math.max(0, totalLen - clampedHead).toFixed(1)}`;
+
+    const spacing = marchingNow
+      ? Math.max(22, Math.min(30, totalLen * 0.052))
+      : Math.max(15, Math.min(20, totalLen * 0.032));
+    const leadPos = marchingNow ? clampedHead : Math.max(0, clampedHead - 10);
+
+    pawns.forEach((pawn, idx) => {
+      const d = Math.max(0, Math.min(totalLen, leadPos - idx * spacing));
+      const pt = litPath.getPointAtLength(d);
+      pawn.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0)`;
+      pawn.style.opacity = '1';
+    });
+  };
+
+  if (ta.rafId) {
+    cancelAnimationFrame(ta.rafId);
+    ta.rafId = null;
+  }
+
+  if (!isPartyTraveling() || !ta.durationMs) {
+    applyFrame(toDist, false);
+    return;
+  }
+
+  const easeInOut = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+  const footstepMarks = [0.14, 0.38, 0.62, 0.84];
+
+  const tick = () => {
+    if (!board.isConnected || !isPartyTraveling()) {
+      ta.rafId = null;
+      if (board.isConnected) applyFrame(toDist, false);
+      return;
+    }
+    const rawP = Math.max(0, Math.min(1, (Date.now() - ta.startedAt) / Math.max(1, ta.durationMs)));
+    const eased = easeInOut(rawP);
+    const headDist = fromDist + (toDist - fromDist) * eased;
+    applyFrame(headDist, true);
+
+    for (let i = 0; i < footstepMarks.length; i++) {
+      if (rawP >= footstepMarks[i] && ta.lastFootstepIdx < i) {
+        ta.lastFootstepIdx = i;
+        try {
+          sfx.partyMarchStep(i, isShort);
+        } catch (_) {}
+      }
+    }
+
+    if (rawP < 1) {
+      ta.rafId = requestAnimationFrame(tick);
+    } else {
+      ta.rafId = null;
+    }
+  };
+
+  tick();
+}
+
 function syncScenicSignpostAnchors() {
   if (typeof document === 'undefined') return;
   const boards = document.querySelectorAll('.scenic-path-board');
@@ -9209,14 +9530,13 @@ function syncScenicSignpostAnchors() {
     if (svg) {
       // Match SVG coordinate space 1:1 with board CSS pixels so dashes stay crisp & trails hug the painted roads
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      const mainD = pointsToSmoothSvgPath(PLAYMAT_MAIN_ROAD_PTS.map(mapPt));
+      const shortD = pointsToSmoothSvgPath(PLAYMAT_SHORTCUT_ROAD_PTS.map(mapPt));
       const mainPath = svg.querySelector('.trail-main');
       const shortPath = svg.querySelector('.trail-shortcut');
-      if (mainPath) {
-        mainPath.setAttribute('d', pointsToSmoothSvgPath(PLAYMAT_MAIN_ROAD_PTS.map(mapPt)));
-      }
-      if (shortPath) {
-        shortPath.setAttribute('d', pointsToSmoothSvgPath(PLAYMAT_SHORTCUT_ROAD_PTS.map(mapPt)));
-      }
+      if (mainPath) mainPath.setAttribute('d', mainD);
+      if (shortPath) shortPath.setAttribute('d', shortD);
+      syncPartyTravelOnBoard(board, svg, mainD, shortD);
     }
   }
 }
@@ -9678,6 +9998,7 @@ appEl.addEventListener('click', e => {
       break;
 
     case 'reveal-path':
+      if (isPartyTraveling()) break;
       dispatchAction('reveal-path');
       break;
 
