@@ -81,6 +81,7 @@ const ui = {
   seenRevealId: null,
   revealedCardNotice: null,
   campEndDismissed: false,
+  victoryBannerDismissed: false,
   setupTab: initialJoinCode ? 'join' : 'solo', // 'solo' | 'host' | 'join'
   setupBgId: BACKGROUNDS[0].id,
   playerName: 'Adventurer',
@@ -686,6 +687,7 @@ function resetDiceAnim() {
   ui.seenRevealId = null;
   ui.revealedCardNotice = null;
   ui.campEndDismissed = false;
+  ui.victoryBannerDismissed = false;
   ui.pendingClassStealConfirm = null;
   ui.flipTracker = { initialized: false, pathFaceUp: new Set(), campFaceUp: new Set(), classes: [null, null, null, null] };
   ui.recentFlips = { pathSlots: new Set(), campSlots: new Set(), classes: new Set() };
@@ -3841,6 +3843,7 @@ function syncAudioFromState() {
 function computeMusicPhase() {
   const s = ui.state;
   if (ui.activeModal === 'setup') return 'lobby';
+  if (s.status === 'won') return 'victory';
   if (s.status !== 'playing') return 'silent';
   if (s.phase === 'battle') {
     return s.battle?.enemy?.isBoss ? 'boss_battle' : 'battle';
@@ -5477,12 +5480,14 @@ function renderActionBanner() {
   const botActor = mp.mode !== 'guest' ? getNextBotActor(s) : null;
 
   if (s.status !== 'playing') {
-    const endedByCamp = Boolean(s.lastCampReveal?.endedGame && s.lastCampReveal?.cards?.length > 0);
+    const isWin = s.status === 'won';
+    const endedByCampLoss = !isWin && Boolean(s.lastCampReveal?.endedGame && s.lastCampReveal?.cards?.length > 0);
     return `
-      <div class="action-banner">
-        <div class="action-banner-text"><strong>${s.status === 'won' ? 'VICTORY!' : 'DEFEAT!'}</strong> ${esc(s.endReason)}</div>
+      <div class="action-banner ${isWin ? 'is-victory-banner' : ''}">
+        <div class="action-banner-text"><strong>${isWin ? '🏆 VICTORY!' : '💀 DEFEAT!'}</strong> ${esc(s.endReason)}</div>
         <div class="action-banner-actions">
-          ${endedByCamp ? `<button class="btn btn-sm" data-action="reopen-camp-end">Show Camp Cards</button>` : ''}
+          ${isWin ? `<button class="btn btn-sm" data-action="reopen-victory-banner">🏆 Victory Banner</button>` : ''}
+          ${endedByCampLoss ? `<button class="btn btn-sm" data-action="reopen-camp-end">Show Camp Cards</button>` : ''}
           <button class="btn btn-primary btn-sm" data-action="open-setup">Play Again</button>
         </div>
       </div>
@@ -7599,9 +7604,121 @@ function renderModals() {
     `;
   }
 
-  // 1c. Camp End-Game Reveal Modal (shows all 4 Camp cards when game ends via Camp!)
+  // 1b. Grand Victory Banner Modal (Boss Slain OR 4 Safe Maidens in Camp!)
+  if (s.status === 'won' && !ui.victoryBannerDismissed && !ui.activeModal) {
+    const isCampWin = Boolean(s.lastCampReveal?.endedGame && s.lastCampReveal?.outcome === 'won' && s.lastCampReveal?.cards?.length > 0);
+    const boss = s.winningBoss || null;
+    const eyebrow = isCampWin ? '✦ 4 Safe Maidens Rescued ✦' : '✦ The Convergence Is Shattered ✦';
+    const subtitle = isCampWin
+      ? `All 4 rescued Maidens in Camp are safe (0 Witches)! Peace returns to the Realm in Round ${s.turnNumber}.`
+      : boss
+        ? `Your party felled ${boss.name} in Round ${s.turnNumber}, breaking the Triad and saving the Realm!`
+        : s.endReason || `Peace returns to the Realm in Round ${s.turnNumber}!`;
+
+    const statusBadge = al =>
+      al >= 3 ? '☀ Blessed' : al <= 1 ? '💀 Cursed' : '○ Neutral';
+
+    const statsGridHtml = `
+      <div class="victory-stats-row">
+        <div class="victory-stat-tile">
+          <div class="victory-stat-val">${s.turnNumber}</div>
+          <div class="victory-stat-lbl">Rounds</div>
+        </div>
+        <div class="victory-stat-tile">
+          <div class="victory-stat-val">${s.camp.length}/4</div>
+          <div class="victory-stat-lbl">Camp Maidens</div>
+        </div>
+        <div class="victory-stat-tile">
+          <div class="victory-stat-val">${s.escapedBosses.length}/3</div>
+          <div class="victory-stat-lbl">Convergence</div>
+        </div>
+      </div>
+    `;
+
+    const centerpieceHtml = isCampWin
+      ? `
+        <div class="camp-end-grid">
+          ${s.lastCampReveal.cards
+            .map(
+              (m, idx) => `
+              <div class="camp-end-card is-safe card-just-flipped" style="animation-delay:${idx * 90}ms">
+                <div class="camp-end-card-inner">
+                  ${renderGameCard(m, 'maiden', { mode: 'full' })}
+                </div>
+                <span class="camp-end-badge is-safe">♥ Safe Maiden</span>
+              </div>
+            `
+            )
+            .join('')}
+        </div>
+        ${statsGridHtml}
+      `
+      : boss
+        ? `
+          <div class="victory-boss-showcase">
+            <div class="victory-slain-card-wrap card-just-flipped">
+              ${renderGameCard(boss, 'enemy', { mode: 'full', liveHp: 0, maxHp: boss.hp })}
+              <span class="victory-slain-seal">✦ Boss Slain ✦</span>
+            </div>
+            <div class="victory-stats-col">
+              ${statsGridHtml}
+              <div class="rule-block" style="margin:0">
+                <div class="rule-block-label">Chronicle Record</div>
+                <div>${esc(s.endReason)}</div>
+              </div>
+            </div>
+          </div>
+        `
+        : statsGridHtml;
+
+    return `
+      <div id="victory-banner-modal" class="modal-backdrop victory-banner-backdrop" data-action="dismiss-victory-banner">
+        <div class="modal-card modal-card-wide victory-banner-card">
+          <div class="victory-banner-hero">
+            <div class="victory-banner-eyebrow">${esc(eyebrow)}</div>
+            <h2 class="victory-banner-title">Victory!</h2>
+            <p class="victory-banner-subtitle">${esc(subtitle)}</p>
+          </div>
+          <div class="victory-banner-body">
+            ${centerpieceHtml}
+            <div>
+              <div class="victory-party-head">👑 Victorious Party</div>
+              <div class="victory-party-grid">
+                ${s.players
+                  .map(pl => {
+                    const clsName = pl.classId && CLASS_BY_ID[pl.classId] ? CLASS_BY_ID[pl.classId].name : 'Adventurer';
+                    return `
+                      <div class="victory-hero-card">
+                        <div class="victory-hero-top">
+                          <img src="${artUrl(pl.portrait)}" alt="${esc(pl.name)}" />
+                          <div>
+                            <div class="victory-hero-name">${esc(pl.name)}${pl.index === myIdx ? ' (You)' : ''}</div>
+                            <div class="victory-hero-class">${esc(clsName)}</div>
+                          </div>
+                        </div>
+                        <div class="victory-hero-meta">
+                          ♥ ${pl.hp}/${pl.maxHp} HP · ${statusBadge(pl.alignment)}<br/>
+                          ⚔ ${esc(pl.equipment ? pl.equipment.name : 'No Gear')} · ♥ ${esc(pl.companion ? pl.companion.name : 'No Companion')}
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" class="btn btn-sm" data-action="dismiss-victory-banner">View Final Board</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="open-setup">Play Again ▶</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 1c. Camp End-Game Defeat Reveal Modal (shows all 4 Camp cards when Witches win via Camp!)
   if (
-    s.status !== 'playing' &&
+    s.status === 'lost' &&
     s.lastCampReveal?.endedGame &&
     s.lastCampReveal?.cards?.length > 0 &&
     !ui.campEndDismissed &&
@@ -8974,6 +9091,17 @@ appEl.addEventListener('click', e => {
 
     case 'reopen-camp-end':
       ui.campEndDismissed = false;
+      render();
+      break;
+
+    case 'dismiss-victory-banner':
+      if (target.classList.contains('modal-backdrop') && e.target !== target) break;
+      ui.victoryBannerDismissed = true;
+      render();
+      break;
+
+    case 'reopen-victory-banner':
+      ui.victoryBannerDismissed = false;
       render();
       break;
 

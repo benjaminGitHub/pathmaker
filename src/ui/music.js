@@ -34,9 +34,11 @@ const N = {
   Bb4: 466.16,
   B4: 493.88,
   C5: 523.25,
+  Cs5: 554.37,
   D5: 587.33,
   E5: 659.25,
   F5: 698.46,
+  Fs5: 739.99,
   G5: 783.99,
   A5: 880.0,
 };
@@ -229,6 +231,48 @@ const TRACKS = {
       'timpani', 'tick', 'dum', 'timpani', 'tak', 'dum', 'tak', 'dum',
       'timpani', 'tick', 'dum', 'timpani', 'tak', 'dum', 'timpani', 'tak',
       'timpani', 'dum', 'tak', 'timpani', 'tak', 'dum', 'timpani', 'tak',
+    ],
+  },
+
+  // Victory: Crown of Dawn — radiant D-Major triumphant fanfare (D -> G -> Bm -> A, 116 BPM)
+  victory: {
+    bpm: 116,
+    steps: 32,
+    padChords: {
+      0: [N.D2, N.A2, N.Fs3],
+      8: [N.G2, N.D3, N.B3],
+      16: [N.B2, N.Fs3, N.D3],
+      24: [N.A2, N.E3, N.Cs4],
+    },
+    bass: [
+      N.D3, 0, 0, N.A2, N.D3, 0, N.Fs3, 0,
+      N.G2, 0, 0, N.D3, N.G2, 0, N.B2, 0,
+      N.B2, 0, 0, N.Fs3, N.B2, 0, N.D3, 0,
+      N.A2, 0, 0, N.E3, N.A2, 0, N.Cs4, N.A2,
+    ],
+    harp: [
+      N.D4, N.Fs4, N.A4, N.D5, N.Fs4, N.A4, N.D5, N.A4,
+      N.G4, N.B4, N.D5, N.G5, N.D5, N.B4, N.G4, N.D5,
+      N.B4, N.D5, N.Fs5, N.D5, N.B4, N.Fs4, N.D5, N.B4,
+      N.A4, N.Cs5, N.E5, N.A5, N.E5, N.Cs5, N.A4, N.E5,
+    ],
+    brass: [
+      N.D4, 0, N.Fs4, 0, N.A4, 0, 0, N.A4,
+      N.B4, 0, 0, N.G4, N.D5, 0, 0, 0,
+      N.D5, 0, N.B4, 0, N.Fs4, 0, 0, N.B4,
+      N.Cs5, 0, N.A4, 0, N.E5, 0, N.Cs5, 0,
+    ],
+    flute: [
+      N.Fs5, 0, 0, N.E5, N.D5, 0, N.A4, 0,
+      N.B4, 0, N.D5, 0, N.G5, 0, N.Fs5, N.E5,
+      N.Fs5, 0, 0, N.E5, N.D5, 0, N.B4, 0,
+      N.Cs5, 0, N.E5, 0, N.A5, 0, N.E5, 0,
+    ],
+    drum: [
+      'timpani', 0, 'tick', 'tak', 'dum', 0, 'tak', 'tick',
+      'timpani', 0, 'tick', 'tak', 'dum', 0, 'tick', 0,
+      'timpani', 0, 'tick', 'tak', 'dum', 0, 'tak', 'tick',
+      'timpani', 'tick', 'dum', 'tak', 'timpani', 'tak', 'dum', 'tak',
     ],
   },
 };

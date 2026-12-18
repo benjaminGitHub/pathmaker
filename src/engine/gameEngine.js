@@ -114,6 +114,7 @@ export function createInitialGame({
     // Chronicle Log
     log: [],
     lastCampReveal: null,
+    winningBoss: null,
     lastRevealedCard: null,
     rollCounter: 0,
     lastDiceEvent: null,
@@ -4127,6 +4128,7 @@ function handleEnemyDefeated(state) {
 
   if (enemy.isBoss) {
     state.battle = null;
+    state.winningBoss = { ...enemy };
     state.status = 'won';
     state.endReason = `You defeated the Boss ${enemy.name}, shattering The Convergence — YOU WIN!`;
     addLog(state, 'win', state.endReason);

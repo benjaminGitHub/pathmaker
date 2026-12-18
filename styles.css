@@ -11562,6 +11562,274 @@ button.scenic-zone-head:hover .scenic-zone-name {
   }
 }
 
+/* ============================================================
+   VICTORY BANNER & TRIUMPHANT FINALE OVERLAY
+   ============================================================ */
+
+.action-banner.is-victory-banner {
+  border-color: rgba(245, 206, 114, 0.78);
+  background: linear-gradient(90deg, rgba(24, 62, 42, 0.94) 0%, rgba(58, 44, 18, 0.94) 55%, rgba(24, 56, 38, 0.94) 100%);
+  box-shadow:
+    0 6px 22px rgba(0, 0, 0, 0.55),
+    0 0 22px rgba(244, 198, 92, 0.25),
+    inset 0 1px 0 rgba(255, 240, 192, 0.26);
+}
+
+.action-banner.is-victory-banner strong {
+  color: #ffe294;
+}
+
+.victory-banner-backdrop {
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 32%, rgba(235, 186, 74, 0.24) 0%, rgba(16, 42, 28, 0.55) 48%, rgba(7, 5, 4, 0.86) 100%) !important;
+  backdrop-filter: blur(5px);
+}
+
+.victory-banner-card {
+  position: relative;
+  max-width: 780px !important;
+  border: 2px solid rgba(246, 208, 122, 0.85) !important;
+  background:
+    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(245, 198, 94, 0.18) 0%, rgba(24, 52, 36, 0.28) 42%, transparent 74%),
+    linear-gradient(180deg, #241b13 0%, #17120d 100%) !important;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.82),
+    0 0 42px rgba(244, 198, 96, 0.3),
+    inset 0 1px 0 rgba(255, 242, 198, 0.32) !important;
+  overflow: hidden;
+  animation: victoryBannerPop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes victoryBannerPop {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.victory-banner-hero {
+  position: relative;
+  padding: 20px 24px 16px;
+  text-align: center;
+  border-bottom: 1px solid rgba(242, 202, 118, 0.28);
+  background:
+    radial-gradient(ellipse 75% 110% at 50% 0%, rgba(248, 208, 112, 0.22) 0%, rgba(30, 82, 54, 0.24) 58%, transparent 100%);
+}
+
+.victory-banner-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 236, 176, 0.12) 50%, transparent 65%);
+  background-size: 220% 100%;
+  pointer-events: none;
+  animation: victoryGoldSheen 4.2s ease-in-out infinite;
+}
+
+@keyframes victoryGoldSheen {
+  0%, 100% { background-position: 120% 0; }
+  50% { background-position: -20% 0; }
+}
+
+.victory-banner-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 206, 122, 0.55);
+  background: rgba(24, 60, 40, 0.72);
+  color: #ffe39b;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.victory-banner-title {
+  margin: 0;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(26px, 4vw, 38px);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff6d4 0%, #f5cb6e 56%, #c88e2e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.65));
+}
+
+.victory-banner-subtitle {
+  margin: 6px auto 0;
+  max-width: 560px;
+  font-size: 13.5px;
+  color: #efe2c8;
+  line-height: 1.4;
+}
+
+.victory-banner-body {
+  padding: 16px 22px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.victory-boss-showcase {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.victory-slain-card-wrap {
+  position: relative;
+  width: 158px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.7));
+}
+
+.victory-slain-seal {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1.5px solid #ffe49e;
+  background: linear-gradient(180deg, #256e48 0%, #14442b 100%);
+  color: #fff3cf;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+}
+
+.victory-stats-col {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 220px;
+}
+
+.victory-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.victory-stat-tile {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(235, 198, 122, 0.28);
+  background: rgba(18, 14, 10, 0.65);
+  text-align: center;
+}
+
+.victory-stat-val {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffe39d;
+  line-height: 1.1;
+}
+
+.victory-stat-lbl {
+  margin-top: 3px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.victory-party-head {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #dfc389;
+  margin-bottom: 6px;
+}
+
+.victory-party-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.victory-hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(235, 198, 122, 0.26);
+  background: linear-gradient(180deg, rgba(34, 26, 18, 0.85) 0%, rgba(20, 15, 11, 0.92) 100%);
+}
+
+.victory-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.victory-hero-top img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(242, 206, 128, 0.65);
+  flex-shrink: 0;
+}
+
+.victory-hero-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f6e7c9;
+  line-height: 1.15;
+}
+
+.victory-hero-class {
+  font-size: 10.5px;
+  color: #e6c67c;
+  font-weight: 600;
+}
+
+.victory-hero-meta {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+@media (max-width: 720px) {
+  .victory-party-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .victory-banner-body {
+    padding: 12px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .victory-banner-card,
+  .victory-banner-hero::after {
+    animation: none !important;
+  }
+}
+
 
 
 
