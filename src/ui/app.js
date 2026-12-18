@@ -161,6 +161,8 @@ const ui = {
     timer: null,
     rafId: null,
     lastFootstepIdx: -1,
+    lastCoordsKey: '',
+    lastPawnCoords: null,
   },
 };
 
@@ -753,6 +755,8 @@ function resetDiceAnim() {
     timer: null,
     rafId: null,
     lastFootstepIdx: -1,
+    lastCoordsKey: '',
+    lastPawnCoords: null,
   };
   if (ui.eventFx?.spotlightTimer) {
     clearTimeout(ui.eventFx.spotlightTimer);
@@ -4772,7 +4776,7 @@ function syncTravelAnimBeforeRender() {
   const now = Date.now();
   ta.startedAt = now;
   ta.durationMs = durationMs;
-  ta.inFlightUntil = now + durationMs;
+  ta.inFlightUntil = now + durationMs + 120;
   ta.botHoldUntil = Math.max(ta.botHoldUntil || 0, now + durationMs + (isFast ? 140 : 280));
 
   ta.timer = setTimeout(() => {
@@ -6500,7 +6504,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
                    return `
                      <div class="march-pawn ${orderIdx === 0 ? 'is-leader-pawn' : ''} ${p.knockedOut ? 'is-ko-pawn' : ''}"
                           data-march-idx="${orderIdx}"
-                          style="--bob-delay:${orderIdx * 105}ms;${inlinePos}">
+                          style="--bob-delay:${orderIdx * 105}ms;transition:none;${inlinePos}">
                        ${orderIdx === 0 ? '<span class="march-leader-crown" aria-hidden="true">👑</span>' : ''}
                        <span class="march-pawn-disc">
                          <img src="${artUrl(p.portrait)}" alt="" draggable="false" />
@@ -9446,15 +9450,13 @@ function syncPartyTravelOnBoard(board, svg, mainD, shortD) {
   const fromDist = fromSel ? findClosestPathDist(litPath, totalLen, boardRect, fromSel) : 0;
   const pawns = Array.from(marchLayer.querySelectorAll('.march-pawn'));
 
-  const applyFrame = (headDist, marchingNow) => {
+  const applyFrame = (headDist) => {
     const clampedHead = Math.max(0, Math.min(totalLen, headDist));
     maskPath.style.strokeDasharray = `${totalLen.toFixed(1)}`;
     maskPath.style.strokeDashoffset = `${Math.max(0, totalLen - clampedHead).toFixed(1)}`;
 
-    const spacing = marchingNow
-      ? Math.max(22, Math.min(30, totalLen * 0.052))
-      : Math.max(15, Math.min(20, totalLen * 0.032));
-    const leadPos = marchingNow ? clampedHead : Math.max(0, clampedHead - 10);
+    const spacing = Math.max(18, Math.min(23, totalLen * 0.038));
+    const leadPos = Math.max(0, clampedHead - 8);
 
     const nextCoords = [];
     pawns.forEach((pawn, idx) => {
