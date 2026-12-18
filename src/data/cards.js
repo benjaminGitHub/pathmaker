@@ -1237,21 +1237,30 @@ export const SPECIAL_WARRIOR_PRINCESS_COMP = {
 };
 
 export function buildPathDeck() {
-  const deck = [];
+  const bosses = [];
+  const nonBosses = [];
   let uid = 1;
   for (const e of ENEMY_DEFS) {
     const copies = e.copies || 1;
     for (let i = 0; i < copies; i++) {
-      deck.push({ ...e, uid: `enemy_${e.id}_${uid++}` });
+      const card = { ...e, uid: `enemy_${e.id}_${uid++}` };
+      if (card.isBoss) bosses.push(card);
+      else nonBosses.push(card);
     }
   }
   for (const ev of EVENT_DEFS) {
     const copies = ev.copies || 1;
     for (let i = 0; i < copies; i++) {
-      deck.push({ ...ev, uid: `event_${ev.id}_${uid++}` });
+      nonBosses.push({ ...ev, uid: `event_${ev.id}_${uid++}` });
     }
   }
-  return shuffle(deck);
+  // Tabletop setup: separate Bosses, cut Path Deck in half, shuffle Bosses into the bottom half, then reassemble.
+  // drawFromPathDeck() pops from the end of the array, so indices 0..splitIdx-1 are the bottom half and splitIdx..end are the top half.
+  const shuffledNormals = shuffle(nonBosses);
+  const splitIdx = Math.floor(shuffledNormals.length / 2);
+  const bottomHalf = shuffle([...shuffledNormals.slice(0, splitIdx), ...bosses]);
+  const topHalf = shuffledNormals.slice(splitIdx);
+  return [...bottomHalf, ...topHalf];
 }
 
 export function buildMaidenDeck() {

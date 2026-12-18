@@ -129,7 +129,7 @@ export function createInitialGame({
     activeEventTracker: null,
   };
 
-  addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, Neutral Status, 3 Path cards, 1 starting Treasure each, and 1 mystery Maiden in Camp.');
+  addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, Neutral Status, 3 Path cards, 1 starting Treasure each, 1 mystery Maiden in Camp, and the 3 Bosses lurking in the bottom half of the Path Deck.');
   for (const p of state.players) {
     const t = drawFromTreasureDeck(state);
     if (t) p.treasureHand.push(t);
