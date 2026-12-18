@@ -6490,10 +6490,17 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
                  .map(orderIdx => {
                    const p = s.players[(s.leaderIndex + orderIdx) % 4];
                    if (!p) return '';
+                   const cachedPt =
+                     ui.travelAnim?.lastCoordsKey === `${s.turnNumber}:${s.chosenPath}`
+                       ? ui.travelAnim?.lastPawnCoords?.[orderIdx]
+                       : null;
+                   const inlinePos = cachedPt
+                     ? `transform:translate3d(${cachedPt.x.toFixed(1)}px,${cachedPt.y.toFixed(1)}px,0);opacity:1;`
+                     : '';
                    return `
                      <div class="march-pawn ${orderIdx === 0 ? 'is-leader-pawn' : ''} ${p.knockedOut ? 'is-ko-pawn' : ''}"
                           data-march-idx="${orderIdx}"
-                          style="--bob-delay:${orderIdx * 105}ms">
+                          style="--bob-delay:${orderIdx * 105}ms;${inlinePos}">
                        ${orderIdx === 0 ? '<span class="march-leader-crown" aria-hidden="true">👑</span>' : ''}
                        <span class="march-pawn-disc">
                          <img src="${artUrl(p.portrait)}" alt="" draggable="false" />
@@ -9449,12 +9456,18 @@ function syncPartyTravelOnBoard(board, svg, mainD, shortD) {
       : Math.max(15, Math.min(20, totalLen * 0.032));
     const leadPos = marchingNow ? clampedHead : Math.max(0, clampedHead - 10);
 
+    const nextCoords = [];
     pawns.forEach((pawn, idx) => {
       const d = Math.max(0, Math.min(totalLen, leadPos - idx * spacing));
       const pt = litPath.getPointAtLength(d);
       pawn.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0)`;
       pawn.style.opacity = '1';
+      nextCoords[idx] = { x: pt.x, y: pt.y };
     });
+    if (ta) {
+      ta.lastCoordsKey = `${s.turnNumber}:${s.chosenPath}`;
+      ta.lastPawnCoords = nextCoords;
+    }
   };
 
   if (ta.rafId) {
