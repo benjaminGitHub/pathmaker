@@ -1068,20 +1068,38 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     addLog(state, 'event', `${p.name} throws a Smoke Bomb! Encounter with ${enemy.name} ends.`);
     discardPathCard(state, enemy, 'Smoke Bomb');
     if (state.status !== 'playing') return true;
-    const rewardType = targetArg || (p.maidenHand.length === 0 ? 'maiden' : 'treasure');
+    const rewardType = targetArg || (state.players.some(pl => pl.maidenHand.length < 1) ? 'maiden' : 'treasure');
+    const leaderIdx = state.leaderIndex;
     if (rewardType === 'maiden') {
       const m = drawFromMaidenDeck(state);
       if (m) {
-        if (p.maidenHand.length < 1) p.maidenHand.push(m);
-        else addMaidenToCamp(state, m, 'Smoke Bomb overflow');
-        addLog(state, 'event', `${p.name} receives 1 Maiden from Smoke Bomb.`);
+        const eligible = [0, 1, 2, 3]
+          .map(off => state.players[(leaderIdx + off) % 4])
+          .filter(pl => pl.maidenHand.length < 1)
+          .sort((a, b) => a.maidenHand.length - b.maidenHand.length);
+        if (eligible.length > 0) {
+          const recipient = eligible[0];
+          recipient.maidenHand.push(m);
+          addLog(state, 'event', `Smoke Bomb Reward: ${recipient.name} receives 1 Maiden.`);
+        } else {
+          addMaidenToCamp(state, m, 'Smoke Bomb overflow (all Maiden hands full)');
+        }
       }
     } else {
       const t = drawFromTreasureDeck(state);
       if (t) {
-        if (p.treasureHand.length < 2) p.treasureHand.push(t);
-        else state.treasureDiscard.push(t);
-        addLog(state, 'event', `${p.name} receives 1 Treasure from Smoke Bomb.`);
+        const eligible = [0, 1, 2, 3]
+          .map(off => state.players[(leaderIdx + off) % 4])
+          .filter(pl => pl.treasureHand.length < 2)
+          .sort((a, b) => a.treasureHand.length - b.treasureHand.length);
+        if (eligible.length > 0) {
+          const recipient = eligible[0];
+          recipient.treasureHand.push(t);
+          addLog(state, 'event', `Smoke Bomb Reward: ${recipient.name} receives 1 Treasure.`);
+        } else {
+          state.treasureDiscard.push(t);
+          addLog(state, 'system', `Smoke Bomb overflow Treasure (${t.name}) discarded (all hands full).`);
+        }
       }
     }
     if (state.status === 'playing') finishCurrentPathCard(state);

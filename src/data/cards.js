@@ -583,7 +583,7 @@ export const TREASURE_DEFS = [
     type: 'Consumable',
     copies: 2,
     img: 'assets/treasures/smoke_bomb.webp',
-    effect: 'End the current encounter. Receive 1 Maiden or 1 Treasure.',
+    effect: 'End the current encounter. Reward 1 Maiden or 1 Treasure.',
   },
   {
     id: 'loaded_die',

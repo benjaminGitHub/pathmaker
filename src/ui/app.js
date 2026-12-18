@@ -7748,6 +7748,12 @@ function renderModals() {
 
   if (ui.activeModal === 'smoke_bomb') {
     const { uid } = ui.pendingItemAction || {};
+    const order = [0, 1, 2, 3].map(off => s.players[(s.leaderIndex + off) % 4]);
+    const maidenRecip = order.filter(pl => pl.maidenHand.length < 1).sort((a, b) => a.maidenHand.length - b.maidenHand.length)[0] || null;
+    const treasureRecip = order
+      .map(pl => ({ pl, cnt: pl.index === myIdx ? Math.max(0, pl.treasureHand.length - 1) : pl.treasureHand.length }))
+      .filter(x => x.cnt < 2)
+      .sort((a, b) => a.cnt - b.cnt)[0]?.pl || null;
     return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-card" style="max-width:440px">
@@ -7755,12 +7761,20 @@ function renderModals() {
           <div class="modal-body">
             <div class="prompt-options">
               <button class="prompt-option-btn" data-action="confirm-smoke-bomb" data-reward="maiden" data-uid="${esc(uid)}">
-                <strong>Receive 1 Maiden</strong>
-                <span>End encounter and draw 1 Maiden card.</span>
+                <strong>Reward 1 Maiden</strong>
+                <span>${
+                  maidenRecip
+                    ? `End encounter — ${esc(maidenRecip.name)} receives 1 Maiden.`
+                    : 'End encounter — ⚠ All Maiden hands are full (1/1); Maiden goes face down into Camp.'
+                }</span>
               </button>
               <button class="prompt-option-btn" data-action="confirm-smoke-bomb" data-reward="treasure" data-uid="${esc(uid)}">
-                <strong>Receive 1 Treasure</strong>
-                <span>End encounter and draw 1 Treasure card.</span>
+                <strong>Reward 1 Treasure</strong>
+                <span>${
+                  treasureRecip
+                    ? `End encounter — ${esc(treasureRecip.name)} receives 1 Treasure.`
+                    : 'End encounter — all Treasure hands are full; Treasure is discarded.'
+                }</span>
               </button>
             </div>
           </div>
