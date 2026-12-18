@@ -121,11 +121,16 @@ const ui = {
     pathFaceUp: new Set(),
     campFaceUp: new Set(),
     classes: [null, null, null, null],
+    lastTurnNumber: null,
+    botHoldUntil: 0,
+    promptHoldUntil: 0,
+    promptHoldCardName: '',
+    promptHoldTimer: null,
   },
   recentFlips: {
-    pathSlots: new Set(),
-    campSlots: new Set(),
-    classes: new Set(),
+    pathUids: new Map(),
+    campSlots: new Map(),
+    classes: new Map(),
   },
   drawTracker: {
     initialized: false,
@@ -689,8 +694,21 @@ function resetDiceAnim() {
   ui.campEndDismissed = false;
   ui.victoryBannerDismissed = false;
   ui.pendingClassStealConfirm = null;
-  ui.flipTracker = { initialized: false, pathFaceUp: new Set(), campFaceUp: new Set(), classes: [null, null, null, null] };
-  ui.recentFlips = { pathSlots: new Set(), campSlots: new Set(), classes: new Set() };
+  if (ui.flipTracker?.promptHoldTimer) {
+    clearTimeout(ui.flipTracker.promptHoldTimer);
+  }
+  ui.flipTracker = {
+    initialized: false,
+    pathFaceUp: new Set(),
+    campFaceUp: new Set(),
+    classes: [null, null, null, null],
+    lastTurnNumber: null,
+    botHoldUntil: 0,
+    promptHoldUntil: 0,
+    promptHoldCardName: '',
+    promptHoldTimer: null,
+  };
+  ui.recentFlips = { pathUids: new Map(), campSlots: new Map(), classes: new Map() };
   ui.drawTracker = { initialized: false, playerHands: null, allKnownUids: new Set(), campCount: 0 };
   ui.pendingDrawAnims = [];
   if (ui.eventFx?.spotlightTimer) {
@@ -3936,28 +3954,68 @@ function syncRevealedCardBeforeRender() {
   }
 }
 
+function getActiveFlipInfo(flipMap, key) {
+  if (!flipMap || key === null || key === undefined || key === '') return null;
+  const info = flipMap.get(key);
+  if (!info || !info.durationMs) return null;
+  const elapsed = Date.now() - info.startedAt;
+  if (elapsed >= info.durationMs) {
+    flipMap.delete(key);
+    return null;
+  }
+  return {
+    durationMs: info.durationMs,
+    delayMs: -Math.max(0, Math.round(elapsed)),
+  };
+}
+
+function isPromptHeldForFlip() {
+  return Date.now() < (ui.flipTracker?.promptHoldUntil || 0);
+}
+
 function syncCardFlipsBeforeRender() {
   const s = ui.state;
   const ft = ui.flipTracker;
+  const rf = ui.recentFlips;
+  const now = Date.now();
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const pathFlipMs = reduced ? 0 : isFast ? 520 : 950;
+  const miniFlipMs = reduced ? 0 : isFast ? 480 : 880;
+
+  // Prune completed flip timers while keeping in-flight flips alive across rapid re-renders
+  for (const map of [rf.pathUids, rf.campSlots, rf.classes]) {
+    for (const [k, info] of map.entries()) {
+      if (!info || now - info.startedAt >= info.durationMs) {
+        map.delete(k);
+      }
+    }
+  }
+
   const curPath = new Set();
+  const curPathCardByUid = new Map();
   const curCamp = new Set();
   const curClasses = s.players.map(p => p.classId || null);
 
   if (s.phase === 'pathing' && s.chosenPath) {
-    (s.activePath || []).forEach((sl, idx) => {
+    (s.activePath || []).forEach(sl => {
       if (sl && sl.faceUp && sl.card && !sl.card.hidden) {
-        curPath.add(`active:${idx}:${sl.card.uid || ''}`);
+        const uid = sl.card.uid || sl.card.name || '';
+        if (uid) {
+          curPath.add(uid);
+          curPathCardByUid.set(uid, sl.card);
+        }
       }
     });
   } else {
-    for (const [pk, arr] of [
-      ['main', s.mainRoad || []],
-      ['shortcut', s.shortcut || []],
-      ['dest', s.destination ? [s.destination] : []],
-    ]) {
-      arr.forEach((sl, idx) => {
+    for (const arr of [s.mainRoad || [], s.shortcut || [], s.destination ? [s.destination] : []]) {
+      arr.forEach(sl => {
         if (sl && sl.faceUp && sl.card && !sl.card.hidden) {
-          curPath.add(`${pk}:${idx}:${sl.card.uid || ''}`);
+          const uid = sl.card.uid || sl.card.name || '';
+          if (uid) {
+            curPath.add(uid);
+            curPathCardByUid.set(uid, sl.card);
+          }
         }
       });
     }
@@ -3968,29 +4026,70 @@ function syncCardFlipsBeforeRender() {
     }
   });
 
-  const recentPath = new Set();
-  const recentCamp = new Set();
-  const recentClasses = new Set();
+  const anyRoadPlaced = (s.mainRoad || []).some(Boolean) || Boolean(s.shortcut?.[0]);
+  const isFreshRoundDestStart =
+    s.phase === 'placement' && !anyRoadPlaced && ft.lastTurnNumber !== null && s.turnNumber !== ft.lastTurnNumber;
+  const freshDestUid = isFreshRoundDestStart ? s.destination?.card?.uid || s.destination?.card?.name || '' : '';
 
-  if (ft.initialized && ui.activeModal !== 'setup') {
-    for (const k of curPath) {
-      if (!ft.pathFaceUp.has(k)) recentPath.add(k);
+  const newlyFlippedPathCards = [];
+  const canAnimate =
+    ft.initialized &&
+    ui.activeModal !== 'setup' &&
+    ui.activeModal !== 'welcome' &&
+    ui.activeModal !== 'primer';
+
+  if (canAnimate) {
+    for (const uid of curPath) {
+      if (!ft.pathFaceUp.has(uid)) {
+        if (freshDestUid && uid === freshDestUid) continue; // Handled by launchRoundStartAnims()
+        if (pathFlipMs > 0) {
+          rf.pathUids.set(uid, { startedAt: now, durationMs: pathFlipMs });
+        }
+        const card = curPathCardByUid.get(uid);
+        if (card) newlyFlippedPathCards.push(card);
+      }
     }
     for (const k of curCamp) {
-      if (!ft.campFaceUp.has(k)) recentCamp.add(k);
+      if (!ft.campFaceUp.has(k) && miniFlipMs > 0) {
+        rf.campSlots.set(k, { startedAt: now, durationMs: miniFlipMs });
+      }
     }
     curClasses.forEach((cid, idx) => {
-      if (cid && ft.classes[idx] && cid !== ft.classes[idx]) {
-        recentClasses.add(idx);
+      if (cid && ft.classes[idx] && cid !== ft.classes[idx] && miniFlipMs > 0) {
+        rf.classes.set(idx, { startedAt: now, durationMs: miniFlipMs });
       }
     });
   }
 
+  // When a face-down Path card flips during travel, hold prompt modals & bots briefly
+  // so every player clearly sees the 3D flip on the board before any modal covers it.
+  if (newlyFlippedPathCards.length > 0 && s.phase === 'pathing' && pathFlipMs > 0) {
+    ft.botHoldUntil = Math.max(ft.botHoldUntil || 0, now + pathFlipMs + 80);
+    if (s.pendingPrompt) {
+      const holdUntil = now + pathFlipMs;
+      ft.promptHoldUntil = Math.max(ft.promptHoldUntil || 0, holdUntil);
+      ft.promptHoldCardName = newlyFlippedPathCards[0]?.name || s.pendingPrompt.card?.name || 'Path Card';
+      if (ft.promptHoldTimer) clearTimeout(ft.promptHoldTimer);
+      ft.promptHoldTimer = setTimeout(() => {
+        ft.promptHoldTimer = null;
+        if (Date.now() >= (ft.promptHoldUntil || 0)) {
+          ft.promptHoldUntil = 0;
+          ft.promptHoldCardName = '';
+        }
+        render();
+        scheduleBotIfNeeded();
+      }, Math.max(40, holdUntil - Date.now() + 24));
+    }
+  } else if (!s.pendingPrompt && ft.promptHoldUntil > 0 && now >= ft.promptHoldUntil) {
+    ft.promptHoldUntil = 0;
+    ft.promptHoldCardName = '';
+  }
+
   ft.initialized = true;
+  ft.lastTurnNumber = s.turnNumber;
   ft.pathFaceUp = curPath;
   ft.campFaceUp = curCamp;
   ft.classes = curClasses;
-  ui.recentFlips = { pathSlots: recentPath, campSlots: recentCamp, classes: recentClasses };
 }
 
 function collectPlayerOwnedUids(state) {
@@ -4226,10 +4325,13 @@ function launchPendingDrawAnims() {
 
 function getRemainingEventFxMs() {
   const ef = ui.eventFx;
-  const roundHold = Math.max(0, (ui.roundIntro?.botHoldUntil || 0) - Date.now());
-  if (!ef) return roundHold;
-  if (ef.spotlightPaused && ef.spotlight) return Math.max(550, roundHold);
-  return Math.max(roundHold, Math.max(0, (ef.holdUntil || 0) - Date.now()));
+  const now = Date.now();
+  const roundHold = Math.max(0, (ui.roundIntro?.botHoldUntil || 0) - now);
+  const flipHold = Math.max(0, (ui.flipTracker?.botHoldUntil || 0) - now);
+  const baseHold = Math.max(roundHold, flipHold);
+  if (!ef) return baseHold;
+  if (ef.spotlightPaused && ef.spotlight) return Math.max(550, baseHold);
+  return Math.max(baseHold, Math.max(0, (ef.holdUntil || 0) - now));
 }
 
 function syncRoundStartBeforeRender() {
@@ -4322,7 +4424,7 @@ function launchRoundStartAnims() {
     } catch (_) {}
     setTimeout(() => {
       liveDest.classList.remove('card-just-flipped', 'dest-just-arrived', 'is-boss-arrival');
-    }, 820);
+    }, 1050);
   };
 
   if (reduced) {
@@ -5306,7 +5408,7 @@ function renderCharacterMat(p, isTopRow) {
 
   const isMe = p.index === ui.mySeatIndex;
   const outsideBattle = s.status === 'playing' && s.phase !== 'battle';
-  const classJustFlipped = ui.recentFlips?.classes?.has(p.index);
+  const classFlipInfo = getActiveFlipInfo(ui.recentFlips?.classes, p.index);
 
   const lobbySeat = mp.mode !== 'solo' ? mp.lobbySeats[p.index] : null;
   const onlineBadge =
@@ -5445,7 +5547,7 @@ function renderCharacterMat(p, isTopRow) {
         </button>
         ${
           cls
-            ? `<button class="gear-pill socket-pill ${classJustFlipped ? 'card-just-flipped' : ''}" data-action="inspect-seat-slot" data-player="${p.index}" data-slot="class" title="${esc(cls.effect1)} ${esc(cls.effect2)}">${categoryIcon(cls.category)} ${esc(cls.name)}</button>`
+            ? `<button class="gear-pill socket-pill ${classFlipInfo ? 'card-just-flipped' : ''}" ${classFlipInfo ? `style="animation-duration:${classFlipInfo.durationMs}ms;animation-delay:${classFlipInfo.delayMs}ms"` : ''} data-action="inspect-seat-slot" data-player="${p.index}" data-slot="class" title="${esc(cls.effect1)} ${esc(cls.effect2)}">${categoryIcon(cls.category)} ${esc(cls.name)}</button>`
             : `<span class="gear-pill socket-pill empty">Class: Empty</span>`
         }
         ${
@@ -5523,6 +5625,17 @@ function renderActionBanner() {
           }
           <button class="btn btn-xs" data-action="council-clear-card">Change Card</button>
           <button id="btn-council-skip" class="btn btn-xs" data-action="resolve-prompt" data-option="skip">Skip</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (isPromptHeldForFlip()) {
+    const revName = ui.flipTracker?.promptHoldCardName || s.pendingPrompt?.card?.name || 'Path Card';
+    return `
+      <div class="action-banner is-reveal-beat">
+        <div class="action-banner-text">
+          <strong>✦ Revealing ${esc(revName)}...</strong>
         </div>
       </div>
     `;
@@ -5703,7 +5816,8 @@ function renderSingleMapSlot({
   const isBossBack = !canSee && Boolean(card?.isBoss);
   const isGodPeek = !slot.faceUp && !humanPlaced && isGodmodeOn();
   const isSelfPeek = !slot.faceUp && humanPlaced;
-  const justFlipped = ui.recentFlips?.pathSlots?.has(`${flipKeyPrefix}:${slotIdx}:${card?.uid || ''}`);
+  const flipUid = card?.uid || card?.name || '';
+  const flipInfo = slot.faceUp && canSee ? getActiveFlipInfo(ui.recentFlips?.pathUids, flipUid) : null;
   const canRevealHere = Boolean(
     isCurrentStep &&
       !isResolved &&
@@ -5712,10 +5826,40 @@ function renderSingleMapSlot({
       s.activePlayerIndex === myIdx &&
       !s.players[myIdx]?.isBot
   );
+  const faceHtml = canSee
+    ? renderGameCard(card, card.cardType, {
+        mode: 'compact',
+        attrs: canRevealHere
+          ? ''
+          : `data-action="inspect-board-card" data-path="${pathKey}" data-slot="${slotIdx}" title="Click to inspect ${esc(card.name)}"`,
+        ribbonText: isGodPeek ? 'GODMODE PEEK' : isSelfPeek ? 'YOUR FACE-DOWN' : '',
+        ribbonTone: isGodPeek ? 'god' : 'self',
+      })
+    : isBossBack
+    ? `
+      <img class="slot-card-img" src="${artUrl(BACKS.boss)}" alt="Face-down Boss card" />
+      <div class="slot-card-overlay is-boss-overlay">BOSS · ${esc(s.players[slot.placedBy]?.name || '?')}</div>
+    `
+    : `
+      <img class="slot-card-img" src="${artUrl(BACKS.path)}" alt="Face-down Path card" />
+      <div class="slot-card-overlay">Face-Down (${esc(s.players[slot.placedBy]?.name || '?')})</div>
+    `;
+  const cardBodyHtml = flipInfo
+    ? `
+      <div class="slot-card-flipper card-just-flipped has-flip-back" style="animation-duration:${flipInfo.durationMs}ms;animation-delay:${flipInfo.delayMs}ms">
+        <div class="slot-card-flip-front" style="animation-duration:${flipInfo.durationMs}ms;animation-delay:${flipInfo.delayMs}ms">
+          ${faceHtml}
+        </div>
+        <div class="slot-card-flip-back" aria-hidden="true">
+          <img class="slot-card-img" src="${artUrl(card?.isBoss ? BACKS.boss : BACKS.path)}" alt="" />
+        </div>
+      </div>
+    `
+    : faceHtml;
 
   return `
     <div ${canRevealHere ? `id="btn-reveal-card" data-action="reveal-path" role="button" tabindex="0" title="${slot.faceUp ? `Click to enter ${esc(card?.name || slotTitle)}` : isBossBack ? `Click to reveal Face-Down BOSS at ${esc(slotTitle)}` : `Click to reveal ${esc(slotTitle)}`}"` : isBossBack ? `title="Face-down BOSS card placed by ${esc(s.players[slot.placedBy]?.name || '?')} (distinct Boss card back)"` : ''}
-         class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isBossBack ? 'is-boss-back' : ''} ${isCurrentStep ? 'current-step' : ''} ${canRevealHere ? 'is-reveal-clickable' : ''} ${isResolved ? 'resolved-step' : ''} ${justFlipped ? 'card-just-flipped' : ''}">
+         class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isBossBack ? 'is-boss-back' : ''} ${isCurrentStep ? 'current-step' : ''} ${canRevealHere ? 'is-reveal-clickable' : ''} ${isResolved ? 'resolved-step' : ''} ${flipInfo ? 'has-active-flip' : ''}">
       ${isDestinationSlot ? `<div class="scenic-dest-halo" aria-hidden="true"></div><div class="scenic-wax-seal" title="Destination Seal" aria-hidden="true">✦</div>` : ''}
       ${
         isCurrentStep
@@ -5724,26 +5868,7 @@ function renderSingleMapSlot({
              </div>`
           : ''
       }
-      ${
-        canSee
-          ? renderGameCard(card, card.cardType, {
-              mode: 'compact',
-              attrs: canRevealHere
-                ? ''
-                : `data-action="inspect-board-card" data-path="${pathKey}" data-slot="${slotIdx}" title="Click to inspect ${esc(card.name)}"`,
-              ribbonText: isGodPeek ? 'GODMODE PEEK' : isSelfPeek ? 'YOUR FACE-DOWN' : '',
-              ribbonTone: isGodPeek ? 'god' : 'self',
-            })
-          : isBossBack
-          ? `
-            <img class="slot-card-img" src="${artUrl(BACKS.boss)}" alt="Face-down Boss card" />
-            <div class="slot-card-overlay is-boss-overlay">BOSS · ${esc(s.players[slot.placedBy]?.name || '?')}</div>
-          `
-          : `
-            <img class="slot-card-img" src="${artUrl(BACKS.path)}" alt="Face-down Path card" />
-            <div class="slot-card-overlay">Face-Down (${esc(s.players[slot.placedBy]?.name || '?')})</div>
-          `
-      }
+      ${cardBodyHtml}
       ${
         canRevealHere && canSee
           ? `<button type="button" class="slot-inspect-btn" data-action="inspect-board-card" data-path="${pathKey}" data-slot="${slotIdx}" title="Inspect ${esc(card.name)}">🔍</button>`
@@ -6118,9 +6243,9 @@ function renderScenicBoardZones() {
               }
               if ((m.faceUpInCamp || isGodmodeOn()) && !m.hidden) {
                 const borderCol = m.isWitch ? '#d95353' : m.faceUpInCamp ? '#6cc291' : 'var(--amber-god)';
-                const justFlipped = ui.recentFlips?.campSlots?.has(`${i}:${m.uid || m.name}`);
+                const campFlipInfo = getActiveFlipInfo(ui.recentFlips?.campSlots, `${i}:${m.uid || m.name}`);
                 return `
-                  <div class="camp-slot scenic-mini-slot has-card ${justFlipped ? 'card-just-flipped' : ''}" data-camp-slot="${i}" style="border-style:solid;border-color:${borderCol}">
+                  <div class="camp-slot scenic-mini-slot has-card ${campFlipInfo ? 'card-just-flipped' : ''}" data-camp-slot="${i}" style="border-style:solid;border-color:${borderCol}${campFlipInfo ? `;animation-duration:${campFlipInfo.durationMs}ms;animation-delay:${campFlipInfo.delayMs}ms` : ''}">
                     ${renderGameCard(m, 'maiden', {
                       mode: 'mini',
                       attrs: `data-action="inspect-camp" data-index="${i}" title="Inspect ${esc(m.name)}"`,
@@ -6324,9 +6449,9 @@ function renderSideZones() {
               if (!m) return `<div class="camp-slot" data-camp-slot="${i}">Slot ${i + 1}</div>`;
               if ((m.faceUpInCamp || isGodmodeOn()) && !m.hidden) {
                 const borderCol = m.isWitch ? '#d95353' : m.faceUpInCamp ? '#6cc291' : 'var(--amber-god)';
-                const justFlipped = ui.recentFlips?.campSlots?.has(`${i}:${m.uid || m.name}`);
+                const campFlipInfo = getActiveFlipInfo(ui.recentFlips?.campSlots, `${i}:${m.uid || m.name}`);
                 return `
-                  <div class="camp-slot ${justFlipped ? 'card-just-flipped' : ''}" data-camp-slot="${i}" style="border-style:solid;border-color:${borderCol}">
+                  <div class="camp-slot ${campFlipInfo ? 'card-just-flipped' : ''}" data-camp-slot="${i}" style="border-style:solid;border-color:${borderCol}${campFlipInfo ? `;animation-duration:${campFlipInfo.durationMs}ms;animation-delay:${campFlipInfo.delayMs}ms` : ''}">
                     ${renderGameCard(m, 'maiden', {
                       mode: 'mini',
                       attrs: `data-action="inspect-camp" data-index="${i}" title="Inspect ${esc(m.name)}"`,
@@ -7876,6 +8001,10 @@ function renderModals() {
 
   // 2. Human Pending Prompt (Event / Alignment / Reward choice — ONLY for the seat being prompted!)
   if (s.pendingPrompt && s.pendingPrompt.playerIndex === myIdx && !s.players[myIdx].isBot && s.pendingPrompt.options?.length > 0) {
+    // Let a newly revealed Path card finish its 3D flip on the board before the modal backdrop covers it
+    if (isPromptHeldForFlip()) {
+      return '';
+    }
     // Council resolves directly on the live tabletop without blocking the board
     if (isMyCouncilPrompt(s)) {
       return '';
