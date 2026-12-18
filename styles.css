@@ -6147,6 +6147,37 @@ button.prompt-card-action-tag:active {
   }
 }
 
+/* Prominent Rogue / Invisibility Cloak pending-injury dodge button */
+.btn-rogue-dodge {
+  color: #fff3e6;
+  background: linear-gradient(180deg, #8b3358 0%, #5b1e3b 58%, #3c1227 100%);
+  border: 1px solid #e79dc0;
+  box-shadow: 0 0 12px rgba(218, 88, 142, 0.45), inset 0 1px 0 rgba(255, 214, 232, 0.38);
+  font-weight: 600;
+}
+
+.btn-rogue-dodge:hover {
+  background: linear-gradient(180deg, #a63f6a 0%, #6f2548 58%, #4d1832 100%);
+  border-color: #ffc2df;
+  box-shadow: 0 0 16px rgba(235, 108, 162, 0.68), inset 0 1px 0 rgba(255, 230, 242, 0.55);
+}
+
+.outcome-dodge-row {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(231, 157, 192, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.outcome-dodge-hint {
+  font-size: 11px;
+  color: #f3c6db;
+}
+
 .die-bonus-badge {
   position: absolute;
   top: -6px;

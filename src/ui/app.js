@@ -6254,7 +6254,7 @@ function renderActionBanner() {
       const forcedExtra = getForcedExtraRollInfo(s);
       msg = forcedExtra
         ? `<strong>${esc(s.players[b.lastRoll.playerIndex].name)} Rolled!</strong> ${esc(forcedExtra.bannerText)}`
-        : `<strong>${esc(s.players[b.lastRoll.playerIndex].name)} Rolled!</strong> Review dice, use Loaded Die/Barmaid if desired, then resolve.`;
+        : `<strong>${esc(s.players[b.lastRoll.playerIndex].name)} Rolled!</strong> Review dice, use combat abilities or items if desired, then resolve.`;
     }
     return `
       <div class="action-banner">
@@ -7211,6 +7211,18 @@ function renderBattleArena() {
             return ['black', 'black'];
           })();
 
+          const myPendingNow = b.pendingInjuries[myIdx] || 0;
+          const canUseIgnoreInjury =
+            !showDangerInTray &&
+            (isMyAttackPrep || isMyPostRoll) &&
+            (me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') &&
+            me.alignment > 1 &&
+            myPendingNow > 0;
+          const ignoreInjuryLabel =
+            me.classId === 'rogue'
+              ? `🗡 Rogue (Curse → Ignore ALL ${myPendingNow}✕)`
+              : `🧥 Invisibility Cloak (Curse → Ignore ${Math.min(2, myPendingNow)}✕)`;
+
           return `
             <div class="battle-section unified-dice-tray-section ${showDangerInTray ? 'is-danger-mode' : 'is-attack-mode'}">
               <div class="battle-section-title">
@@ -7224,9 +7236,17 @@ function renderBattleArena() {
                       ? `
                         ${me.equipment?.id === 'lighteater' && me.alignment > 1 && !me.nextAttackBonusDice?.lighteaterUsed ? `<button class="btn btn-xs" data-action="use-lighteater" title="Unless Cursed: Curse yourself to add 2 Purple dice to this attack">Lighteater (Curse → +2 Purple)</button>` : ''}
                         ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="Unless Cursed: Curse yourself to add 2 Blue dice to this attack">Mahagin's Staff (Curse → +2 Blue)</button>` : ''}
-                        ${(me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') && me.alignment > 1 && b.pendingInjuries[myIdx] > 0 ? `<button class="btn btn-xs" data-action="use-ignore-injury">${me.classId === 'rogue' ? 'Rogue (Curse → Ignore ALL ✕)' : 'Invisibility Cloak (Curse → Ignore up to 2✕)'}</button>` : ''}
-                        ${me.classId === 'red_mage' && me.alignment > 1 ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver Heal (Curse → +2 HP)</button>` : ''}
                       `
+                      : ''
+                  }
+                  ${
+                    canUseIgnoreInjury
+                      ? `<button class="btn btn-sm btn-rogue-dodge" data-action="use-ignore-injury" title="Curse yourself to ignore pending injuries before resolving">${ignoreInjuryLabel}</button>`
+                      : ''
+                  }
+                  ${
+                    !showDangerInTray && (isMyAttackPrep || isMyPostRoll) && me.classId === 'red_mage' && me.alignment > 1
+                      ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver Heal (Curse → +2 HP)</button>`
                       : ''
                   }
                   ${
@@ -7405,6 +7425,16 @@ function renderBattleArena() {
                           → <strong style="color:${outcome.selfDamage > 0 ? '#ff9494' : '#8ee0b1'}">${outcome.selfDamage > 0 ? `Takes ${outcome.selfDamage} HP dmg` : '0 damage taken'}</strong>
                         </div>
                         ${outcome.triggers.map(t => `<div style="color:var(--brass-bright);font-size:11px">✦ ${esc(t.text)}</div>`).join('')}
+                        ${
+                          isMyPostRoll && canUseIgnoreInjury && outcome.selfDamage > 0
+                            ? `
+                              <div class="outcome-dodge-row">
+                                <span class="outcome-dodge-hint">Before resolving, you can dodge ${me.classId === 'rogue' ? 'all' : `up to ${Math.min(2, myPendingNow)}`} pending ${myPendingNow === 1 ? 'injury' : 'injuries'}:</span>
+                                <button class="btn btn-sm btn-rogue-dodge" data-action="use-ignore-injury">${ignoreInjuryLabel}</button>
+                              </div>
+                            `
+                            : ''
+                        }
                       </div>
                     </div>
                   `
@@ -7504,6 +7534,13 @@ function renderPlayerDock() {
   const mobileCardsCount = me.maidenHand.length + me.treasureHand.length;
   const myShownHp = getDisplayedPlayerHp(me.index);
   const myPendingX = isBattle ? getDisplayedPendingInjury(me.index) : 0;
+  const myRealPendingX = isBattle ? s.battle.pendingInjuries[me.index] || 0 : 0;
+  const canUseIgnoreInjuryDock =
+    isBattle &&
+    s.battle.substep !== 'roll_danger' &&
+    (me.classId === 'rogue' || me.equipment?.id === 'invisibility_cloak') &&
+    me.alignment > 1 &&
+    myRealPendingX > 0;
   const myPool = getPlayerAttackDicePool(s, me.index);
   const myCls = getClassDef(me);
 
@@ -7532,6 +7569,11 @@ function renderPlayerDock() {
         </button>
         <div class="mobile-self-controls">
           <span class="mobile-ally-badge mobile-self-claw-badge ${myPendingX >= myShownHp ? 'is-lethal' : 'is-claws'}" data-mobile-self-threat="${me.index}" style="${isBattle && myPendingX > 0 ? '' : 'display:none'}">🩸 ${myPendingX}</span>
+          ${
+            canUseIgnoreInjuryDock
+              ? `<button type="button" class="btn btn-xs btn-rogue-dodge" data-action="use-ignore-injury">${me.classId === 'rogue' ? `🗡 Dodge ${myRealPendingX}✕` : `🧥 -${Math.min(2, myRealPendingX)}✕`}</button>`
+              : ''
+          }
           ${
             canUseBg
               ? `<button type="button" class="btn btn-xs btn-primary mobile-self-bg-btn" data-action="use-background">✦ ${esc(me.background.name)}</button>`
@@ -7563,6 +7605,11 @@ function renderPlayerDock() {
           ${
             canUseBg
               ? `<button class="btn btn-xs btn-primary" data-action="use-background">Use ${esc(me.background.name)} BG</button>`
+              : ''
+          }
+          ${
+            canUseIgnoreInjuryDock
+              ? `<button class="btn btn-xs btn-rogue-dodge" data-action="use-ignore-injury">${me.classId === 'rogue' ? `🗡 Rogue: Curse → Ignore ALL ${myRealPendingX}✕` : `🧥 Invisibility Cloak: Curse → Ignore ${Math.min(2, myRealPendingX)}✕`}</button>`
               : ''
           }
           ${
