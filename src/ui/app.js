@@ -240,6 +240,10 @@ function getCardImage(card, kind) {
 const DIE_CLAW_SVG = `<svg class="die-claw-svg" viewBox="0 0 26 26" style="width:1.08em;height:1.08em;display:inline-block;vertical-align:-0.14em" aria-hidden="true"><path d="M5 3 C3.5 9, 4.5 15, 7 21 C7.4 15.5, 8 10.5, 9.2 5.2 Z" fill="currentColor"/><path d="M11.6 1.5 C10.8 8.5, 11.4 15.5, 13.4 23.5 C14.5 16, 15.2 9.5, 15.6 2.5 Z" fill="currentColor"/><path d="M18 3.5 C18.2 9.5, 19.2 15, 18.8 20.5 C21 15, 22 9.5, 21.6 4.8 Z" fill="currentColor"/></svg>`;
 const DIE_DOUBLE_CLAW_SVG = `<svg class="die-claw-svg" viewBox="0 0 36 26" style="width:1.45em;height:1.05em;display:inline-block;vertical-align:-0.14em" aria-hidden="true"><g transform="translate(0,0) scale(0.78,0.92)"><path d="M5 3 C3.5 9, 4.5 15, 7 21 C7.4 15.5, 8 10.5, 9.2 5.2 Z" fill="#ffe9a8"/><path d="M11.6 1.5 C10.8 8.5, 11.4 15.5, 13.4 23.5 C14.5 16, 15.2 9.5, 15.6 2.5 Z" fill="#ffe9a8"/><path d="M18 3.5 C18.2 9.5, 19.2 15, 18.8 20.5 C21 15, 22 9.5, 21.6 4.8 Z" fill="#ffe9a8"/></g><g transform="translate(15,1) scale(0.78,0.92)"><path d="M5 3 C3.5 9, 4.5 15, 7 21 C7.4 15.5, 8 10.5, 9.2 5.2 Z" fill="#ffe9a8"/><path d="M11.6 1.5 C10.8 8.5, 11.4 15.5, 13.4 23.5 C14.5 16, 15.2 9.5, 15.6 2.5 Z" fill="#ffe9a8"/><path d="M18 3.5 C18.2 9.5, 19.2 15, 18.8 20.5 C21 15, 22 9.5, 21.6 4.8 Z" fill="#ffe9a8"/></g></svg>`;
 
+function renderTorchbearerIcon(sizeClass = '') {
+  return `<svg class="torchbearer-icon ${sizeClass}" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2.5C18.2 5.4 19.6 7.4 19.6 9.6C21 8.5 22.1 7.3 22.5 6.4C24 9.5 24 14 21.4 16.4H10.6C8 14 8 9.5 9.5 6.4C9.9 7.3 11 8.5 12.4 9.6C12.4 7.4 13.8 5.4 16 2.5Z" fill="#FF9824" stroke="#241206" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 7.4C17.8 9.8 19.2 12 18.8 14.8H13.2C12.8 12 14.2 9.8 16 7.4Z" fill="#FFF2A8"/><path d="M9.4 15.6H22.6L20.2 21.2H11.8L9.4 15.6Z" fill="#D4A244" stroke="#241206" stroke-width="1.5" stroke-linejoin="round"/><path d="M13.3 21.2H18.7L17.8 29.4C17.7 30 17.2 30.4 16.6 30.4H15.4C14.8 30.4 14.3 30 14.2 29.4L13.3 21.2Z" fill="#6F411E" stroke="#241206" stroke-width="1.4"/></svg>`;
+}
+
 function diceFaceIcon(face) {
   if (face === 'hit') return '⚔';
   if (face === 'block') return '🛡';
@@ -3276,7 +3280,7 @@ function ensureDiceAnimLoop() {
       if (allInjLanded) {
         ui.diceAnim.injuryAnim = null;
         const statusEl = appEl.querySelector('.pending-assign-status');
-        if (statusEl) statusEl.textContent = `Clockwise from ${ui.state.players[ui.state.leaderIndex]?.name || 'Leader'}`;
+        if (statusEl) statusEl.textContent = `Clockwise from ${ui.state.players[ui.state.leaderIndex]?.name || 'Torchbearer'}`;
         // Clear spent Red Danger dice out of the shared felt tray once all injuries have landed!
         const holdMs = prefersReducedMotion() ? 60 : ui.botSpeed === 'fast' ? 120 : 260;
         ui.diceAnim.dangerHoldUntilMs = performance.now() + holdMs;
@@ -4844,7 +4848,7 @@ function syncRoundStartBeforeRender() {
   ri.banner = {
     seq,
     turnNumber: s.turnNumber,
-    leaderName: s.players[s.leaderIndex]?.name || 'Leader',
+    leaderName: s.players[s.leaderIndex]?.name || 'Torchbearer',
     leaderIdx: s.leaderIndex,
     destName: destCard ? destCard.name : 'Final Stretch (Deck Empty)',
     isBoss: Boolean(destCard?.isBoss),
@@ -4986,7 +4990,7 @@ function renderRoundStartBanner() {
       <div class="round-start-crest">
         <span class="round-start-title">✦ Round ${b.turnNumber} ✦</span>
         <span class="round-start-sep">·</span>
-        <span class="round-start-leader">👑 ${b.leaderName === 'You' ? 'You lead' : `${esc(b.leaderName)} leads`}</span>
+        <span class="round-start-leader">${renderTorchbearerIcon('is-sm')} ${b.leaderName === 'You' ? 'You carry the Torch' : `${esc(b.leaderName)} · Torchbearer`}</span>
         <span class="round-start-sep">·</span>
         <span class="round-start-dest ${b.isBoss ? 'is-boss' : ''}">${b.isBoss ? '⚠ Boss Destination: ' : 'Destination: '}<strong>${esc(b.destName)}</strong></span>
       </div>
@@ -5645,7 +5649,7 @@ function renderMobileAllyStrip() {
             <img class="mobile-ally-avatar" src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
             <div class="mobile-ally-meta">
               <div class="mobile-ally-name-row">
-                <span class="mobile-ally-name">${esc(p.name)}${isLeader ? ' 👑' : ''}</span>
+                <span class="mobile-ally-name">${esc(p.name)}${isLeader ? ` ${renderTorchbearerIcon('is-sm')}` : ''}</span>
                 ${hasBoss ? `<span class="mobile-ally-boss-dot" title="Holding crimson-backed Boss"></span>` : ''}
               </div>
               <div class="mobile-ally-stats">
@@ -5772,7 +5776,7 @@ function renderMobileSheets() {
       <div class="mobile-ally-sheet-head">
         <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" class="mobile-ally-sheet-avatar" />
         <div class="mobile-ally-sheet-info">
-          <div class="mobile-ally-sheet-hp">HP: <strong>${'♥'.repeat(Math.max(0, shownHp))}</strong> (${shownHp}/${p.maxHp}) ${s.leaderIndex === p.index ? '· 👑 Leader' : ''}</div>
+          <div class="mobile-ally-sheet-hp">HP: <strong>${'♥'.repeat(Math.max(0, shownHp))}</strong> (${shownHp}/${p.maxHp}) ${s.leaderIndex === p.index ? `· ${renderTorchbearerIcon('is-sm')} Torchbearer` : ''}</div>
           <div class="mobile-ally-sheet-dice">Attack Dice: ${renderDicePoolChips(pool)}</div>
           <div class="mobile-ally-sheet-counts">Path: ${p.pathHand.length}/3 · Maiden: ${p.maidenHand.length}/1 · Treasures: ${p.treasureHand.length}/2</div>
         </div>
@@ -5995,7 +5999,7 @@ function renderCharacterMat(p, isTopRow) {
         <div class="seat-identity">
           <div class="seat-name-row">
             <span class="seat-name">${esc(p.name)}${isMe ? ' (You)' : ''}</span>
-            ${isLeader ? '<span class="leader-medallion" title="Round Leader — places 1 road card face-up anywhere, breaks ties, reveals encounters, rolls Danger">👑 Leader</span>' : ''}
+            ${isLeader ? `<span class="leader-medallion" title="Torchbearer — places 1 road card face-up anywhere, breaks ties, reveals encounters, rolls Danger &amp; takes the first hit">${renderTorchbearerIcon('is-sm')} Torchbearer</span>` : ''}
             ${
               (s.phase === 'placement' || s.phase === 'pathing') && s.activePlayerIndex === p.index && !isLeader
                 ? `<span class="tag" style="background:#2c5f9e;color:#eef6ff">${s.phase === 'placement' ? 'Mapping' : 'Revealing'}</span>`
@@ -6145,9 +6149,9 @@ function renderActionBanner() {
       let mobileBannerMsg = '';
       if (isMyLeader) {
         bannerMsg = noDest
-          ? `<strong>Final Stretch (Leader):</strong> Path Deck is empty (no Destination, no redraws)! Place 1 FACE-UP card on any open road space.`
-          : `<strong>Your Mapping Turn (Leader):</strong> Destination is set! Place 1 FACE-UP card on any open road space (King's Road 1–3 or Danger!).`;
-        mobileBannerMsg = `<strong>Your Turn (Leader):</strong> Tap a card below → any road slot (face-up).`;
+          ? `<strong>Final Stretch (Torchbearer):</strong> Path Deck is empty (no Destination, no redraws)! Place 1 FACE-UP card on any open road space.`
+          : `<strong>Your Mapping Turn (Torchbearer):</strong> Destination is set! Place 1 FACE-UP card on any open road space (King's Road 1–3 or Danger!).`;
+        mobileBannerMsg = `<strong>Your Turn (Torchbearer):</strong> Tap a card below → any road slot (face-up).`;
       } else {
         bannerMsg = deckEmpty
           ? `<strong>Final Stretch:</strong> Path Deck is empty (no redraws)! Place 1 face-down Path card on any open road space.`
@@ -6164,7 +6168,7 @@ function renderActionBanner() {
             <span style="font-size:11px;color:${deckEmpty ? '#f5b870' : 'var(--text-muted)'}">${
               deckEmpty
                 ? '⚠ Path Deck Empty · Play out remaining hands (lose if all cards run dry)'
-                : `Round Leader: <strong>${esc(leader.name)}</strong> · Destination flipped from deck · Leader places 1 Face-Up`
+                : `Torchbearer: <strong>${esc(leader.name)}</strong> · Destination flipped from deck · Torchbearer places 1 Face-Up`
             }</span>
           </div>
         </div>
@@ -6177,7 +6181,7 @@ function renderActionBanner() {
     return `
       <div class="action-banner">
         <div class="action-banner-text">
-          <strong>${esc(active.name)}</strong> is Mapping (${roleHint})... <span class="desktop-only-inline">${deckEmpty ? '(⚠ Path Deck Empty · Final Stretch)' : `(Round Leader: <strong>${esc(leader.name)}</strong>)`}</span>
+          <strong>${esc(active.name)}</strong> is Mapping (${roleHint})... <span class="desktop-only-inline">${deckEmpty ? '(⚠ Path Deck Empty · Final Stretch)' : `(Torchbearer: <strong>${esc(leader.name)}</strong>)`}</span>
         </div>
         <div class="action-banner-actions">
           ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step ${esc(active.name)} ▶</button>` : ''}
@@ -6198,12 +6202,12 @@ function renderActionBanner() {
               !myVote
                 ? `Click <strong>King's Road</strong> (${mainCount} encounter${mainCount === 1 ? '' : 's'}) or <strong>Danger!</strong> (${shortCount} encounter${shortCount === 1 ? '' : 's'}) on the signpost to point!`
                 : 'Waiting for remaining votes...'
-            } Unchosen route is discarded (Bosses join The Convergence!); ${s.destination ? '<strong>Destination</strong> is always kept.' : 'no Destination (Path Deck empty).'} Leader (${esc(leader.name)}) breaks ties.
+            } Unchosen route is discarded (Bosses join The Convergence!); ${s.destination ? '<strong>Destination</strong> is always kept.' : 'no Destination (Path Deck empty).'} Torchbearer (${esc(leader.name)}) breaks ties.
           </span>
           <span class="mobile-only-inline">
             <strong>Travel Vote!</strong> ${
               !myVote
-                ? 'Tap <strong>King\'s Road</strong> or <strong>Danger!</strong> below. Leader breaks ties.'
+                ? 'Tap <strong>King\'s Road</strong> or <strong>Danger!</strong> below. Torchbearer breaks ties.'
                 : 'Waiting for remaining votes...'
             }
           </span>
@@ -6223,7 +6227,7 @@ function renderActionBanner() {
       return `
         <div class="action-banner">
           <div class="action-banner-text">
-            <strong>Your Turn (${esc(curLbl)} · ${s.pathProgress + 1}/${totalSteps}):</strong> Optional prep (equip Equipment, play/rescue/set Maidens), then <strong>click the highlighted card on the board</strong> to reveal! (Round Leader: <strong>${esc(leader.name)}</strong>)
+            <strong>Your Turn (${esc(curLbl)} · ${s.pathProgress + 1}/${totalSteps}):</strong> Optional prep (equip Equipment, play/rescue/set Maidens), then <strong>click the highlighted card on the board</strong> to reveal! (Torchbearer: <strong>${esc(leader.name)}</strong>)
           </div>
           <div class="action-banner-actions"></div>
         </div>
@@ -6232,7 +6236,7 @@ function renderActionBanner() {
     return `
       <div class="action-banner">
         <div class="action-banner-text">
-          <strong>${esc(active.name)}</strong> is revealing ${esc(curLbl)} (${s.pathProgress + 1}/${totalSteps})... (Round Leader: <strong>${esc(leader.name)}</strong>)
+          <strong>${esc(active.name)}</strong> is revealing ${esc(curLbl)} (${s.pathProgress + 1}/${totalSteps})... (Torchbearer: <strong>${esc(leader.name)}</strong>)
         </div>
         <div class="action-banner-actions">
           ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step ${esc(active.name)} ▶</button>` : ''}
@@ -6247,7 +6251,7 @@ function renderActionBanner() {
     const activeAttacker = s.players[activeAttackerIdx];
     let msg = '';
     if (b.substep === 'roll_danger') {
-      msg = `<strong>Combat Round ${b.round}:</strong> Leader <strong>${esc(leader.name)}</strong> rolls ${b.danger} Red Danger dice.`;
+      msg = `<strong>Combat Round ${b.round}:</strong> Torchbearer <strong>${esc(leader.name)}</strong> rolls ${b.danger} Red Danger dice.`;
     } else if (b.substep === 'attacker_prep') {
       msg = `<strong>${esc(activeAttacker?.name)}'s Attack:</strong> Use combat abilities or roll attack dice!`;
     } else if (b.substep === 'post_roll') {
@@ -6505,7 +6509,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
                      <div class="march-pawn ${orderIdx === 0 ? 'is-leader-pawn' : ''} ${p.knockedOut ? 'is-ko-pawn' : ''}"
                           data-march-idx="${orderIdx}"
                           style="--bob-delay:${orderIdx * 105}ms;transition:none;${inlinePos}">
-                       ${orderIdx === 0 ? '<span class="march-leader-crown" aria-hidden="true">👑</span>' : ''}
+                       ${orderIdx === 0 ? `<span class="march-leader-crown" aria-hidden="true">${renderTorchbearerIcon('is-pawn')}</span>` : ''}
                        <span class="march-pawn-disc">
                          <img src="${artUrl(p.portrait)}" alt="" draggable="false" />
                        </span>
@@ -7486,10 +7490,11 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
   if (!selCard) return '';
   const iAmLeader = s.leaderIndex === me.index;
   const slots = [];
-  if (s.mainRoad[0] === null) slots.push({ pathKey: 'main', slotIdx: 0, label: iAmLeader ? '👑 Main 1' : 'Main 1', tone: 'gold' });
-  if (s.mainRoad[1] === null) slots.push({ pathKey: 'main', slotIdx: 1, label: iAmLeader ? '👑 Main 2' : 'Main 2', tone: 'gold' });
-  if (s.mainRoad[2] === null) slots.push({ pathKey: 'main', slotIdx: 2, label: iAmLeader ? '👑 Main 3' : 'Main 3', tone: 'gold' });
-  if (s.shortcut[0] === null) slots.push({ pathKey: 'shortcut', slotIdx: 0, label: '💀 Danger!', tone: 'danger' });
+  const torchPrefix = iAmLeader ? `${renderTorchbearerIcon('is-sm')} ` : '';
+  if (s.mainRoad[0] === null) slots.push({ pathKey: 'main', slotIdx: 0, label: `${torchPrefix}Main 1`, tone: 'gold' });
+  if (s.mainRoad[1] === null) slots.push({ pathKey: 'main', slotIdx: 1, label: `${torchPrefix}Main 2`, tone: 'gold' });
+  if (s.mainRoad[2] === null) slots.push({ pathKey: 'main', slotIdx: 2, label: `${torchPrefix}Main 3`, tone: 'gold' });
+  if (s.shortcut[0] === null) slots.push({ pathKey: 'shortcut', slotIdx: 0, label: iAmLeader ? `${torchPrefix}Danger!` : '💀 Danger!', tone: 'danger' });
 
   const restrictedSlots =
     selCard.id === 'dark_shrine' && me.pathHand.length > 1
@@ -7558,7 +7563,7 @@ function renderPlayerDock() {
           <div class="mobile-self-meta">
             <div class="mobile-self-name-row">
               <strong>YOU</strong>
-              ${s.leaderIndex === me.index ? '<span class="mobile-self-leader">👑</span>' : ''}
+              ${s.leaderIndex === me.index ? `<span class="mobile-self-leader">${renderTorchbearerIcon('is-sm')}</span>` : ''}
               <span class="mobile-self-hp" data-mobile-hp="${me.index}">${'♥'.repeat(Math.max(0, myShownHp))}</span>
               <span class="mobile-self-status">${me.alignment === 3 ? '☀' : me.alignment === 1 ? '☾' : '○'}</span>
             </div>
@@ -8001,7 +8006,7 @@ function renderModals() {
         <div class="primer-map-head">
           <div>
             <div class="primer-row-title" style="font-family:'Cinzel',Georgia,serif;font-size:15px">Build Two Routes in Secret — Then Point to Vote</div>
-            <div class="primer-row-desc">Each round starts by flipping the top Path card face up onto <strong>Destination</strong>. The Leader places <strong>1 card face up</strong> on any road slot, and Players 2–4 each hide 1 card on any remaining slot. <strong>Boss card backs are always crimson.</strong></div>
+            <div class="primer-row-desc">Each round starts by flipping the top Path card face up onto <strong>Destination</strong>. The Torchbearer places <strong>1 card face up</strong> on any road slot, and Players 2–4 each hide 1 card on any remaining slot. <strong>Boss card backs are always crimson.</strong></div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn btn-xs ${votePrev === 'main' ? 'btn-emerald' : ''}" data-action="primer-vote-preview" data-route="main">Preview: Main Road</button>
@@ -8012,7 +8017,7 @@ function renderModals() {
         <div class="primer-panel">
           <div class="primer-map-grid">
             <div class="primer-slot ${votePrev === 'short' ? 'is-dimmed' : ''}">
-              <div class="primer-slot-label">Main 1 (Leader Face-Up)</div>
+              <div class="primer-slot-label">Main 1 (Torchbearer Face-Up)</div>
               <img src="${cleanArtUrl('assets/events/chapel.webp')}" alt="Chapel" />
               <div class="primer-slot-sub">Chapel · Gear/Heal</div>
             </div>
@@ -8056,7 +8061,7 @@ function renderModals() {
           <div class="primer-panel">
             <div class="primer-panel-head" style="color:#f49b8f">1. Enemy Danger Roll (Red Dice)</div>
             <div class="primer-row-desc">
-              Each combat round, the Leader rolls Red Dice equal to the enemy’s Danger. Rolled Claw dice are assigned clockwise—<strong>Double Claws first</strong> (Tanks intercept 1 Double Claw first!).
+              Each combat round, the Torchbearer rolls Red Dice equal to the enemy’s Danger. Rolled Claw dice are assigned clockwise—<strong>Double Claws first</strong> (Tanks intercept 1 Double Claw first!).
             </div>
             <div class="primer-red-strip">
               <div>
@@ -9092,9 +9097,9 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
-              <div><strong>1. Mapping:</strong> At the start of each round, flip the top card of the Path Deck face up onto <strong>Destination</strong>. Then each player takes 1 turn going clockwise starting with the Leader (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Leader's turn, place <strong>1 Path card face up</strong> onto <strong>any open road space</strong> (<strong>King's Road 1–3</strong> or <strong>Danger!</strong>). Each remaining player places <strong>1 Path card face down</strong> into any remaining open road space. <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
-              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Danger!</strong> (2 encounters); the Leader breaks ties. The unchosen route is discarded immediately (Bosses join The Convergence), while the <strong>Destination</strong> is always kept and resolved last. The Leader flips and resolves each encounter in order, using the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Danger!). When the Destination is resolved, pass Leadership clockwise for the next Round!</div>
-              <div style="margin-top:4px"><strong>3. Battle:</strong> The Round Leader rolls Red Danger dice equal to Danger Value. Assign rolled Claw <strong>dice</strong> clockwise (Double Claws first, then Single Claws): Tanks (Soldier, Knight, Paladin, Shield) each claim 1 Double Claw die first (clockwise from Leader, max 1 per player, skipping their first normal pass). Then remaining Claw dice go clockwise from the Leader. Attacks resolve clockwise; Hits reduce Enemy HP (0 = victory!) and Shields block Pending Injuries (including Claws from your own Red attack dice).</div>
+              <div><strong>1. Mapping:</strong> At the start of each round, flip the top card of the Path Deck face up onto <strong>Destination</strong>. Then each player takes 1 turn going clockwise starting with the Torchbearer (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Torchbearer's turn, place <strong>1 Path card face up</strong> onto <strong>any open road space</strong> (<strong>King's Road 1–3</strong> or <strong>Danger!</strong>). Each remaining player places <strong>1 Path card face down</strong> into any remaining open road space. <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
+              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Danger!</strong> (2 encounters); the Torchbearer breaks ties. The unchosen route is discarded immediately (Bosses join The Convergence), while the <strong>Destination</strong> is always kept and resolved last. The Torchbearer flips and resolves each encounter in order, using the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Danger!). When the Destination is resolved, pass the Torch clockwise for the next Round!</div>
+              <div style="margin-top:4px"><strong>3. Battle:</strong> The Torchbearer rolls Red Danger dice equal to Danger Value. Assign rolled Claw <strong>dice</strong> clockwise (Double Claws first, then Single Claws): Tanks (Soldier, Knight, Paladin, Shield) each claim 1 Double Claw die first (clockwise from the Torchbearer, max 1 per player, skipping their first normal pass). Then remaining Claw dice go clockwise from the Torchbearer. Attacks resolve clockwise; Hits reduce Enemy HP (0 = victory!) and Shields block Pending Injuries (including Claws from your own Red attack dice).</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Dice Faces (Master Spreadsheet)</div>

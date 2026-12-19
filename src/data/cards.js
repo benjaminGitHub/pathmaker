@@ -866,7 +866,7 @@ export const ENEMY_DEFS = [
     maidens: 0,
     treasures: 0,
     img: 'assets/enemies/warrior_princess.webp',
-    lightEffect: 'Skip this encounter and Bless the Leader.',
+    lightEffect: 'Skip this encounter and Bless the Torchbearer.',
     darkEffect: '',
     special: 'When defeated, Warrior Princess can be set as a companion for any Player (+1 Black die and +1 Blue die).',
   },
@@ -919,7 +919,7 @@ export const ENEMY_DEFS = [
     maidens: 1,
     treasures: 1,
     img: 'assets/enemies/bandit_gang.webp',
-    lightEffect: 'When defeated, Bless the Leader.',
+    lightEffect: 'When defeated, Bless the Torchbearer.',
     darkEffect: 'When defeated, gain 2 additional treasure.',
     special: '',
   },
@@ -1040,7 +1040,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/sirens_song.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Always played face up regardless of placement. The party always takes this path. Leader becomes Cursed.',
+    effect: 'Always played face up regardless of placement. The party always takes this path. Torchbearer becomes Cursed.',
   },
   {
     id: 'dark_shrine',
@@ -1050,7 +1050,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/dark_shrine.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Can only be placed on Danger!. Each player may discard a Maiden or Companion and Curse twice to restore all hit points or become a Dark Acolyte. If none do, Leader loses 1 hit point.',
+    effect: 'Can only be placed on Danger!. Each player may discard a Maiden or Companion and Curse twice to restore all hit points or become a Dark Acolyte. If none do, Torchbearer loses 1 hit point.',
   },
   {
     id: 'wingman',
@@ -1060,7 +1060,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/wingman.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: "Leader draws 1 Maiden card and places it directly into another player's hand without looking at it.",
+    effect: "Torchbearer draws 1 Maiden card and places it directly into another player's hand without looking at it.",
   },
   {
     id: 'chapel',
@@ -1139,7 +1139,7 @@ export const EVENT_DEFS = [
     copies: 1,
     img: 'assets/events/abandoned_cart.webp',
     lightEffect: 'Reward 1 Treasure.',
-    darkEffect: 'Leader loses 1 hit point.',
+    darkEffect: 'Torchbearer loses 1 hit point.',
     effect: '',
   },
   {
@@ -1149,7 +1149,7 @@ export const EVENT_DEFS = [
     copies: 1,
     img: 'assets/events/conscription.webp',
     lightEffect: 'One player becomes a Soldier.',
-    darkEffect: 'Curse the Leader.',
+    darkEffect: 'Curse the Torchbearer.',
     effect: '',
   },
   {
@@ -1170,7 +1170,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/divorce.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Leader discards their Companion.',
+    effect: 'Torchbearer discards their Companion.',
   },
   {
     id: 'gift',
@@ -1178,7 +1178,7 @@ export const EVENT_DEFS = [
     cardType: 'event',
     copies: 1,
     img: 'assets/events/gift.webp',
-    lightEffect: "Leader places their Equipment or 1 held Treasure in another player's hand.",
+    lightEffect: "Torchbearer places their Equipment or 1 held Treasure in another player's hand.",
     darkEffect: 'One player may Curse themselves to draw 1 Treasure.',
     effect: '',
   },
@@ -1210,7 +1210,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/inquisition.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: "Purge 1 Maiden card from Camp. If it's a Witch, Bless the Leader. Otherwise, Curse the Leader.",
+    effect: "Purge 1 Maiden card from Camp. If it's a Witch, Bless the Torchbearer. Otherwise, Curse the Torchbearer.",
   },
 ];
 

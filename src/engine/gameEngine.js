@@ -642,7 +642,7 @@ function finalizeMappingPhase(state, actorIndex) {
       kind: 'event_resolved',
       card: sirenSlot.card,
       actorIndex: sirenSlot.placedBy ?? actorIndex,
-      actorName: state.players[sirenSlot.placedBy ?? actorIndex]?.name || actor?.name || 'Leader',
+      actorName: state.players[sirenSlot.placedBy ?? actorIndex]?.name || actor?.name || 'Torchbearer',
       actorIsBot: Boolean(state.players[sirenSlot.placedBy ?? actorIndex]?.isBot),
       slotLabel: luredRoute === 'shortcut' ? 'Danger!' : "King's Road",
       slotIndex: 0,
@@ -684,7 +684,7 @@ function finalizeMappingPhase(state, actorIndex) {
   addLog(
     state,
     'phase',
-    `The Map is complete! Entering Travel Vote — point to Main Road or Shortcut (Leader ${state.players[state.leaderIndex].name} breaks ties).`
+    `The Map is complete! Entering Travel Vote — point to Main Road or Shortcut (Torchbearer ${state.players[state.leaderIndex].name} breaks ties).`
   );
 }
 
@@ -881,7 +881,7 @@ function resolvePathVote(state) {
   else if (countShort > countMain) winner = 'shortcut';
   else {
     winner = state.votes[state.leaderIndex];
-    tieBreak = ` (Tie broken by Leader ${state.players[state.leaderIndex].name})`;
+    tieBreak = ` (Tie broken by Torchbearer ${state.players[state.leaderIndex].name})`;
   }
 
   const loserLabel = winner === 'main' ? 'Shortcut' : 'Main Road';
@@ -1717,7 +1717,7 @@ export function finishCurrentPathCard(state) {
     addLog(
       state,
       'phase',
-      `Round complete! Leadership passes clockwise to ${state.players[state.leaderIndex].name} for Round ${state.turnNumber} Mapping.`
+      `Round complete! The Torch passes clockwise to ${state.players[state.leaderIndex].name} for Round ${state.turnNumber} Mapping.`
     );
     revealRoundDestination(state);
     startRoundMappingTurn(state);
@@ -1730,7 +1730,7 @@ export function finishCurrentPathCard(state) {
     addLog(
       state,
       'phase',
-      `Leader ${state.players[state.leaderIndex].name} prepares to reveal ${nextLbl}.`
+      `Torchbearer ${state.players[state.leaderIndex].name} prepares to reveal ${nextLbl}.`
     );
   }
 }
@@ -2320,7 +2320,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
   if (queue.length === 0) {
     state.pendingPrompt = null;
     if (card.id === 'dark_shrine' && !meta.anyAccepted) {
-      addLog(state, 'warn', `Dark Shrine demands an offering — nobody paid a Maiden! Leader ${state.players[state.leaderIndex]?.name || 'Leader'} loses 1 hit point.`);
+      addLog(state, 'warn', `Dark Shrine demands an offering — nobody paid a Maiden! Torchbearer ${state.players[state.leaderIndex]?.name || 'Torchbearer'} loses 1 hit point.`);
       damagePlayer(state, state.leaderIndex, 1, 'Dark Shrine (no offering made)');
     }
     state.pathDiscard.push(card);
@@ -2404,7 +2404,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
     options.push({
       id: 'skip',
       label: 'Decline Dark Shrine',
-      desc: meta.anyAccepted ? 'Keep your Maiden and Status.' : 'If nobody sacrifices a Maiden, the Leader loses 1 hit point.',
+      desc: meta.anyAccepted ? 'Keep your Maiden and Status.' : 'If nobody sacrifices a Maiden, the Torchbearer loses 1 hit point.',
     });
   } else if (card.id === 'magic_tower') {
     if (payable.length > 0) {

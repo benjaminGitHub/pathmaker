@@ -4565,7 +4565,7 @@ body {
   border: 1px solid rgba(244, 112, 128, 0.45);
 }
 
-/* Brass Leader Crown Medallion */
+/* Brass Torchbearer Brazier Medallion */
 .leader-medallion {
   display: inline-flex;
   align-items: center;
@@ -4581,6 +4581,34 @@ body {
   border: 1px solid #fff0bf;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.65);
   white-space: nowrap;
+}
+
+.torchbearer-icon {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+}
+
+.torchbearer-icon.is-sm {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1.5px;
+}
+
+.torchbearer-icon.is-md {
+  width: 15px;
+  height: 15px;
+  vertical-align: -2.5px;
+}
+
+.torchbearer-icon.is-pawn {
+  width: 16px;
+  height: 16px;
+  display: block;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 6px rgba(255, 184, 62, 0.65));
 }
 
 /* Physical Crimson Threat / Wound Token */
@@ -8250,12 +8278,10 @@ body {
 
 .march-leader-crown {
   position: absolute;
-  top: -12px;
+  top: -15px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 11px;
   line-height: 1;
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.9));
   z-index: 3;
 }
 
