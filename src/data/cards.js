@@ -58,6 +58,53 @@ export const PLAYER_PORTRAITS = [
   'assets/players/p4.webp',
 ];
 
+// 2 Double-Sided Playmats (4 Illustrated Storybook Layouts)
+// Every mat uses the exact same 4 player placements + 1 face-up Destination = 5 cards total.
+export const PLAYMAT_LAYOUTS = [
+  {
+    id: 'crossroads',
+    matLabel: 'Mat 1A',
+    name: 'Crossroads',
+    subtitle: "3 King's Road vs 1 Danger! → Destination",
+    img: 'assets/tabletop/playmat_map.webp',
+    gateSlots: 0,
+    mainSlots: 3,
+    shortcutSlots: 1,
+  },
+  {
+    id: 'twin_trails',
+    matLabel: 'Mat 1B',
+    name: 'Twin Trails',
+    subtitle: "2 King's Road vs 2 Danger! → Destination",
+    img: 'assets/tabletop/playmat_twin_trails.webp',
+    gateSlots: 0,
+    mainSlots: 2,
+    shortcutSlots: 2,
+  },
+  {
+    id: 'bramble_gauntlet',
+    matLabel: 'Mat 2A',
+    name: 'Bramble Gauntlet',
+    subtitle: "1 King's Road vs 3 Danger! → Destination",
+    img: 'assets/tabletop/playmat_bramble_gauntlet.webp',
+    gateSlots: 0,
+    mainSlots: 1,
+    shortcutSlots: 3,
+  },
+  {
+    id: 'gatehouse',
+    matLabel: 'Mat 2B',
+    name: 'The Gatehouse',
+    subtitle: "Shared Gate → 2 King's Road vs 1 Danger! → Destination",
+    img: 'assets/tabletop/playmat_gatehouse.webp',
+    gateSlots: 1,
+    mainSlots: 2,
+    shortcutSlots: 1,
+  },
+];
+
+export const PLAYMAT_BY_ID = Object.fromEntries(PLAYMAT_LAYOUTS.map(m => [m.id, m]));
+
 export const BACKGROUNDS = [
   {
     id: 'heroic',

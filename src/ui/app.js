@@ -9,6 +9,8 @@ import {
   CLASS_PAIR_BY_FACE,
   CLASS_PAIRS,
   DICE_DEFS,
+  PLAYMAT_BY_ID,
+  PLAYMAT_LAYOUTS,
 } from '../data/cards.js';
 import { getNextBotActor, stepBotAI } from '../engine/bots.js';
 import {
@@ -17,6 +19,7 @@ import {
   getClassDef,
   getForcedExtraRollInfo,
   getPlayerAttackDicePool,
+  getPlaymatLayout,
   getRouteLabel,
   previewRollOutcome,
   statusLabel,
@@ -3814,6 +3817,7 @@ function captureAudioSnapshot(s) {
     phase: s.phase,
     turnNumber: s.turnNumber,
     pathPlaced:
+      (s.gateRoad || []).filter(Boolean).length +
       (s.mainRoad || []).filter(Boolean).length +
       (s.shortcut || []).filter(Boolean).length +
       (s.destination ? 1 : 0),
@@ -4056,7 +4060,7 @@ function syncCardFlipsBeforeRender() {
       }
     });
   } else {
-    for (const arr of [s.mainRoad || [], s.shortcut || [], s.destination ? [s.destination] : []]) {
+    for (const arr of [s.gateRoad || [], s.mainRoad || [], s.shortcut || [], s.destination ? [s.destination] : []]) {
       arr.forEach(sl => {
         if (sl && sl.faceUp && sl.card && !sl.card.hidden) {
           const uid = sl.card.uid || sl.card.name || '';
@@ -4074,7 +4078,10 @@ function syncCardFlipsBeforeRender() {
     }
   });
 
-  const anyRoadPlaced = (s.mainRoad || []).some(Boolean) || Boolean(s.shortcut?.[0]);
+  const anyRoadPlaced =
+    (s.gateRoad || []).some(Boolean) ||
+    (s.mainRoad || []).some(Boolean) ||
+    (s.shortcut || []).some(Boolean);
   const isFreshRoundDestStart =
     s.phase === 'placement' && !anyRoadPlaced && ft.lastTurnNumber !== null && s.turnNumber !== ft.lastTurnNumber;
   const freshDestUid = isFreshRoundDestStart ? s.destination?.card?.uid || s.destination?.card?.name || '' : '';
@@ -4479,12 +4486,16 @@ function syncMapPlacementsBeforeRender() {
   const pt = ui.placeTracker;
   if (!s || !pt) return;
 
-  const roadEntries = [
-    ['main:0', s.mainRoad?.[0], '.anchor-m1 .path-slot'],
-    ['main:1', s.mainRoad?.[1], '.anchor-m2 .path-slot'],
-    ['main:2', s.mainRoad?.[2], '.anchor-m3 .path-slot'],
-    ['shortcut:0', s.shortcut?.[0], '.anchor-s1 .path-slot'],
-  ];
+  const roadEntries = [];
+  (s.gateRoad || []).forEach((sl, idx) => {
+    roadEntries.push([`gate:${idx}`, sl, `.anchor-g${idx + 1} .path-slot`]);
+  });
+  (s.mainRoad || []).forEach((sl, idx) => {
+    roadEntries.push([`main:${idx}`, sl, `.anchor-m${idx + 1} .path-slot`]);
+  });
+  (s.shortcut || []).forEach((sl, idx) => {
+    roadEntries.push([`shortcut:${idx}`, sl, `.anchor-s${idx + 1} .path-slot`]);
+  });
 
   const curSlots = {};
   for (const [key, sl] of roadEntries) {
@@ -4695,11 +4706,10 @@ function isPartyTraveling() {
 function getSlotAnchorSelector(slot, isShortTravel = false) {
   if (!slot) return null;
   if (slot.isDestination) return '.anchor-dest';
-  if (slot.origin === 'shortcut' || (!slot.origin && isShortTravel)) return '.anchor-s1';
   const rIdx = slot.roadSlotIndex ?? 0;
-  if (rIdx === 0) return '.anchor-m1';
-  if (rIdx === 1) return '.anchor-m2';
-  return '.anchor-m3';
+  if (slot.origin === 'gate') return `.anchor-g${rIdx + 1}`;
+  if (slot.origin === 'shortcut' || (!slot.origin && isShortTravel)) return `.anchor-s${rIdx + 1}`;
+  return `.anchor-m${rIdx + 1}`;
 }
 
 function syncTravelAnimBeforeRender() {
@@ -4813,7 +4823,10 @@ function syncRoundStartBeforeRender() {
   const s = ui.state;
   const ri = ui.roundIntro;
   if (!s || !ri) return;
-  const anyRoadPlaced = (s.mainRoad || []).some(Boolean) || Boolean(s.shortcut?.[0]);
+  const anyRoadPlaced =
+    (s.gateRoad || []).some(Boolean) ||
+    (s.mainRoad || []).some(Boolean) ||
+    (s.shortcut || []).some(Boolean);
   if (s.phase !== 'placement' || anyRoadPlaced) {
     if (ri.banner) {
       ri.banner = null;
@@ -4833,7 +4846,8 @@ function syncRoundStartBeforeRender() {
     return;
   }
   const destCard = s.destination?.card || null;
-  const key = `${s.turnNumber}:${destCard ? destCard.uid || destCard.name : 'no_dest'}`;
+  const mat = getPlaymatLayout(s);
+  const key = `${s.turnNumber}:${mat.id}:${destCard ? destCard.uid || destCard.name : 'no_dest'}`;
   if (key === ri.seenKey) return;
 
   ri.seenKey = key;
@@ -4848,6 +4862,8 @@ function syncRoundStartBeforeRender() {
   ri.banner = {
     seq,
     turnNumber: s.turnNumber,
+    matLabel: mat.matLabel,
+    matName: mat.name,
     leaderName: s.players[s.leaderIndex]?.name || 'Torchbearer',
     leaderIdx: s.leaderIndex,
     destName: destCard ? destCard.name : 'Final Stretch (Deck Empty)',
@@ -4988,7 +5004,7 @@ function renderRoundStartBanner() {
   return `
     <div id="round-start-banner" class="round-start-banner ${b.isBoss ? 'is-boss-round' : ''}" style="--round-banner-ms:${b.durationMs}ms" aria-live="polite">
       <div class="round-start-crest">
-        <span class="round-start-title">✦ Round ${b.turnNumber} ✦</span>
+        <span class="round-start-title">✦ Round ${b.turnNumber}${b.matName ? ` · ${esc(b.matName)}` : ''} ✦</span>
         <span class="round-start-sep">·</span>
         <span class="round-start-leader">${renderTorchbearerIcon('is-sm')} ${b.leaderName === 'You' ? 'You carry the Torch' : `${esc(b.leaderName)} · Torchbearer`}</span>
         <span class="round-start-sep">·</span>
@@ -6143,6 +6159,11 @@ function renderActionBanner() {
   if (s.phase === 'placement') {
     const deckEmpty = s.pathDeck.length === 0;
     const noDest = !s.destination;
+    const mat = getPlaymatLayout(s);
+    const hasGate = (s.gateRoad || []).length > 0;
+    const slotChoicesText = hasGate
+      ? "Gatehouse, King's Road, or Danger!"
+      : "King's Road or Danger!";
     if (active.index === myIdx && !active.isBot) {
       const isMyLeader = myIdx === s.leaderIndex;
       let bannerMsg = '';
@@ -6150,12 +6171,12 @@ function renderActionBanner() {
       if (isMyLeader) {
         bannerMsg = noDest
           ? `<strong>Final Stretch (Torchbearer):</strong> Path Deck is empty (no Destination, no redraws)! Place 1 FACE-UP card on any open road space.`
-          : `<strong>Your Mapping Turn (Torchbearer):</strong> Destination is set! Place 1 FACE-UP card on any open road space (King's Road 1–3 or Danger!).`;
+          : `<strong>Your Mapping Turn (Torchbearer · ${esc(mat.name)}):</strong> Destination is set! Place 1 FACE-UP card on any open road space (${slotChoicesText}).`;
         mobileBannerMsg = `<strong>Your Turn (Torchbearer):</strong> Tap a card below → any road slot (face-up).`;
       } else {
         bannerMsg = deckEmpty
           ? `<strong>Final Stretch:</strong> Path Deck is empty (no redraws)! Place 1 face-down Path card on any open road space.`
-          : `<strong>Your Mapping Turn:</strong> Place 1 face-down Path card on any open road space (King's Road or Danger!).`;
+          : `<strong>Your Mapping Turn (${esc(mat.name)}):</strong> Place 1 face-down Path card on any open road space (${slotChoicesText}).`;
         mobileBannerMsg = `<strong>Your Turn:</strong> Tap a card below → any open road slot (hidden).`;
       }
       return `
@@ -6168,7 +6189,7 @@ function renderActionBanner() {
             <span style="font-size:11px;color:${deckEmpty ? '#f5b870' : 'var(--text-muted)'}">${
               deckEmpty
                 ? '⚠ Path Deck Empty · Play out remaining hands (lose if all cards run dry)'
-                : `Torchbearer: <strong>${esc(leader.name)}</strong> · Destination flipped from deck · Torchbearer places 1 Face-Up`
+                : `Torchbearer: <strong>${esc(leader.name)}</strong> · ${esc(mat.matLabel)}: ${esc(mat.name)} · Torchbearer places 1 Face-Up`
             }</span>
           </div>
         </div>
@@ -6181,7 +6202,7 @@ function renderActionBanner() {
     return `
       <div class="action-banner">
         <div class="action-banner-text">
-          <strong>${esc(active.name)}</strong> is Mapping (${roleHint})... <span class="desktop-only-inline">${deckEmpty ? '(⚠ Path Deck Empty · Final Stretch)' : `(Torchbearer: <strong>${esc(leader.name)}</strong>)`}</span>
+          <strong>${esc(active.name)}</strong> is Mapping (${roleHint})... <span class="desktop-only-inline">${deckEmpty ? '(⚠ Path Deck Empty · Final Stretch)' : `(Torchbearer: <strong>${esc(leader.name)}</strong> · ${esc(mat.name)})`}</span>
         </div>
         <div class="action-banner-actions">
           ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step ${esc(active.name)} ▶</button>` : ''}
@@ -6192,8 +6213,16 @@ function renderActionBanner() {
 
   if (s.phase === 'voting') {
     const myVote = s.votes[myIdx];
-    const mainCount = s.mainRoad.filter(Boolean).length + (s.destination ? 1 : 0);
-    const shortCount = (s.shortcut[0] ? 1 : 0) + (s.destination ? 1 : 0);
+    const gateCount = (s.gateRoad || []).filter(Boolean).length;
+    const mainCount = gateCount + (s.mainRoad || []).filter(Boolean).length + (s.destination ? 1 : 0);
+    const shortCount = gateCount + (s.shortcut || []).filter(Boolean).length + (s.destination ? 1 : 0);
+    const keptText = gateCount > 0
+      ? s.destination
+        ? '<strong>Gatehouse</strong> &amp; <strong>Destination</strong> are always kept.'
+        : '<strong>Gatehouse</strong> is always kept.'
+      : s.destination
+      ? '<strong>Destination</strong> is always kept.'
+      : 'no Destination (Path Deck empty).';
     return `
       <div class="action-banner">
         <div class="action-banner-text">
@@ -6202,7 +6231,7 @@ function renderActionBanner() {
               !myVote
                 ? `Click <strong>King's Road</strong> (${mainCount} encounter${mainCount === 1 ? '' : 's'}) or <strong>Danger!</strong> (${shortCount} encounter${shortCount === 1 ? '' : 's'}) on the signpost to point!`
                 : 'Waiting for remaining votes...'
-            } Unchosen route is discarded (Bosses join The Convergence!); ${s.destination ? '<strong>Destination</strong> is always kept.' : 'no Destination (Path Deck empty).'} Torchbearer (${esc(leader.name)}) breaks ties.
+            } Unchosen route is discarded (Bosses join The Convergence!); ${keptText} Torchbearer (${esc(leader.name)}) breaks ties.
           </span>
           <span class="mobile-only-inline">
             <strong>Travel Vote!</strong> ${
@@ -6284,6 +6313,7 @@ function renderSingleMapSlot({
   isCurrentStep = false,
   isDestinationSlot = false,
   isShortcutSlot = false,
+  isGateSlot = false,
   flipKeyPrefix = pathKey,
 }) {
   const s = ui.state;
@@ -6293,7 +6323,7 @@ function renderSingleMapSlot({
   if (!slot) {
     const isTapPlaceReady = canDropHere && Boolean(ui.mobileSelectedPathUid);
     return `
-      <div class="path-slot scenic-deboss-slot ${isFaceUpRule ? 'face-up-slot' : ''} ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${canDropHere ? 'drop-ready' : ''} ${isTapPlaceReady ? 'tap-ready' : ''}"
+      <div class="path-slot scenic-deboss-slot ${isFaceUpRule ? 'face-up-slot' : ''} ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isGateSlot ? 'gate-slot' : ''} ${canDropHere ? 'drop-ready' : ''} ${isTapPlaceReady ? 'tap-ready' : ''}"
            ${canDropHere ? `data-drop-path="${pathKey}" data-drop-slot="${slotIdx}"` : ''}
            ${isTapPlaceReady ? `data-action="tap-place-slot" data-path="${pathKey}" data-slot="${slotIdx}"` : ''}>
         <span class="deboss-corner dc-tl" aria-hidden="true"></span>
@@ -6361,7 +6391,7 @@ function renderSingleMapSlot({
 
   return `
     <div ${canRevealHere ? `id="btn-reveal-card" data-action="reveal-path" role="button" tabindex="0" title="${slot.faceUp ? `Click to enter ${esc(card?.name || slotTitle)}` : isBossBack ? `Click to reveal Face-Down BOSS at ${esc(slotTitle)}` : `Click to reveal ${esc(slotTitle)}`}"` : isBossBack ? `title="Face-down BOSS card placed by ${esc(s.players[slot.placedBy]?.name || '?')} (distinct Boss card back)"` : ''}
-         class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isBossBack ? 'is-boss-back' : ''} ${isCurrentStep && !traveling ? 'current-step' : ''} ${canRevealHere ? 'is-reveal-clickable' : ''} ${isResolved ? 'resolved-step' : ''} ${flipInfo ? 'has-active-flip' : ''}">
+         class="path-slot scenic-placed-slot ${isDestinationSlot ? 'destination-slot' : ''} ${isShortcutSlot ? 'shortcut-slot' : ''} ${isGateSlot ? 'gate-slot' : ''} ${isBossBack ? 'is-boss-back' : ''} ${isCurrentStep && !traveling ? 'current-step' : ''} ${canRevealHere ? 'is-reveal-clickable' : ''} ${isResolved ? 'resolved-step' : ''} ${flipInfo ? 'has-active-flip' : ''}">
       ${isDestinationSlot ? `<div class="scenic-dest-halo" aria-hidden="true"></div><div class="scenic-wax-seal" title="Destination Seal" aria-hidden="true">✦</div>` : ''}
       ${
         isCurrentStep && !traveling
@@ -6389,14 +6419,19 @@ function renderSingleMapSlot({
 function renderScenicPathBoard({ isTravel = false } = {}) {
   const s = ui.state;
   const myIdx = ui.mySeatIndex;
+  const mat = getPlaymatLayout(s);
+  const gateLen = (s.gateRoad || []).length;
+  const mainLen = (s.mainRoad || []).length;
+  const shortLen = (s.shortcut || []).length;
   const myTurnToMap = !isTravel && isMyPlacementTurn() && s.players[myIdx].pathHand.length > 0;
   const activeMappingFaceUp = !isTravel && s.phase === 'placement' && s.activePlayerIndex === s.leaderIndex;
 
-  const canDropMain0 = myTurnToMap && s.mainRoad[0] === null;
-  const canDropDest = false;
-  const canDropMain1 = myTurnToMap && s.mainRoad[1] === null;
-  const canDropMain2 = myTurnToMap && s.mainRoad[2] === null;
-  const canDropShortcut = myTurnToMap && s.shortcut[0] === null;
+  const anyRoadPlaced =
+    (s.gateRoad || []).some(Boolean) ||
+    (s.mainRoad || []).some(Boolean) ||
+    (s.shortcut || []).some(Boolean);
+  const canSwitchPlaymat =
+    isGodmodeOn() && !isTravel && s.phase === 'placement' && !anyRoadPlaced && myIdx === 0;
 
   const isVoting = s.phase === 'voting';
   const myVote = isVoting ? s.votes[myIdx] : null;
@@ -6404,48 +6439,49 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
   const votersMain = isVoting ? s.players.filter((_, i) => s.votes[i] === 'main') : [];
   const votersShort = isVoting ? s.players.filter((_, i) => s.votes[i] === 'shortcut') : [];
 
+  const gateFilled = (s.gateRoad || []).filter(Boolean).length;
+  const mainVoteCount = gateFilled + (s.mainRoad || []).filter(Boolean).length + (s.destination ? 1 : 0);
+  const shortVoteCount = gateFilled + (s.shortcut || []).filter(Boolean).length + (s.destination ? 1 : 0);
+
   const chosenRoad = isTravel ? s.chosenPath : null;
   const activeSlots = isTravel ? s.activePath || [] : [];
   const isMainTravel = chosenRoad === 'main';
   const isShortTravel = chosenRoad === 'shortcut';
 
   // Resolve slot data for each physical landmark space across Mapping, Voting, and Travel
-  let m1Slot = s.mainRoad[0];
-  let m2Slot = s.mainRoad[1];
-  let m3Slot = s.mainRoad[2];
-  let s1Slot = s.shortcut[0];
-  let destSlot = s.destination;
-  let m1ActiveIdx = -1;
-  let m2ActiveIdx = -1;
-  let m3ActiveIdx = -1;
-  let s1ActiveIdx = -1;
+  const gateSlots = isTravel ? Array(gateLen).fill(null) : [...(s.gateRoad || [])];
+  const mainSlots = isTravel ? Array(mainLen).fill(null) : [...(s.mainRoad || [])];
+  const shortSlots = isTravel ? Array(shortLen).fill(null) : [...(s.shortcut || [])];
+  let destSlot = isTravel ? null : s.destination;
+
+  const gateActiveIdxs = Array(gateLen).fill(-1);
+  const mainActiveIdxs = Array(mainLen).fill(-1);
+  const shortActiveIdxs = Array(shortLen).fill(-1);
   let destActiveIdx = -1;
 
   if (isTravel) {
-    m1Slot = null;
-    m2Slot = null;
-    m3Slot = null;
-    s1Slot = null;
-    destSlot = null;
     activeSlots.forEach((sl, idx) => {
       if (!sl) return;
       if (sl.isDestination) {
         destSlot = sl;
         destActiveIdx = idx;
+      } else if (sl.origin === 'gate') {
+        const rIdx = sl.roadSlotIndex ?? 0;
+        if (rIdx >= 0 && rIdx < gateSlots.length) {
+          gateSlots[rIdx] = sl;
+          gateActiveIdxs[rIdx] = idx;
+        }
       } else if (sl.origin === 'shortcut' || (!sl.origin && isShortTravel)) {
-        s1Slot = sl;
-        s1ActiveIdx = idx;
+        const rIdx = sl.roadSlotIndex ?? 0;
+        if (rIdx >= 0 && rIdx < shortSlots.length) {
+          shortSlots[rIdx] = sl;
+          shortActiveIdxs[rIdx] = idx;
+        }
       } else {
         const rIdx = sl.roadSlotIndex ?? idx;
-        if (rIdx === 0) {
-          m1Slot = sl;
-          m1ActiveIdx = idx;
-        } else if (rIdx === 1) {
-          m2Slot = sl;
-          m2ActiveIdx = idx;
-        } else {
-          m3Slot = sl;
-          m3ActiveIdx = idx;
+        if (rIdx >= 0 && rIdx < mainSlots.length) {
+          mainSlots[rIdx] = sl;
+          mainActiveIdxs[rIdx] = idx;
         }
       }
     });
@@ -6453,14 +6489,106 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
 
   const destIdx = isTravel ? destActiveIdx : 0;
   const isRoundEntering = !isTravel && s.phase === 'placement' && (ui.roundIntro?.boardIntroUntil || 0) > Date.now();
+  const numerals = ['I', 'II', 'III'];
+  const mainRots = ['-1.5deg', '1.2deg', '-1.0deg'];
+  const shortRots = ['1.4deg', '-1.1deg', '1.2deg'];
+
+  const gateAnchorsHtml = gateSlots
+    .map((sl, i) => {
+      const aIdx = gateActiveIdxs[i];
+      const canDropHere = myTurnToMap && s.gateRoad?.[i] === null;
+      return `
+        <div class="scenic-slot-anchor anchor-g${i + 1}" style="--slot-rot:-0.8deg">
+          ${renderSingleMapSlot({
+            slot: sl,
+            pathKey: isTravel ? 'active' : 'gate',
+            slotIdx: isTravel ? Math.max(0, aIdx) : i,
+            slotTitle: 'Gatehouse',
+            numeral: '⛩',
+            isFaceUpRule: activeMappingFaceUp,
+            canDropHere,
+            isCurrentStep: isTravel && aIdx >= 0 && s.pathProgress === aIdx,
+            isGateSlot: true,
+            flipKeyPrefix: isTravel ? 'active' : 'gate',
+          })}
+          <span class="scenic-gate-ribbon" title="Always traveled first — inherits the voted road's King's Road / Danger! effect">Gatehouse</span>
+        </div>
+      `;
+    })
+    .join('');
+
+  const mainAnchorsHtml = mainSlots
+    .map((sl, i) => {
+      const aIdx = mainActiveIdxs[i];
+      const canDropHere = myTurnToMap && s.mainRoad?.[i] === null;
+      const slotTitle = mainLen > 1 ? `Main ${i + 1}` : "King's Rd";
+      return `
+        <div class="scenic-slot-anchor anchor-m${i + 1} ${isShortTravel ? 'is-dimmed' : ''}" style="--slot-rot:${mainRots[i] || '0deg'}">
+          ${renderSingleMapSlot({
+            slot: sl,
+            pathKey: isMainTravel ? 'active' : 'main',
+            slotIdx: isMainTravel ? Math.max(0, aIdx) : i,
+            slotTitle,
+            numeral: numerals[i] || String(i + 1),
+            isFaceUpRule: activeMappingFaceUp,
+            canDropHere,
+            isCurrentStep: isMainTravel && aIdx >= 0 && s.pathProgress === aIdx,
+            flipKeyPrefix: isMainTravel ? 'active' : 'main',
+          })}
+        </div>
+      `;
+    })
+    .join('');
+
+  const shortAnchorsHtml = shortSlots
+    .map((sl, i) => {
+      const aIdx = shortActiveIdxs[i];
+      const canDropHere = myTurnToMap && s.shortcut?.[i] === null;
+      const slotTitle = shortLen > 1 ? `Danger ${i + 1}` : 'Danger!';
+      return `
+        <div class="scenic-slot-anchor anchor-s${i + 1} ${isMainTravel ? 'is-dimmed' : ''}" style="--slot-rot:${shortRots[i] || '0deg'}">
+          ${renderSingleMapSlot({
+            slot: sl,
+            pathKey: isShortTravel ? 'active' : 'shortcut',
+            slotIdx: isShortTravel ? Math.max(0, aIdx) : i,
+            slotTitle,
+            numeral: shortLen > 1 ? `💀${numerals[i] || i + 1}` : '💀',
+            isFaceUpRule: activeMappingFaceUp,
+            canDropHere,
+            isCurrentStep: isShortTravel && aIdx >= 0 && s.pathProgress === aIdx,
+            isShortcutSlot: true,
+            flipKeyPrefix: isShortTravel ? 'active' : 'shortcut',
+          })}
+        </div>
+      `;
+    })
+    .join('');
 
   return `
-    <div class="scenic-path-board ${isTravel ? `is-travel-mode travel-${chosenRoad}` : ''} ${isVoting ? 'is-voting-mode' : ''} ${isRoundEntering ? 'is-round-entering' : ''}">
+    <div class="scenic-path-board mat-${mat.id} ${isTravel ? `is-travel-mode travel-${chosenRoad}` : ''} ${isVoting ? 'is-voting-mode' : ''} ${isRoundEntering ? 'is-round-entering' : ''}"
+         data-playmat="${mat.id}">
       ${renderRoundStartBanner()}
       <div class="scenic-board-vignette" aria-hidden="true"></div>
       <div class="scenic-board-stitch" aria-hidden="true"></div>
 
-      <!-- Subtle cartographer trail dots tracing the painted mountain road & thorny bramble canyon -->
+      <!-- Subtle cartographer playmat plate (with Godmode 1-click mat switcher before first placement) -->
+      <div class="scenic-mat-hud" title="${esc(mat.matLabel)} · ${esc(mat.name)} — ${esc(mat.subtitle)}">
+        <span class="scenic-mat-badge">
+          <span class="scenic-mat-side">${esc(mat.matLabel)}</span>
+          <span class="scenic-mat-name">${esc(mat.name)}</span>
+        </span>
+        ${
+          canSwitchPlaymat
+            ? `<div class="scenic-mat-switcher" role="group" aria-label="Switch Playmat (Godmode)">
+                 ${PLAYMAT_LAYOUTS.map(
+                   m => `<button type="button" class="scenic-mat-btn ${m.id === mat.id ? 'is-active' : ''}" data-action="switch-playmat" data-playmat="${m.id}" title="Switch to ${esc(m.matLabel)}: ${esc(m.name)} (${esc(m.subtitle)})">${esc(m.matLabel.replace('Mat ', ''))}</button>`
+                 ).join('')}
+               </div>`
+            : ''
+        }
+      </div>
+
+      <!-- Subtle cartographer trail dots tracing the painted roads of the active playmat -->
       <svg class="scenic-roads-svg" viewBox="0 0 760 378" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <filter id="scenicTrailShadow" x="-10%" y="-10%" width="120%" height="120%">
@@ -6475,6 +6603,13 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
                   fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" />
           </mask>
         </defs>
+        ${
+          gateLen > 0
+            ? `<path class="scenic-trail-line trail-gate ${isTravel ? 'is-travel-base' : ''}"
+                     d="M 48 210 L 330 175"
+                     filter="url(#scenicTrailShadow)" />`
+            : ''
+        }
         <path class="scenic-trail-line trail-main ${isShortTravel ? 'is-dimmed' : isMainTravel ? 'is-travel-base' : ''}"
               d="M 188 156 C 220 138, 244 122, 272 118 C 326 112, 356 130, 392 128 C 442 124, 480 112, 514 116 C 562 122, 606 146, 646 168"
               filter="url(#scenicTrailShadow)" />
@@ -6604,7 +6739,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
         <button type="button"
                 ${canClickSignpost ? 'id="btn-vote-main"' : ''}
                 class="scenic-signpost plank-main ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'main' ? 'is-my-vote' : ''} ${isShortTravel ? 'is-dimmed' : ''}"
-                ${canClickSignpost ? `data-action="vote" data-path="main" title="Click to point to King's Road (Main Road · 4 encounters)"` : 'tabindex="-1"'}>
+                ${canClickSignpost ? `data-action="vote" data-path="main" title="Click to point to King's Road (${mainVoteCount} encounter${mainVoteCount === 1 ? '' : 's'})"` : 'tabindex="-1"'}>
           <svg class="signpost-plank-svg" viewBox="0 0 172 44" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="spKingWood" x1="0" y1="0" x2="0" y2="1">
@@ -6638,7 +6773,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
               <rect x="2" y="11" width="12" height="2" rx="0.6" fill="#d9a441" stroke="#2b1908" stroke-width="1" />
             </svg>
             <span class="signpost-title-text">King's Road</span>
-            ${canClickSignpost ? '<span class="signpost-point-badge">4</span>' : ''}
+            ${canClickSignpost ? `<span class="signpost-point-badge">${mainVoteCount}</span>` : ''}
           </span>
         </button>
 
@@ -6646,7 +6781,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
         <button type="button"
                 ${canClickSignpost ? 'id="btn-vote-shortcut"' : ''}
                 class="scenic-signpost plank-shortcut ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'shortcut' ? 'is-my-vote' : ''} ${isMainTravel ? 'is-dimmed' : ''}"
-                ${canClickSignpost ? `data-action="vote" data-path="shortcut" title="Click to point to Danger! (Shortcut · 2 encounters)"` : 'tabindex="-1"'}>
+                ${canClickSignpost ? `data-action="vote" data-path="shortcut" title="Click to point to Danger! (${shortVoteCount} encounter${shortVoteCount === 1 ? '' : 's'})"` : 'tabindex="-1"'}>
           <svg class="signpost-plank-svg" viewBox="0 0 158 44" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="spDangerWood" x1="0" y1="0" x2="0" y2="1">
@@ -6683,7 +6818,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
               <line x1="9" y1="11.2" x2="9" y2="13.2" stroke="#1e0b0c" stroke-width="1" />
             </svg>
             <span class="signpost-title-text">Danger!</span>
-            ${canClickSignpost ? '<span class="signpost-point-badge">2</span>' : ''}
+            ${canClickSignpost ? `<span class="signpost-point-badge">${shortVoteCount}</span>` : ''}
           </span>
         </button>
 
@@ -6726,62 +6861,9 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
 
       <!-- Physical Map Card Spaces anchored to painted landmarks -->
       <div class="scenic-slots-layer">
-        <div class="scenic-slot-anchor anchor-m1 ${isShortTravel ? 'is-dimmed' : ''}" style="--slot-rot:-1.5deg">
-          ${renderSingleMapSlot({
-            slot: m1Slot,
-            pathKey: isMainTravel ? 'active' : 'main',
-            slotIdx: isMainTravel ? Math.max(0, m1ActiveIdx) : 0,
-            slotTitle: 'Main 1',
-            numeral: 'I',
-            isFaceUpRule: activeMappingFaceUp,
-            canDropHere: canDropMain0,
-            isCurrentStep: isMainTravel && m1ActiveIdx >= 0 && s.pathProgress === m1ActiveIdx,
-            flipKeyPrefix: isMainTravel ? 'active' : 'main',
-          })}
-        </div>
-
-        <div class="scenic-slot-anchor anchor-m2 ${isShortTravel ? 'is-dimmed' : ''}" style="--slot-rot:1.2deg">
-          ${renderSingleMapSlot({
-            slot: m2Slot,
-            pathKey: isMainTravel ? 'active' : 'main',
-            slotIdx: isMainTravel ? Math.max(0, m2ActiveIdx) : 1,
-            slotTitle: 'Main 2',
-            numeral: 'II',
-            isFaceUpRule: activeMappingFaceUp,
-            canDropHere: canDropMain1,
-            isCurrentStep: isMainTravel && m2ActiveIdx >= 0 && s.pathProgress === m2ActiveIdx,
-            flipKeyPrefix: isMainTravel ? 'active' : 'main',
-          })}
-        </div>
-
-        <div class="scenic-slot-anchor anchor-m3 ${isShortTravel ? 'is-dimmed' : ''}" style="--slot-rot:-1.0deg">
-          ${renderSingleMapSlot({
-            slot: m3Slot,
-            pathKey: isMainTravel ? 'active' : 'main',
-            slotIdx: isMainTravel ? Math.max(0, m3ActiveIdx) : 2,
-            slotTitle: 'Main 3',
-            numeral: 'III',
-            isFaceUpRule: activeMappingFaceUp,
-            canDropHere: canDropMain2,
-            isCurrentStep: isMainTravel && m3ActiveIdx >= 0 && s.pathProgress === m3ActiveIdx,
-            flipKeyPrefix: isMainTravel ? 'active' : 'main',
-          })}
-        </div>
-
-        <div class="scenic-slot-anchor anchor-s1 ${isMainTravel ? 'is-dimmed' : ''}" style="--slot-rot:1.4deg">
-          ${renderSingleMapSlot({
-            slot: s1Slot,
-            pathKey: isShortTravel ? 'active' : 'shortcut',
-            slotIdx: isShortTravel ? Math.max(0, s1ActiveIdx) : 0,
-            slotTitle: 'Danger!',
-            numeral: '💀',
-            isFaceUpRule: activeMappingFaceUp,
-            canDropHere: canDropShortcut,
-            isCurrentStep: isShortTravel && s1ActiveIdx >= 0 && s.pathProgress === s1ActiveIdx,
-            isShortcutSlot: true,
-            flipKeyPrefix: isShortTravel ? 'active' : 'shortcut',
-          })}
-        </div>
+        ${gateAnchorsHtml}
+        ${mainAnchorsHtml}
+        ${shortAnchorsHtml}
 
         <div class="mobile-converge-pill" aria-hidden="true">Converges ➔</div>
 
@@ -6793,7 +6875,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
             slotTitle: !destSlot && s.pathDeck.length === 0 ? 'Deck Empty' : 'Destination',
             numeral: !destSlot && s.pathDeck.length === 0 ? '—' : '✦',
             isFaceUpRule: Boolean(destSlot),
-            canDropHere: canDropDest,
+            canDropHere: false,
             isCurrentStep: isTravel && destActiveIdx >= 0 && s.pathProgress === destActiveIdx,
             isDestinationSlot: true,
             flipKeyPrefix: isTravel ? 'active' : 'dest',
@@ -7491,10 +7573,34 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
   const iAmLeader = s.leaderIndex === me.index;
   const slots = [];
   const torchPrefix = iAmLeader ? `${renderTorchbearerIcon('is-sm')} ` : '';
-  if (s.mainRoad[0] === null) slots.push({ pathKey: 'main', slotIdx: 0, label: `${torchPrefix}Main 1`, tone: 'gold' });
-  if (s.mainRoad[1] === null) slots.push({ pathKey: 'main', slotIdx: 1, label: `${torchPrefix}Main 2`, tone: 'gold' });
-  if (s.mainRoad[2] === null) slots.push({ pathKey: 'main', slotIdx: 2, label: `${torchPrefix}Main 3`, tone: 'gold' });
-  if (s.shortcut[0] === null) slots.push({ pathKey: 'shortcut', slotIdx: 0, label: iAmLeader ? `${torchPrefix}Danger!` : '💀 Danger!', tone: 'danger' });
+  const mainLen = (s.mainRoad || []).length;
+  const shortLen = (s.shortcut || []).length;
+  (s.gateRoad || []).forEach((sl, idx) => {
+    if (sl === null) {
+      slots.push({ pathKey: 'gate', slotIdx: idx, label: `${torchPrefix}⛩ Gatehouse`, tone: 'gate' });
+    }
+  });
+  (s.mainRoad || []).forEach((sl, idx) => {
+    if (sl === null) {
+      slots.push({
+        pathKey: 'main',
+        slotIdx: idx,
+        label: `${torchPrefix}${mainLen > 1 ? `Main ${idx + 1}` : "King's Rd"}`,
+        tone: 'gold',
+      });
+    }
+  });
+  (s.shortcut || []).forEach((sl, idx) => {
+    if (sl === null) {
+      const base = shortLen > 1 ? `Danger ${idx + 1}` : 'Danger!';
+      slots.push({
+        pathKey: 'shortcut',
+        slotIdx: idx,
+        label: iAmLeader ? `${torchPrefix}${base}` : `💀 ${base}`,
+        tone: 'danger',
+      });
+    }
+  });
 
   const restrictedSlots =
     selCard.id === 'dark_shrine' && me.pathHand.length > 1
@@ -9388,37 +9494,115 @@ function render() {
 }
 
 const PLAYMAT_MAP_ASPECT = 16 / 9;
-const PLAYMAT_CROSSROADS_FX = 0.186;
-const PLAYMAT_CROSSROADS_FY = 0.506;
 
-// Exact normalized (0..1, 0..1) road centerlines traced directly on assets/tabletop/playmat_map.webp
-const PLAYMAT_MAIN_ROAD_PTS = [
-  [0.194, 0.494],
-  [0.242, 0.432],
-  [0.306, 0.364],
-  [0.368, 0.315],
-  [0.428, 0.314],
-  [0.490, 0.354],
-  [0.558, 0.370],
-  [0.630, 0.330],
-  [0.692, 0.308],
-  [0.748, 0.366],
-  [0.806, 0.430],
-];
-
-const PLAYMAT_SHORTCUT_ROAD_PTS = [
-  [0.196, 0.520],
-  [0.246, 0.586],
-  [0.312, 0.652],
-  [0.382, 0.658],
-  [0.440, 0.684],
-  [0.482, 0.752],
-  [0.556, 0.782],
-  [0.636, 0.758],
-  [0.712, 0.702],
-  [0.760, 0.622],
-  [0.816, 0.554],
-];
+// Exact normalized (0..1, 0..1) fork anchors & road centerlines traced on each 16:9 storybook playmat
+const PLAYMAT_GEOMETRY = {
+  crossroads: {
+    fork: [0.186, 0.506],
+    gatePts: null,
+    mainPts: [
+      [0.194, 0.494],
+      [0.242, 0.432],
+      [0.306, 0.364],
+      [0.368, 0.315],
+      [0.428, 0.314],
+      [0.490, 0.354],
+      [0.558, 0.370],
+      [0.630, 0.330],
+      [0.692, 0.308],
+      [0.748, 0.366],
+      [0.806, 0.430],
+    ],
+    shortPts: [
+      [0.196, 0.520],
+      [0.246, 0.586],
+      [0.312, 0.652],
+      [0.382, 0.658],
+      [0.440, 0.684],
+      [0.482, 0.752],
+      [0.556, 0.782],
+      [0.636, 0.758],
+      [0.712, 0.702],
+      [0.760, 0.622],
+      [0.816, 0.554],
+    ],
+  },
+  twin_trails: {
+    fork: [0.155, 0.500],
+    gatePts: null,
+    mainPts: [
+      [0.165, 0.482],
+      [0.228, 0.392],
+      [0.325, 0.322],
+      [0.425, 0.285],
+      [0.520, 0.248],
+      [0.655, 0.252],
+      [0.758, 0.312],
+      [0.818, 0.422],
+    ],
+    shortPts: [
+      [0.165, 0.524],
+      [0.230, 0.625],
+      [0.330, 0.692],
+      [0.425, 0.715],
+      [0.535, 0.712],
+      [0.655, 0.680],
+      [0.768, 0.590],
+      [0.820, 0.478],
+    ],
+  },
+  bramble_gauntlet: {
+    fork: [0.172, 0.488],
+    gatePts: null,
+    mainPts: [
+      [0.184, 0.468],
+      [0.265, 0.402],
+      [0.365, 0.312],
+      [0.500, 0.285],
+      [0.625, 0.242],
+      [0.725, 0.268],
+      [0.812, 0.340],
+    ],
+    shortPts: [
+      [0.186, 0.518],
+      [0.260, 0.602],
+      [0.375, 0.648],
+      [0.460, 0.718],
+      [0.530, 0.752],
+      [0.620, 0.712],
+      [0.685, 0.630],
+      [0.765, 0.515],
+      [0.818, 0.412],
+    ],
+  },
+  gatehouse: {
+    fork: [0.402, 0.455],
+    gatePts: [
+      [0.045, 0.568],
+      [0.155, 0.500],
+      [0.252, 0.375],
+      [0.335, 0.388],
+      [0.402, 0.455],
+    ],
+    mainPts: [
+      [0.402, 0.455],
+      [0.462, 0.342],
+      [0.560, 0.268],
+      [0.665, 0.225],
+      [0.745, 0.238],
+      [0.815, 0.315],
+    ],
+    shortPts: [
+      [0.402, 0.455],
+      [0.480, 0.545],
+      [0.565, 0.658],
+      [0.640, 0.642],
+      [0.682, 0.500],
+      [0.752, 0.432],
+      [0.818, 0.382],
+    ],
+  },
+};
 
 function pointsToSmoothSvgPath(pts) {
   if (!pts || pts.length < 2) return '';
@@ -9463,13 +9647,13 @@ function findClosestPathDist(pathEl, totalLen, boardRect, selector) {
   return bestDist;
 }
 
-function syncPartyTravelOnBoard(board, svg, mainD, shortD) {
+function syncPartyTravelOnBoard(board, svg, travelMainD, travelShortD) {
   const s = ui.state;
   const ta = ui.travelAnim;
   if (!s || s.phase !== 'pathing' || !s.chosenPath) return;
 
   const isShort = s.chosenPath === 'shortcut';
-  const activeD = isShort ? shortD : mainD;
+  const activeD = isShort ? travelShortD : travelMainD;
   const litPath = svg?.querySelector('.scenic-trail-lit');
   const maskPath = svg?.querySelector('.scenic-trail-mask-path');
   const marchLayer = board.querySelector('.scenic-party-march');
@@ -9574,6 +9758,8 @@ function syncScenicSignpostAnchors() {
     const W = board.clientWidth;
     const H = board.clientHeight;
     if (!W || !H) continue;
+    const matId = board.dataset.playmat || 'crossroads';
+    const geo = PLAYMAT_GEOMETRY[matId] || PLAYMAT_GEOMETRY.crossroads;
     let renderedW, renderedH, offsetX, offsetY;
     if (W / H >= PLAYMAT_MAP_ASPECT) {
       renderedW = W;
@@ -9587,8 +9773,9 @@ function syncScenicSignpostAnchors() {
       offsetY = 0;
     }
     const mapPt = ([u, v]) => [offsetX + u * renderedW, offsetY + v * renderedH];
-    const [fx, fy] = mapPt([PLAYMAT_CROSSROADS_FX, PLAYMAT_CROSSROADS_FY]);
-    const scale = Math.max(0.74, Math.min(1.08, Math.min(W / 1200, H / 360)));
+    const [fx, fy] = mapPt(geo.fork);
+    const baseScale = Math.max(0.74, Math.min(1.08, Math.min(W / 1200, H / 360)));
+    const scale = matId === 'gatehouse' ? baseScale * 0.88 : baseScale;
     board.style.setProperty('--fork-x', `${fx.toFixed(1)}px`);
     board.style.setProperty('--fork-y', `${fy.toFixed(1)}px`);
     board.style.setProperty('--fork-scale', scale.toFixed(3));
@@ -9597,13 +9784,23 @@ function syncScenicSignpostAnchors() {
     if (svg) {
       // Match SVG coordinate space 1:1 with board CSS pixels so dashes stay crisp & trails hug the painted roads
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-      const mainD = pointsToSmoothSvgPath(PLAYMAT_MAIN_ROAD_PTS.map(mapPt));
-      const shortD = pointsToSmoothSvgPath(PLAYMAT_SHORTCUT_ROAD_PTS.map(mapPt));
+      const mainD = pointsToSmoothSvgPath(geo.mainPts.map(mapPt));
+      const shortD = pointsToSmoothSvgPath(geo.shortPts.map(mapPt));
+      const gateD = geo.gatePts ? pointsToSmoothSvgPath(geo.gatePts.map(mapPt)) : '';
+      const gatePath = svg.querySelector('.trail-gate');
       const mainPath = svg.querySelector('.trail-main');
       const shortPath = svg.querySelector('.trail-shortcut');
+      if (gatePath && gateD) gatePath.setAttribute('d', gateD);
       if (mainPath) mainPath.setAttribute('d', mainD);
       if (shortPath) shortPath.setAttribute('d', shortD);
-      syncPartyTravelOnBoard(board, svg, mainD, shortD);
+
+      const travelMainD = geo.gatePts
+        ? pointsToSmoothSvgPath([...geo.gatePts, ...geo.mainPts.slice(1)].map(mapPt))
+        : mainD;
+      const travelShortD = geo.gatePts
+        ? pointsToSmoothSvgPath([...geo.gatePts, ...geo.shortPts.slice(1)].map(mapPt))
+        : shortD;
+      syncPartyTravelOnBoard(board, svg, travelMainD, travelShortD);
     }
   }
 }
@@ -9717,6 +9914,15 @@ appEl.addEventListener('click', e => {
       ui.mobileLogOpen = !ui.mobileLogOpen;
       render();
       break;
+
+    case 'switch-playmat': {
+      const nextMatId = target.dataset.playmat;
+      if (nextMatId && PLAYMAT_BY_ID[nextMatId]) {
+        sfx.uiClick();
+        dispatchAction('switch-playmat', { playmatId: nextMatId });
+      }
+      break;
+    }
 
     case 'close-mobile-log':
       if (ui.mobileLogOpen) {
@@ -10403,8 +10609,9 @@ appEl.addEventListener('click', e => {
       const slotIdx = Number(target.dataset.slot);
       let slotObj = null;
       if (pathKey === 'active') slotObj = s.activePath?.[slotIdx];
+      else if (pathKey === 'gate') slotObj = s.gateRoad?.[slotIdx];
       else if (pathKey === 'main') slotObj = s.mainRoad?.[slotIdx];
-      else if (pathKey === 'shortcut') slotObj = s.shortcut?.[0];
+      else if (pathKey === 'shortcut') slotObj = s.shortcut?.[slotIdx];
       else if (pathKey === 'dest') slotObj = s.destination;
       const card = slotObj?.card;
       const canSee = isGodmodeOn() || slotObj?.faceUp || slotObj?.placedBy === myIdx;

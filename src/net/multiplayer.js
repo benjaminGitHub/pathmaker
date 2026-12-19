@@ -16,6 +16,7 @@ import {
   rollActiveAttackerDice,
   rollEnemyDangerDice,
   setMaidenAsCompanion,
+  switchRoundPlaymat,
   useBackgroundAbility,
   useDarkAcolyteAscend,
   useIgnoreInjuryAbility,
@@ -154,6 +155,8 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     treasureDeck: godmode ? state.treasureDeck : makeHiddenDeck(state.treasureDeck.length),
     treasureDiscard: state.treasureDiscard.map(c => ({ ...c })),
 
+    playmatId: state.playmatId || 'crossroads',
+    gateRoad: (state.gateRoad || []).map(sl => sanitizeSlot(sl, seatIndex, godmode)),
     mainRoad: (state.mainRoad || []).map(sl => sanitizeSlot(sl, seatIndex, godmode)),
     shortcut: (state.shortcut || []).map(sl => sanitizeSlot(sl, seatIndex, godmode)),
     destination: sanitizeSlot(state.destination, seatIndex, godmode),
@@ -268,6 +271,10 @@ export function executePlayerAction(state, seatIndex, action, payload = {}) {
 
     case 'red-mage-heal':
       return useRedMageHeal(state, seatIndex, payload.targetIdx);
+
+    case 'switch-playmat':
+      if (seatIndex !== 0) return false;
+      return switchRoundPlaymat(state, payload.playmatId);
 
     default:
       return false;

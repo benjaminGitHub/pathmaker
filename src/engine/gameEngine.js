@@ -7,6 +7,8 @@ import {
   CLASS_PAIRS,
   CLASS_PAIR_BY_FACE,
   DICE_DEFS,
+  PLAYMAT_BY_ID,
+  PLAYMAT_LAYOUTS,
   SPECIAL_LIVING_WEAPON_EQUIP,
   SPECIAL_WARRIOR_PRINCESS_COMP,
   buildMaidenDeck,
@@ -89,10 +91,13 @@ export function createInitialGame({
     treasureDeck: buildTreasureDeck(),
     treasureDiscard: [],
 
-    // Board Areas (Converging 5-Card Map)
-    mainRoad: [null, null, null], // slot 0 is FACE UP (Leader); slots 1 & 2 face-down
-    shortcut: [null], // slot 0 is face-down
-    destination: null, // FACE UP (Leader), shared by both routes
+    // Board Areas (2 Double-Sided Playmats = 4 Illustrated 5-Card Layouts)
+    playmatId: 'crossroads',
+    playmatBag: shuffle(['twin_trails', 'bramble_gauntlet', 'gatehouse']),
+    gateRoad: [], // 0 slots normally; 1 shared opener slot on The Gatehouse
+    mainRoad: [null, null, null], // 1..3 King's Road slots depending on active playmat
+    shortcut: [null], // 1..3 Danger! slots depending on active playmat
+    destination: null, // FACE UP from Path Deck, shared by both routes
     camp: [], // face-down Maiden cards; triggers reveal at 4
     escapedBosses: [], // 3 = lose
 
@@ -573,11 +578,52 @@ export function spendOneTreasure(state, playerIndex, treasureUid = null) {
   return spent;
 }
 
-// ---------- PHASE 1: MAPPING (CONVERGING 5-CARD BOARD) ----------
+// ---------- PHASE 1: MAPPING (2 DOUBLE-SIDED PLAYMATS · 4 LAYOUTS) ----------
+
+export function getPlaymatLayout(stateOrId) {
+  const id = typeof stateOrId === 'string' ? stateOrId : stateOrId?.playmatId;
+  return PLAYMAT_BY_ID[id] || PLAYMAT_LAYOUTS[0];
+}
+
+function applyPlaymatToState(state, playmatId) {
+  const layout = getPlaymatLayout(playmatId);
+  state.playmatId = layout.id;
+  state.gateRoad = Array(layout.gateSlots).fill(null);
+  state.mainRoad = Array(layout.mainSlots).fill(null);
+  state.shortcut = Array(layout.shortcutSlots).fill(null);
+  return layout;
+}
+
+function pickNextRoundPlaymat(state) {
+  if (!Array.isArray(state.playmatBag) || state.playmatBag.length === 0) {
+    const prevId = state.playmatId;
+    const bag = shuffle(PLAYMAT_LAYOUTS.map(m => m.id));
+    if (bag.length > 1 && bag[bag.length - 1] === prevId) {
+      [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]];
+    }
+    state.playmatBag = bag;
+  }
+  const nextId = state.playmatBag.pop();
+  return applyPlaymatToState(state, nextId);
+}
+
+export function switchRoundPlaymat(state, playmatId) {
+  if (!state || state.status !== 'playing' || state.phase !== 'placement') return false;
+  const anyPlaced =
+    (state.gateRoad || []).some(Boolean) ||
+    (state.mainRoad || []).some(Boolean) ||
+    (state.shortcut || []).some(Boolean);
+  if (anyPlaced) return false;
+  const layout = applyPlaymatToState(state, playmatId);
+  state.playmatBag = (state.playmatBag || []).filter(id => id !== layout.id);
+  addLog(state, 'phase', `Playmat switched to ${layout.matLabel}: ${layout.name} (${layout.subtitle}).`);
+  return true;
+}
 
 export function getRouteLabel(routeKey) {
-  if (routeKey === 'main') return 'Main Road';
-  if (routeKey === 'shortcut') return 'Shortcut';
+  if (routeKey === 'main') return "King's Road";
+  if (routeKey === 'shortcut') return 'Danger!';
+  if (routeKey === 'gate') return 'Gatehouse';
   if (routeKey === 'dest') return 'Destination';
   return String(routeKey || '');
 }
@@ -585,9 +631,15 @@ export function getRouteLabel(routeKey) {
 export function getActivePathSlotLabel(state, slotIndex) {
   const sl = state.activePath?.[slotIndex];
   if (sl?.isDestination) return 'Destination';
-  if (sl?.origin === 'shortcut' || (!sl?.origin && state.chosenPath === 'shortcut')) return 'Shortcut';
+  if (sl?.origin === 'gate') return 'Gatehouse';
+  if (sl?.origin === 'shortcut' || (!sl?.origin && state.chosenPath === 'shortcut')) {
+    const shortLen = (state.shortcut || []).length;
+    const rIdx = sl?.roadSlotIndex ?? 0;
+    return shortLen > 1 ? `Danger! Slot ${rIdx + 1}` : 'Danger!';
+  }
+  const mainLen = (state.mainRoad || []).length;
   const roadIdx = sl?.roadSlotIndex ?? slotIndex;
-  return `Main Road Slot ${roadIdx + 1}`;
+  return mainLen > 1 ? `King's Road Slot ${roadIdx + 1}` : "King's Road";
 }
 
 export function revealRoundDestination(state) {
@@ -624,13 +676,13 @@ export function revealRoundDestination(state) {
 
 function finalizeMappingPhase(state, actorIndex) {
   const actor = state.players[actorIndex] || state.players[state.leaderIndex];
-  const sirenOnMain = state.mainRoad.find(s => s?.card?.id === 'sirens_song') || null;
-  const sirenOnShortcut = state.shortcut[0]?.card?.id === 'sirens_song' ? state.shortcut[0] : null;
+  const sirenOnMain = (state.mainRoad || []).find(s => s?.card?.id === 'sirens_song') || null;
+  const sirenOnShortcut = (state.shortcut || []).find(s => s?.card?.id === 'sirens_song') || null;
   if (sirenOnMain || sirenOnShortcut) {
     const luredRoute = sirenOnShortcut ? 'shortcut' : 'main';
     const sirenSlot = sirenOnShortcut || sirenOnMain;
-    const luredLabel = luredRoute === 'shortcut' ? 'Danger! (Shortcut)' : "King's Road (Main Road)";
-    const loserLabel = luredRoute === 'main' ? 'Shortcut' : 'Main Road';
+    const luredLabel = luredRoute === 'shortcut' ? 'Danger!' : "King's Road";
+    const loserLabel = luredRoute === 'main' ? 'Danger!' : "King's Road";
     const bossesBefore = state.escapedBosses.length;
     commitChosenPath(
       state,
@@ -644,7 +696,7 @@ function finalizeMappingPhase(state, actorIndex) {
       actorIndex: sirenSlot.placedBy ?? actorIndex,
       actorName: state.players[sirenSlot.placedBy ?? actorIndex]?.name || actor?.name || 'Torchbearer',
       actorIsBot: Boolean(state.players[sirenSlot.placedBy ?? actorIndex]?.isBot),
-      slotLabel: luredRoute === 'shortcut' ? 'Danger!' : "King's Road",
+      slotLabel: luredLabel,
       slotIndex: 0,
       mode: luredRoute === 'shortcut' ? 'dark' : 'light',
       summaryLines: [
@@ -659,8 +711,11 @@ function finalizeMappingPhase(state, actorIndex) {
     return;
   }
 
-  const mainEncounters = state.mainRoad.filter(Boolean).length + (state.destination ? 1 : 0);
-  const shortEncounters = (state.shortcut[0] ? 1 : 0) + (state.destination ? 1 : 0);
+  const gateCount = (state.gateRoad || []).filter(Boolean).length;
+  const mainBranch = (state.mainRoad || []).filter(Boolean).length;
+  const shortBranch = (state.shortcut || []).filter(Boolean).length;
+  const mainEncounters = gateCount + mainBranch + (state.destination ? 1 : 0);
+  const shortEncounters = gateCount + shortBranch + (state.destination ? 1 : 0);
   if (mainEncounters > 0 && shortEncounters === 0) {
     commitChosenPath(
       state,
@@ -673,7 +728,7 @@ function finalizeMappingPhase(state, actorIndex) {
     commitChosenPath(
       state,
       'shortcut',
-      'Only Danger! (Shortcut) has encounters remaining — proceeding straight onto Danger!!'
+      'Only Danger! has encounters remaining — proceeding straight onto Danger!!'
     );
     return;
   }
@@ -684,7 +739,7 @@ function finalizeMappingPhase(state, actorIndex) {
   addLog(
     state,
     'phase',
-    `The Map is complete! Entering Travel Vote — point to Main Road or Shortcut (Torchbearer ${state.players[state.leaderIndex].name} breaks ties).`
+    `The Map is complete! Entering Travel Vote — point to King's Road or Danger! (Torchbearer ${state.players[state.leaderIndex].name} breaks ties).`
   );
 }
 
@@ -738,7 +793,7 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
   const p = state.players[playerIndex];
   const cardIdx = p.pathHand.findIndex(c => c.uid === cardUid);
   if (cardIdx < 0) return false;
-  if (p.pathHand[cardIdx].id === 'dark_shrine' && pathKey === 'main' && p.pathHand.length > 1) {
+  if (p.pathHand[cardIdx].id === 'dark_shrine' && pathKey !== 'shortcut' && p.pathHand.length > 1) {
     return false;
   }
 
@@ -747,16 +802,20 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
   let knowledgeKey = '';
   let slotLabel = '';
 
-  // Leader places 1 FACE-UP card on ANY open road slot (Main 1-3 or Shortcut);
+  // Torchbearer places 1 FACE-UP card on ANY open road slot (Gatehouse, King's Road, or Danger!);
   // Players 2, 3, 4 each place 1 FACE-DOWN card on any remaining open road slot.
-  if (pathKey === 'main' && (slotIndex === 0 || slotIndex === 1 || slotIndex === 2)) {
+  if (pathKey === 'gate' && slotIndex >= 0 && slotIndex < (state.gateRoad || []).length) {
+    if (state.gateRoad[slotIndex] !== null) return false;
+    knowledgeKey = `gate:${slotIndex}`;
+    slotLabel = 'Gatehouse';
+  } else if (pathKey === 'main' && slotIndex >= 0 && slotIndex < (state.mainRoad || []).length) {
     if (state.mainRoad[slotIndex] !== null) return false;
     knowledgeKey = `main:${slotIndex}`;
-    slotLabel = `Main Road Slot ${slotIndex + 1}`;
-  } else if (pathKey === 'shortcut' && slotIndex === 0) {
-    if (state.shortcut[0] !== null) return false;
-    knowledgeKey = 'shortcut:0';
-    slotLabel = 'Shortcut';
+    slotLabel = state.mainRoad.length > 1 ? `King's Road Slot ${slotIndex + 1}` : "King's Road";
+  } else if (pathKey === 'shortcut' && slotIndex >= 0 && slotIndex < (state.shortcut || []).length) {
+    if (state.shortcut[slotIndex] !== null) return false;
+    knowledgeKey = `shortcut:${slotIndex}`;
+    slotLabel = state.shortcut.length > 1 ? `Danger! Slot ${slotIndex + 1}` : 'Danger!';
   } else {
     return false;
   }
@@ -772,14 +831,16 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
     placedBy: playerIndex,
     resolved: false,
     origin: pathKey,
-    roadSlotIndex: pathKey === 'main' ? slotIndex : 0,
+    roadSlotIndex: slotIndex,
     isDestination: false,
   };
 
-  if (pathKey === 'main') {
+  if (pathKey === 'gate') {
+    state.gateRoad[slotIndex] = slotObj;
+  } else if (pathKey === 'main') {
     state.mainRoad[slotIndex] = slotObj;
   } else if (pathKey === 'shortcut') {
-    state.shortcut[0] = slotObj;
+    state.shortcut[slotIndex] = slotObj;
   }
   if (isLeader) state.leaderPlacedMain1 = true;
   if (!Array.isArray(state.placedThisRound)) state.placedThisRound = [false, false, false, false];
@@ -803,7 +864,9 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
   drawPathToHandLimit(state, playerIndex);
 
   const allRoadSlotsFilled =
-    state.mainRoad.every(s => s !== null) && state.shortcut[0] !== null;
+    (state.gateRoad || []).every(s => s !== null) &&
+    (state.mainRoad || []).every(s => s !== null) &&
+    (state.shortcut || []).every(s => s !== null);
 
   let nextPlacer = -1;
   if (!allRoadSlotsFilled) {
@@ -848,12 +911,12 @@ export function castPathVote(state, playerIndex, choice, aiReason = null) {
 
 function commitChosenPath(state, winner, logText) {
   state.chosenPath = winner;
-  const loserLabel = winner === 'main' ? 'Shortcut' : 'Main Road';
-  const discardedArr = winner === 'main' ? [state.shortcut[0]] : [...state.mainRoad];
+  const loserLabel = winner === 'main' ? 'Danger!' : "King's Road";
+  const discardedArr = winner === 'main' ? [...(state.shortcut || [])] : [...(state.mainRoad || [])];
   const chosenArr =
     winner === 'main'
-      ? [...state.mainRoad, state.destination]
-      : [state.shortcut[0], state.destination];
+      ? [...(state.gateRoad || []), ...(state.mainRoad || []), state.destination]
+      : [...(state.gateRoad || []), ...(state.shortcut || []), state.destination];
 
   addLog(state, 'phase', logText);
 
@@ -1109,23 +1172,35 @@ function getFortunetellerTargets(state) {
       }
     }
   } else {
+    for (let i = 0; i < (state.gateRoad || []).length; i++) {
+      const sl = state.gateRoad[i];
+      if (sl && !sl.faceUp) {
+        options.push({
+          id: `gate_${i}`,
+          label: 'Turn Gatehouse Face Up',
+          desc: `Placed by ${state.players[sl.placedBy]?.name || 'Path Deck'}.`,
+        });
+      }
+    }
     for (let i = 0; i < (state.mainRoad || []).length; i++) {
       const sl = state.mainRoad[i];
       if (sl && !sl.faceUp) {
         options.push({
           id: `main_${i}`,
-          label: `Turn Main Road Slot ${i + 1} Face Up`,
+          label: state.mainRoad.length > 1 ? `Turn King's Road Slot ${i + 1} Face Up` : "Turn King's Road Face Up",
           desc: `Placed by ${state.players[sl.placedBy]?.name || 'Path Deck'}.`,
         });
       }
     }
-    const sc = state.shortcut?.[0];
-    if (sc && !sc.faceUp) {
-      options.push({
-        id: 'shortcut_0',
-        label: 'Turn Shortcut Face Up',
-        desc: `Placed by ${state.players[sc.placedBy]?.name || 'Path Deck'}.`,
-      });
+    for (let i = 0; i < (state.shortcut || []).length; i++) {
+      const sc = state.shortcut[i];
+      if (sc && !sc.faceUp) {
+        options.push({
+          id: `shortcut_${i}`,
+          label: state.shortcut.length > 1 ? `Turn Danger! Slot ${i + 1} Face Up` : 'Turn Danger! Face Up',
+          desc: `Placed by ${state.players[sc.placedBy]?.name || 'Path Deck'}.`,
+        });
+      }
     }
   }
   return options;
@@ -1701,8 +1776,7 @@ export function finishCurrentPathCard(state) {
     // Rulebook: When the Destination has been resolved, pass leadership clockwise and begin Mapping again!
     state.leaderIndex = (state.leaderIndex + 1) % 4;
     state.activePlayerIndex = state.leaderIndex;
-    state.mainRoad = [null, null, null];
-    state.shortcut = [null];
+    const nextMat = pickNextRoundPlaymat(state);
     state.destination = null;
     state.leaderPlacedMain1 = false;
     state.leaderPlacedDest = false;
@@ -1717,7 +1791,7 @@ export function finishCurrentPathCard(state) {
     addLog(
       state,
       'phase',
-      `Round complete! The Torch passes clockwise to ${state.players[state.leaderIndex].name} for Round ${state.turnNumber} Mapping.`
+      `Round complete! The Torch passes clockwise to ${state.players[state.leaderIndex].name} for Round ${state.turnNumber} on ${nextMat.name} (${nextMat.subtitle}).`
     );
     revealRoundDestination(state);
     startRoundMappingTurn(state);
@@ -3266,6 +3340,16 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
             `${sourceLabel} turns ${slotLbl} face up → ${sl.card.name}!`
           );
         }
+      } else if (optionId.startsWith('gate_')) {
+        const slotIdx = Number(optionId.split('_')[1]);
+        const sl = state.gateRoad?.[slotIdx];
+        if (sl) {
+          sl.faceUp = true;
+          const key = `gate:${slotIdx}`;
+          for (const pl of state.players) pl.knownPathCards[key] = sl.card;
+          recordRevealedCard(state, sourceLabel, 'Gatehouse', sl.card, sl.card.cardType, p.index);
+          addLog(state, 'event', `${sourceLabel} turns Gatehouse face up → ${sl.card.name}!`);
+        }
       } else if (optionId.startsWith('main_')) {
         const slotIdx = Number(optionId.split('_')[1]);
         const sl = state.mainRoad?.[slotIdx];
@@ -3273,23 +3357,27 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           sl.faceUp = true;
           const key = `main:${slotIdx}`;
           for (const pl of state.players) pl.knownPathCards[key] = sl.card;
-          recordRevealedCard(state, sourceLabel, `Main Road Slot ${slotIdx + 1}`, sl.card, sl.card.cardType, p.index);
+          const lbl = state.mainRoad.length > 1 ? `King's Road Slot ${slotIdx + 1}` : "King's Road";
+          recordRevealedCard(state, sourceLabel, lbl, sl.card, sl.card.cardType, p.index);
           addLog(
             state,
             'event',
-            `${sourceLabel} turns Main Road Slot ${slotIdx + 1} face up → ${sl.card.name}!`
+            `${sourceLabel} turns ${lbl} face up → ${sl.card.name}!`
           );
         }
-      } else if (optionId === 'shortcut_0') {
-        const sl = state.shortcut?.[0];
+      } else if (optionId.startsWith('shortcut_')) {
+        const slotIdx = Number(optionId.split('_')[1]);
+        const sl = state.shortcut?.[slotIdx];
         if (sl) {
           sl.faceUp = true;
-          for (const pl of state.players) pl.knownPathCards['shortcut:0'] = sl.card;
-          recordRevealedCard(state, sourceLabel, 'Shortcut', sl.card, sl.card.cardType, p.index);
+          const key = `shortcut:${slotIdx}`;
+          for (const pl of state.players) pl.knownPathCards[key] = sl.card;
+          const lbl = state.shortcut.length > 1 ? `Danger! Slot ${slotIdx + 1}` : 'Danger!';
+          recordRevealedCard(state, sourceLabel, lbl, sl.card, sl.card.cardType, p.index);
           addLog(
             state,
             'event',
-            `${sourceLabel} turns Shortcut face up → ${sl.card.name}!`
+            `${sourceLabel} turns ${lbl} face up → ${sl.card.name}!`
           );
         }
       }
