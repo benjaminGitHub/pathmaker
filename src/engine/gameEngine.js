@@ -1412,9 +1412,9 @@ export function useLighteater(state, playerIndex) {
   if (state.phase !== 'battle' || !p.equipment || p.equipment.id !== 'lighteater') return false;
   if (p.alignment <= 1 || p.nextAttackBonusDice.lighteaterUsed) return false;
   deltaAlignment(state, playerIndex, -1, 'Lighteater');
-  p.nextAttackBonusDice.purple = (p.nextAttackBonusDice.purple || 0) + 2;
+  p.nextAttackBonusDice.purple = (p.nextAttackBonusDice.purple || 0) + 3;
   p.nextAttackBonusDice.lighteaterUsed = true;
-  addLog(state, 'combat', `${p.name} feeds Lighteater (Curse) → +2 Purple dice!`);
+  addLog(state, 'combat', `${p.name} feeds Lighteater (Curse) → +3 Purple dice!`);
   return true;
 }
 
@@ -3475,7 +3475,7 @@ export function rollEnemyDangerDice(state) {
       stolen,
     };
   }
-  if (enemy.id === 'red_dragon' && blanks >= 3) {
+  if (enemy.id === 'red_dragon' && blanks >= 4) {
     const hpBefore = state.players.map(pl => pl.hp);
     const targets = [0, 1, 2, 3]
       .map(off => (state.leaderIndex + off) % 4)
@@ -3676,9 +3676,6 @@ export function getPlayerAttackDicePool(state, playerIndex) {
   if (cls && cls.dice) {
     for (const [col, n] of Object.entries(cls.dice)) pool[col] = (pool[col] || 0) + n;
   }
-  if (cls && cls.id === 'dark_knight' && p.alignment === 1) {
-    pool.purple += 2;
-  }
   const pending = state.battle ? state.battle.pendingInjuries[playerIndex] : 0;
   if (cls && cls.id === 'berserker' && pending > 0) {
     pool.purple += 1;
@@ -3776,7 +3773,7 @@ export function previewRollOutcome(state) {
     let perHit = 1;
     if (col === 'black' && eq && eq.id === 'gun') perHit = 2;
     if (col === 'blue' && eq && eq.id === 'rapier') perHit = 2;
-    if (col === 'purple' && eq && eq.id === 'phantom_kings_crooked_steel') perHit = 2;
+    if (col === 'purple' && eq && eq.id === 'phantom_kings_crooked_steel') perHit = 3;
     hitDamage += n * perHit;
     if (eq && eq.id === 'twin_blades') hitDamage += 1; // First hit of each color +1
   }
@@ -3824,6 +3821,9 @@ export function previewRollOutcome(state) {
     if (cls.id === 'assassin' && bb.purple >= 1 && bb.black >= 1) {
       classBonusDamage += 5;
       triggers.push({ kind: 'dmg', text: 'Assassin: Purple+Black blank → +5 damage!' });
+    }
+    if (cls.id === 'dark_knight' && hitDamage + classBonusDamage > 0) {
+      triggers.push({ kind: 'dark_knight_heal', amount: 1, text: 'Dark Knight: Dealt damage → Restore 1 HP!' });
     }
   }
 
@@ -3935,6 +3935,8 @@ function continueAttackTriggers(state, triggers, ctx) {
 
     if (tr.kind === 'heal_all') {
       for (let i = 0; i < 4; i++) healPlayer(state, i, tr.amount, 'Dawnmender');
+    } else if (tr.kind === 'dark_knight_heal') {
+      healPlayer(state, playerIndex, tr.amount, 'Dark Knight');
     } else if (tr.kind === 'priest_align') {
       const others = state.players.filter(pl => pl.index !== playerIndex);
       state.pendingPrompt = {

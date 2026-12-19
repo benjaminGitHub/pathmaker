@@ -1101,7 +1101,7 @@ function scoreEquipment(eq) {
     great_axe: 6.5,
     ring_of_protection: 6,
     mahagins_staff: 8.5,
-    phantom_kings_crooked_steel: 5.5,
+    phantom_kings_crooked_steel: 6.5,
   };
   return table[eq.id] ?? 5;
 }
@@ -1160,7 +1160,7 @@ function handleBotBattlePrepAndRoll(state, botIdx) {
     }
   }
 
-  // Lighteater (☀ Light, once per attack): Curse self → +2 Purple dice against tough enemies
+  // Lighteater (☀ Light, once per attack): Curse self → +3 Purple dice against tough enemies
   if (bot.equipment && bot.equipment.id === 'lighteater' && bot.alignment > 1 && !bot.nextAttackBonusDice?.lighteaterUsed && b.enemyHp >= 8) {
     if (bot.alignment === 3 || b.enemy.isBoss || b.enemyHp >= 12) {
       useLighteater(state, botIdx);

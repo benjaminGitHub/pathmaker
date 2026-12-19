@@ -7238,7 +7238,7 @@ function renderBattleArena() {
                   ${
                     isMyAttackPrep
                       ? `
-                        ${me.equipment?.id === 'lighteater' && me.alignment > 1 && !me.nextAttackBonusDice?.lighteaterUsed ? `<button class="btn btn-xs" data-action="use-lighteater" title="Unless Cursed: Curse yourself to add 2 Purple dice to this attack">Lighteater (Curse → +2 Purple)</button>` : ''}
+                        ${me.equipment?.id === 'lighteater' && me.alignment > 1 && !me.nextAttackBonusDice?.lighteaterUsed ? `<button class="btn btn-xs" data-action="use-lighteater" title="Unless Cursed: Curse yourself to add 3 Purple dice to this attack">Lighteater (Curse → +3 Purple)</button>` : ''}
                         ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="Unless Cursed: Curse yourself to add 2 Blue dice to this attack">Mahagin's Staff (Curse → +2 Blue)</button>` : ''}
                       `
                       : ''

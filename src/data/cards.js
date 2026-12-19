@@ -175,9 +175,9 @@ export const CLASS_PAIRS = [
       name: 'Dark Knight',
       category: 'None',
       img: 'assets/classes/dark_knight.webp',
-      dice: { purple: 1 },
-      effect1: 'Add 1 Purple die to attack rolls.',
-      effect2: 'While you are Cursed, add 2 additional Purple dice to attack rolls.',
+      dice: { purple: 2 },
+      effect1: 'Add 2 Purple dice to attack rolls.',
+      effect2: 'After dealing damage, restore 1 hit point.',
       condition: '',
       flipTo: 'dark_acolyte',
     },
@@ -689,7 +689,7 @@ export const TREASURE_DEFS = [
     copies: 1,
     img: 'assets/treasures/lighteater.webp',
     dice: {},
-    effect: 'Unless Cursed, before rolling, Curse yourself to add 2 Purple dice to this attack.',
+    effect: 'Unless Cursed, before rolling, Curse yourself to add 3 Purple dice to this attack.',
   },
   {
     id: 'ring_of_protection',
@@ -743,7 +743,7 @@ export const TREASURE_DEFS = [
     copies: 1,
     img: 'assets/treasures/phantom_kings_crooked_steel.webp',
     dice: {},
-    effect: 'Your purple hits deal 2 damage instead of 1.',
+    effect: 'Your purple hits deal 3 damage instead of 1.',
   },
 ];
 
@@ -802,7 +802,7 @@ export const ENEMY_DEFS = [
     img: 'assets/enemies/red_dragon.webp',
     lightEffect: '',
     darkEffect: '',
-    special: 'When Red Dragon rolls 3 red blanks, all players lose 1 hit point.',
+    special: 'When Red Dragon rolls 4 red blanks, all players lose 1 hit point.',
   },
   {
     id: 'smarmy_vizir',
@@ -940,7 +940,7 @@ export const ENEMY_DEFS = [
     id: 'murder',
     name: 'Murder',
     cardType: 'enemy',
-    hp: 4,
+    hp: 6,
     danger: 3,
     maidens: 1,
     treasures: 1,

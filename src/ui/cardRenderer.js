@@ -299,8 +299,8 @@ function getCompactFooterText(card, kind) {
       wedding_ring: 'Lock Companion',
       twin_blades: '+1 Dmg / Color',
       gun: 'Black Hits = 2 Dmg',
-      lighteater: '☀ Curse → +2 Purple',
-      phantom_kings_crooked_steel: 'Purple Hits = 2 Dmg',
+      lighteater: '☀ Curse → +3 Purple',
+      phantom_kings_crooked_steel: 'Purple Hits = 3 Dmg',
     };
     return shortLabels[card.id] || card.type || 'Treasure';
   }
