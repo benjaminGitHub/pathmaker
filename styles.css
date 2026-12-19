@@ -8129,11 +8129,11 @@ body {
 }
 
 .scenic-path-board.mat-twin_trails {
-  background-image: url('assets/tabletop/playmat_twin_trails.webp');
+  background-image: url('assets/tabletop/playmat_twin_trails.webp?v=2');
 }
 
 .scenic-path-board.mat-bramble_gauntlet {
-  background-image: url('assets/tabletop/playmat_bramble_gauntlet.webp?v=2');
+  background-image: url('assets/tabletop/playmat_bramble_gauntlet.webp?v=3');
 }
 
 .scenic-path-board.mat-gatehouse {

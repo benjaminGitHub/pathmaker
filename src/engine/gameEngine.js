@@ -674,7 +674,7 @@ export function revealRoundDestination(state) {
   return state.destination;
 }
 
-function finalizeMappingPhase(state, actorIndex) {
+function enterForkVotingPhase(state, actorIndex, fromGatehouse = false) {
   const actor = state.players[actorIndex] || state.players[state.leaderIndex];
   const sirenOnMain = (state.mainRoad || []).find(s => s?.card?.id === 'sirens_song') || null;
   const sirenOnShortcut = (state.shortcut || []).find(s => s?.card?.id === 'sirens_song') || null;
@@ -711,11 +711,10 @@ function finalizeMappingPhase(state, actorIndex) {
     return;
   }
 
-  const gateCount = (state.gateRoad || []).filter(Boolean).length;
   const mainBranch = (state.mainRoad || []).filter(Boolean).length;
   const shortBranch = (state.shortcut || []).filter(Boolean).length;
-  const mainEncounters = gateCount + mainBranch + (state.destination ? 1 : 0);
-  const shortEncounters = gateCount + shortBranch + (state.destination ? 1 : 0);
+  const mainEncounters = mainBranch + (state.destination ? 1 : 0);
+  const shortEncounters = shortBranch + (state.destination ? 1 : 0);
   if (mainEncounters > 0 && shortEncounters === 0) {
     commitChosenPath(
       state,
@@ -732,6 +731,11 @@ function finalizeMappingPhase(state, actorIndex) {
     );
     return;
   }
+  if (mainEncounters === 0 && shortEncounters === 0) {
+    // Edge case in Final Stretch: only Gatehouse had a card and deck/hands are empty
+    commitChosenPath(state, 'main', 'No remaining encounters beyond the fork — concluding the round.');
+    return;
+  }
 
   state.phase = 'voting';
   state.votes = [null, null, null, null];
@@ -739,8 +743,31 @@ function finalizeMappingPhase(state, actorIndex) {
   addLog(
     state,
     'phase',
-    `The Map is complete! Entering Travel Vote — point to King's Road or Danger! (Torchbearer ${state.players[state.leaderIndex].name} breaks ties).`
+    fromGatehouse
+      ? `Gatehouse cleared! You reach the fork — point to King's Road or Danger! (Torchbearer ${state.players[state.leaderIndex].name} breaks ties).`
+      : `The Map is complete! Entering Travel Vote — point to King's Road or Danger! (Torchbearer ${state.players[state.leaderIndex].name} breaks ties).`
   );
+}
+
+function finalizeMappingPhase(state, actorIndex) {
+  const unresolvedGate = (state.gateRoad || []).filter(sl => sl && !sl.resolved);
+  if (unresolvedGate.length > 0) {
+    state.chosenPath = 'gate';
+    state.activePath = unresolvedGate.map(s => ({ ...s }));
+    state.pathProgress = 0;
+    state.activePlayerIndex = state.leaderIndex;
+    state.phase = 'pathing';
+    state.pathSubstep = 'prep';
+    state.maidenPlayedThisTurn = false;
+    addLog(
+      state,
+      'phase',
+      `The Map is complete! Approaching the Gatehouse before reaching the fork (Torchbearer ${state.players[state.leaderIndex].name} reveals Gatehouse first).`
+    );
+    return;
+  }
+
+  enterForkVotingPhase(state, actorIndex, false);
 }
 
 export function startRoundMappingTurn(state) {
@@ -913,10 +940,11 @@ function commitChosenPath(state, winner, logText) {
   state.chosenPath = winner;
   const loserLabel = winner === 'main' ? 'Danger!' : "King's Road";
   const discardedArr = winner === 'main' ? [...(state.shortcut || [])] : [...(state.mainRoad || [])];
+  const unresolvedGate = (state.gateRoad || []).filter(sl => sl && !sl.resolved);
   const chosenArr =
     winner === 'main'
-      ? [...(state.gateRoad || []), ...(state.mainRoad || []), state.destination]
-      : [...(state.gateRoad || []), ...(state.shortcut || []), state.destination];
+      ? [...unresolvedGate, ...(state.mainRoad || []), state.destination]
+      : [...unresolvedGate, ...(state.shortcut || []), state.destination];
 
   addLog(state, 'phase', logText);
 
@@ -933,6 +961,9 @@ function commitChosenPath(state, winner, logText) {
   state.phase = 'pathing';
   state.pathSubstep = 'prep';
   state.maidenPlayedThisTurn = false;
+  if (state.activePath.length === 0) {
+    finishCurrentPathCard(state);
+  }
 }
 
 function resolvePathVote(state) {
@@ -1171,15 +1202,18 @@ function getFortunetellerTargets(state) {
         });
       }
     }
-  } else {
-    for (let i = 0; i < (state.gateRoad || []).length; i++) {
-      const sl = state.gateRoad[i];
-      if (sl && !sl.faceUp) {
-        options.push({
-          id: `gate_${i}`,
-          label: 'Turn Gatehouse Face Up',
-          desc: `Placed by ${state.players[sl.placedBy]?.name || 'Path Deck'}.`,
-        });
+  }
+  if (state.activePath.length === 0 || state.chosenPath === 'gate') {
+    if (state.activePath.length === 0) {
+      for (let i = 0; i < (state.gateRoad || []).length; i++) {
+        const sl = state.gateRoad[i];
+        if (sl && !sl.faceUp) {
+          options.push({
+            id: `gate_${i}`,
+            label: 'Turn Gatehouse Face Up',
+            desc: `Placed by ${state.players[sl.placedBy]?.name || 'Path Deck'}.`,
+          });
+        }
       }
     }
     for (let i = 0; i < (state.mainRoad || []).length; i++) {
@@ -1773,6 +1807,22 @@ export function finishCurrentPathCard(state) {
   state.battle = null;
 
   if (state.pathProgress >= state.activePath.length) {
+    if (state.chosenPath === 'gate') {
+      (state.gateRoad || []).forEach(gSl => {
+        if (gSl) {
+          gSl.faceUp = true;
+          gSl.resolved = true;
+        }
+      });
+      state.activePath = [];
+      state.chosenPath = null;
+      state.pathProgress = 0;
+      state.pathSubstep = 'prep';
+      state.maidenPlayedThisTurn = false;
+      enterForkVotingPhase(state, state.leaderIndex, true);
+      return;
+    }
+
     // Rulebook: When the Destination has been resolved, pass leadership clockwise and begin Mapping again!
     state.leaderIndex = (state.leaderIndex + 1) % 4;
     state.activePlayerIndex = state.leaderIndex;

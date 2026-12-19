@@ -953,10 +953,10 @@ function scoreRouteForBot(state, bot, routeKey) {
     }
   }
 
-  // Shared Gatehouse card (if present) inherits the voted road's King's Road vs Danger! effect
+  // Unresolved Gatehouse card (if any) would inherit the voted road's King's Road vs Danger! effect
   for (let i = 0; i < (state.gateRoad || []).length; i++) {
     const gSlot = state.gateRoad[i];
-    if (!gSlot) continue;
+    if (!gSlot || gSlot.resolved) continue;
     const gKey = `gate:${i}`;
     const gCard = gSlot.faceUp ? gSlot.card : gSlot.placedBy === bot.index ? bot.knownPathCards[gKey] : null;
     if (gCard && (gCard.lightEffect || gCard.darkEffect)) {

@@ -4050,15 +4050,21 @@ function syncCardFlipsBeforeRender() {
   const curClasses = s.players.map(p => p.classId || null);
 
   if (s.phase === 'pathing' && s.chosenPath) {
-    (s.activePath || []).forEach(sl => {
-      if (sl && sl.faceUp && sl.card && !sl.card.hidden) {
-        const uid = sl.card.uid || sl.card.name || '';
-        if (uid) {
-          curPath.add(uid);
-          curPathCardByUid.set(uid, sl.card);
+    const lists =
+      s.chosenPath === 'gate'
+        ? [s.activePath || [], s.mainRoad || [], s.shortcut || [], s.destination ? [s.destination] : []]
+        : [s.activePath || []];
+    for (const arr of lists) {
+      arr.forEach(sl => {
+        if (sl && sl.faceUp && sl.card && !sl.card.hidden) {
+          const uid = sl.card.uid || sl.card.name || '';
+          if (uid) {
+            curPath.add(uid);
+            curPathCardByUid.set(uid, sl.card);
+          }
         }
-      }
-    });
+      });
+    }
   } else {
     for (const arr of [s.gateRoad || [], s.mainRoad || [], s.shortcut || [], s.destination ? [s.destination] : []]) {
       arr.forEach(sl => {
@@ -4775,7 +4781,13 @@ function syncTravelAnimBeforeRender() {
 
   ta.activeKey = stepKey;
   ta.route = s.chosenPath;
-  ta.fromSlotSelector = fromSlot ? getSlotAnchorSelector(fromSlot, isShort) : null;
+  const gateAlreadyCleared =
+    s.chosenPath !== 'gate' && (s.gateRoad || []).some(sl => sl && sl.resolved);
+  ta.fromSlotSelector = fromSlot
+    ? getSlotAnchorSelector(fromSlot, isShort)
+    : gateAlreadyCleared
+    ? '.anchor-g1'
+    : null;
   ta.toSlotSelector = toSlot ? getSlotAnchorSelector(toSlot, isShort) : '.anchor-dest';
   ta.targetLabel = getActivePathSlotLabel(s, s.pathProgress);
   ta.lastFootstepIdx = -1;
@@ -5459,7 +5471,10 @@ function renderTopBar() {
   const mobilePhaseLabel = {
     placement: `R${s.turnNumber} · Mapping`,
     voting: `R${s.turnNumber} · Vote`,
-    pathing: `R${s.turnNumber} · ${s.chosenPath === 'shortcut' ? 'Danger!' : "King's Rd"} ${Math.min(totalSteps, s.pathProgress + 1)}/${totalSteps}`,
+    pathing:
+      s.chosenPath === 'gate'
+        ? `R${s.turnNumber} · Gatehouse`
+        : `R${s.turnNumber} · ${s.chosenPath === 'shortcut' ? 'Danger!' : "King's Rd"} ${Math.min(totalSteps, s.pathProgress + 1)}/${totalSteps}`,
     battle: `Battle · R${s.battle?.round || 1}`,
   }[s.phase] || phaseLabel;
   const topIsBossMobile = Boolean(s.pathDeck[s.pathDeck.length - 1]?.isBoss);
@@ -6134,7 +6149,8 @@ function renderActionBanner() {
   }
 
   if (isPartyTraveling()) {
-    const roadName = s.chosenPath === 'shortcut' ? 'Danger!' : "King's Road";
+    const roadName =
+      s.chosenPath === 'shortcut' ? 'Danger!' : s.chosenPath === 'gate' ? 'the Gatehouse road' : "King's Road";
     const destLbl = ui.travelAnim?.targetLabel || getActivePathSlotLabel(s, s.pathProgress);
     return `
       <div class="action-banner is-travel-march ${s.chosenPath === 'shortcut' ? 'is-danger-march' : ''}">
@@ -6213,28 +6229,25 @@ function renderActionBanner() {
 
   if (s.phase === 'voting') {
     const myVote = s.votes[myIdx];
-    const gateCount = (s.gateRoad || []).filter(Boolean).length;
+    const gateCleared = (s.gateRoad || []).some(sl => sl && sl.resolved);
+    const gateCount = (s.gateRoad || []).filter(sl => sl && !sl.resolved).length;
     const mainCount = gateCount + (s.mainRoad || []).filter(Boolean).length + (s.destination ? 1 : 0);
     const shortCount = gateCount + (s.shortcut || []).filter(Boolean).length + (s.destination ? 1 : 0);
-    const keptText = gateCount > 0
-      ? s.destination
-        ? '<strong>Gatehouse</strong> &amp; <strong>Destination</strong> are always kept.'
-        : '<strong>Gatehouse</strong> is always kept.'
-      : s.destination
+    const keptText = s.destination
       ? '<strong>Destination</strong> is always kept.'
       : 'no Destination (Path Deck empty).';
     return `
       <div class="action-banner">
         <div class="action-banner-text">
           <span class="desktop-only-inline">
-            <strong>Travel Vote!</strong> ${
+            <strong>${gateCleared ? 'Gatehouse Cleared · Fork Vote!' : 'Travel Vote!'}</strong> ${
               !myVote
                 ? `Click <strong>King's Road</strong> (${mainCount} encounter${mainCount === 1 ? '' : 's'}) or <strong>Danger!</strong> (${shortCount} encounter${shortCount === 1 ? '' : 's'}) on the signpost to point!`
                 : 'Waiting for remaining votes...'
             } Unchosen route is discarded (Bosses join The Convergence!); ${keptText} Torchbearer (${esc(leader.name)}) breaks ties.
           </span>
           <span class="mobile-only-inline">
-            <strong>Travel Vote!</strong> ${
+            <strong>${gateCleared ? 'Fork Vote!' : 'Travel Vote!'}</strong> ${
               !myVote
                 ? 'Tap <strong>King\'s Road</strong> or <strong>Danger!</strong> below. Torchbearer breaks ties.'
                 : 'Waiting for remaining votes...'
@@ -6439,20 +6452,21 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
   const votersMain = isVoting ? s.players.filter((_, i) => s.votes[i] === 'main') : [];
   const votersShort = isVoting ? s.players.filter((_, i) => s.votes[i] === 'shortcut') : [];
 
-  const gateFilled = (s.gateRoad || []).filter(Boolean).length;
+  const gateFilled = (s.gateRoad || []).filter(sl => sl && !sl.resolved).length;
   const mainVoteCount = gateFilled + (s.mainRoad || []).filter(Boolean).length + (s.destination ? 1 : 0);
   const shortVoteCount = gateFilled + (s.shortcut || []).filter(Boolean).length + (s.destination ? 1 : 0);
 
   const chosenRoad = isTravel ? s.chosenPath : null;
   const activeSlots = isTravel ? s.activePath || [] : [];
+  const isGateTravel = chosenRoad === 'gate';
   const isMainTravel = chosenRoad === 'main';
   const isShortTravel = chosenRoad === 'shortcut';
 
-  // Resolve slot data for each physical landmark space across Mapping, Voting, and Travel
-  const gateSlots = isTravel ? Array(gateLen).fill(null) : [...(s.gateRoad || [])];
-  const mainSlots = isTravel ? Array(mainLen).fill(null) : [...(s.mainRoad || [])];
-  const shortSlots = isTravel ? Array(shortLen).fill(null) : [...(s.shortcut || [])];
-  let destSlot = isTravel ? null : s.destination;
+  // Resolve slot data for each physical landmark space across Mapping, Gatehouse Travel, Voting, and Branch Travel
+  const gateSlots = isGateTravel ? Array(gateLen).fill(null) : [...(s.gateRoad || [])];
+  const mainSlots = isTravel && !isGateTravel ? Array(mainLen).fill(null) : [...(s.mainRoad || [])];
+  const shortSlots = isTravel && !isGateTravel ? Array(shortLen).fill(null) : [...(s.shortcut || [])];
+  let destSlot = isTravel && !isGateTravel ? null : s.destination;
 
   const gateActiveIdxs = Array(gateLen).fill(-1);
   const mainActiveIdxs = Array(mainLen).fill(-1);
@@ -6487,7 +6501,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
     });
   }
 
-  const destIdx = isTravel ? destActiveIdx : 0;
+  const destIdx = isTravel && !isGateTravel ? destActiveIdx : 0;
   const isRoundEntering = !isTravel && s.phase === 'placement' && (ui.roundIntro?.boardIntroUntil || 0) > Date.now();
   const numerals = ['I', 'II', 'III'];
   const mainRots = ['-1.5deg', '1.2deg', '-1.0deg'];
@@ -6501,17 +6515,17 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
         <div class="scenic-slot-anchor anchor-g${i + 1}" style="--slot-rot:-0.8deg">
           ${renderSingleMapSlot({
             slot: sl,
-            pathKey: isTravel ? 'active' : 'gate',
-            slotIdx: isTravel ? Math.max(0, aIdx) : i,
+            pathKey: isTravel && aIdx >= 0 ? 'active' : 'gate',
+            slotIdx: isTravel && aIdx >= 0 ? aIdx : i,
             slotTitle: 'Gatehouse',
             numeral: '⛩',
             isFaceUpRule: activeMappingFaceUp,
             canDropHere,
             isCurrentStep: isTravel && aIdx >= 0 && s.pathProgress === aIdx,
             isGateSlot: true,
-            flipKeyPrefix: isTravel ? 'active' : 'gate',
+            flipKeyPrefix: isTravel && aIdx >= 0 ? 'active' : 'gate',
           })}
-          <span class="scenic-gate-ribbon" title="Always traveled first — inherits the voted road's King's Road / Danger! effect">Gatehouse</span>
+          <span class="scenic-gate-ribbon" title="Always resolved first (King's Road rules) before voting at the fork">Gatehouse</span>
         </div>
       `;
     })
@@ -6854,7 +6868,11 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
       ${
         isTravel
           ? `<div class="scenic-travel-pill">
-               🏮 ${esc(getRouteLabel(chosenRoad))} · Step ${Math.min(Math.max(1, activeSlots.length), s.pathProgress + 1)} / ${Math.max(1, activeSlots.length)}
+               ${
+                 isGateTravel
+                   ? '⛩ Gatehouse Approach · Resolve before the Fork'
+                   : `🏮 ${esc(getRouteLabel(chosenRoad))} · Step ${Math.min(Math.max(1, activeSlots.length), s.pathProgress + 1)} / ${Math.max(1, activeSlots.length)}`
+               }
              </div>`
           : ''
       }
@@ -6870,15 +6888,15 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
         <div class="scenic-slot-anchor anchor-dest ${!destSlot ? 'is-dimmed' : ''}" style="--slot-rot:-0.7deg">
           ${renderSingleMapSlot({
             slot: destSlot,
-            pathKey: isTravel ? 'active' : 'dest',
+            pathKey: isTravel && !isGateTravel ? 'active' : 'dest',
             slotIdx: Math.max(0, destIdx),
             slotTitle: !destSlot && s.pathDeck.length === 0 ? 'Deck Empty' : 'Destination',
             numeral: !destSlot && s.pathDeck.length === 0 ? '—' : '✦',
             isFaceUpRule: Boolean(destSlot),
             canDropHere: false,
-            isCurrentStep: isTravel && destActiveIdx >= 0 && s.pathProgress === destActiveIdx,
+            isCurrentStep: isTravel && !isGateTravel && destActiveIdx >= 0 && s.pathProgress === destActiveIdx,
             isDestinationSlot: true,
-            flipKeyPrefix: isTravel ? 'active' : 'dest',
+            flipKeyPrefix: isTravel && !isGateTravel ? 'active' : 'dest',
           })}
           <span class="scenic-dest-ribbon">${!destSlot && s.pathDeck.length === 0 ? 'No Dest' : 'Destination'}</span>
         </div>
@@ -9648,13 +9666,14 @@ function findClosestPathDist(pathEl, totalLen, boardRect, selector) {
   return bestDist;
 }
 
-function syncPartyTravelOnBoard(board, svg, travelMainD, travelShortD) {
+function syncPartyTravelOnBoard(board, svg, travelMainD, travelShortD, gateD = '') {
   const s = ui.state;
   const ta = ui.travelAnim;
   if (!s || s.phase !== 'pathing' || !s.chosenPath) return;
 
+  const isGate = s.chosenPath === 'gate';
   const isShort = s.chosenPath === 'shortcut';
-  const activeD = isShort ? travelShortD : travelMainD;
+  const activeD = isGate && gateD ? gateD : isShort ? travelShortD : travelMainD;
   const litPath = svg?.querySelector('.scenic-trail-lit');
   const maskPath = svg?.querySelector('.scenic-trail-mask-path');
   const marchLayer = board.querySelector('.scenic-party-march');
@@ -9675,12 +9694,15 @@ function syncPartyTravelOnBoard(board, svg, travelMainD, travelShortD) {
   const slots = s.activePath || [];
   const curSlot = slots[s.pathProgress] || null;
   const prevSlot = s.pathProgress > 0 ? slots[s.pathProgress - 1] : null;
+  const gateAlreadyCleared = !isGate && (s.gateRoad || []).some(sl => sl && sl.resolved);
   const toSel = ta?.toSlotSelector || getSlotAnchorSelector(curSlot, isShort) || '.anchor-dest';
   const fromSel =
     isPartyTraveling() && ta?.fromSlotSelector !== undefined
       ? ta.fromSlotSelector
       : prevSlot
       ? getSlotAnchorSelector(prevSlot, isShort)
+      : gateAlreadyCleared
+      ? '.anchor-g1'
       : null;
 
   const toDist = findClosestPathDist(litPath, totalLen, boardRect, toSel);
@@ -9801,7 +9823,7 @@ function syncScenicSignpostAnchors() {
       const travelShortD = geo.gatePts
         ? pointsToSmoothSvgPath([...geo.gatePts, ...geo.shortPts.slice(1)].map(mapPt))
         : shortD;
-      syncPartyTravelOnBoard(board, svg, travelMainD, travelShortD);
+      syncPartyTravelOnBoard(board, svg, travelMainD, travelShortD, gateD);
     }
   }
 }
