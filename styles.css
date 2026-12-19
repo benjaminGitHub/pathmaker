@@ -8133,7 +8133,7 @@ body {
 }
 
 .scenic-path-board.mat-bramble_gauntlet {
-  background-image: url('assets/tabletop/playmat_bramble_gauntlet.webp');
+  background-image: url('assets/tabletop/playmat_bramble_gauntlet.webp?v=2');
 }
 
 .scenic-path-board.mat-gatehouse {
@@ -8746,7 +8746,7 @@ body {
 .scenic-path-board.mat-bramble_gauntlet .anchor-m1 { left: 50.0%; top: 28.0%; }
 .scenic-path-board.mat-bramble_gauntlet .anchor-s1 { left: 37.5%; top: 65.0%; }
 .scenic-path-board.mat-bramble_gauntlet .anchor-s2 { left: 53.0%; top: 75.5%; }
-.scenic-path-board.mat-bramble_gauntlet .anchor-s3 { left: 68.0%; top: 63.5%; }
+.scenic-path-board.mat-bramble_gauntlet .anchor-s3 { left: 67.2%; top: 58.5%; }
 .scenic-path-board.mat-bramble_gauntlet .anchor-dest { left: 85.5%; top: 34.5%; }
 .scenic-path-board.mat-bramble_gauntlet .scenic-camp-zone { left: 1.4%; }
 
