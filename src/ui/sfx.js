@@ -1495,6 +1495,27 @@ class SoundEngine {
       this._playTone(ctx, { when: i * 0.14, duration: 0.46, type: 'triangle', freq: f, gain: 0.18, attack: 0.02, lpFreq: 1100 });
     });
   }
+
+  storyCue(timbre = 'tyrant') {
+    const ctx = this._ready(`story:${timbre}`, 90);
+    if (!ctx) return;
+    if (timbre === 'purity') {
+      // Hollow, distant celestial harmonic chime for the silent seraph
+      this._playTone(ctx, { duration: 0.95, type: 'sine', freq: 293.66, freqEnd: 291.0, gain: 0.085, attack: 0.06, lpFreq: 1400 });
+      this._playTone(ctx, { when: 0.04, duration: 0.85, type: 'triangle', freq: 440.0, freqEnd: 436.0, gain: 0.055, attack: 0.08, lpFreq: 1200 });
+    } else if (timbre === 'fiend') {
+      // Low volcanic growl / ember swell
+      this._playTone(ctx, { duration: 0.72, type: 'sawtooth', freq: 84, freqEnd: 64, gain: 0.08, attack: 0.05, lpFreq: 240 });
+      this._playTone(ctx, { when: 0.03, duration: 0.65, type: 'triangle', freq: 56, freqEnd: 48, gain: 0.075, attack: 0.06, lpFreq: 190 });
+    } else if (timbre === 'advance') {
+      // Soft parchment rustle click
+      this._playTone(ctx, { duration: 0.09, type: 'triangle', freq: 340, freqEnd: 220, gain: 0.045, attack: 0.005, lpFreq: 900 });
+    } else {
+      // Regal low brassy fifth for the crowned tyrant
+      this._playTone(ctx, { duration: 0.68, type: 'triangle', freq: 110, freqEnd: 106, gain: 0.09, attack: 0.04, lpFreq: 380 });
+      this._playTone(ctx, { when: 0.05, duration: 0.62, type: 'sine', freq: 164.81, freqEnd: 160.0, gain: 0.06, attack: 0.05, lpFreq: 500 });
+    }
+  }
 }
 
 export const sfx = new SoundEngine();

@@ -32,6 +32,7 @@ import { sfx } from './sfx.js';
 import { music } from './music.js';
 import { renderGameCard, formatCardRulesHtml, cleanArtUrl } from './cardRenderer.js';
 import { WebGLDiceBoxRenderer } from './dice3d.js';
+import { STORY_LORE, STORY_SCENES } from '../data/stories.js';
 
 const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const initialJoinCode = (urlParams.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -167,6 +168,7 @@ const ui = {
     lastCoordsKey: '',
     lastPawnCoords: null,
   },
+  storyScene: null, // Active story cutscene runtime object mounted on document.body
 };
 
 const mp = new MultiplayerManager({
@@ -177,10 +179,14 @@ const mp = new MultiplayerManager({
     render();
   },
   onStateUpdate: sanitizedState => {
+    const wasInSetup = ui.activeModal === 'setup' || ui.activeModal === 'welcome';
     ui.state = sanitizedState;
     ui.mySeatIndex = mp.mySeatIndex;
-    if (ui.activeModal === 'setup') ui.activeModal = null;
+    if (ui.activeModal === 'setup' || ui.activeModal === 'welcome') ui.activeModal = null;
     ensureDefaultSelection();
+    if (wasInSetup && sanitizedState?.status === 'playing' && sanitizedState?.round === 1) {
+      openStoryScene('convergence_prologue');
+    }
     render();
   },
   onRemoteAction: (seatIndex, action, payload) => {
@@ -232,6 +238,376 @@ function esc(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+// ============================================================================
+// REUSABLE STORY CUTSCENE OVERLAY (Pyre-inspired shadow vignette + banner)
+// ============================================================================
+function tokenizeStoryLine(raw) {
+  const parts = [];
+  const regex = /\{([^}]+)\}/g;
+  let last = 0;
+  let match;
+  while ((match = regex.exec(raw)) !== null) {
+    if (match.index > last) parts.push({ type: 'text', value: raw.slice(last, match.index) });
+    parts.push({ type: 'kw', value: match[1] });
+    last = regex.lastIndex;
+  }
+  if (last < raw.length) parts.push({ type: 'text', value: raw.slice(last) });
+  return parts;
+}
+
+function renderStoryTokensPartial(tokens, charCount) {
+  let rem = charCount;
+  let html = '';
+  for (const tok of tokens) {
+    if (rem <= 0) break;
+    const slice = tok.value.slice(0, rem);
+    rem -= slice.length;
+    if (tok.type === 'kw') {
+      const tip = STORY_LORE[tok.value] || '';
+      html += `<span class="story-kw">${esc(slice)}${tip ? `<span class="story-kw-tip">${esc(tip)}</span>` : ''}</span>`;
+    } else {
+      html += esc(slice);
+    }
+  }
+  return html;
+}
+
+function closeStoryScene({ immediate = false } = {}) {
+  const sc = ui.storyScene;
+  if (!sc) return;
+  if (sc.closing) return;
+  sc.closing = true;
+  clearTimeout(sc.typeTimer);
+  clearTimeout(sc.stepTimer);
+
+  const finalize = () => {
+    if (sc.rafId) cancelAnimationFrame(sc.rafId);
+    if (sc.resizeHandler) window.removeEventListener('resize', sc.resizeHandler);
+    if (sc.root && sc.root.parentNode) sc.root.parentNode.removeChild(sc.root);
+    const cb = sc.onComplete;
+    ui.storyScene = null;
+    syncMusicPhase();
+    if (typeof cb === 'function') cb();
+    render();
+    scheduleBotIfNeeded();
+  };
+
+  if (immediate || !sc.root) {
+    finalize();
+    return;
+  }
+
+  sc.actorEls.forEach(el => {
+    el.classList.remove('is-speaking', 'is-receded');
+    el.classList.add('is-vanished');
+  });
+  if (sc.bannerEl) sc.bannerEl.classList.add('is-hidden');
+  sc.root.classList.add('is-closing');
+  setTimeout(finalize, 420);
+}
+
+function advanceStoryScene() {
+  const sc = ui.storyScene;
+  if (!sc || sc.closing || sc.transitioning) return;
+
+  sfx.unlock();
+  music.unlock();
+
+  // If still typing current line, finish revealing it immediately
+  if (sc.isTyping) {
+    clearTimeout(sc.typeTimer);
+    sc.isTyping = false;
+    const beat = sc.scene.beats[sc.beatIndex];
+    const tokens = tokenizeStoryLine(beat.text);
+    const totalChars = tokens.reduce((sum, t) => sum + t.value.length, 0);
+    sc.dialogueEl.innerHTML = renderStoryTokensPartial(tokens, totalChars);
+    sc.sealEl.classList.add('is-ready');
+    return;
+  }
+
+  sfx.storyCue('advance');
+
+  // If more beats remain, dip current speaker back into deep shadow before next emerges
+  if (sc.beatIndex < sc.scene.beats.length - 1) {
+    sc.transitioning = true;
+    sc.sealEl.classList.remove('is-ready');
+    sc.actorEls.forEach(el => {
+      el.classList.remove('is-speaking');
+      el.classList.add('is-receded');
+    });
+    sc.stepTimer = setTimeout(() => {
+      if (!ui.storyScene || ui.storyScene !== sc || sc.closing) return;
+      sc.transitioning = false;
+      showStoryBeat(sc, sc.beatIndex + 1);
+    }, 280);
+  } else {
+    closeStoryScene();
+  }
+}
+
+function showStoryBeat(sc, beatIdx) {
+  const beat = sc.scene.beats[beatIdx];
+  if (!beat) {
+    closeStoryScene();
+    return;
+  }
+  sc.beatIndex = beatIdx;
+  clearTimeout(sc.typeTimer);
+  clearTimeout(sc.stepTimer);
+
+  // Update actor lighting: only speaking actor emerges slightly from shadow
+  sc.actorEls.forEach((el, id) => {
+    el.classList.remove('is-speaking', 'is-receded', 'is-vanished');
+    if (id === beat.speaker) {
+      el.classList.add('is-speaking');
+    } else {
+      el.classList.add('is-receded');
+    }
+  });
+
+  // Update gliding nameplate & progress dots
+  sc.nameplateEl.setAttribute('data-pos', beat.pos || 'center');
+  if (beat.borderColor) sc.nameplateEl.style.borderColor = beat.borderColor;
+  sc.nameplateTextEl.textContent = beat.speakerName || '???';
+  sc.dotEls.forEach((dot, idx) => {
+    dot.classList.toggle('is-active', idx === beatIdx);
+    dot.classList.toggle('is-done', idx < beatIdx);
+  });
+  if (sc.hintEl) {
+    sc.hintEl.textContent = beatIdx === sc.scene.beats.length - 1 ? 'Click to Begin' : 'Click to Continue';
+  }
+
+  sc.sealEl.classList.remove('is-ready');
+  if (beat.timbre) sfx.storyCue(beat.timbre);
+
+  const tokens = tokenizeStoryLine(beat.text);
+  const totalChars = tokens.reduce((sum, t) => sum + t.value.length, 0);
+  const isSilentEllipsis = totalChars <= 6;
+  let shown = 0;
+  sc.isTyping = true;
+  sc.dialogueEl.innerHTML = '';
+
+  const stepType = () => {
+    if (!ui.storyScene || ui.storyScene !== sc || sc.closing) return;
+    shown += isSilentEllipsis ? 1 : 2;
+    if (shown >= totalChars) {
+      sc.isTyping = false;
+      sc.dialogueEl.innerHTML = renderStoryTokensPartial(tokens, totalChars);
+      sc.sealEl.classList.add('is-ready');
+      return;
+    }
+    sc.dialogueEl.innerHTML = renderStoryTokensPartial(tokens, shown);
+    const ch = beat.text[shown] || '';
+    const delay = isSilentEllipsis
+      ? 190
+      : ch === '.' || ch === '—' || ch === '…'
+        ? 78
+        : ch === ','
+          ? 46
+          : 24;
+    sc.typeTimer = setTimeout(stepType, delay);
+  };
+  stepType();
+}
+
+function openStoryScene(sceneId, { onComplete } = {}) {
+  const scene = STORY_SCENES[sceneId];
+  if (!scene) {
+    if (typeof onComplete === 'function') onComplete();
+    return;
+  }
+  if (ui.storyScene) closeStoryScene({ immediate: true });
+  pauseBotTimer();
+
+  const existing = document.getElementById('story-overlay-root');
+  if (existing) existing.remove();
+
+  const root = document.createElement('div');
+  root.id = 'story-overlay-root';
+  root.className = 'story-overlay';
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-label', scene.settingLabel || 'Story Prologue');
+
+  const dotsHtml = scene.beats
+    .map((_, i) => `<span class="story-progress-dot${i === 0 ? ' is-active' : ''}"></span>`)
+    .join('');
+
+  const castHtml = scene.cast
+    .map(
+      actor => `
+        <div class="story-actor is-receded" data-actor="${esc(actor.id)}" data-pos="${esc(actor.pos)}" data-aura="${esc(actor.aura || 'gold')}">
+          <div class="story-actor-aura"></div>
+          <div class="story-actor-mask">
+            <img class="story-actor-img" src="${esc(artUrl(actor.img))}" alt="" draggable="false" />
+            <div class="story-actor-cloak"></div>
+          </div>
+        </div>
+      `
+    )
+    .join('');
+
+  root.innerHTML = `
+    <div class="story-bg" style="background-image:url('${esc(artUrl(scene.backdrop))}')"></div>
+    <div class="story-vignette"></div>
+    <canvas class="story-embers"></canvas>
+    <div class="story-topbar">
+      <span class="story-setting-label">${esc(scene.settingLabel || '')}</span>
+      <div class="story-top-actions">
+        <div class="story-progress-dots" aria-hidden="true">${dotsHtml}</div>
+        <button type="button" class="story-skip-btn" data-story-skip="1">Skip ⏭</button>
+      </div>
+    </div>
+    <div class="story-cast">${castHtml}</div>
+    <div class="story-banner-wrap">
+      <div class="story-nameplate" data-pos="left">
+        <span class="story-nameplate-text">???</span>
+      </div>
+      <div class="story-parchment" data-story-advance="1">
+        <svg class="story-lantern-svg" viewBox="0 0 42 78" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M18 2 C18 9, 10 11, 14 17" stroke="#2c2218" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="14" cy="19" r="3" stroke="#2c2218" stroke-width="1.6" fill="#463726"/>
+          <path d="M7 26 L21 26 L24 31 L4 31 Z" fill="#2c2218" stroke="#18120c" stroke-width="1.2"/>
+          <rect x="6" y="31" width="16" height="24" rx="2" fill="#292118" stroke="#18120c" stroke-width="1.6"/>
+          <rect class="story-lantern-glow" x="8.5" y="33.5" width="11" height="19" rx="1.5" fill="url(#storyLanternGrad)"/>
+          <line x1="14" y1="31" x2="14" y2="55" stroke="#241b13" stroke-width="1.2"/>
+          <path d="M5 55 L23 55 L20 60 L8 60 Z" fill="#2c2218" stroke="#18120c" stroke-width="1.2"/>
+          <circle cx="14" cy="63" r="2.2" fill="#2c2218"/>
+          <defs>
+            <radialGradient id="storyLanternGrad" cx="50%" cy="55%" r="60%">
+              <stop offset="0%" stop-color="#fff4c4"/>
+              <stop offset="48%" stop-color="#9ad891"/>
+              <stop offset="100%" stop-color="#2f6642"/>
+            </radialGradient>
+          </defs>
+        </svg>
+        <svg class="story-marginalia-right" viewBox="0 0 40 76" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <circle cx="22" cy="18" r="10" stroke="#3a2a1a" stroke-width="1" stroke-dasharray="2 2"/>
+          <circle cx="22" cy="18" r="5" stroke="#3a2a1a" stroke-width="0.9"/>
+          <circle cx="22" cy="18" r="1.8" fill="#8b341c"/>
+          <line x1="22" y1="4" x2="22" y2="33" stroke="#3a2a1a" stroke-width="0.9"/>
+          <line x1="9" y1="18" x2="35" y2="18" stroke="#3a2a1a" stroke-width="0.9"/>
+          <path d="M22 38 L22 68 M16 46 L28 46 M19 66 L25 66" stroke="#2b1e12" stroke-width="1.4" stroke-linecap="round"/>
+          <circle cx="13" cy="61" r="2" fill="#8b341c" opacity="0.65"/>
+          <circle cx="30" cy="54" r="1.5" fill="#2b1e12" opacity="0.6"/>
+        </svg>
+        <p class="story-dialogue-text"></p>
+        <span class="story-hint">Click to Continue</span>
+      </div>
+      <button type="button" class="story-seal-btn" data-story-advance="1" aria-label="Continue">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="7.5" r="2" fill="#e7cfa0"/>
+          <circle cx="7.5" cy="15.5" r="2" fill="#e7cfa0"/>
+          <circle cx="16.5" cy="15.5" r="2" fill="#e7cfa0"/>
+        </svg>
+      </button>
+    </div>
+  `;
+
+  document.body.appendChild(root);
+
+  const actorEls = new Map();
+  root.querySelectorAll('.story-actor').forEach(el => {
+    actorEls.set(el.dataset.actor, el);
+  });
+
+  const sc = {
+    scene,
+    root,
+    actorEls,
+    bannerEl: root.querySelector('.story-banner-wrap'),
+    nameplateEl: root.querySelector('.story-nameplate'),
+    nameplateTextEl: root.querySelector('.story-nameplate-text'),
+    dialogueEl: root.querySelector('.story-dialogue-text'),
+    sealEl: root.querySelector('.story-seal-btn'),
+    hintEl: root.querySelector('.story-hint'),
+    dotEls: Array.from(root.querySelectorAll('.story-progress-dot')),
+    beatIndex: 0,
+    isTyping: false,
+    transitioning: false,
+    closing: false,
+    typeTimer: null,
+    stepTimer: null,
+    rafId: null,
+    resizeHandler: null,
+    onComplete,
+  };
+  ui.storyScene = sc;
+  syncMusicPhase();
+
+  root.addEventListener('click', e => {
+    if (e.target.closest('[data-story-skip]')) {
+      e.stopPropagation();
+      sfx.storyCue('advance');
+      closeStoryScene();
+      return;
+    }
+    if (e.target.closest('.story-kw')) return;
+    advanceStoryScene();
+  });
+
+  // Drifting ambient ash/ember motes
+  const canvas = root.querySelector('.story-embers');
+  const ctx = canvas?.getContext('2d');
+  if (canvas && ctx) {
+    const motes = [];
+    const resize = () => {
+      canvas.width = Math.max(1, window.innerWidth);
+      canvas.height = Math.max(1, window.innerHeight);
+      if (!motes.length) {
+        for (let i = 0; i < 34; i++) {
+          motes.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            vx: (Math.random() - 0.5) * 0.24,
+            vy: -0.15 - Math.random() * 0.32,
+            r: 0.9 + Math.random() * 1.8,
+            a: 0.12 + Math.random() * 0.38,
+            phase: Math.random() * Math.PI * 2,
+            warm: Math.random() > 0.42,
+          });
+        }
+      }
+    };
+    resize();
+    sc.resizeHandler = resize;
+    window.addEventListener('resize', resize);
+    const drawMotes = t => {
+      if (!ui.storyScene || ui.storyScene !== sc) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const m of motes) {
+        m.x += m.vx + Math.sin(t * 0.0007 + m.phase) * 0.18;
+        m.y += m.vy;
+        if (m.y < -10) {
+          m.y = canvas.height + 8;
+          m.x = Math.random() * canvas.width;
+        }
+        if (m.x < -10) m.x = canvas.width + 8;
+        if (m.x > canvas.width + 10) m.x = -8;
+        const alpha = m.a * (0.62 + 0.38 * Math.sin(t * 0.002 + m.phase));
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fillStyle = m.warm
+          ? `rgba(222, 156, 76, ${alpha.toFixed(3)})`
+          : `rgba(212, 220, 232, ${(alpha * 0.58).toFixed(3)})`;
+        ctx.fill();
+      }
+      sc.rafId = requestAnimationFrame(drawMotes);
+    };
+    sc.rafId = requestAnimationFrame(drawMotes);
+  }
+
+  // Fade in overlay, then emerge Beat 1 out of the darkness
+  requestAnimationFrame(() => {
+    root.classList.add('is-visible');
+  });
+  sc.stepTimer = setTimeout(() => {
+    if (ui.storyScene === sc && !sc.closing) {
+      showStoryBeat(sc, 0);
+    }
+  }, 180);
 }
 
 function getCardImage(card, kind) {
@@ -4009,6 +4385,7 @@ function syncAudioFromState() {
 
 function computeMusicPhase() {
   const s = ui.state;
+  if (ui.storyScene) return 'lobby';
   if (ui.activeModal === 'setup') return 'lobby';
   if (s.status === 'won') return 'victory';
   if (s.status !== 'playing') return 'silent';
@@ -4063,7 +4440,12 @@ function dispatchAction(action, payload = {}) {
 const PAUSE_BOT_MODALS = new Set(['setup', 'astrologist', 'evasive', 'heal_target', 'smoke_bomb', 'loaded_die', 'camp_viewer', 'discard_viewer']);
 
 function isBotPausedByUI() {
-  return Boolean(PAUSE_BOT_MODALS.has(ui.activeModal) || ui.revealedCardNotice || ui.pendingClassStealConfirm);
+  return Boolean(
+    PAUSE_BOT_MODALS.has(ui.activeModal) ||
+      ui.revealedCardNotice ||
+      ui.pendingClassStealConfirm ||
+      ui.storyScene
+  );
 }
 
 function findClassStealVictim(state, myIdx, optionId) {
@@ -4950,7 +5332,8 @@ function syncRoundStartBeforeRender() {
     s.status !== 'playing' ||
     ui.activeModal === 'welcome' ||
     ui.activeModal === 'setup' ||
-    ui.activeModal === 'primer'
+    ui.activeModal === 'primer' ||
+    ui.storyScene
   ) {
     return;
   }
@@ -10158,8 +10541,8 @@ appEl.addEventListener('click', e => {
       ui.inspectedCard = null;
       ui.loadedDieSelectedIndex = null;
       ensureDefaultSelection();
+      openStoryScene('convergence_prologue');
       render();
-      scheduleBotIfNeeded();
       break;
 
     case 'host-create-room': {
@@ -10225,8 +10608,8 @@ appEl.addEventListener('click', e => {
       ui.loadedDieSelectedIndex = null;
       ensureDefaultSelection();
       mp.broadcastGameState(ui.state);
+      openStoryScene('convergence_prologue');
       render();
-      scheduleBotIfNeeded();
       break;
     }
 
@@ -10923,6 +11306,19 @@ window.addEventListener('blur', () => {
 // Keyboard shortcuts: [G] toggles Godmode, [M] toggles SFX, [N] toggles Music, [Space] steps bot in Step mode, [Esc] closes inspector/modals
 window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+  if (ui.storyScene) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      sfx.storyCue('advance');
+      closeStoryScene();
+      return;
+    }
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      advanceStoryScene();
+      return;
+    }
+  }
   if (e.key === 'n' || e.key === 'N') {
     music.toggleMute();
     render();
