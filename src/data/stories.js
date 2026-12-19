@@ -3,8 +3,6 @@
 export const STORY_LORE = {
   Convergence:
     'When all three hidden Bosses slip past the party untouched, their union completes and the realm falls.',
-  'Third Seal':
-    'The third and final Boss to reach the Convergence. Defeating even a single Boss before then wins the game.',
 };
 
 export const STORY_SCENES = {
@@ -42,7 +40,7 @@ export const STORY_SCENES = {
         pos: 'left',
         borderColor: '#9c7432',
         timbre: 'tyrant',
-        text: '“Scatter down the far roads until all three seals align. Care what you will for a new age — bind our might at the {Convergence}, and I will gladly rule whatever spoils survive.”',
+        text: '“Keep your talk of a new age. Once the three of us converge, our power will be absolute — and I\'ll rule whatever is left.”',
       },
       {
         speaker: 'fiend',
@@ -50,7 +48,7 @@ export const STORY_SCENES = {
         pos: 'right',
         borderColor: '#913825',
         timbre: 'fiend',
-        text: '“Small-minded as ever, yet your greed serves us well. Once the {Third Seal} slips free, the old world washes away — and our new age rises from its ruin.”',
+        text: '“Always thinking small. When the {Convergence} is complete, the old world is washed away… and a new one begins.”',
       },
       {
         speaker: 'purity',
