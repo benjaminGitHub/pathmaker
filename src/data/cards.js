@@ -1087,7 +1087,7 @@ export const EVENT_DEFS = [
     img: 'assets/events/sirens_song.webp',
     lightEffect: '',
     darkEffect: '',
-    effect: 'Always played face up regardless of placement. The party always takes this path. Torchbearer becomes Cursed.',
+    effect: 'Always played face up regardless of placement. The party always takes this path. Curse the Torchbearer.',
   },
   {
     id: 'dark_shrine',

@@ -1900,11 +1900,9 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'sirens_song') {
     const wasCursed = leader.alignment === 1;
-    setPlayerAlignment(state, leader.index, 1, "Siren's Song");
+    deltaAlignment(state, leader.index, -1, "Siren's Song");
     if (wasCursed) {
       addLog(state, 'warn', `Siren's Song: ${leader.name} is already Cursed.`);
-    } else if (leader.alignment === 1) {
-      addLog(state, 'warn', `Siren's Song: ${leader.name} becomes Cursed!`);
     }
     return done();
   }
