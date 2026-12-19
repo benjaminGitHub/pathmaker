@@ -42,7 +42,7 @@ export const STORY_SCENES = {
         pos: 'left',
         borderColor: '#9c7432',
         timbre: 'tyrant',
-        text: '“This tired age rots on the vine. Scatter down the far roads until all three seals align — our {Convergence} will wash the old world away.”',
+        text: '“Scatter down the far roads until all three seals align. Care what you will for a new age — bind our might at the {Convergence}, and I will gladly rule whatever spoils survive.”',
       },
       {
         speaker: 'fiend',
@@ -50,7 +50,7 @@ export const STORY_SCENES = {
         pos: 'right',
         borderColor: '#913825',
         timbre: 'fiend',
-        text: '“And from the ruin, a new world rises in our image. Wait in the dark… once the {Third Seal} slips free, nothing left standing will endure.”',
+        text: '“Small-minded as ever, yet your greed serves us well. Once the {Third Seal} slips free, the old world washes away — and our new age rises from its ruin.”',
       },
       {
         speaker: 'purity',
