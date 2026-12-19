@@ -465,18 +465,245 @@ class SoundEngine {
 
   // ---------- DICE & PENDING INJURIES ----------
 
+  // Helper: optional subtle stereo panning for tabletop spatial placement (-1..+1)
+  _connectPanned(ctx, node, pan = 0) {
+    if (pan && Math.abs(pan) > 0.01 && typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-0.65, Math.min(0.65, pan));
+      node.connect(panner);
+      panner.connect(this.master);
+      return panner;
+    }
+    node.connect(this.master);
+    return null;
+  }
+
+  // Sharp, sub-millisecond acrylic/resin impulse click (single physical collision core)
+  _scheduleResinClack(ctx, { when = 0, intensity = 0.75, pan = 0, pitchScale = 1.0, mutedInHand = false } = {}) {
+    const t0 = ctx.currentTime + when;
+    const v = Math.max(0.14, Math.min(1.0, intensity));
+    const r = pitchScale * (0.90 + Math.random() * 0.20);
+    const outBus = ctx.createGain();
+    outBus.gain.value = 1.0;
+    this._connectPanned(ctx, outBus, pan);
+
+    // 1. Sub-millisecond contact crack (hard resin edge impact transient)
+    const crackSrc = ctx.createBufferSource();
+    crackSrc.buffer = this._getNoiseBuffer(ctx);
+    const crackFilter = ctx.createBiquadFilter();
+    crackFilter.type = 'bandpass';
+    crackFilter.frequency.setValueAtTime((mutedInHand ? 2600 : 4100) * r, t0);
+    crackFilter.Q.value = mutedInHand ? 2.6 : 1.55;
+    const crackEnv = ctx.createGain();
+    const crackDur = 0.009 + v * 0.005;
+    crackEnv.gain.setValueAtTime(0.0001, t0);
+    crackEnv.gain.linearRampToValueAtTime((mutedInHand ? 0.22 : 0.42) * v, t0 + 0.0005);
+    crackEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + crackDur);
+    crackSrc.connect(crackFilter);
+    crackFilter.connect(crackEnv);
+    crackEnv.connect(outBus);
+    crackSrc.start(t0, Math.random() * 0.35, crackDur + 0.015);
+
+    // 2. Dual rigid acrylic cube modal resonances (two distinct solid dice ringing together!)
+    const detuneRatio = 1.56 + Math.random() * 0.16; // inharmonic 2-cube ring
+    const modes = [
+      { freq: (mutedInHand ? 1650 : 2180) * r, endMult: 0.94, dur: 0.019, gain: (mutedInHand ? 0.12 : 0.22) * v },
+      { freq: (mutedInHand ? 2750 : 2180 * detuneRatio) * r, endMult: 0.96, dur: 0.015, gain: (mutedInHand ? 0.08 : 0.16) * v },
+    ];
+    if (!mutedInHand && v > 0.32) {
+      modes.push({ freq: 5650 * r, endMult: 0.95, dur: 0.009, gain: 0.095 * v * v });
+    }
+    for (const m of modes) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(Math.min(11000, m.freq), t0);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(400, Math.min(10500, m.freq * m.endMult)), t0 + m.dur);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(m.gain, t0 + 0.00045);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + m.dur);
+      osc.connect(env);
+      env.connect(outBus);
+      osc.start(t0);
+      osc.stop(t0 + m.dur + 0.008);
+    }
+
+    // 3. Solid resin body knock (gives tactile weight so clicks never sound thin/digital)
+    const bodySrc = ctx.createBufferSource();
+    bodySrc.buffer = this._getNoiseBuffer(ctx);
+    const bodyFilter = ctx.createBiquadFilter();
+    bodyFilter.type = 'bandpass';
+    bodyFilter.frequency.setValueAtTime((mutedInHand ? 760 : 980) * r, t0);
+    bodyFilter.Q.value = 3.8;
+    const bodyEnv = ctx.createGain();
+    const bodyDur = 0.014;
+    bodyEnv.gain.setValueAtTime(0.0001, t0);
+    bodyEnv.gain.linearRampToValueAtTime((mutedInHand ? 0.16 : 0.26) * v, t0 + 0.0008);
+    bodyEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + bodyDur);
+    bodySrc.connect(bodyFilter);
+    bodyFilter.connect(bodyEnv);
+    bodyEnv.connect(outBus);
+    bodySrc.start(t0, Math.random() * 0.35, bodyDur + 0.015);
+  }
+
+  // Real-time die-on-die collision clack (acrylic/resin cubes hitting each other in the tray)
+  dieClack(intensity = 0.75, pan = 0) {
+    const ctx = this._ready('dieClack', 18);
+    if (!ctx) return;
+    const v = Math.max(0.18, Math.min(1.0, intensity));
+    const basePitch = 0.92 + Math.random() * 0.18;
+    this._scheduleResinClack(ctx, { when: 0, intensity: v, pan, pitchScale: basePitch });
+
+    // Natural spinning-cube secondary edge kiss ("tck-tik!") on brisk collisions
+    if (v > 0.42 && Math.random() < 0.6) {
+      const microDelay = 0.011 + Math.random() * 0.011;
+      this._scheduleResinClack(ctx, {
+        when: microDelay,
+        intensity: v * (0.36 + Math.random() * 0.14),
+        pan,
+        pitchScale: basePitch * (1.06 + Math.random() * 0.10),
+      });
+    }
+  }
+
+  // Real-time die rebounding off the wooden oak rim of the dice tray
+  dieWallBounce(intensity = 0.7, pan = 0) {
+    const ctx = this._ready('dieWallBounce', 24);
+    if (!ctx) return;
+    const t0 = ctx.currentTime;
+    const v = Math.max(0.2, Math.min(1.0, intensity));
+    const r = 0.90 + Math.random() * 0.22;
+    const outBus = ctx.createGain();
+    outBus.gain.value = 1.0;
+    this._connectPanned(ctx, outBus, pan);
+
+    // 1. Hollow oak rail knock (warm woody body)
+    const woodOsc = ctx.createOscillator();
+    woodOsc.type = 'triangle';
+    woodOsc.frequency.setValueAtTime(345 * r, t0);
+    woodOsc.frequency.exponentialRampToValueAtTime(175 * r, t0 + 0.036);
+    const woodLp = ctx.createBiquadFilter();
+    woodLp.type = 'lowpass';
+    woodLp.frequency.value = 1050;
+    const woodEnv = ctx.createGain();
+    woodEnv.gain.setValueAtTime(0.0001, t0);
+    woodEnv.gain.linearRampToValueAtTime(0.24 * v, t0 + 0.0012);
+    woodEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.038);
+    woodOsc.connect(woodLp);
+    woodLp.connect(woodEnv);
+    woodEnv.connect(outBus);
+    woodOsc.start(t0);
+    woodOsc.stop(t0 + 0.046);
+
+    // 2. Crisp wood-cavity harmonic tap
+    const tapOsc = ctx.createOscillator();
+    tapOsc.type = 'sine';
+    tapOsc.frequency.setValueAtTime(840 * r, t0);
+    tapOsc.frequency.exponentialRampToValueAtTime(620 * r, t0 + 0.02);
+    const tapEnv = ctx.createGain();
+    tapEnv.gain.setValueAtTime(0.0001, t0);
+    tapEnv.gain.linearRampToValueAtTime(0.11 * v, t0 + 0.0008);
+    tapEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.022);
+    tapOsc.connect(tapEnv);
+    tapEnv.connect(outBus);
+    tapOsc.start(t0);
+    tapOsc.stop(t0 + 0.028);
+
+    // 3. Hard acrylic-on-hardwood contact tick
+    const tickSrc = ctx.createBufferSource();
+    tickSrc.buffer = this._getNoiseBuffer(ctx);
+    const tickFilter = ctx.createBiquadFilter();
+    tickFilter.type = 'bandpass';
+    tickFilter.frequency.setValueAtTime(2450 * r, t0);
+    tickFilter.Q.value = 3.0;
+    const tickEnv = ctx.createGain();
+    tickEnv.gain.setValueAtTime(0.0001, t0);
+    tickEnv.gain.linearRampToValueAtTime(0.22 * v, t0 + 0.0006);
+    tickEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.013);
+    tickSrc.connect(tickFilter);
+    tickFilter.connect(tickEnv);
+    tickEnv.connect(outBus);
+    tickSrc.start(t0, Math.random() * 0.35, 0.025);
+  }
+
+  // Real-time die bouncing on the green baize felt lining over wood
+  dieFeltBounce(intensity = 0.55, pan = 0) {
+    const ctx = this._ready('dieFeltBounce', 26);
+    if (!ctx) return;
+    const t0 = ctx.currentTime;
+    const v = Math.max(0.16, Math.min(1.0, intensity));
+    const r = 0.90 + Math.random() * 0.22;
+    const outBus = ctx.createGain();
+    outBus.gain.value = 1.0;
+    this._connectPanned(ctx, outBus, pan);
+
+    // 1. Soft felt-damped tabletop thud
+    const thudOsc = ctx.createOscillator();
+    thudOsc.type = 'sine';
+    thudOsc.frequency.setValueAtTime(195 * r, t0);
+    thudOsc.frequency.exponentialRampToValueAtTime(102 * r, t0 + 0.028);
+    const thudEnv = ctx.createGain();
+    thudEnv.gain.setValueAtTime(0.0001, t0);
+    thudEnv.gain.linearRampToValueAtTime(0.19 * v, t0 + 0.0018);
+    thudEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.030);
+    thudOsc.connect(thudEnv);
+    thudEnv.connect(outBus);
+    thudOsc.start(t0);
+    thudOsc.stop(t0 + 0.036);
+
+    // 2. Muffled baize-fabric contact pat
+    const feltSrc = ctx.createBufferSource();
+    feltSrc.buffer = this._getNoiseBuffer(ctx);
+    const feltFilter = ctx.createBiquadFilter();
+    feltFilter.type = 'bandpass';
+    feltFilter.frequency.setValueAtTime(980 * r, t0);
+    feltFilter.Q.value = 2.2;
+    const feltEnv = ctx.createGain();
+    feltEnv.gain.setValueAtTime(0.0001, t0);
+    feltEnv.gain.linearRampToValueAtTime(0.12 * v, t0 + 0.0015);
+    feltEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.017);
+    feltSrc.connect(feltFilter);
+    feltFilter.connect(feltEnv);
+    feltEnv.connect(outBus);
+    feltSrc.start(t0, Math.random() * 0.35, 0.025);
+  }
+
+  // Initial hand-cupped shake & toss release (live tray collisions carry the rest of the roll)
   diceRoll(count = 1, fast = false) {
     const ctx = this._ready('diceRoll', 70);
     if (!ctx) return;
-    const taps = Math.min(9, Math.max(4, count + 3));
-    const span = fast ? 0.22 : 0.42;
-    for (let i = 0; i < taps; i++) {
-      const progress = i / taps;
-      const when = progress * span + Math.random() * 0.02;
-      const pitch = 950 + Math.random() * 1450;
-      const vol = (0.24 - progress * 0.09) * (0.85 + Math.random() * 0.3);
-      this._playNoise(ctx, { when, duration: 0.026, filterType: 'bandpass', freq: pitch, q: 5.5, gain: Math.max(0.06, vol) });
-      this._playTone(ctx, { when, duration: 0.032, type: 'triangle', freq: 220 + Math.random() * 180, freqEnd: 110, gain: Math.max(0.04, vol * 0.5), attack: 0.002, lpFreq: 900 });
+    // Soft toss release brush
+    this._playNoise(ctx, {
+      when: 0,
+      duration: fast ? 0.055 : 0.08,
+      filterType: 'bandpass',
+      freq: 780,
+      freqEnd: 1350,
+      q: 1.4,
+      gain: 0.09,
+    });
+    if (count >= 2) {
+      // 2-3 tight cupped-in-hand resin clacks right as the dice leave the palm
+      const handClicks = Math.min(3, count);
+      const step = fast ? 0.028 : 0.042;
+      for (let i = 0; i < handClicks; i++) {
+        this._scheduleResinClack(ctx, {
+          when: i * step + Math.random() * 0.009,
+          intensity: 0.42 + Math.random() * 0.18,
+          pan: 0.32,
+          pitchScale: 0.94 + Math.random() * 0.14,
+          mutedInHand: true,
+        });
+      }
+    } else {
+      // Single die toss click
+      this._scheduleResinClack(ctx, {
+        when: 0.01,
+        intensity: 0.35,
+        pan: 0.32,
+        pitchScale: 1.0,
+        mutedInHand: true,
+      });
     }
   }
 

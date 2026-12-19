@@ -1754,6 +1754,7 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = []) {
       totalYawDeg,
       wobbleSign,
       bouncedIdx: 0,
+      feltBounceIdx: 0,
       lastBounceMs: -999,
       refW: w,
       refH: h,
@@ -1978,6 +1979,8 @@ function startDiceAnimation(key, rollId, dice) {
     startMs: now,
     dice: dice.map(d => ({ ...d })),
     meta,
+    inContact: new Set(),
+    pairLastClackMs: new Map(),
   };
   sfx.diceRoll(dice.length, isFast);
   ensureDiceAnimLoop();
@@ -2051,6 +2054,8 @@ function appendBonusDiceAnimation(key, rollId, dice, startIdx) {
     startMs: now,
     dice: dice.map(d => ({ ...d })),
     meta,
+    inContact: new Set(),
+    pairLastClackMs: new Map(),
   };
   sfx.diceRoll(newCount, isFast);
   ensureDiceAnimLoop();
@@ -2678,11 +2683,21 @@ function ensureDiceAnimLoop() {
       const tray = appEl.querySelector(`[data-dice-tray="${key}"]`);
       const liveW = tray?.clientWidth || 0;
       const liveH = tray?.clientHeight || 0;
+      const dieSize = anim.isDiceBox ? getDiceBoxDieSize() : 40;
+      const framePoses = anim.isDiceBox ? new Array(anim.dice.length) : null;
+      const feltThresholds = [0.24, 0.50, 0.72];
+      const feltIntensities = [0.82, 0.48, 0.26];
 
       for (let idx = 0; idx < anim.dice.length; idx++) {
         const die = anim.dice[idx];
         const meta = anim.meta[idx];
-        if (meta.landed) continue;
+        if (meta.landed) {
+          if (framePoses && meta.box) {
+            const endPt = scaleBoxCoord(meta.box.fx, meta.box.fy, meta.box.refW, meta.box.refH, liveW, liveH);
+            framePoses[idx] = { x: endPt.x, y: endPt.y, hopZ: 0, vx: 0, vy: 0, u: 1, opacity: 1, landed: true };
+          }
+          continue;
+        }
 
         const dieEl = tray?.querySelector(`[data-die-idx="${idx}"]`);
         const rotorEl = dieEl?.querySelector('.die-3d-rotor');
@@ -2692,6 +2707,10 @@ function ensureDiceAnimLoop() {
           meta.landedAtMs = now;
           ui.diceAnim.glHoldUntilMs = Math.max(ui.diceAnim.glHoldUntilMs || 0, now + 420);
           sfx.dieLand(die.face);
+          if (framePoses && meta.box) {
+            const endPt = scaleBoxCoord(meta.box.fx, meta.box.fy, meta.box.refW, meta.box.refH, liveW, liveH);
+            framePoses[idx] = { x: endPt.x, y: endPt.y, hopZ: 0, vx: 0, vy: 0, u: 1, opacity: 1, landed: true };
+          }
           if (dieEl) {
             const iconEl = dieEl.querySelector('.die-face-icon');
             const textEl = dieEl.querySelector('.die-face-text');
@@ -2726,22 +2745,100 @@ function ensureDiceAnimLoop() {
           allLanded = false;
           if (anim.isDiceBox && meta.box) {
             const pose = sampleDiceBoxPose(meta, elapsed, liveW, liveH);
-            if (pose && dieEl) {
-              // Track wall bounce segment progression
+            if (pose) {
+              const pan = liveW > 0 ? clampNum(((pose.x + dieSize * 0.5) / liveW) * 0.9 - 0.45, -0.45, 0.45) : 0;
+
+              // Wooden tray rim wall bounce SFX
               if (pose.segIdx > meta.box.bouncedIdx && pose.segIdx <= meta.box.bounces) {
                 meta.box.bouncedIdx = pose.segIdx;
                 meta.box.lastBounceMs = elapsed;
+                const wallIntensity = clampNum(0.95 - pose.u * 0.62, 0.24, 1.0);
+                sfx.dieWallBounce(wallIntensity, pan);
               }
-              dieEl.style.transform = `translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0)`;
-              dieEl.style.opacity = pose.opacity.toFixed(2);
-              dieEl.style.zIndex = String(2 + Math.round(pose.hopZ));
-              if (rotorEl) {
-                rotorEl.style.transform = formatDieRotorTransform(pose.yaw, pose.rx, pose.ry, pose.hopZ);
+
+              // Felt floor hop touchdown SFX
+              const localT = (elapsed - meta.delayMs) / Math.max(1, meta.durationMs);
+              const fIdx = meta.box.feltBounceIdx || 0;
+              if (fIdx < feltThresholds.length && localT >= feltThresholds[fIdx]) {
+                meta.box.feltBounceIdx = fIdx + 1;
+                sfx.dieFeltBounce(feltIntensities[fIdx], pan);
               }
-              if (shadowEl) {
-                shadowEl.style.transform = formatDieShadowTransform(pose.yaw, pose.hopZ);
-                shadowEl.style.opacity = formatDieShadowOpacity(pose.hopZ);
+
+              // Record live velocity & 3D position for die-to-die collision clacks
+              let vx = 0;
+              let vy = 0;
+              if (meta._prevPose) {
+                const dt = Math.max(4, now - meta._prevPose.t);
+                vx = (pose.x - meta._prevPose.x) / dt;
+                vy = (pose.y - meta._prevPose.y) / dt;
               }
+              meta._prevPose = { x: pose.x, y: pose.y, t: now };
+              if (framePoses) {
+                framePoses[idx] = {
+                  x: pose.x,
+                  y: pose.y,
+                  hopZ: pose.hopZ,
+                  vx,
+                  vy,
+                  u: pose.u,
+                  opacity: pose.opacity,
+                  landed: false,
+                };
+              }
+
+              if (dieEl) {
+                dieEl.style.transform = `translate3d(${pose.x.toFixed(1)}px,${pose.y.toFixed(1)}px,0)`;
+                dieEl.style.opacity = pose.opacity.toFixed(2);
+                dieEl.style.zIndex = String(2 + Math.round(pose.hopZ));
+                if (rotorEl) {
+                  rotorEl.style.transform = formatDieRotorTransform(pose.yaw, pose.rx, pose.ry, pose.hopZ);
+                }
+                if (shadowEl) {
+                  shadowEl.style.transform = formatDieShadowTransform(pose.yaw, pose.hopZ);
+                  shadowEl.style.opacity = formatDieShadowOpacity(pose.hopZ);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Pairwise die-to-die collision detection -> crisp acrylic collision clacks!
+      if (framePoses && framePoses.length >= 2) {
+        if (!anim.inContact) anim.inContact = new Set();
+        if (!anim.pairLastClackMs) anim.pairLastClackMs = new Map();
+        const contactDist = dieSize * 1.08;
+        const releaseDist = contactDist * 1.16;
+        for (let i = 0; i < framePoses.length; i++) {
+          const pi = framePoses[i];
+          if (!pi || pi.opacity <= 0.35) continue;
+          for (let j = i + 1; j < framePoses.length; j++) {
+            const pj = framePoses[j];
+            if (!pj || pj.opacity <= 0.35) continue;
+            if (pi.landed && pj.landed) continue;
+            const pairKey = `${i}:${j}`;
+            const dxy = Math.hypot(pi.x - pj.x, pi.y - pj.y);
+            const dz = Math.abs(pi.hopZ - pj.hopZ);
+            if (dxy < contactDist && dz < dieSize * 0.95) {
+              if (!anim.inContact.has(pairKey)) {
+                anim.inContact.add(pairKey);
+                const lastClack = anim.pairLastClackMs.get(pairKey) || 0;
+                if (now - lastClack >= 115) {
+                  const relSpeed = Math.hypot(pi.vx - pj.vx, pi.vy - pj.vy);
+                  const intensity =
+                    relSpeed > 0.015
+                      ? clampNum(relSpeed / 1.05, 0.28, 1.0)
+                      : clampNum(1 - Math.min(pi.u, pj.u) * 0.65, 0.3, 0.85);
+                  const midPan =
+                    liveW > 0
+                      ? clampNum((((pi.x + pj.x) * 0.5 + dieSize * 0.5) / liveW) * 0.9 - 0.45, -0.45, 0.45)
+                      : 0;
+                  sfx.dieClack(intensity, midPan);
+                  anim.pairLastClackMs.set(pairKey, now);
+                }
+              }
+            } else if (dxy > releaseDist || dz > dieSize * 1.08) {
+              anim.inContact.delete(pairKey);
             }
           }
         }
