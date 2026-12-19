@@ -8137,7 +8137,7 @@ body {
 }
 
 .scenic-path-board.mat-gatehouse {
-  background-image: url('assets/tabletop/playmat_gatehouse.webp');
+  background-image: url('assets/tabletop/playmat_gatehouse.webp?v=2');
 }
 
 .scenic-board-vignette {
@@ -8750,12 +8750,13 @@ body {
 .scenic-path-board.mat-bramble_gauntlet .anchor-dest { left: 85.5%; top: 34.5%; }
 .scenic-path-board.mat-bramble_gauntlet .scenic-camp-zone { left: 1.4%; }
 
-/* Mat 2B: The Gatehouse (Shared Gate -> 2 King's Road vs 1 Danger! -> Dest) */
-.scenic-path-board.mat-gatehouse .anchor-g1 { left: 25.0%; top: 35.5%; }
-.scenic-path-board.mat-gatehouse .anchor-m1 { left: 58.2%; top: 27.0%; }
-.scenic-path-board.mat-gatehouse .anchor-m2 { left: 71.8%; top: 23.0%; }
-.scenic-path-board.mat-gatehouse .anchor-s1 { left: 61.8%; top: 69.5%; }
-.scenic-path-board.mat-gatehouse .anchor-dest { left: 85.2%; top: 33.5%; }
+/* Mat 2B: The Gatehouse (Shared Gate -> 2 King's Road vs 1 Danger! -> Citadel Keep Dest) */
+.scenic-path-board.mat-gatehouse .anchor-g1 { left: 17.5%; top: 36.0%; }
+.scenic-path-board.mat-gatehouse .anchor-m1 { left: 48.0%; top: 28.5%; }
+.scenic-path-board.mat-gatehouse .anchor-m2 { left: 64.5%; top: 24.5%; }
+.scenic-path-board.mat-gatehouse .anchor-s1 { left: 57.5%; top: 72.0%; }
+.scenic-path-board.mat-gatehouse .anchor-dest { left: 84.5%; top: 37.5%; }
+.scenic-path-board.mat-gatehouse .scenic-camp-zone { left: 1.4%; }
 
 .scenic-slot-anchor .path-slot {
   position: relative;
