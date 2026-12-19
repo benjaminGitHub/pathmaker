@@ -1169,7 +1169,7 @@ function handleBotBattlePrepAndRoll(state, botIdx) {
 
   // Mahagin's Staff (☀ Light): Curse self → +2 Blue dice for Blue-synergy classes or tough enemies when safe
   if (bot.equipment && bot.equipment.id === 'mahagins_staff' && !bot.nextAttackBonusDice?.mahaginsStaffUsed && bot.alignment > 1) {
-    const blueSynergy = ['blue_mage', 'soulflayer', 'white_mage', 'mage', 'oathbreaker'].includes(bot.classId);
+    const blueSynergy = ['blue_mage', 'soulflayer', 'white_mage', 'mage'].includes(bot.classId);
     const safeToSpend = bot.alignment === 3 || (bot.alignment === 2 && (b.pendingInjuries[botIdx] || 0) === 0 && (b.enemy.isBoss || blueSynergy));
     if (safeToSpend && (blueSynergy || b.enemy.isBoss || b.enemyHp >= 8)) {
       useMahaginsStaff(state, botIdx);

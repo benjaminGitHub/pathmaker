@@ -3798,9 +3798,9 @@ export function previewRollOutcome(state) {
       classBonusDamage += 1;
       triggers.push({ kind: 'dmg', text: 'Veteran: Sword+Shield → +1 damage!' });
     }
-    if (cls.id === 'oathbreaker' && bb.amber >= 1 && bb.blue >= 1) {
-      classBonusDamage += 3;
-      triggers.push({ kind: 'dmg', text: 'Oathbreaker: Amber+Blue blank → +3 damage!' });
+    if (cls.id === 'oathbreaker' && bb.amber >= 1 && bb.red >= 1) {
+      classBonusDamage += 4;
+      triggers.push({ kind: 'oathbreaker_align', amount: 1, text: 'Oathbreaker: Amber+Red blank → +4 damage & Bless yourself!' });
     }
     if (cls.id === 'mage' && bb.blue >= 2) {
       triggers.push({ kind: 'mage_align', amount: 1, text: 'Mage: 2+ Blue blanks → Bless yourself!' });
@@ -3919,7 +3919,7 @@ export function resolveActiveAttackRoll(state) {
     `${p.name} attacks [${rollDesc}] → ${out.totalDamage} dmg, ${out.effectiveBlocks} block vs ${out.pendingInj}✕.`
   );
 
-  continueAttackTriggers(state, [...out.triggers], { playerIndex, out });
+  continueAttackTriggers(state, [...out.triggers], { playerIndex, out, rolledClassId: p.classId });
   return true;
 }
 
@@ -3957,6 +3957,8 @@ function continueAttackTriggers(state, triggers, ctx) {
       return;
     } else if (tr.kind === 'mage_align') {
       deltaAlignment(state, playerIndex, tr.amount, 'Mage 2+ Blue Blanks');
+    } else if (tr.kind === 'oathbreaker_align') {
+      deltaAlignment(state, playerIndex, tr.amount, 'Oathbreaker Amber+Red Blank');
     } else if (tr.kind === 'flute') {
       // If this attack already defeats the Enemy, combat ends immediately before injuries apply
       if (b.enemyHp - (ctx.out?.totalDamage || 0) <= 0) continue;
@@ -4054,41 +4056,42 @@ function finalizeAttackRoll(state, ctx) {
   }));
 
   let classSpecial = null;
-  if (out.classBonusDamage > 0 && cls) {
+  const fxCls = (ctx.rolledClassId && CLASS_BY_ID[ctx.rolledClassId]) || cls;
+  if (out.classBonusDamage > 0 && fxCls) {
     const pickIndices = (predicate, limit) =>
       rolledDiceSnap.filter(predicate).slice(0, limit).map(d => d.idx);
     let diceIndices = [];
-    if (cls.id === 'assassin') {
+    if (fxCls.id === 'assassin') {
       diceIndices = [
         ...pickIndices(d => d.face === 'blank' && d.color === 'purple', 1),
         ...pickIndices(d => d.face === 'blank' && d.color === 'black', 1),
       ];
-    } else if (cls.id === 'black_mage') {
+    } else if (fxCls.id === 'black_mage') {
       diceIndices = [
         ...pickIndices(d => d.face === 'blank' && d.color === 'purple', 1),
         ...pickIndices(d => d.face === 'blank' && d.color === 'red', 1),
       ];
-    } else if (cls.id === 'oathbreaker') {
+    } else if (fxCls.id === 'oathbreaker') {
       diceIndices = [
         ...pickIndices(d => d.face === 'blank' && d.color === 'amber', 1),
-        ...pickIndices(d => d.face === 'blank' && d.color === 'blue', 1),
+        ...pickIndices(d => d.face === 'blank' && d.color === 'red', 1),
       ];
-    } else if (cls.id === 'blue_mage') {
+    } else if (fxCls.id === 'blue_mage') {
       diceIndices = pickIndices(d => d.face === 'blank' && d.color === 'blue', 2);
-    } else if (cls.id === 'soulflayer') {
+    } else if (fxCls.id === 'soulflayer') {
       diceIndices = pickIndices(d => d.face === 'blank' && d.color === 'blue', 3);
-    } else if (cls.id === 'veteran') {
+    } else if (fxCls.id === 'veteran') {
       diceIndices = [
         ...pickIndices(d => d.face === 'hit', 1),
         ...pickIndices(d => d.face === 'block', 1),
       ];
     }
     classSpecial = {
-      classId: cls.id,
-      className: cls.name,
+      classId: fxCls.id,
+      className: fxCls.name,
       damage: out.classBonusDamage,
       doubled: false,
-      label: out.triggers.find(t => t.kind === 'dmg')?.text || `${cls.name} Special`,
+      label: out.triggers.find(t => t.kind === 'dmg' || t.kind === 'oathbreaker_align')?.text || `${fxCls.name} Special`,
       diceIndices,
     };
   }

@@ -862,7 +862,7 @@ function getClassSpecialVfxMeta(classId, className) {
     case 'blue_mage':
       return { theme: 'arcane', icon: '✦', title: 'Mystic · Arcane Surge!' };
     case 'oathbreaker':
-      return { theme: 'martial', icon: '⚔', title: 'Oathbreaker · Ruin Cleave!' };
+      return { theme: 'martial', icon: '⚔', title: 'Oathbreaker · Redemption Smite!' };
     case 'veteran':
       return { theme: 'martial', icon: '🛡', title: 'Veteran · Battle Combo!' };
     default:

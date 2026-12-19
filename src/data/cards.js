@@ -256,7 +256,7 @@ export const CLASS_PAIRS = [
       img: 'assets/classes/oathbreaker.webp',
       dice: { amber: 1 },
       effect1: 'Add 1 Amber die to attack rolls.',
-      effect2: 'When you roll an Amber blank and a Blue blank, deal 3 damage.',
+      effect2: 'When you roll an Amber blank and a Red blank, deal 4 damage and Bless yourself.',
       condition: 'When you are Blessed, turn this card over.',
       flipTo: 'knight',
     },
