@@ -751,6 +751,55 @@ function enterForkVotingPhase(state, actorIndex, fromGatehouse = false) {
 }
 
 const WITCH_STORY_VARIANTS = ['wicked_witch', 'young_witch', 'old_witch', 'swamp_witch'];
+const WITCH_BAG_STORAGE_KEY = 'pathmaker_witch_story_bag_v1';
+let _memoryWitchBag = [];
+let _memoryLastWitch = null;
+
+export function pickNextWitchStoryVariant() {
+  let bag = [];
+  let last = _memoryLastWitch;
+  const hasStorage = typeof globalThis !== 'undefined' && typeof globalThis.localStorage !== 'undefined';
+
+  if (hasStorage) {
+    try {
+      const raw = globalThis.localStorage.getItem(WITCH_BAG_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed?.bag)) {
+          bag = parsed.bag.filter(v => WITCH_STORY_VARIANTS.includes(v));
+        }
+        if (typeof parsed?.last === 'string' && WITCH_STORY_VARIANTS.includes(parsed.last)) {
+          last = parsed.last;
+        }
+      }
+    } catch {
+      bag = [];
+    }
+  } else {
+    bag = [..._memoryWitchBag];
+  }
+
+  if (bag.length === 0) {
+    bag = shuffle([...WITCH_STORY_VARIANTS]);
+    // Avoid repeating the previous game's witch immediately across a bag refill
+    if (last && bag.length > 1 && bag[bag.length - 1] === last) {
+      [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]];
+    }
+  }
+
+  const next = bag.pop();
+  _memoryWitchBag = [...bag];
+  _memoryLastWitch = next;
+
+  if (hasStorage) {
+    try {
+      globalThis.localStorage.setItem(WITCH_BAG_STORAGE_KEY, JSON.stringify({ bag, last: next }));
+    } catch {
+      // Ignore storage quota/private-mode errors
+    }
+  }
+  return next;
+}
 
 export function enqueueStoryEvent(state, sceneId, variantId = null, { beforeSceneId = null } = {}) {
   if (!state) return null;
@@ -799,8 +848,7 @@ function finalizeMappingPhase(state, actorIndex) {
     if (firstMaiden) {
       addMaidenToCamp(state, firstMaiden, 'The Witches');
     }
-    const variantId =
-      WITCH_STORY_VARIANTS[Math.floor(Math.random() * WITCH_STORY_VARIANTS.length)];
+    const variantId = pickNextWitchStoryVariant();
     enqueueStoryEvent(state, 'witches_abduction', variantId);
   }
 
