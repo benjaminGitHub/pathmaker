@@ -9405,14 +9405,14 @@ function renderModals() {
           <div class="primer-panel is-win">
             <div class="primer-panel-head">Two Ways to Win Together</div>
             <div class="primer-row-card is-win-bg">
-              <img src="${cleanArtUrl('assets/enemies/eternal_demon.webp')}" alt="Abyssal Fiend" />
+              <img src="${cleanArtUrl('assets/art/enemies/eternal_demon.webp')}" alt="Abyssal Fiend" />
               <div>
                 <div class="primer-row-title">Slay Any 1 Boss</div>
                 <div class="primer-row-desc">Gear up with Classes, Equipment, and Companions, then defeat Infinite Purity, Abyssal Fiend, or Gilded Tyrant to shatter The Convergence.</div>
               </div>
             </div>
             <div class="primer-row-card is-win-bg">
-              <img src="${cleanArtUrl('assets/maidens/fair_maiden.webp')}" alt="Fair Maiden" />
+              <img src="${cleanArtUrl('assets/art/maidens/fair_maiden.webp')}" alt="Fair Maiden" />
               <div>
                 <div class="primer-row-title">Rescue 4 Maidens</div>
                 <div class="primer-row-desc">Tuck Maidens face down into Camp outside Battle. At 4 cards, reveal all—0 Witches wins immediately!</div>
@@ -9430,7 +9430,7 @@ function renderModals() {
               </div>
             </div>
             <div class="primer-row-card is-lose-bg">
-              <img src="${cleanArtUrl('assets/maidens/wicked_witch.webp')}" alt="Wicked Witch" />
+              <img src="${cleanArtUrl('assets/art/maidens/wicked_witch.webp')}" alt="Wicked Witch" />
               <div>
                 <div class="primer-row-title">2+ Witches in Camp</div>
                 <div class="primer-row-desc">When Camp hits 4 cards: 1 Witch wipes Camp clean, while 2 or more Witches lose the game on the spot.</div>
@@ -9456,7 +9456,7 @@ function renderModals() {
           <div class="primer-map-grid">
             <div class="primer-slot ${votePrev === 'short' ? 'is-dimmed' : ''}">
               <div class="primer-slot-label">Main 1 (Torchbearer Face-Up)</div>
-              <img src="${cleanArtUrl('assets/events/chapel.webp')}" alt="Chapel" />
+              <img src="${cleanArtUrl('assets/art/events/chapel.webp')}" alt="Chapel" />
               <div class="primer-slot-sub">Chapel · Gear/Heal</div>
             </div>
             <div class="primer-slot ${votePrev === 'short' ? 'is-dimmed' : ''}">
@@ -9471,7 +9471,7 @@ function renderModals() {
             </div>
             <div class="primer-slot is-dest">
               <div class="primer-slot-label" style="color:#ffe29a">Destination ★</div>
-              <img src="${cleanArtUrl('assets/enemies/bandit.webp')}" alt="Bandit" />
+              <img src="${cleanArtUrl('assets/art/enemies/bandit.webp')}" alt="Bandit" />
               <div class="primer-slot-sub" style="font-weight:700;color:#f5e3c4">Always Kept!</div>
             </div>
 
@@ -9556,8 +9556,8 @@ function renderModals() {
         <div class="primer-panel">
           <div class="primer-camp-strip">
             <div class="primer-camp-thumbs">
-              <img src="${cleanArtUrl('assets/maidens/fair_maiden.webp')}" alt="Fair Maiden" />
-              <img src="${cleanArtUrl('assets/maidens/wicked_witch.webp')}" alt="Wicked Witch" style="border-color:rgba(192,132,252,0.72)" />
+              <img src="${cleanArtUrl('assets/art/maidens/fair_maiden.webp')}" alt="Fair Maiden" />
+              <img src="${cleanArtUrl('assets/art/maidens/wicked_witch.webp')}" alt="Wicked Witch" style="border-color:rgba(192,132,252,0.72)" />
             </div>
             <div>
               <div class="primer-panel-head" style="margin-bottom:4px">Maidens, Witches &amp; Camp</div>

@@ -15,8 +15,8 @@ function esc(str) {
 }
 
 /**
- * Resolve clean borderless artwork path from a card's original img path.
- * e.g. 'assets/enemies/goblin.webp' -> ART_BUNDLE['assets/art/enemies/goblin.webp']
+ * Resolve bundled borderless artwork data URI (with legacy assets/<cat>/ fallback).
+ * e.g. 'assets/art/enemies/bandit.webp' -> ART_BUNDLE['assets/art/enemies/bandit.webp']
  */
 export function cleanArtUrl(path) {
   if (!path) return ART_BUNDLE[BACKS.path] || BACKS.path;
