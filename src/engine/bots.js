@@ -42,19 +42,150 @@ function isClassPairTaken(state, classId, excludePlayerIndex = -1) {
 function partyPowerScore(state) {
   let diceTotal = 0;
   let hpTotal = 0;
+  let minHp = 4;
   for (const p of state.players) {
     hpTotal += p.hp;
+    if (p.hp < minHp) minHp = p.hp;
     const pool = getPlayerAttackDicePool(state, p.index);
     diceTotal += Object.values(pool).reduce((a, b) => a + b, 0);
   }
-  return { diceTotal, hpTotal };
+  return { diceTotal, hpTotal, minHp };
 }
 
-function isPartyBossReady(state) {
-  const { diceTotal, hpTotal } = partyPowerScore(state);
-  const eqCount = state.players.filter(p => p.equipment).length;
-  const compCount = state.players.filter(p => p.companion && Object.keys(p.companion.companionDice || {}).length > 0).length;
-  return diceTotal >= 15 && eqCount + compCount >= 5 && hpTotal >= 12;
+function countPublicHeldBosses(state) {
+  // Boss cards have distinct crimson card backs — visible public info to all players
+  let count = 0;
+  for (const p of state.players) {
+    for (const c of p.pathHand || []) {
+      if (c?.isBoss) count++;
+    }
+  }
+  return count;
+}
+
+function assessBossReadiness(state) {
+  const { diceTotal, hpTotal, minHp } = partyPowerScore(state);
+  let estDpr = 0;
+  let estBlocks = 0;
+  let eqCount = 0;
+  let compCount = 0;
+  let classCount = 0;
+  let sustainCount = 0;
+  let lowHpBossHolders = 0;
+
+  for (const p of state.players) {
+    const pool = getPlayerAttackDicePool(state, p.index);
+    const blk = pool.black || 0;
+    const blu = pool.blue || 0;
+    const amb = pool.amber || 0;
+    const pur = pool.purple || 0;
+
+    // Expected hits & blocks per round from raw dice
+    estDpr += blk * 0.5 + amb * 0.33 + blu * 0.33 + pur * 0.67;
+    estBlocks += blk * 0.17 + amb * 0.33 + blu * 0.33;
+
+    if (p.classId) classCount++;
+    if (p.equipment) eqCount++;
+    if (p.companion && Object.keys(p.companion.companionDice || {}).length > 0) compCount++;
+
+    // Equipment damage & sustain multipliers
+    const eqId = p.equipment?.id;
+    if (eqId === 'gun') estDpr += blk * 0.5;
+    else if (eqId === 'rapier') estDpr += blu * 0.33;
+    else if (eqId === 'phantom_kings_crooked_steel') estDpr += pur * 1.33;
+    else if (eqId === 'twin_blades') {
+      const colors = [blk, blu, amb, pur].filter(n => n > 0).length;
+      estDpr += colors * 0.35;
+    } else if (eqId === 'lighteater' && p.alignment > 1) {
+      estDpr += 1.4;
+    } else if (eqId === 'invisibility_cloak' || eqId === 'dracips_flute' || eqId === 'shield') {
+      sustainCount++;
+    }
+
+    // Class burst & sustain
+    if (p.classId === 'white_mage' && blu > 0) sustainCount += 1.5;
+    else if (p.classId === 'red_mage' && p.alignment > 1) sustainCount += 1.2;
+    else if (p.classId === 'dark_knight') sustainCount += 0.8;
+    else if (['soulflayer', 'black_mage', 'assassin', 'sniper', 'veteran'].includes(p.classId)) {
+      estDpr += 0.9;
+    }
+
+    // Battle consumables & unused combat backgrounds
+    for (const t of p.treasureHand || []) {
+      if (t.id === 'potion' || t.id === 'trick_room') sustainCount += 1.0;
+      else if (t.id === 'rage_potion' || t.id === 'loaded_die') estDpr += 0.7;
+    }
+    if (p.background && !p.background.used) {
+      if (p.background.id === 'wizard' || p.background.id === 'evasive') sustainCount += 0.8;
+      else if (p.background.id === 'antihero' || p.background.id === 'firebrand') estDpr += 0.8;
+    }
+
+    if (p.hp <= 2 && (p.pathHand || []).some(c => c?.isBoss)) {
+      lowHpBossHolders++;
+    }
+  }
+
+  const publicHandBosses = countPublicHeldBosses(state);
+  const escaped = state.escapedBosses?.length || 0;
+  // Wiping to a Boss discards all K.O.'d players' hands -> held Bosses flood into Convergence!
+  const wipeCausesConvergenceLoss = escaped + 1 + publicHandBosses >= 3;
+  const knownWitchInCamp = (state.camp || []).some(m => m.faceUpInCamp && m.isWitch);
+  const campNearWin = (state.camp?.length || 0) >= 3 && !knownWitchInCamp;
+
+  const upgrades = classCount + eqCount + compCount;
+  let ready =
+    diceTotal >= 17 &&
+    estDpr >= 11.5 &&
+    upgrades >= 6 &&
+    eqCount + compCount >= 4 &&
+    hpTotal >= 13 &&
+    minHp >= 2 &&
+    (estBlocks >= 3.0 || sustainCount >= 2);
+
+  // If wiping would trigger a Convergence cascade (held Bosses dropped -> 3/3 loss) and skipping is safe,
+  // demand much stronger gear & healthy Boss-holders before risking the fight!
+  if (ready && wipeCausesConvergenceLoss && escaped < 2) {
+    ready =
+      diceTotal >= 19 &&
+      estDpr >= 13.2 &&
+      hpTotal >= 14 &&
+      minHp >= 2 &&
+      lowHpBossHolders === 0 &&
+      (estBlocks >= 3.5 || sustainCount >= 2.5);
+  }
+
+  // If 0 Bosses are in Convergence and we are 1 Maiden away from a clean Camp win, don't gamble on a Boss unless overwhelming
+  if (ready && escaped === 0 && campNearWin) {
+    ready = estDpr >= 14.5 && hpTotal >= 15;
+  }
+
+  return {
+    ready,
+    diceTotal,
+    hpTotal,
+    minHp,
+    estDpr,
+    estBlocks,
+    sustainCount,
+    publicHandBosses,
+    lowHpBossHolders,
+    wipeCausesConvergenceLoss,
+  };
+}
+
+export function isPartyBossReady(state) {
+  return assessBossReadiness(state).ready;
+}
+
+function evaluateBossEncounter(state) {
+  const info = assessBossReadiness(state);
+  const escaped = state.escapedBosses?.length || 0;
+  if (info.ready) return 6.5; // Truly geared up & healthy — hunt the Boss to win!
+  if (escaped >= 2) return 2.5; // MUST NOT let 3rd Boss escape!
+  // Skipping this Boss is safe (Convergence stays <= 2/3), whereas fighting risks a party wipe!
+  if (info.wipeCausesConvergenceLoss) return -16.0; // Wiping drops held Boss cards -> instant 3/3 Convergence loss!
+  if (escaped === 0) return -12.5; // 0 in Convergence — let it pass safely while we keep gearing up
+  return -11.0; // 1 in Convergence, not strong enough yet
 }
 
 // Heuristic value of walking onto a card for this party right now (routeKey: 'main' = King's Road, 'shortcut' = Danger!)
@@ -174,10 +305,7 @@ function evaluateCardForParty(state, card, routeKey = null) {
 
   // Enemy evaluation
   if (card.isBoss) {
-    // Require real party upgrades (Equipment + Companions) before rushing a Boss!
-    if (isPartyBossReady(state)) return 7.0; // Geared up — go kill the Boss!
-    if (state.escapedBosses.length >= 2) return 2.5; // MUST NOT let 3rd Boss escape!
-    return -5.5; // Not geared enough yet to fight Boss safely
+    return evaluateBossEncounter(state);
   }
 
   if (card.id === 'angel') {
@@ -959,9 +1087,7 @@ function prepBonusForCard(state, card, destDangerous) {
 }
 
 function evaluateHiddenBossBack(state) {
-  if (isPartyBossReady(state)) return 7.0; // Geared up — hunt the Boss!
-  if (state.escapedBosses.length >= 2) return 2.5; // Must not let 3rd Boss escape!
-  return -5.5; // Not geared enough yet to fight a Boss safely
+  return evaluateBossEncounter(state);
 }
 
 function scoreRouteForBot(state, bot, routeKey) {
@@ -1077,21 +1203,27 @@ function handleBotVote(state, botIdx) {
   let adjMain = evalMain.score;
   let adjShort = evalShort.score;
   let bossUrgency = '';
+  let bossAvoidNote = '';
   const fatalIfDiscardMain = state.escapedBosses.length + evalMain.knownBosses >= 3;
   const fatalIfDiscardShort = state.escapedBosses.length + evalShort.knownBosses >= 3;
   if (fatalIfDiscardMain && !fatalIfDiscardShort) {
-    adjMain += 20;
+    adjMain += 45;
     bossUrgency = ' [Urgent: discarding Main Road would complete The Convergence (3/3)!]';
   } else if (fatalIfDiscardShort && !fatalIfDiscardMain) {
-    adjShort += 20;
+    adjShort += 45;
     bossUrgency = ' [Urgent: discarding Shortcut would complete The Convergence (3/3)!]';
+  } else if ((evalMain.knownBosses > 0 || evalShort.knownBosses > 0) && !isPartyBossReady(state)) {
+    const info = assessBossReadiness(state);
+    if (info.wipeCausesConvergenceLoss) {
+      bossAvoidNote = ` [Avoiding Boss wipe risk — ${info.publicHandBosses} Boss card(s) held in hand would flood Convergence]`;
+    }
   }
 
   const destNote = isDangerousDestination(state)
     ? ` · Prepping before dangerous Destination (${state.destination.card.name})`
     : '';
   const choice = adjMain >= adjShort ? 'main' : 'shortcut';
-  const reason = `[${persona.label}] Main Road (${adjMain.toFixed(1)}): [${evalMain.knownNames.join(', ') || 'all hidden'}] vs Shortcut (${adjShort.toFixed(1)}): [${evalShort.knownNames.join(', ') || 'hidden'}]${destNote}${bossUrgency}`;
+  const reason = `[${persona.label}] Main Road (${adjMain.toFixed(1)}): [${evalMain.knownNames.join(', ') || 'all hidden'}] vs Shortcut (${adjShort.toFixed(1)}): [${evalShort.knownNames.join(', ') || 'hidden'}]${destNote}${bossUrgency}${bossAvoidNote}`;
 
   if (bossUrgency) {
     setBotChatter(state, botIdx, 'voteUrgentBoss', { tone: 'boss', stickyPhase: 'voting' });
