@@ -12857,7 +12857,6 @@ button.scenic-zone-head:hover .scenic-zone-name {
 
 .story-dialogue-text {
   position: relative;
-  z-index: 2;
   margin: 0;
   font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
   font-size: 17px;
@@ -12872,6 +12871,9 @@ button.scenic-zone-head:hover .scenic-zone-name {
   font-weight: 700;
   border-bottom: 1px dotted rgba(164, 50, 23, 0.55);
   cursor: help;
+}
+.story-kw:hover {
+  z-index: 60;
 }
 .story-kw-tip {
   position: absolute;
@@ -12893,7 +12895,7 @@ button.scenic-zone-head:hover .scenic-zone-name {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.18s ease, transform 0.18s ease;
-  z-index: 40;
+  z-index: 80;
 }
 .story-kw:hover .story-kw-tip {
   opacity: 1;
