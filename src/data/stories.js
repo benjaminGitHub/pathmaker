@@ -40,7 +40,7 @@ export const STORY_SCENES = {
         pos: 'left',
         borderColor: '#9c7432',
         timbre: 'tyrant',
-        text: '“Our union is nigh. Soon my power will be unapproachable — all will bow before me!”',
+        text: '“When the three of us become one, no crown or blade will stand against me. The whole world will kneel!”',
       },
       {
         speaker: 'fiend',
@@ -48,7 +48,7 @@ export const STORY_SCENES = {
         pos: 'right',
         borderColor: '#913825',
         timbre: 'fiend',
-        text: '“The world will be awash with Fear and Rage! The {Convergence} heralds a new order!”',
+        text: '“Let fear and rage consume the old world! The {Convergence} brings a new order!”',
       },
       {
         speaker: 'purity',
