@@ -181,6 +181,8 @@ const ui = {
   storyScene: null, // Active story cutscene runtime object mounted on document.body
   storyDelayTimer: null, // Delay timer waiting for map placement / Camp draw flight before opening scene
   seenStoryEventSeq: 0,
+  paused: false,
+  pausedAt: 0,
   convergenceAnim: {
     initialized: false,
     seenCount: 0,
@@ -709,7 +711,8 @@ function syncStoryEventBeforeRender() {
     ui.activeModal === 'setup' ||
     ui.activeModal === 'primer' ||
     ui.storyScene ||
-    ui.storyDelayTimer
+    ui.storyDelayTimer ||
+    ui.paused
   ) {
     return;
   }
@@ -1331,6 +1334,9 @@ function resetDiceAnim() {
     clearTimeout(ui.storyDelayTimer);
     ui.storyDelayTimer = null;
   }
+  ui.paused = false;
+  ui.pausedAt = 0;
+  document.body.classList.remove('is-game-paused');
   if (ui.travelAnim?.timer) clearTimeout(ui.travelAnim.timer);
   if (ui.travelAnim?.rafId) cancelAnimationFrame(ui.travelAnim.rafId);
   ui.travelAnim = {
@@ -1358,6 +1364,8 @@ function resetDiceAnim() {
     spotlight: null,
     spotlightTimer: null,
     spotlightPaused: false,
+    spotlightEndsAt: 0,
+    spotlightRemainingMs: 0,
     pendingFloaters: [],
     holdUntil: 0,
   };
@@ -1368,6 +1376,8 @@ function resetDiceAnim() {
     seenKey: '',
     banner: null,
     bannerTimer: null,
+    bannerEndsAt: 0,
+    bannerRemainingMs: 0,
     pendingDestFlight: null,
     boardIntroUntil: 0,
     botHoldUntil: 0,
@@ -2839,18 +2849,37 @@ function syncDiceAnimationsBeforeRender() {
     da.seenEventRollId = s.lastDiceEvent.rollId;
     da.eventToast = s.lastDiceEvent;
     startDiceAnimation('event', s.lastDiceEvent.rollId, s.lastDiceEvent.dice || []);
-    if (da.eventToastTimer) clearTimeout(da.eventToastTimer);
     const toastMs = ui.botSpeed === 'fast' ? 1400 : 2800;
-    const toastRollId = s.lastDiceEvent.rollId;
-    da.eventToastTimer = setTimeout(() => {
-      if (ui.diceAnim.eventToast?.rollId === toastRollId) {
-        ui.diceAnim.eventToast = null;
-        delete ui.diceAnim.active.event;
-        const el = appEl.querySelector('.dice-event-toast');
-        if (el) el.remove();
-      }
-    }, toastMs);
+    startDiceEventToastTimer(s.lastDiceEvent.rollId, toastMs);
   }
+}
+
+function startDiceEventToastTimer(toastRollId, delayMs) {
+  const da = ui.diceAnim;
+  if (!da) return;
+  if (da.eventToastTimer) {
+    clearTimeout(da.eventToastTimer);
+    da.eventToastTimer = null;
+  }
+  const safeMs = Math.max(250, delayMs || 1800);
+  da.eventToastRemainingMs = safeMs;
+  if (ui.paused) {
+    da.eventToastEndsAt = 0;
+    return;
+  }
+  da.eventToastEndsAt = Date.now() + safeMs;
+  da.eventToastTimer = setTimeout(() => {
+    da.eventToastTimer = null;
+    if (ui.paused) return;
+    if (ui.diceAnim.eventToast?.rollId === toastRollId) {
+      ui.diceAnim.eventToast = null;
+      da.eventToastEndsAt = 0;
+      da.eventToastRemainingMs = 0;
+      delete ui.diceAnim.active.event;
+      const el = appEl.querySelector('.dice-event-toast');
+      if (el) el.remove();
+    }
+  }, safeMs);
 }
 
 function getDieRenderState(trayKey, idx, die, rollId = null) {
@@ -4652,7 +4681,8 @@ const PAUSE_BOT_MODALS = new Set(['setup', 'astrologist', 'evasive', 'heal_targe
 
 function isBotPausedByUI() {
   return Boolean(
-    PAUSE_BOT_MODALS.has(ui.activeModal) ||
+    ui.paused ||
+      PAUSE_BOT_MODALS.has(ui.activeModal) ||
       ui.revealedCardNotice ||
       ui.pendingClassStealConfirm ||
       ui.storyScene ||
@@ -4684,6 +4714,125 @@ function pauseBotTimer() {
   if (ui.botTimer) {
     clearTimeout(ui.botTimer);
     ui.botTimer = null;
+  }
+}
+
+function setGamePaused(nextPaused) {
+  const want = Boolean(nextPaused);
+  if (ui.paused === want) return;
+  const now = Date.now();
+  ui.paused = want;
+  document.body.classList.toggle('is-game-paused', want);
+
+  const ef = ui.eventFx;
+  const da = ui.diceAnim;
+  const ri = ui.roundIntro;
+
+  if (want) {
+    ui.pausedAt = now;
+    pauseBotTimer();
+
+    // Freeze Event Spotlight popup & remaining timer
+    if (ef?.spotlight) {
+      if (ef.spotlightTimer) {
+        clearTimeout(ef.spotlightTimer);
+        ef.spotlightTimer = null;
+      }
+      if (ef.spotlightEndsAt > 0) {
+        ef.spotlightRemainingMs = Math.max(450, ef.spotlightEndsAt - now);
+      } else if (!ef.spotlightRemainingMs) {
+        ef.spotlightRemainingMs = ef.spotlight.durationMs || 2200;
+      }
+      ef.spotlightEndsAt = 0;
+      ef.spotlightPaused = true;
+    }
+
+    // Freeze Dice Event Toast popup
+    if (da?.eventToast) {
+      if (da.eventToastTimer) {
+        clearTimeout(da.eventToastTimer);
+        da.eventToastTimer = null;
+      }
+      if (da.eventToastEndsAt > 0) {
+        da.eventToastRemainingMs = Math.max(450, da.eventToastEndsAt - now);
+      }
+      da.eventToastEndsAt = 0;
+    }
+
+    // Freeze Round Start Banner popup
+    if (ri?.banner) {
+      if (ri.bannerTimer) {
+        clearTimeout(ri.bannerTimer);
+        ri.bannerTimer = null;
+      }
+      if (ri.bannerEndsAt > 0) {
+        ri.bannerRemainingMs = Math.max(450, ri.bannerEndsAt - now);
+      }
+      ri.bannerEndsAt = 0;
+    }
+
+    // Freeze bot chatter expiration cleanup
+    if (ui.chatterCleanupTimer) {
+      clearTimeout(ui.chatterCleanupTimer);
+      ui.chatterCleanupTimer = null;
+    }
+
+    // Freeze pending story delay timer (will re-sync cleanly on resume)
+    if (ui.storyDelayTimer) {
+      clearTimeout(ui.storyDelayTimer);
+      ui.storyDelayTimer = null;
+    }
+
+    // Pause active floating seat popups in mid-air
+    document.querySelectorAll('.event-seat-floater').forEach(el => {
+      try {
+        el.getAnimations().forEach(a => a.pause());
+      } catch (_) {}
+    });
+
+    render();
+  } else {
+    const pausedDur = ui.pausedAt ? Math.max(0, now - ui.pausedAt) : 0;
+    ui.pausedAt = 0;
+
+    // Preserve remaining lifetime for non-sticky bot chatter bubbles
+    if (pausedDur > 0 && ui.state?.botChatter) {
+      for (const c of Object.values(ui.state.botChatter)) {
+        if (c && !c.stickyPhase && typeof c.at === 'number') {
+          c.at += pausedDur;
+        }
+      }
+    }
+
+    // Resume Event Spotlight countdown
+    if (ef?.spotlight) {
+      ef.spotlightPaused = false;
+      const rem = Math.max(450, ef.spotlightRemainingMs || 1200);
+      ef.holdUntil = now + Math.min(rem, 2400);
+      startEventSpotlightTimer(ef.spotlight.seq, rem);
+    }
+
+    // Resume Dice Event Toast countdown
+    if (da?.eventToast) {
+      const rem = Math.max(450, da.eventToastRemainingMs || 1200);
+      startDiceEventToastTimer(da.eventToast.rollId, rem);
+    }
+
+    // Resume Round Start Banner countdown
+    if (ri?.banner) {
+      const rem = Math.max(450, ri.bannerRemainingMs || 1200);
+      startRoundBannerTimer(ri.banner.seq, rem);
+    }
+
+    // Resume floating seat popups
+    document.querySelectorAll('.event-seat-floater').forEach(el => {
+      try {
+        el.getAnimations().forEach(a => a.play());
+      } catch (_) {}
+    });
+
+    render();
+    scheduleBotIfNeeded();
   }
 }
 
@@ -5859,14 +6008,33 @@ function syncRoundStartBeforeRender() {
   ri.boardIntroUntil = now + (reduced ? 180 : 740);
   ri.botHoldUntil = now + botHoldMs;
 
-  if (ri.bannerTimer) clearTimeout(ri.bannerTimer);
+  startRoundBannerTimer(seq, bannerMs);
+}
+
+function startRoundBannerTimer(seq, delayMs) {
+  const ri = ui.roundIntro;
+  if (!ri) return;
+  if (ri.bannerTimer) {
+    clearTimeout(ri.bannerTimer);
+    ri.bannerTimer = null;
+  }
+  const safeMs = Math.max(250, delayMs || 1500);
+  ri.bannerRemainingMs = safeMs;
+  if (ui.paused) {
+    ri.bannerEndsAt = 0;
+    return;
+  }
+  ri.bannerEndsAt = Date.now() + safeMs;
   ri.bannerTimer = setTimeout(() => {
     ri.bannerTimer = null;
+    if (ui.paused) return;
     if (!ri.banner || ri.banner.seq !== seq) return;
     ri.banner = null;
+    ri.bannerEndsAt = 0;
+    ri.bannerRemainingMs = 0;
     const el = document.getElementById('round-start-banner');
     if (el) el.remove();
-  }, bannerMs);
+  }, safeMs);
 }
 
 function launchRoundStartAnims() {
@@ -6002,22 +6170,38 @@ function clearEventSpotlight() {
   }
   ef.spotlight = null;
   ef.spotlightPaused = false;
+  ef.spotlightEndsAt = 0;
+  ef.spotlightRemainingMs = 0;
   ef.holdUntil = 0;
 }
 
 function startEventSpotlightTimer(seq, delayMs) {
   const ef = ui.eventFx;
   if (!ef) return;
-  if (ef.spotlightTimer) clearTimeout(ef.spotlightTimer);
+  if (ef.spotlightTimer) {
+    clearTimeout(ef.spotlightTimer);
+    ef.spotlightTimer = null;
+  }
+  const safeMs = Math.max(300, delayMs || 2200);
+  ef.spotlightRemainingMs = safeMs;
+  if (ui.paused) {
+    ef.spotlightPaused = true;
+    ef.spotlightEndsAt = 0;
+    return;
+  }
+  ef.spotlightEndsAt = Date.now() + safeMs;
   ef.spotlightTimer = setTimeout(() => {
     ef.spotlightTimer = null;
+    if (ui.paused) return;
     if (!ef.spotlight || ef.spotlight.seq !== seq) return;
     if (ef.spotlightPaused) return;
     ef.spotlight = null;
+    ef.spotlightEndsAt = 0;
+    ef.spotlightRemainingMs = 0;
     ef.holdUntil = 0;
     render();
     scheduleBotIfNeeded();
-  }, delayMs);
+  }, safeMs);
 }
 
 function buildEventDeltaPills(d) {
@@ -6189,10 +6373,17 @@ function launchPendingEventFloaters() {
         ],
         { duration: durationMs, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
       );
+      if (ui.paused) {
+        try {
+          anim.pause();
+        } catch (_) {}
+      }
       const cleanup = () => el.remove();
       anim.addEventListener('finish', cleanup, { once: true });
       anim.addEventListener('cancel', cleanup, { once: true });
-      setTimeout(cleanup, durationMs + 160);
+      setTimeout(() => {
+        if (!ui.paused && anim.playState !== 'paused') cleanup();
+      }, durationMs + 160);
     }, delay);
   });
 }
@@ -6233,15 +6424,17 @@ function renderEventSpotlight() {
   else if (spot.campDelta < 0) chips.push(`<span class="event-delta-chip tone-gold">Camp ${spot.campDelta}</span>`);
   if (spot.bossDelta > 0) chips.push(`<span class="event-delta-chip tone-bad">⚠ Convergence +${spot.bossDelta}</span>`);
 
+  const spotMs = ui.eventFx?.spotlightRemainingMs || spot.durationMs || 2800;
+
   return `
-    <div id="event-spotlight" class="event-spotlight-stage tone-${esc(spot.tone || 'neutral')}" style="--spot-ms:${spot.durationMs || 2800}ms">
+    <div id="event-spotlight" class="event-spotlight-stage tone-${esc(spot.tone || 'neutral')} ${ui.paused ? 'is-paused' : ''}" style="--spot-ms:${spotMs}ms">
       <div class="event-spotlight-card">
         <div class="event-spotlight-art" data-action="inspect-spotlight-card" title="Click to inspect ${esc(spot.card.name)}">
           ${renderGameCard(spot.card, 'event', { mode: 'compact' })}
         </div>
         <div class="event-spotlight-body">
           <div class="event-spotlight-top">
-            <span class="event-spotlight-badge">${modeBadge}</span>
+            <span class="event-spotlight-badge">${modeBadge}${ui.paused ? ' · ⏸ Paused' : ''}</span>
             <button type="button" class="btn btn-xs" data-action="dismiss-event-spotlight" title="Dismiss and continue">✕</button>
           </div>
           <h3 class="event-spotlight-title">${esc(spot.card.name)}</h3>
@@ -6461,6 +6654,11 @@ function renderTopBar() {
         </div>
         <div class="mobile-slim-right">
           ${
+            s.status === 'playing'
+              ? `<button type="button" class="mobile-hdr-pill is-pause ${ui.paused ? 'is-active' : ''}" data-action="toggle-pause" title="${ui.paused ? 'Resume game & timers [P]' : 'Pause game & popup timers [P]'}">${ui.paused ? '▶' : '⏸'}</button>`
+              : ''
+          }
+          ${
             ui.botSpeed === 'step' && botActor
               ? `<button type="button" class="mobile-hdr-pill is-step" data-action="step-bot" title="Step ${esc(s.players[botActor.playerIndex].name)}">▶</button>`
               : ''
@@ -6505,6 +6703,11 @@ function renderTopBar() {
 
       <div class="hud-controls">
         ${
+          s.status === 'playing'
+            ? `<button id="btn-pause-toggle" class="btn btn-sm btn-pause ${ui.paused ? 'is-paused' : ''}" data-action="toggle-pause" title="${ui.paused ? 'Resume game & popup timers [P]' : 'Pause game & freeze popup timers [P]'}">${ui.paused ? '▶ Resume' : '⏸ Pause'}</button>`
+            : ''
+        }
+        ${
           ui.botSpeed === 'step' && botActor
             ? `<button id="btn-step-bot" class="btn btn-primary btn-sm" data-action="step-bot">Step Bot: ${esc(s.players[botActor.playerIndex].name)} ▶</button>`
             : ''
@@ -6536,20 +6739,33 @@ function renderTopBar() {
   `;
 }
 
+function renderPauseRibbon() {
+  if (!ui.paused || ui.state?.status !== 'playing') return '';
+  if (ui.activeModal === 'welcome' || ui.activeModal === 'setup' || ui.activeModal === 'primer') return '';
+  return `
+    <div id="pause-ribbon" class="pause-ribbon" role="status" aria-live="polite">
+      <span class="pause-ribbon-dot" aria-hidden="true"></span>
+      <span class="pause-ribbon-label">PAUSED · Bots &amp; popup timers frozen</span>
+      <button type="button" class="btn btn-xs btn-primary pause-ribbon-btn" data-action="toggle-pause">▶ Resume <kbd>P</kbd></button>
+    </div>
+  `;
+}
+
 const BOT_CHATTER_TTL_MS = 4600;
 
 function getActiveBotChatter(s, playerIndex) {
   if (!s || s.status !== 'playing' || playerIndex === ui.mySeatIndex) return null;
   const c = s.botChatter?.[playerIndex];
   if (!c || !c.text) return null;
+  const clockNow = ui.paused && ui.pausedAt ? ui.pausedAt : Date.now();
   if (c.stickyPhase === 'map_vote') {
-    if ((ui.placeTracker?.inFlightBySeat?.[playerIndex] || 0) > Date.now()) return null;
+    if ((ui.placeTracker?.inFlightBySeat?.[playerIndex] || 0) > clockNow) return null;
     return c.round === s.turnNumber && (s.phase === 'placement' || s.phase === 'voting') ? c : null;
   }
   if (c.stickyPhase === 'voting') {
     return c.round === s.turnNumber && s.phase === 'voting' ? c : null;
   }
-  const age = Date.now() - (c.at || 0);
+  const age = clockNow - (c.at || 0);
   return age >= 0 && age < BOT_CHATTER_TTL_MS ? c : null;
 }
 
@@ -6558,7 +6774,7 @@ function scheduleBotChatterCleanup(s) {
     clearTimeout(ui.chatterCleanupTimer);
     ui.chatterCleanupTimer = null;
   }
-  if (!s?.botChatter || s.status !== 'playing') return;
+  if (ui.paused || !s?.botChatter || s.status !== 'playing') return;
   let soonest = Infinity;
   const now = Date.now();
   for (const [idxStr, c] of Object.entries(s.botChatter)) {
@@ -6570,7 +6786,7 @@ function scheduleBotChatterCleanup(s) {
   if (soonest < Infinity) {
     ui.chatterCleanupTimer = setTimeout(() => {
       ui.chatterCleanupTimer = null;
-      render();
+      if (!ui.paused) render();
     }, Math.max(120, soonest + 40));
   }
 }
@@ -10558,6 +10774,7 @@ function render() {
 
   appEl.innerHTML = `
     ${renderTopBar()}
+    ${renderPauseRibbon()}
     <main class="workspace" data-phase="${s.phase}">
       <div class="tabletop ${s.phase === 'battle' && ui.mobileBattleTab === 'cards' ? 'is-mobile-battle-cards' : ''}">
         ${renderMobileAllyStrip()}
@@ -10655,12 +10872,18 @@ function render() {
         clearTimeout(ui.eventFx.spotlightTimer);
         ui.eventFx.spotlightTimer = null;
       }
+      if (ui.eventFx.spotlightEndsAt > 0) {
+        ui.eventFx.spotlightRemainingMs = Math.max(450, ui.eventFx.spotlightEndsAt - Date.now());
+        ui.eventFx.spotlightEndsAt = 0;
+      }
     };
     spotEl.onmouseleave = () => {
+      if (ui.paused) return;
       if (!ui.eventFx.spotlight || ui.eventFx.spotlight.seq !== activeSeq) return;
       ui.eventFx.spotlightPaused = false;
-      ui.eventFx.holdUntil = Date.now() + 750;
-      startEventSpotlightTimer(activeSeq, 900);
+      const rem = Math.max(850, ui.eventFx.spotlightRemainingMs || 900);
+      ui.eventFx.holdUntil = Date.now() + Math.min(rem, 1200);
+      startEventSpotlightTimer(activeSeq, rem);
     };
   }
 
@@ -11181,6 +11404,12 @@ appEl.addEventListener('click', e => {
       }
       break;
     }
+
+    case 'toggle-pause':
+      if (ui.state?.status === 'playing') {
+        setGamePaused(!ui.paused);
+      }
+      break;
 
     case 'toggle-music':
       music.toggleMute();
@@ -12077,7 +12306,12 @@ window.addEventListener('keydown', e => {
       return;
     }
   }
-  if (e.key === 'n' || e.key === 'N') {
+  if (e.key === 'p' || e.key === 'P') {
+    if (ui.state?.status === 'playing' && ui.activeModal !== 'welcome' && ui.activeModal !== 'setup' && ui.activeModal !== 'primer') {
+      e.preventDefault();
+      setGamePaused(!ui.paused);
+    }
+  } else if (e.key === 'n' || e.key === 'N') {
     music.toggleMute();
     render();
   } else if (e.key === 'm' || e.key === 'M') {

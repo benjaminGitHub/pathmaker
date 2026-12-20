@@ -771,8 +771,8 @@ export const TREASURE_DEFS = [
     type: 'Equipment',
     copies: 1,
     img: 'assets/treasures/dracips_flute.webp',
-    dice: { blue: 1 },
-    effect: 'Add 1 Blue die to attack rolls. When you roll a Blue blank, reroll 1 assigned Red die on a party member. It is not reassigned.',
+    dice: {},
+    effect: 'Enemies roll 1 fewer Red Danger die each round (min 1).',
   },
   {
     id: 'invisibility_cloak',
@@ -1076,7 +1076,7 @@ export const EVENT_DEFS = [
     copies: 2,
     img: 'assets/events/barracks.webp',
     lightEffect: 'Each player restores 1 hit point. Any player may become a Knight or Archer.',
-    darkEffect: 'Each player restores 1 hit point. Any player may become a Brawler.',
+    darkEffect: 'Each player restores 1 hit point. Reward 1 Treasure.',
     effect: '',
   },
   {

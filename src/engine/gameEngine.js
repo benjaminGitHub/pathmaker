@@ -2493,6 +2493,25 @@ function resolveEventCard(state, card, mode) {
   if (['inn', 'barracks', 'dark_shrine', 'chapel', 'magic_tower', 'back_alley'].includes(id)) {
     if (id === 'barracks') {
       for (let i = 0; i < 4; i++) healPlayer(state, i, 1, 'Barracks');
+      if (mode === 'dark') {
+        const t = drawFromTreasureDeck(state);
+        if (t) {
+          const order = [0, 1, 2, 3].map(off => state.players[(leader.index + off) % 4]);
+          const eligible = order.filter(pl => pl.treasureHand.length < 2);
+          if (eligible.length > 0) {
+            eligible.sort((a, b) => a.treasureHand.length - b.treasureHand.length);
+            const recipient = eligible[0];
+            recipient.treasureHand.push(t);
+            addLog(state, 'event', `Barracks (Dreadwood): Restored 1 HP to all and rewarded ${t.name} to ${recipient.name}!`);
+          } else {
+            state.treasureDiscard.push(t);
+            addLog(state, 'event', `Barracks (Dreadwood): Restored 1 HP to all — all Treasure hands full (2/2); ${t.name} discarded.`);
+          }
+        } else {
+          addLog(state, 'event', 'Barracks (Dreadwood): Restored 1 HP to all — Treasure Deck is empty.');
+        }
+        return done();
+      }
     }
     const queue = [0, 1, 2, 3].map(offset => (leader.index + offset) % 4);
     const groupMeta = { mode, revealerIndex: leader.index, anyAccepted: false };
@@ -2587,7 +2606,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
     }
     options.push({ id: 'skip', label: 'Skip', desc: 'Leave the Inn.' });
   } else if (card.id === 'barracks') {
-    const classIds = roadMode === 'dark' ? ['berserker'] : ['knight', 'archer'];
+    const classIds = ['knight', 'archer'];
     for (const cid of classIds) {
       const c = CLASS_BY_ID[cid];
       options.push({ id: `class_${cid}`, label: `Become ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
@@ -2885,37 +2904,6 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
     if (triggerKind === 'priest_align' && optionId.startsWith('target_')) {
       const tIdx = Number(optionId.split('_')[1]);
       deltaAlignment(state, tIdx, 1, `${p.name}'s Priest Amber Blank`);
-    } else if (triggerKind === 'flute' && optionId.startsWith('target_')) {
-      const b = state.battle;
-      const tIdx = Number(optionId.split('_')[1]);
-      const target = state.players[tIdx];
-      if (b && target && !target.knockedOut && !b.resolvedThisRound?.[tIdx] && (b.pendingInjuries[tIdx] || 0) > 0) {
-        if (!b.pendingDice) b.pendingDice = [[], [], [], []];
-        const diceList = b.pendingDice[tIdx];
-        let oldVal = 1;
-        if (diceList.length > 0) {
-          diceList.sort((a, c) => c - a); // Reroll a Double Claw die first if present!
-          oldVal = diceList.shift();
-        }
-        const r = rollDie('red');
-        const newVal = r.face === 'injury2' ? 2 : r.face === 'injury' ? 1 : 0;
-        if (newVal > 0) diceList.push(newVal);
-        b.pendingInjuries[tIdx] =
-          diceList.length > 0 ? diceList.reduce((a, c) => a + c, 0) : Math.max(0, b.pendingInjuries[tIdx] - oldVal + newVal);
-        if (newVal === 0) {
-          addLog(state, 'combat', `Dracip's Flute rerolled ${oldVal === 2 ? 'Double Claw' : 'Red'} die on ${target.name} → BLANK (Cancelled ${oldVal}! ${b.pendingInjuries[tIdx]} remaining).`);
-          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Cancelled ${oldVal} Pending ${oldVal === 1 ? 'Injury' : 'Injuries'} on ${target.name}!`);
-        } else if (newVal < oldVal) {
-          addLog(state, 'combat', `Dracip's Flute rerolled Double Claw on ${target.name} → Single Claw (${b.pendingInjuries[tIdx]} remaining).`);
-          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Reduced Double Claw → 1 Claw on ${target.name}!`);
-        } else if (newVal > oldVal) {
-          addLog(state, 'warn', `Dracip's Flute rerolled Single Claw on ${target.name} → DOUBLE CLAW! (${b.pendingInjuries[tIdx]} remaining).`);
-          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Rerolled into DOUBLE CLAW on ${target.name}!`);
-        } else {
-          addLog(state, 'combat', `Dracip's Flute rerolled Red die on ${target.name} → still ${newVal} Claw${newVal > 1 ? 's' : ''} (not reassigned).`);
-          recordDiceEvent(state, "Dracip's Flute", p.name, [r], `Rerolled Red die on ${target.name} — stays ${newVal}✕.`);
-        }
-      }
     }
     continueAttackTriggers(state, remainingTriggers, ctx);
     return true;
@@ -3638,8 +3626,17 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
   beginBattleState(state, enemy, alignmentMode);
 }
 
+function getEffectiveEnemyDanger(state, enemy) {
+  const base = Math.max(1, enemy?.danger || 1);
+  const hasLullaby = (state.players || []).some(
+    pl => !pl.knockedOut && pl.hp > 0 && pl.equipment?.id === 'dracips_flute'
+  );
+  return hasLullaby ? Math.max(1, base - 1) : base;
+}
+
 function beginBattleState(state, enemy, alignmentMode) {
-  const effectiveDanger = enemy.danger;
+  const effectiveDanger = getEffectiveEnemyDanger(state, enemy);
+  const dangerModNote = effectiveDanger < enemy.danger ? " (Dracip's Flute: -1 Danger)" : '';
   let startHp = enemy.hp;
   let hpModNote = '';
   if (enemy.id === 'black_dragon' && alignmentMode === 'light') {
@@ -3672,7 +3669,7 @@ function beginBattleState(state, enemy, alignmentMode) {
   addLog(
     state,
     'combat',
-    `BATTLE BEGINS vs ${enemy.name}${enemy.isBoss ? ' [BOSS]' : ''} (${startHp}/${enemy.hp} HP${hpModNote}, Danger ${effectiveDanger})!`
+    `BATTLE BEGINS vs ${enemy.name}${enemy.isBoss ? ' [BOSS]' : ''} (${startHp}/${enemy.hp} HP${hpModNote}, Danger ${effectiveDanger}${dangerModNote})!`
   );
 }
 
@@ -3680,6 +3677,7 @@ export function rollEnemyDangerDice(state) {
   if (state.phase !== 'battle' || !state.battle || state.battle.substep !== 'roll_danger') return false;
   const b = state.battle;
   const enemy = b.enemy;
+  b.danger = getEffectiveEnemyDanger(state, enemy);
 
   let rolls = [];
   for (let i = 0; i < b.danger; i++) rolls.push(rollDie('red'));
@@ -4107,11 +4105,6 @@ export function previewRollOutcome(state) {
     }
   }
 
-  // Equipment blank specials
-  if (eq && eq.id === 'dracips_flute' && bb.blue >= 1) {
-    triggers.push({ kind: 'flute', count: bb.blue, text: `Dracip's Flute: Reroll ${bb.blue} assigned Red ${bb.blue === 1 ? 'die' : 'dice'}!` });
-  }
-
   // Shield blocking (all statuses can block; Red attack-die ✕ adds 1 Pending Injury to self)
   const effectiveBlocks = counts.totalBlocks;
   const pendingInj = (b.pendingInjuries[playerIndex] || 0) + counts.redInjuries;
@@ -4239,64 +4232,6 @@ function continueAttackTriggers(state, triggers, ctx) {
       deltaAlignment(state, playerIndex, tr.amount, 'Mage 2+ Blue Blanks');
     } else if (tr.kind === 'oathbreaker_align') {
       deltaAlignment(state, playerIndex, tr.amount, 'Oathbreaker Amber+Red Blank');
-    } else if (tr.kind === 'flute') {
-      // If this attack already defeats the Enemy, combat ends immediately before injuries apply
-      if (b.enemyHp - (ctx.out?.totalDamage || 0) <= 0) continue;
-
-      const blocks = ctx.out?.effectiveBlocks || 0;
-      const eligible = state.players.filter(pl => {
-        if (pl.knockedOut || b.resolvedThisRound?.[pl.index]) return false;
-        const pending = b.pendingInjuries[pl.index] || 0;
-        if (pending <= 0) return false;
-        if (pl.index === playerIndex && pending + (ctx.out?.redInjuries || 0) <= blocks) return false;
-        return true;
-      });
-
-      if (eligible.length === 0) {
-        addLog(state, 'combat', "Dracip's Flute: No eligible threatened party members remain to reroll.");
-        continue;
-      }
-
-      const totalCount = tr.totalCount || tr.count || 1;
-      const step = tr.step || 1;
-      if ((tr.count || 1) > 1) {
-        triggers.unshift({
-          kind: 'flute',
-          count: tr.count - 1,
-          totalCount,
-          step: step + 1,
-          text: '',
-        });
-      }
-
-      const stepLabel = totalCount > 1 ? ` (${step}/${totalCount})` : '';
-      state.pendingPrompt = {
-        type: 'combat_trigger_choice',
-        triggerKind: 'flute',
-        playerIndex,
-        card: p.equipment,
-        remainingTriggers: triggers,
-        ctx,
-        title: `Dracip's Flute — Reroll an Assigned Red Die${stepLabel}`,
-        subtitle:
-          'Choose an eligible party member (not yet resolved this round) to reroll 1 assigned Red die (Double Claw first). Blank cancels it; Claw stays (not reassigned).',
-        options: eligible.map(pl => {
-          const pending = b.pendingInjuries[pl.index] || 0;
-          const isSelf = pl.index === playerIndex;
-          const selfTotal = isSelf ? pending + (ctx.out?.redInjuries || 0) : pending;
-          const unblocked = isSelf ? Math.max(0, selfTotal - blocks) : pending;
-          const lethal = unblocked >= pl.hp;
-          const detail = isSelf
-            ? `${unblocked} unblocked (${blocks} blocked by your roll)${lethal ? ' · ⚠ Lethal threat!' : ''}`
-            : `${lethal ? '⚠ Lethal threat! · ' : ''}Status: ${statusLabel(pl.alignment)} · 50% chance to cancel 1 injury`;
-          return {
-            id: `target_${pl.index}`,
-            label: `${pl.name}${isSelf ? ' (You)' : ''} — ${pending} Pending ${pending === 1 ? 'Injury' : 'Injuries'} · ${pl.hp}/${pl.maxHp} HP`,
-            desc: detail,
-          };
-        }),
-      };
-      return;
     }
   }
 
@@ -4432,6 +4367,7 @@ function advanceBattleAttacker(state) {
   }
   if (b.attackerPos >= b.attackerOrder.length) {
     b.round++;
+    b.danger = getEffectiveEnemyDanger(state, b.enemy);
     b.substep = 'roll_danger';
     b.redDice = [];
     b.dangerRollId = null;

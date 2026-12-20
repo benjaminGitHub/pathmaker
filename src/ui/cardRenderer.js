@@ -246,7 +246,7 @@ function getCompactFooterText(card, kind) {
       romantic_vista: 'Reward 1 Maiden',
       traveling_merchant: 'Shop 4 · +1 Tr',
       inn: 'Pay 1 Heal · Brawl / Brawler',
-      barracks: 'Heal 1 · Knight/Archer / Brawler',
+      barracks: 'Heal 1 · Knight/Archer / +1 Tr',
       sirens_song: 'Face-Up · Lures Path · Curse',
       dark_shrine: 'Dreadwood Only · Sacrifice → Acolyte',
       wingman: 'Deal Maiden to Ally',

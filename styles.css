@@ -13582,6 +13582,89 @@ button.scenic-zone-head:hover .scenic-zone-name {
   }
 }
 
+/* ==================== GAME PAUSE CONTROLS & POPUP TIMER FREEZE ==================== */
+.btn-pause.is-paused {
+  background: linear-gradient(180deg, #b8832c 0%, #805212 100%);
+  border-color: #f3ce7a;
+  color: #fff8e4;
+  box-shadow: 0 0 12px rgba(243, 206, 122, 0.45);
+}
+
+.mobile-hdr-pill.is-pause.is-active {
+  background: linear-gradient(180deg, #b8832c 0%, #805212 100%);
+  border-color: #f3ce7a;
+  color: #fff8e4;
+}
+
+.pause-ribbon {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 970;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 14px;
+  border-radius: 999px;
+  background: rgba(18, 12, 8, 0.92);
+  border: 1px solid rgba(235, 192, 102, 0.68);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 16px rgba(235, 192, 102, 0.2);
+  color: #f8e9c8;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  pointer-events: auto;
+  backdrop-filter: blur(6px);
+}
+
+.pause-ribbon-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f5c868;
+  box-shadow: 0 0 8px rgba(245, 200, 104, 0.9);
+  flex-shrink: 0;
+}
+
+.pause-ribbon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.pause-ribbon-btn kbd {
+  font-family: inherit;
+  font-size: 10px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 240, 200, 0.35);
+  color: #ffefc8;
+}
+
+/* Freeze countdown progress bars and banners cleanly while paused */
+body.is-game-paused .event-spotlight-progress-fill,
+.event-spotlight-stage.is-paused .event-spotlight-progress-fill,
+body.is-game-paused .round-start-banner {
+  animation-play-state: paused !important;
+}
+
+@media (max-width: 760px) {
+  .pause-ribbon {
+    top: 48px;
+    max-width: calc(100vw - 20px);
+    padding: 5px 10px 5px 12px;
+    font-size: 11px;
+    gap: 8px;
+  }
+  .pause-ribbon-btn kbd {
+    display: none;
+  }
+}
+
+
 
 
 

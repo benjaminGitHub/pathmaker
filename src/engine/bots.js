@@ -228,8 +228,9 @@ function evaluateCardForParty(state, card, routeKey = null) {
     }
     if (card.id === 'barracks') {
       const classless = state.players.some(p => !p.classId);
+      const needsTreasure = state.players.some(p => p.treasureHand.length < 2);
       if (isKing) return (hpTotal < 14 ? 3.2 : 2.2) + (classless ? 2.2 : 0.4);
-      if (isDanger) return (hpTotal < 14 ? 3.0 : 2.0) + (classless ? 1.8 : 0.2);
+      if (isDanger) return (hpTotal < 14 ? 3.2 : 2.2) + (needsTreasure ? 2.0 : 0.3);
       return 4.2;
     }
     if (card.id === 'magic_tower') {
@@ -1697,27 +1698,6 @@ function handleBotPrompt(state, botIdx) {
         `Blessing ${target.name} (currently ${target.alignment === 1 ? 'Cursed' : target.alignment === 3 ? 'Blessed' : 'Neutral'}).`
       );
     }
-    if (prompt.triggerKind === 'flute') {
-      const b = state.battle;
-      const blocks = prompt.ctx?.out?.effectiveBlocks || 0;
-      const scored = prompt.options.map(opt => {
-        const tIdx = Number(opt.id.split('_')[1]);
-        const pl = state.players[tIdx];
-        const pending = b?.pendingInjuries?.[tIdx] || 0;
-        const threat = tIdx === bot.index ? Math.max(0, pending - blocks) : pending;
-        const lethal = pl && threat >= pl.hp ? 100 : 0;
-        const cursedRisk = pl && pl.alignment === 1 ? 6 : 0;
-        const marginScore = pl ? (5 - (pl.hp - threat)) * 6 : 0;
-        return { opt, pl, pending, threat, score: lethal + cursedRisk + marginScore + pending * 2 };
-      });
-      scored.sort((a, b2) => b2.score - a.score);
-      const best = scored[0];
-      return resolvePendingPrompt(
-        state,
-        best.opt.id,
-        `Dracip's Flute targeting ${best.pl?.name || 'teammate'} (${best.pending} Pending Injuries, ${best.pl?.hp}/${best.pl?.maxHp} HP).`
-      );
-    }
   }
 
   if (prompt.type === 'battle_reward_choice') {
@@ -1797,7 +1777,7 @@ function handleBotPrompt(state, botIdx) {
     }
     if (id === 'barracks') {
       if (!bot.classId) {
-        const pick = ['knight', 'berserker', 'archer'].find(
+        const pick = ['knight', 'archer'].find(
           cid => !isClassPairTaken(state, cid, botIdx) && opts.some(o => o.id === `class_${cid}`)
         );
         if (pick) {
