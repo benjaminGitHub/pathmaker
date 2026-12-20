@@ -149,6 +149,7 @@ const ui = {
     playerHands: null,
     allKnownUids: new Set(),
     campCount: 0,
+    campHoldUntil: 0,
   },
   pendingDrawAnims: [],
   placeTracker: {
@@ -156,6 +157,7 @@ const ui = {
     turnNumber: null,
     slots: {},
     botHoldUntil: 0,
+    inFlightBySeat: {},
   },
   pendingMapPlaceAnims: [],
   lastDragDropPoint: null,
@@ -177,6 +179,7 @@ const ui = {
     lastPawnCoords: null,
   },
   storyScene: null, // Active story cutscene runtime object mounted on document.body
+  storyDelayTimer: null, // Delay timer waiting for map placement / Camp draw flight before opening scene
   seenStoryEventSeq: 0,
   convergenceAnim: {
     initialized: false,
@@ -443,6 +446,10 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
     if (typeof onComplete === 'function') onComplete();
     return;
   }
+  if (ui.storyDelayTimer) {
+    clearTimeout(ui.storyDelayTimer);
+    ui.storyDelayTimer = null;
+  }
   if (ui.storyScene) closeStoryScene({ immediate: true, skipRender: true });
   pauseBotTimer();
 
@@ -663,6 +670,37 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
   }, 160);
 }
 
+function getStoryQueue(s) {
+  if (!s) return [];
+  if (Array.isArray(s.storyEventQueue) && s.storyEventQueue.length > 0) return s.storyEventQueue;
+  return s.storyEvent ? [s.storyEvent] : [];
+}
+
+function isHoldingInitialCampMaiden(s) {
+  if (!s || s.turnNumber !== 1 || !Array.isArray(s.camp) || s.camp.length !== 1) return false;
+  const queue = getStoryQueue(s);
+  const witchEv = queue.find(ev => ev && ev.sceneId === 'witches_abduction');
+  if (!witchEv || witchEv.seq <= ui.seenStoryEventSeq) return false;
+  const hasUnseenMappingScene = queue.some(
+    ev => ev && ev.sceneId === 'companion_mapping_r1' && ev.seq > ui.seenStoryEventSeq
+  );
+  const showingMappingScene = ui.storyScene?.scene?.id === 'companion_mapping_r1';
+  const mapAnimActive =
+    (ui.pendingMapPlaceAnims?.length || 0) > 0 ||
+    (ui.placeTracker?.botHoldUntil || 0) > Date.now();
+  return Boolean(hasUnseenMappingScene || showingMappingScene || mapAnimActive);
+}
+
+function getDisplayedCamp(s) {
+  if (!s || !Array.isArray(s.camp)) return [];
+  return isHoldingInitialCampMaiden(s) ? [] : s.camp;
+}
+
+function getDisplayedMaidenDeckCount(s) {
+  if (!s || !Array.isArray(s.maidenDeck)) return 0;
+  return s.maidenDeck.length + (isHoldingInitialCampMaiden(s) ? 1 : 0);
+}
+
 function syncStoryEventBeforeRender() {
   const s = ui.state;
   if (!s) return;
@@ -670,7 +708,8 @@ function syncStoryEventBeforeRender() {
     ui.activeModal === 'welcome' ||
     ui.activeModal === 'setup' ||
     ui.activeModal === 'primer' ||
-    ui.storyScene
+    ui.storyScene ||
+    ui.storyDelayTimer
   ) {
     return;
   }
@@ -699,13 +738,64 @@ function syncStoryEventBeforeRender() {
 
   if (s.status !== 'playing') return;
 
-  const queue = Array.isArray(s.storyEventQueue) && s.storyEventQueue.length > 0
-    ? s.storyEventQueue
-    : s.storyEvent
-      ? [s.storyEvent]
-      : [];
+  const queue = getStoryQueue(s);
   const nextEv = queue.find(ev => ev && ev.seq && ev.seq > ui.seenStoryEventSeq);
   if (!nextEv) return;
+
+  const now = Date.now();
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+
+  // 1. Round 1 companion scenes wait until their mapping placement animation lands on the board
+  if (nextEv.sceneId === 'companion_mapping_r1') {
+    const mapRemMs = Math.max(0, (ui.placeTracker?.botHoldUntil || 0) - now);
+    const hasMapPending = (ui.pendingMapPlaceAnims?.length || 0) > 0 || mapRemMs > 0;
+    if (hasMapPending) {
+      const waitMs = Math.max(mapRemMs + 80, reduced ? 60 : isFast ? 300 : 480);
+      pauseBotTimer();
+      ui.storyDelayTimer = setTimeout(() => {
+        ui.storyDelayTimer = null;
+        if (ui.state?.status !== 'playing' || ui.storyScene) return;
+        ui.seenStoryEventSeq = nextEv.seq;
+        openStoryScene(nextEv.sceneId, { variantId: nextEv.variantId });
+        render();
+      }, waitMs);
+      return;
+    }
+  }
+
+  // 2. Witches scene waits until last mapping scene closes, THEN Maiden flies into Camp, THEN Witch speaks
+  if (nextEv.sceneId === 'witches_abduction') {
+    if (isHoldingInitialCampMaiden(s)) {
+      const hasUnseenMapping = queue.some(
+        ev => ev && ev.sceneId === 'companion_mapping_r1' && ev.seq > ui.seenStoryEventSeq
+      );
+      if (!hasUnseenMapping) {
+        // Human placed the 4th card — wait for map flight to land, then re-render to launch Camp Maiden draw
+        const mapRemMs = Math.max(80, (ui.placeTracker?.botHoldUntil || 0) - now + 60);
+        pauseBotTimer();
+        ui.storyDelayTimer = setTimeout(() => {
+          ui.storyDelayTimer = null;
+          render();
+        }, mapRemMs);
+      }
+      return;
+    }
+    const campDrawPending = (ui.pendingDrawAnims || []).some(a => a.isCamp);
+    const campRemMs = Math.max(0, (ui.drawTracker?.campHoldUntil || 0) - now);
+    if (campDrawPending || campRemMs > 0) {
+      const waitMs = Math.max(campRemMs + 160, reduced ? 150 : isFast ? 380 : 640);
+      pauseBotTimer();
+      ui.storyDelayTimer = setTimeout(() => {
+        ui.storyDelayTimer = null;
+        if (ui.state?.status !== 'playing' || ui.storyScene) return;
+        ui.seenStoryEventSeq = nextEv.seq;
+        openStoryScene(nextEv.sceneId, { variantId: nextEv.variantId });
+      }, waitMs);
+      return;
+    }
+  }
+
   ui.seenStoryEventSeq = nextEv.seq;
   openStoryScene(nextEv.sceneId, { variantId: nextEv.variantId });
 }
@@ -1232,11 +1322,15 @@ function resetDiceAnim() {
     promptHoldTimer: null,
   };
   ui.recentFlips = { pathUids: new Map(), campSlots: new Map(), classes: new Map() };
-  ui.drawTracker = { initialized: false, playerHands: null, allKnownUids: new Set(), campCount: 0 };
+  ui.drawTracker = { initialized: false, playerHands: null, allKnownUids: new Set(), campCount: 0, campHoldUntil: 0 };
   ui.pendingDrawAnims = [];
-  ui.placeTracker = { initialized: false, turnNumber: null, slots: {}, botHoldUntil: 0 };
+  ui.placeTracker = { initialized: false, turnNumber: null, slots: {}, botHoldUntil: 0, inFlightBySeat: {} };
   ui.pendingMapPlaceAnims = [];
   ui.lastDragDropPoint = null;
+  if (ui.storyDelayTimer) {
+    clearTimeout(ui.storyDelayTimer);
+    ui.storyDelayTimer = null;
+  }
   if (ui.travelAnim?.timer) clearTimeout(ui.travelAnim.timer);
   if (ui.travelAnim?.rafId) cancelAnimationFrame(ui.travelAnim.rafId);
   ui.travelAnim = {
@@ -4561,7 +4655,8 @@ function isBotPausedByUI() {
     PAUSE_BOT_MODALS.has(ui.activeModal) ||
       ui.revealedCardNotice ||
       ui.pendingClassStealConfirm ||
-      ui.storyScene
+      ui.storyScene ||
+      ui.storyDelayTimer
   );
 }
 
@@ -4867,9 +4962,10 @@ function syncCardDrawsBeforeRender() {
     }
 
     // 3. Maiden dealt directly from deck into Camp (e.g., Reward overflow)
-    if (s.camp.length > dt.campCount) {
-      for (let i = dt.campCount; i < s.camp.length; i++) {
-        const m = s.camp[i];
+    const displayedCamp = getDisplayedCamp(s);
+    if (displayedCamp.length > dt.campCount) {
+      for (let i = dt.campCount; i < displayedCamp.length; i++) {
+        const m = displayedCamp[i];
         const isNewFromDeck = m?.uid ? !dt.allKnownUids.has(m.uid) : true;
         if (isNewFromDeck) {
           anims.push({ deckKind: 'maiden', targetCampIdx: i, isCamp: true, isLocal: false, isBoss: false });
@@ -4878,12 +4974,18 @@ function syncCardDrawsBeforeRender() {
     }
   }
 
+  const displayedCampNow = getDisplayedCamp(s);
   dt.initialized = ui.activeModal !== 'setup' && ui.activeModal !== 'welcome' && ui.activeModal !== 'primer';
   dt.playerHands = curHands;
   dt.allKnownUids = curKnownUids;
-  dt.campCount = s.camp.length;
+  dt.campCount = displayedCampNow.length;
   dt.prevPathDeckLen = s.pathDeck.length;
   ui.pendingDrawAnims = anims.slice(0, 10);
+  if (ui.pendingDrawAnims.some(a => a.isCamp)) {
+    const reduced = prefersReducedMotion();
+    const isFast = ui.botSpeed === 'fast';
+    dt.campHoldUntil = Math.max(dt.campHoldUntil || 0, Date.now() + (reduced ? 120 : isFast ? 340 : 540));
+  }
 }
 
 function getDeckPileSourceRect(deckKind) {
@@ -4962,8 +5064,8 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
       return;
     }
 
-    // Hide the newly drawn local card cleanly until the flying card arrives
-    if (item.isLocal && destEl.classList.contains('hand-card')) {
+    // Hide the newly drawn local card or Camp slot card cleanly until the flying card arrives
+    if ((item.isLocal && destEl.classList.contains('hand-card')) || (item.isCamp && destEl.classList.contains('camp-slot'))) {
       destEl.classList.add('draw-card-incoming');
     }
 
@@ -5063,9 +5165,14 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
             liveDest.classList.remove('draw-card-arrived', `draw-arrived-${item.deckKind}`, 'is-boss-arrived');
           }, 520);
         } else if (liveDest) {
-          liveDest.classList.remove('draw-target-bump');
+          liveDest.classList.remove('draw-card-incoming', 'draw-target-bump');
           void liveDest.offsetWidth;
           liveDest.classList.add('draw-target-bump');
+          if (item.isCamp) {
+            try {
+              sfx.cardHandSnap({ kind: 'maiden', isBoss: false });
+            } catch (_) {}
+          }
           setTimeout(() => liveDest.classList.remove('draw-target-bump'), 380);
         }
       };
@@ -5138,8 +5245,16 @@ function syncMapPlacementsBeforeRender() {
   if (queued.length > 0) {
     const reduced = prefersReducedMotion();
     const isFast = ui.botSpeed === 'fast';
+    const flightMs = reduced ? 0 : isFast ? 210 : 350;
     const holdMs = reduced ? 60 : isFast ? 280 : 480;
-    pt.botHoldUntil = Math.max(pt.botHoldUntil || 0, Date.now() + holdMs);
+    const now = Date.now();
+    pt.botHoldUntil = Math.max(pt.botHoldUntil || 0, now + holdMs);
+    if (!pt.inFlightBySeat || typeof pt.inFlightBySeat !== 'object') pt.inFlightBySeat = {};
+    for (const q of queued) {
+      if (q.placedBy !== null && q.placedBy !== undefined && !q.isLocal && flightMs > 0) {
+        pt.inFlightBySeat[q.placedBy] = Math.max(pt.inFlightBySeat[q.placedBy] || 0, now + flightMs + 60);
+      }
+    }
     ui.pendingMapPlaceAnims.push(...queued);
   }
 }
@@ -5163,6 +5278,13 @@ function launchPendingMapPlaceAnims() {
     }
 
     const triggerLanding = (restartFlip = false) => {
+      const hadSeatHold =
+        item.placedBy !== null &&
+        item.placedBy !== undefined &&
+        (ui.placeTracker?.inFlightBySeat?.[item.placedBy] || 0) > 0;
+      if (hadSeatHold) {
+        ui.placeTracker.inFlightBySeat[item.placedBy] = 0;
+      }
       const liveDest = appEl.querySelector(item.anchorSelector) || destEl;
       if (destEl) destEl.classList.remove('map-card-incoming');
       if (liveDest) {
@@ -5193,6 +5315,12 @@ function launchPendingMapPlaceAnims() {
       try {
         sfx.mapCardPlace({ faceUp: item.faceUp, isBoss: item.isBoss });
       } catch (_) {}
+      // If a bot's mapping chatter line was waiting for this card to land (and no story timer will render right after), reveal it now
+      if (hadSeatHold && !ui.storyDelayTimer && !ui.storyScene && ui.state?.botChatter?.[item.placedBy]) {
+        setTimeout(() => {
+          if (!ui.storyScene) render();
+        }, 40);
+      }
     };
 
     if (reduced || recentDragDrop || !destEl) {
@@ -6332,8 +6460,8 @@ function renderTopBar() {
               ? `<button type="button" class="mobile-hdr-pill is-step" data-action="step-bot" title="Step ${esc(s.players[botActor.playerIndex].name)}">▶</button>`
               : ''
           }
-          <button type="button" class="mobile-hdr-pill is-camp ${ui.mobileSheet?.kind === 'camp' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="camp" title="View Camp (${s.camp.length}/4)">
-            🔥 <strong>${s.camp.length}/4</strong>
+          <button type="button" class="mobile-hdr-pill is-camp ${ui.mobileSheet?.kind === 'camp' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="camp" title="View Camp (${getDisplayedCamp(s).length}/4)">
+            🔥 <strong>${getDisplayedCamp(s).length}/4</strong>
           </button>
           <button type="button" class="mobile-hdr-pill is-escaped ${s.escapedBosses.length > 0 ? 'has-escaped' : ''} ${ui.mobileSheet?.kind === 'escaped' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="escaped" title="View The Convergence (${s.escapedBosses.length}/3)">
             💀 <strong>${s.escapedBosses.length}/3</strong>
@@ -6364,9 +6492,9 @@ function renderTopBar() {
               : `Path Deck (${s.pathDeck.length} left · ${s.pathDiscard.length} discarded) — click to browse discard`
           }">Path <strong>${s.pathDeck.length}</strong>${topIsBoss ? `<span class="deck-boss-pip">Boss Top</span>` : ''}</button>`;
         })()}
-        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="maiden" data-deck-pile-hud="maiden" title="Maiden Deck (${s.maidenDeck.length} left · ${s.maidenDiscard.length} discarded) — click to browse discard">Maidens <strong>${s.maidenDeck.length}</strong></button>
+        <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="maiden" data-deck-pile-hud="maiden" title="Maiden Deck (${getDisplayedMaidenDeckCount(s)} left · ${s.maidenDiscard.length} discarded) — click to browse discard">Maidens <strong>${getDisplayedMaidenDeckCount(s)}</strong></button>
         <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="treasure" data-deck-pile-hud="treasure" title="Treasure Deck (${s.treasureDeck.length} left · ${s.treasureDiscard.length} discarded) — click to browse discard">Treasures <strong>${s.treasureDeck.length}</strong></button>
-        <button type="button" class="counter-chip camp-chip" data-action="open-camp" style="cursor:pointer" title="View Camp (${s.camp.length}/4 Maidens — click to inspect anytime, even in Battle)">Camp <strong>${s.camp.length}/4</strong>${s.camp.some(m => m.faceUpInCamp) ? ' 👁' : ''}</button>
+        <button type="button" class="counter-chip camp-chip" data-action="open-camp" style="cursor:pointer" title="View Camp (${getDisplayedCamp(s).length}/4 Maidens — click to inspect anytime, even in Battle)">Camp <strong>${getDisplayedCamp(s).length}/4</strong>${getDisplayedCamp(s).some(m => m.faceUpInCamp) ? ' 👁' : ''}</button>
         <span class="counter-chip danger-chip" title="The Convergence — If 3 Bosses converge, the party loses">Convergence <strong>${s.escapedBosses.length}/3</strong></span>
       </div>
 
@@ -6410,6 +6538,7 @@ function getActiveBotChatter(s, playerIndex) {
   const c = s.botChatter?.[playerIndex];
   if (!c || !c.text) return null;
   if (c.stickyPhase === 'map_vote') {
+    if ((ui.placeTracker?.inFlightBySeat?.[playerIndex] || 0) > Date.now()) return null;
     return c.round === s.turnNumber && (s.phase === 'placement' || s.phase === 'voting') ? c : null;
   }
   if (c.stickyPhase === 'voting') {
@@ -7755,18 +7884,19 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
 
 function renderScenicBoardZones() {
   const s = ui.state;
+  const camp = getDisplayedCamp(s);
   const outsideBattle = s.status === 'playing' && s.phase !== 'battle';
   return `
     <div class="scenic-board-zones">
       <div class="scenic-landmark-zone scenic-camp-zone camp-zone-box" ${outsideBattle ? 'data-drop-zone="camp"' : ''} title="Camp — Reveal at 4: 0 Witches = WIN · 2+ Witches = LOSE · 1 Witch = Discard all">
-        <button type="button" class="scenic-zone-head" data-action="open-camp" title="Inspect Camp (${s.camp.length}/4 Maidens)">
+        <button type="button" class="scenic-zone-head" data-action="open-camp" title="Inspect Camp (${camp.length}/4 Maidens)">
           <span class="scenic-zone-name">🔥 Camp</span>
-          <span class="scenic-zone-count">${s.camp.length}/4</span>
+          <span class="scenic-zone-count">${camp.length}/4</span>
         </button>
         <div class="scenic-camp-slots">
           ${[0, 1, 2, 3]
             .map(i => {
-              const m = s.camp[i];
+              const m = camp[i];
               if (!m) {
                 return `<div class="camp-slot scenic-mini-slot" data-camp-slot="${i}"><span class="scenic-slot-num">${['I', 'II', 'III', 'IV'][i]}</span></div>`;
               }
@@ -7893,6 +8023,7 @@ function renderDeckPiles() {
       key: 'maiden',
       label: 'Maidens',
       deck: s.maidenDeck,
+      displayCount: getDisplayedMaidenDeckCount(s),
       discard: s.maidenDiscard,
       max: 15,
       back: BACKS.maiden,
@@ -7916,7 +8047,7 @@ function renderDeckPiles() {
       <div class="mat-rail-title">DECKS &amp; DISCARDS</div>
       ${specs
         .map(sp => {
-          const count = sp.deck.length;
+          const count = sp.displayCount ?? sp.deck.length;
           const layers = count <= 0 ? 0 : Math.max(1, Math.min(7, Math.ceil((count / sp.max) * 7)));
           const liftY = (-layers * 0.65).toFixed(1);
           const shadow = buildDeckStackShadow(count, sp.max);
@@ -7962,18 +8093,19 @@ function renderDeckPiles() {
 function renderSideZones() {
   const s = ui.state;
   const outsideBattle = s.status === 'playing' && s.phase !== 'battle';
+  const camp = getDisplayedCamp(s);
   return `
     <div class="side-zones">
       <div class="zone-box camp-zone-box" ${outsideBattle ? 'data-drop-zone="camp"' : ''}>
         <div class="zone-title">
           <span>CAMP</span>
-          <span>${s.camp.length} / 4</span>
+          <span>${camp.length} / 4</span>
         </div>
         <div class="zone-hint">Reveal at 4: 0 Witches = WIN · 2+ Witches = LOSE · 1 Witch = Discard all.</div>
         <div class="camp-grid">
           ${[0, 1, 2, 3]
             .map(i => {
-              const m = s.camp[i];
+              const m = camp[i];
               if (!m) return `<div class="camp-slot" data-camp-slot="${i}">Slot ${i + 1}</div>`;
               if ((m.faceUpInCamp || isGodmodeOn()) && !m.hidden) {
                 const borderCol = m.isWitch ? '#d95353' : m.faceUpInCamp ? '#6cc291' : 'var(--amber-god)';

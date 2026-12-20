@@ -5291,6 +5291,10 @@ button.prompt-card-action-tag:active {
   pointer-events: none;
 }
 
+.camp-slot.draw-card-incoming > * {
+  opacity: 0;
+}
+
 .hand-card.draw-card-arrived {
   transform-style: preserve-3d;
   animation: drawCardLand 0.48s cubic-bezier(0.2, 0.86, 0.28, 1) both;
@@ -12953,25 +12957,9 @@ button.scenic-zone-head:hover .scenic-zone-name {
 }
 .story-overlay.is-spotlight .story-bg,
 .story-overlay.is-spotlight .story-vignette,
-.story-overlay.is-spotlight .story-embers {
-  display: none;
-}
+.story-overlay.is-spotlight .story-embers,
 .story-overlay.is-spotlight .story-topbar {
-  top: max(56px, calc(env(safe-area-inset-top) + 52px));
-}
-.story-overlay.is-spotlight .story-setting-label {
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(14, 10, 18, 0.78);
-  border: 1px solid rgba(214, 184, 128, 0.36);
-  color: rgba(242, 224, 186, 0.94);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
-}
-.story-overlay.is-spotlight .story-skip-btn {
-  background: rgba(14, 10, 18, 0.82);
-  border-color: rgba(214, 184, 128, 0.45);
-  color: #f3e4c2;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+  display: none;
 }
 .story-overlay.is-spotlight .story-cast {
   justify-content: flex-end;
