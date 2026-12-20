@@ -70,9 +70,12 @@ const ui = {
   lastPromptKey: '',
   eventFx: {
     seenSeq: 0,
+    renderedSpotlightSeq: 0,
     spotlight: null,
     spotlightTimer: null,
     spotlightPaused: false,
+    spotlightEndsAt: 0,
+    spotlightRemainingMs: 0,
     pendingFloaters: [],
     holdUntil: 0,
   },
@@ -80,6 +83,8 @@ const ui = {
     seenKey: '',
     banner: null,
     bannerTimer: null,
+    bannerEndsAt: 0,
+    bannerRemainingMs: 0,
     pendingDestFlight: null,
     boardIntroUntil: 0,
     botHoldUntil: 0,
@@ -126,6 +131,7 @@ const ui = {
     rollPromptStartMs: null,
     rollPromptKey: null,
     eventToast: null,
+    renderedEventToastRollId: null,
     eventToastTimer: null,
     dangerClearTimer: null,
     dangerHoldUntilMs: 0,
@@ -1292,6 +1298,7 @@ function resetDiceAnim() {
   da.active = {};
   da.settledLayouts = {};
   da.eventToast = null;
+  da.renderedEventToastRollId = null;
   ui.audioPrev = null;
   ui.seenRevealId = null;
   ui.revealedCardNotice = null;
@@ -1366,6 +1373,7 @@ function resetDiceAnim() {
   }
   ui.eventFx = {
     seenSeq: ui.state?.eventFxSeq || 0,
+    renderedSpotlightSeq: 0,
     spotlight: null,
     spotlightTimer: null,
     spotlightPaused: false,
@@ -6219,10 +6227,19 @@ function launchRoundStartAnims() {
 }
 
 function renderRoundStartBanner() {
-  const b = ui.roundIntro?.banner;
+  const ri = ui.roundIntro;
+  const b = ri?.banner;
   if (!b || ui.state?.phase !== 'placement') return '';
+  const now = ui.paused && ui.pausedAt ? ui.pausedAt : Date.now();
+  const totalMs = Math.max(250, b.durationMs || 2100);
+  const remMs = ui.paused
+    ? Math.max(0, Math.min(totalMs, ri.bannerRemainingMs ?? totalMs))
+    : ri.bannerEndsAt > 0
+    ? Math.max(0, Math.min(totalMs, ri.bannerEndsAt - now))
+    : totalMs;
+  const elapsedMs = Math.max(0, totalMs - remMs);
   return `
-    <div id="round-start-banner" class="round-start-banner ${b.isBoss ? 'is-boss-round' : ''}" style="--round-banner-ms:${b.durationMs}ms" aria-live="polite">
+    <div id="round-start-banner" class="round-start-banner ${b.isBoss ? 'is-boss-round' : ''}" style="--round-banner-ms:${totalMs}ms;--round-banner-delay:-${Math.round(elapsedMs)}ms" aria-live="polite">
       <div class="round-start-crest">
         <span class="round-start-title">✦ Round ${b.turnNumber}${b.matName ? ` · ${esc(b.matName)}` : ''} ✦</span>
         <span class="round-start-sep">·</span>
@@ -6296,8 +6313,12 @@ function buildEventDeltaPills(d) {
 function syncEventFxBeforeRender() {
   const s = ui.state;
   const ef = ui.eventFx;
+  if (!ef) return;
+  if (s?.phase === 'battle' && ef.spotlight) {
+    clearEventSpotlight();
+  }
   const queue = s?.eventFxQueue;
-  if (!ef || !Array.isArray(queue) || queue.length === 0) return;
+  if (!Array.isArray(queue) || queue.length === 0) return;
 
   if (ui.activeModal === 'setup') {
     ef.seenSeq = s.eventFxSeq || queue[queue.length - 1]?.seq || 0;
@@ -6315,7 +6336,7 @@ function syncEventFxBeforeRender() {
   for (const item of unseen) {
     if (item.kind === 'event_resolved') {
       const durationMs = reduced ? 1200 : isFast ? 1550 : 3000;
-      const holdMs = reduced ? 650 : isFast ? 1200 : 2550;
+      const holdMs = durationMs + 80;
       ef.spotlight = {
         ...item,
         durationMs,
@@ -6497,10 +6518,20 @@ function renderEventSpotlight() {
   else if (spot.campDelta < 0) chips.push(`<span class="event-delta-chip tone-gold">Camp ${spot.campDelta}</span>`);
   if (spot.bossDelta > 0) chips.push(`<span class="event-delta-chip tone-bad">⚠ Convergence +${spot.bossDelta}</span>`);
 
-  const spotMs = ui.eventFx?.spotlightRemainingMs || spot.durationMs || 2800;
+  const ef = ui.eventFx;
+  const isEntering = ef.renderedSpotlightSeq !== spot.seq;
+  const now = ui.paused && ui.pausedAt ? ui.pausedAt : Date.now();
+  const totalMs = Math.max(300, spot.durationMs || 2800);
+  const isSpotPaused = Boolean(ui.paused || ef.spotlightPaused);
+  const remMs = isSpotPaused
+    ? Math.max(0, Math.min(totalMs, ef.spotlightRemainingMs ?? totalMs))
+    : ef.spotlightEndsAt > 0
+    ? Math.max(0, Math.min(totalMs, ef.spotlightEndsAt - now))
+    : totalMs;
+  const elapsedMs = Math.max(0, totalMs - remMs);
 
   return `
-    <div id="event-spotlight" class="event-spotlight-stage tone-${esc(spot.tone || 'neutral')} ${ui.paused ? 'is-paused' : ''}" style="--spot-ms:${spotMs}ms">
+    <div id="event-spotlight" class="event-spotlight-stage tone-${esc(spot.tone || 'neutral')}${isEntering ? ' is-entering' : ''}${isSpotPaused ? ' is-paused' : ''}" style="--spot-ms:${totalMs}ms;--spot-delay:-${Math.round(elapsedMs)}ms">
       <div class="event-spotlight-card">
         <div class="event-spotlight-art" data-action="inspect-spotlight-card" title="Click to inspect ${esc(spot.card.name)}">
           ${renderGameCard(spot.card, 'event', { mode: 'compact' })}
@@ -8838,8 +8869,9 @@ function renderDiceEventToast() {
   const ev = ui.diceAnim.eventToast;
   if (!ev || !ev.dice || ev.dice.length === 0) return '';
   const isRolling = Boolean(ui.diceAnim.active.event);
+  const isEntering = ui.diceAnim.renderedEventToastRollId !== ev.rollId;
   return `
-    <div class="dice-event-toast ${isRolling ? 'is-rolling-pending' : ''}">
+    <div class="dice-event-toast ${isRolling ? 'is-rolling-pending' : ''}${isEntering ? ' is-entering' : ''}">
       <div class="dice-tray" data-dice-tray="event">
         ${ev.dice
           .map((d, idx) => {
@@ -11012,11 +11044,17 @@ function render() {
     };
   }
 
+  if (ui.diceAnim.eventToast && appEl.querySelector('.dice-event-toast')) {
+    ui.diceAnim.renderedEventToastRollId = ui.diceAnim.eventToast.rollId;
+  }
+
   const spotEl = document.getElementById('event-spotlight');
   if (spotEl && ui.eventFx?.spotlight) {
     const activeSeq = ui.eventFx.spotlight.seq;
-    spotEl.onmouseenter = () => {
+    ui.eventFx.renderedSpotlightSeq = activeSeq;
+    const pauseSpotlightForHover = () => {
       ui.eventFx.spotlightPaused = true;
+      spotEl.classList.add('is-paused');
       if (ui.eventFx.spotlightTimer) {
         clearTimeout(ui.eventFx.spotlightTimer);
         ui.eventFx.spotlightTimer = null;
@@ -11026,14 +11064,30 @@ function render() {
         ui.eventFx.spotlightEndsAt = 0;
       }
     };
-    spotEl.onmouseleave = () => {
+    const resumeSpotlightFromHover = () => {
       if (ui.paused) return;
       if (!ui.eventFx.spotlight || ui.eventFx.spotlight.seq !== activeSeq) return;
       ui.eventFx.spotlightPaused = false;
-      const rem = Math.max(850, ui.eventFx.spotlightRemainingMs || 900);
-      ui.eventFx.holdUntil = Date.now() + Math.min(rem, 1200);
+      spotEl.classList.remove('is-paused');
+      const rem = Math.max(450, ui.eventFx.spotlightRemainingMs || 900);
+      ui.eventFx.holdUntil = Math.max(ui.eventFx.holdUntil || 0, Date.now() + rem + 60);
       startEventSpotlightTimer(activeSeq, rem);
     };
+    spotEl.onmouseenter = pauseSpotlightForHover;
+    spotEl.onmouseleave = resumeSpotlightFromHover;
+    if (!ui.paused) {
+      const isHovered = typeof spotEl.matches === 'function' && spotEl.matches(':hover');
+      if (ui.eventFx.spotlightPaused && !isHovered) {
+        resumeSpotlightFromHover();
+      } else if (!ui.eventFx.spotlightPaused && isHovered) {
+        pauseSpotlightForHover();
+      }
+    }
+  } else if (!spotEl && ui.eventFx?.spotlight && ui.eventFx.spotlightPaused && !ui.paused) {
+    // Spotlight was hidden while hover-paused (e.g. by a modal/prompt): resume timer so it never sticks paused
+    ui.eventFx.spotlightPaused = false;
+    const rem = Math.max(450, ui.eventFx.spotlightRemainingMs || 900);
+    startEventSpotlightTimer(ui.eventFx.spotlight.seq, rem);
   }
 
   if (ui.dragState?.active) {
@@ -11882,6 +11936,7 @@ appEl.addEventListener('click', e => {
 
     case 'reveal-path':
       if (isPartyTraveling()) break;
+      clearEventSpotlight();
       dispatchAction('reveal-path');
       break;
 
