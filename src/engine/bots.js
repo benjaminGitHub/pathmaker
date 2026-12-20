@@ -1038,7 +1038,7 @@ function handleBotVote(state, botIdx) {
   // Outside of Battle: equip any upgrades or empty-slot Companions before evaluating routes & voting
   for (const t of [...bot.treasureHand]) {
     if (t.type === 'Equipment') {
-      if (!bot.equipment || scoreEquipment(t) > scoreEquipment(bot.equipment)) {
+      if (!bot.equipment || scoreEquipment(t, bot) > scoreEquipment(bot.equipment, bot)) {
         addLog(state, 'bot', `${bot.name} equips ${t.name} before voting.`, `Upgrade over ${bot.equipment ? bot.equipment.name : 'empty slot'}.`);
         equipTreasureFromHand(state, botIdx, t.uid);
       }
@@ -1095,7 +1095,7 @@ function handleBotPathPrepAndReveal(state, botIdx) {
   // 1. Equip any Equipment from hand if slot is empty (or stronger)
   for (const t of [...bot.treasureHand]) {
     if (t.type === 'Equipment') {
-      if (!bot.equipment || scoreEquipment(t) > scoreEquipment(bot.equipment)) {
+      if (!bot.equipment || scoreEquipment(t, bot) > scoreEquipment(bot.equipment, bot)) {
         addLog(state, 'bot', `${bot.name} equips ${t.name} before revealing.`, `Upgrade over ${bot.equipment ? bot.equipment.name : 'empty slot'}.`);
         equipTreasureFromHand(state, botIdx, t.uid);
       }
@@ -1200,23 +1200,89 @@ function handleBotPathPrepAndReveal(state, botIdx) {
   return revealNextPathCard(state);
 }
 
-function scoreEquipment(eq) {
+function getBotBasePoolWithoutEquip(bot) {
+  const pool = { black: 1, blue: 0, amber: 0, purple: 0 };
+  if (!bot) return pool;
+  const cls = getClassDef(bot);
+  if (cls?.dice) {
+    for (const [color, n] of Object.entries(cls.dice)) {
+      pool[color] = (pool[color] || 0) + n;
+    }
+  }
+  const compDice = bot.companion?.companionDice;
+  if (compDice) {
+    for (const [color, n] of Object.entries(compDice)) {
+      pool[color] = (pool[color] || 0) + n;
+    }
+  }
+  if (bot.alignment === 3) pool.amber += 1;
+  else if (bot.alignment === 1) pool.purple += 1;
+  return pool;
+}
+
+export function scoreEquipment(eq, bot = null) {
+  if (!eq) return 0;
   const table = {
-    living_weapon_equip: 9,
-    lighteater: 8.5,
-    rapier: 8,
-    gun: 7.5,
-    shield: 7,
-    twin_blades: 7,
-    cursed_twinaxes: 7,
-    dracips_flute: 7,
-    invisibility_cloak: 6.5,
-    great_axe: 6.5,
-    ring_of_protection: 6,
+    living_weapon_equip: 9.5,
     mahagins_staff: 8.5,
-    phantom_kings_crooked_steel: 6.5,
+    lighteater: 8.5,
+    rapier: 8.0,
+    shield: 7.2,
+    dracips_flute: 7.2,
+    cursed_twinaxes: 7.0,
+    invisibility_cloak: 6.8,
+    gun: 6.2,
+    twin_blades: 5.2,
+    ring_of_protection: 6.2,
+    great_axe: 6.0,
+    phantom_kings_crooked_steel: 2.0,
+    mimic: 1.5,
   };
-  return table[eq.id] ?? 5;
+  let score = table[eq.id] ?? 5;
+  if (!bot) return score;
+
+  const base = getBotBasePoolWithoutEquip(bot);
+  const eqDice = eq.dice || {};
+  const addsBlue = (eqDice.blue || 0) > 0;
+  const addsAmber = (eqDice.amber || 0) > 0;
+  const addsPurple = (eqDice.purple || 0) > 0;
+  const clsId = bot.classId || '';
+
+  // Dawnmender needs Amber + Blue blanks to heal the whole party: never drop the only Blue die!
+  if (clsId === 'white_mage') {
+    if (addsBlue) score += base.blue === 0 ? 5.0 : 1.5;
+    if (addsAmber) score += 1.0;
+    if (eq.id === 'lighteater' && bot.alignment <= 2) score -= 2.0;
+  }
+
+  // Blue-blank casters (Mage, Mystic, Soulflayer) strongly prize Blue dice
+  if (clsId === 'mage' || clsId === 'blue_mage' || clsId === 'soulflayer') {
+    if (addsBlue) score += 3.5;
+  }
+
+  // Amber-blank classes (Priest, Oathbreaker) prize Amber dice
+  if (clsId === 'priest' || clsId === 'oathbreaker') {
+    if (addsAmber) score += 1.8;
+  }
+
+  // Purple-blank classes (Duskweaver, Assassin) prize Purple dice
+  if (clsId === 'black_mage' || clsId === 'assassin') {
+    if (addsPurple) score += 2.0;
+  }
+
+  // Equipment-specific scaling with the bot's actual dice pool
+  if (eq.id === 'twin_blades') {
+    const distinctColors = ['black', 'blue', 'amber', 'purple'].filter(c => (base[c] || 0) > 0).length;
+    score = distinctColors >= 4 ? 9.5 : distinctColors === 3 ? 7.6 : distinctColors === 2 ? 5.2 : 3.2;
+  } else if (eq.id === 'gun') {
+    score = base.black >= 3 ? 11.0 : base.black === 2 ? 8.2 : 6.2;
+  } else if (eq.id === 'phantom_kings_crooked_steel') {
+    score = base.purple >= 2 ? 12.0 : base.purple === 1 ? 8.5 : 1.0;
+  } else if (eq.id === 'rapier') {
+    score += Math.min(3, base.blue) * 1.8;
+  }
+
+  return score;
 }
 
 // ---------- BOT BATTLE PREP & ROLL ----------
@@ -1282,8 +1348,9 @@ function handleBotBattlePrepAndRoll(state, botIdx) {
 
   // Mahagin's Staff (☀ Light): Curse self → +2 Blue dice for Blue-synergy classes or tough enemies when safe
   if (bot.equipment && bot.equipment.id === 'mahagins_staff' && !bot.nextAttackBonusDice?.mahaginsStaffUsed && bot.alignment > 1) {
+    const wouldFlipDawnmender = bot.classId === 'white_mage' && bot.alignment === 2;
     const blueSynergy = ['blue_mage', 'soulflayer', 'white_mage', 'mage'].includes(bot.classId);
-    const safeToSpend = bot.alignment === 3 || (bot.alignment === 2 && (b.pendingInjuries[botIdx] || 0) === 0 && (b.enemy.isBoss || blueSynergy));
+    const safeToSpend = !wouldFlipDawnmender && (bot.alignment === 3 || (bot.alignment === 2 && (b.pendingInjuries[botIdx] || 0) === 0 && (b.enemy.isBoss || blueSynergy)));
     if (safeToSpend && (blueSynergy || b.enemy.isBoss || b.enemyHp >= 8)) {
       useMahaginsStaff(state, botIdx);
     }
@@ -1505,7 +1572,13 @@ function handleBotPrompt(state, botIdx) {
 
   if (prompt.type === 'battle_reward_choice') {
     if (prompt.rewardKind === 'living_weapon') {
-      const target = state.players.find(pl => !pl.equipment) || state.players[botIdx];
+      const lwStub = { id: 'living_weapon_equip', type: 'Equipment', dice: { black: 1, blue: 1 } };
+      const ranked = [...state.players].sort((a, b) => {
+        const gainA = scoreEquipment(lwStub, a) - scoreEquipment(a.equipment, a) + (a.equipment ? 0 : 2);
+        const gainB = scoreEquipment(lwStub, b) - scoreEquipment(b.equipment, b) + (b.equipment ? 0 : 2);
+        return gainB - gainA;
+      });
+      const target = ranked[0] || state.players[botIdx];
       return resolvePendingPrompt(state, `equip_${target.index}`, `Giving Living Weapon (+1 Black, +1 Blue) to ${target.name}.`);
     }
     if (prompt.rewardKind === 'warrior_princess') {
@@ -1515,7 +1588,7 @@ function handleBotPrompt(state, botIdx) {
     if (prompt.rewardKind === 'orc_equipment') {
       const equips = state.treasureDeck.filter(t => t.type === 'Equipment');
       if (equips.length > 0 && bot.treasureHand.length < 2) {
-        const best = equips.sort((a, b) => scoreEquipment(b) - scoreEquipment(a))[0];
+        const best = equips.sort((a, b) => scoreEquipment(b, bot) - scoreEquipment(a, bot))[0];
         return resolvePendingPrompt(state, `pick_${best.uid}`, `Searching Treasure Deck for top Equipment (${best.name}).`);
       }
       return resolvePendingPrompt(state, 'skip', 'Treasure hand full or no Equipment available.');
@@ -1722,16 +1795,19 @@ function handleBotPrompt(state, botIdx) {
         if (!t) return -10;
         if (t.type === 'Equipment') {
           if (t.id === 'mimic') return bot.equipment ? 0.5 : 3.5;
+          const candScore = scoreEquipment(t, bot);
           if (!bot.equipment) {
-            if (['rapier', 'gun', 'shield', 'dracips_flute', 'invisibility_cloak', 'twin_blades', 'ring_of_protection'].includes(t.id)) return 10;
-            return 8;
+            if (candScore >= 8) return 10;
+            if (candScore >= 6) return 8.5;
+            if (candScore >= 4) return 6.5;
+            return 2.5;
           }
-          // Upgrade check if already holding Equipment
-          const curWeak = bot.equipment && ['great_axe', 'cursed_twinaxes', 'mahagins_staff', 'lighteater', 'mimic'].includes(bot.equipment.id);
-          if (curWeak && ['rapier', 'gun', 'shield', 'dracips_flute', 'invisibility_cloak', 'twin_blades'].includes(t.id)) {
-            return 6.5;
+          // Upgrade check if already holding Equipment — compare against current build value
+          const curScore = scoreEquipment(bot.equipment, bot);
+          if (candScore >= curScore + 1.2) {
+            return Math.min(10, 6.5 + (candScore - curScore));
           }
-          return 2.5;
+          return 2.0;
         }
         // Consumable tiers
         if (t.id === 'loaded_die' || t.id === 'potion') return 6;
