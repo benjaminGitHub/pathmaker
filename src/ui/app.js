@@ -32,7 +32,7 @@ import { sfx } from './sfx.js';
 import { music } from './music.js';
 import { renderGameCard, formatCardRulesHtml, cleanArtUrl } from './cardRenderer.js';
 import { WebGLDiceBoxRenderer } from './dice3d.js';
-import { STORY_LORE, STORY_SCENES } from '../data/stories.js';
+import { STORY_LORE, STORY_SCENES, resolveStoryScene } from '../data/stories.js';
 
 const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const initialJoinCode = (urlParams.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -169,6 +169,7 @@ const ui = {
     lastPawnCoords: null,
   },
   storyScene: null, // Active story cutscene runtime object mounted on document.body
+  seenStoryEventSeq: 0,
 };
 
 const mp = new MultiplayerManager({
@@ -185,6 +186,7 @@ const mp = new MultiplayerManager({
     if (ui.activeModal === 'setup' || ui.activeModal === 'welcome') ui.activeModal = null;
     ensureDefaultSelection();
     if (wasInSetup && sanitizedState?.status === 'playing' && sanitizedState?.round === 1) {
+      ui.seenStoryEventSeq = sanitizedState?.storyEvent?.seq || 0;
       openStoryScene('convergence_prologue');
     }
     render();
@@ -376,7 +378,10 @@ function showStoryBeat(sc, beatIdx) {
     dot.classList.toggle('is-done', idx < beatIdx);
   });
   if (sc.hintEl) {
-    sc.hintEl.textContent = beatIdx === sc.scene.beats.length - 1 ? 'Click to Begin' : 'Click to Continue';
+    sc.hintEl.textContent =
+      sc.scene.id === 'convergence_prologue' && beatIdx === sc.scene.beats.length - 1
+        ? 'Click to Begin'
+        : 'Click to Continue';
   }
 
   sc.sealEl.classList.remove('is-ready');
@@ -412,8 +417,8 @@ function showStoryBeat(sc, beatIdx) {
   stepType();
 }
 
-function openStoryScene(sceneId, { onComplete } = {}) {
-  const scene = STORY_SCENES[sceneId];
+function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
+  const scene = resolveStoryScene(sceneId, variantId);
   if (!scene) {
     if (typeof onComplete === 'function') onComplete();
     return;
@@ -426,14 +431,17 @@ function openStoryScene(sceneId, { onComplete } = {}) {
 
   const root = document.createElement('div');
   root.id = 'story-overlay-root';
-  root.className = 'story-overlay';
+  root.className = scene.mode === 'spotlight' ? 'story-overlay is-spotlight' : 'story-overlay';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', scene.settingLabel || 'Story Prologue');
+  root.setAttribute('aria-label', scene.settingLabel || 'Story Scene');
 
-  const dotsHtml = scene.beats
-    .map((_, i) => `<span class="story-progress-dot${i === 0 ? ' is-active' : ''}"></span>`)
-    .join('');
+  const dotsHtml =
+    scene.beats.length > 1
+      ? `<div class="story-progress-dots" aria-hidden="true">${scene.beats
+          .map((_, i) => `<span class="story-progress-dot${i === 0 ? ' is-active' : ''}"></span>`)
+          .join('')}</div>`
+      : '';
 
   const castHtml = scene.cast
     .map(
@@ -449,6 +457,12 @@ function openStoryScene(sceneId, { onComplete } = {}) {
     )
     .join('');
 
+  const firstBeat = scene.beats[0] || {};
+  const campCalloutHtml =
+    scene.id === 'witches_abduction'
+      ? '<div class="story-camp-callout">🔥 1 Maiden card placed face down into Camp</div>'
+      : '';
+
   root.innerHTML = `
     <div class="story-bg" style="background-image:url('${esc(artUrl(scene.backdrop))}')"></div>
     <div class="story-vignette"></div>
@@ -456,14 +470,14 @@ function openStoryScene(sceneId, { onComplete } = {}) {
     <div class="story-topbar">
       <span class="story-setting-label">${esc(scene.settingLabel || '')}</span>
       <div class="story-top-actions">
-        <div class="story-progress-dots" aria-hidden="true">${dotsHtml}</div>
+        ${dotsHtml}
         <button type="button" class="story-skip-btn" data-story-skip="1">Skip ⏭</button>
       </div>
     </div>
     <div class="story-cast">${castHtml}</div>
     <div class="story-banner-wrap">
-      <div class="story-nameplate" data-pos="left">
-        <span class="story-nameplate-text">???</span>
+      <div class="story-nameplate" data-pos="${esc(firstBeat.pos || 'left')}">
+        <span class="story-nameplate-text">${esc(firstBeat.speakerName || '???')}</span>
       </div>
       <div class="story-parchment" data-story-advance="1">
         <svg class="story-lantern-svg" viewBox="0 0 42 78" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -494,6 +508,7 @@ function openStoryScene(sceneId, { onComplete } = {}) {
           <circle cx="30" cy="54" r="1.5" fill="#2b1e12" opacity="0.6"/>
         </svg>
         <p class="story-dialogue-text"></p>
+        ${campCalloutHtml}
         <span class="story-hint">Click to Continue</span>
       </div>
       <button type="button" class="story-seal-btn" data-story-advance="1" aria-label="Continue">
@@ -548,9 +563,10 @@ function openStoryScene(sceneId, { onComplete } = {}) {
     advanceStoryScene();
   });
 
-  // Drifting ambient ash/ember motes
+  // Drifting ambient ash/ember/firefly motes
   const canvas = root.querySelector('.story-embers');
   const ctx = canvas?.getContext('2d');
+  const isWitchPalette = scene.emberPalette === 'witch';
   if (canvas && ctx) {
     const motes = [];
     const resize = () => {
@@ -564,7 +580,7 @@ function openStoryScene(sceneId, { onComplete } = {}) {
             vx: (Math.random() - 0.5) * 0.24,
             vy: -0.15 - Math.random() * 0.32,
             r: 0.9 + Math.random() * 1.8,
-            a: 0.12 + Math.random() * 0.38,
+            a: 0.14 + Math.random() * 0.4,
             phase: Math.random() * Math.PI * 2,
             warm: Math.random() > 0.42,
           });
@@ -589,9 +605,15 @@ function openStoryScene(sceneId, { onComplete } = {}) {
         const alpha = m.a * (0.62 + 0.38 * Math.sin(t * 0.002 + m.phase));
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-        ctx.fillStyle = m.warm
-          ? `rgba(222, 156, 76, ${alpha.toFixed(3)})`
-          : `rgba(212, 220, 232, ${(alpha * 0.58).toFixed(3)})`;
+        if (isWitchPalette) {
+          ctx.fillStyle = m.warm
+            ? `rgba(182, 126, 232, ${alpha.toFixed(3)})`
+            : `rgba(120, 218, 152, ${(alpha * 0.85).toFixed(3)})`;
+        } else {
+          ctx.fillStyle = m.warm
+            ? `rgba(222, 156, 76, ${alpha.toFixed(3)})`
+            : `rgba(212, 220, 232, ${(alpha * 0.58).toFixed(3)})`;
+        }
         ctx.fill();
       }
       sc.rafId = requestAnimationFrame(drawMotes);
@@ -599,7 +621,7 @@ function openStoryScene(sceneId, { onComplete } = {}) {
     sc.rafId = requestAnimationFrame(drawMotes);
   }
 
-  // Fade in overlay, then emerge Beat 1 out of the darkness
+  // Fade in overlay, then emerge Beat 1
   requestAnimationFrame(() => {
     root.classList.add('is-visible');
   });
@@ -607,7 +629,24 @@ function openStoryScene(sceneId, { onComplete } = {}) {
     if (ui.storyScene === sc && !sc.closing) {
       showStoryBeat(sc, 0);
     }
-  }, 180);
+  }, 160);
+}
+
+function syncStoryEventBeforeRender() {
+  const s = ui.state;
+  const ev = s?.storyEvent;
+  if (!ev || !ev.seq || ev.seq <= ui.seenStoryEventSeq) return;
+  if (
+    s.status !== 'playing' ||
+    ui.activeModal === 'welcome' ||
+    ui.activeModal === 'setup' ||
+    ui.activeModal === 'primer' ||
+    ui.storyScene
+  ) {
+    return;
+  }
+  ui.seenStoryEventSeq = ev.seq;
+  openStoryScene(ev.sceneId, { variantId: ev.variantId });
 }
 
 function getCardImage(card, kind) {
@@ -9683,7 +9722,7 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Setup, Hand Limits &amp; Recovery</div>
-              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>Neutral</strong> Status, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card, and <strong>1 Maiden</strong> starts face down in Camp. Hand limits are strictly <strong>3 Path</strong>, <strong>2 Treasure</strong>, and <strong>1 Maiden</strong>. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
+              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>Neutral</strong> Status, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card. Camp starts empty — as soon as the first Mapping phase finishes, <strong>1 Maiden</strong> is drawn face down into Camp. Hand limits are strictly <strong>3 Path</strong>, <strong>2 Treasure</strong>, and <strong>1 Maiden</strong>. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Status (Blessed · Neutral · Cursed)</div>
@@ -9834,6 +9873,7 @@ function render() {
   syncEventFxBeforeRender();
   syncRoundStartBeforeRender();
   syncTravelAnimBeforeRender();
+  syncStoryEventBeforeRender();
   syncAudioFromState();
   syncMusicPhase();
   const s = ui.state;
@@ -10536,6 +10576,7 @@ appEl.addEventListener('click', e => {
       mp.reset();
       resetDiceAnim();
       ui.mySeatIndex = 0;
+      ui.seenStoryEventSeq = 0;
       ui.state = createInitialGame({ humanBackgroundId: ui.setupBgId });
       ui.activeModal = null;
       ui.inspectedCard = null;
@@ -10597,6 +10638,7 @@ appEl.addEventListener('click', e => {
       const seatNames = mp.lobbySeats.map(st => st.name);
       const seatBackgroundIds = mp.lobbySeats.map(st => st.bgId);
       ui.mySeatIndex = 0;
+      ui.seenStoryEventSeq = 0;
       if (!mp.allowHostGodmode) ui.godmode = false;
       ui.state = createInitialGame({
         seatModes,

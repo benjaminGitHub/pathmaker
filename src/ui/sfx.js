@@ -1507,6 +1507,10 @@ class SoundEngine {
       // Low volcanic growl / ember swell
       this._playTone(ctx, { duration: 0.72, type: 'sawtooth', freq: 84, freqEnd: 64, gain: 0.08, attack: 0.05, lpFreq: 240 });
       this._playTone(ctx, { when: 0.03, duration: 0.65, type: 'triangle', freq: 56, freqEnd: 48, gain: 0.075, attack: 0.06, lpFreq: 190 });
+    } else if (timbre === 'witch') {
+      // Eerie witchy minor shimmer (C#5 -> C5 -> G4)
+      this._playTone(ctx, { duration: 0.45, type: 'triangle', freq: 554.37, freqEnd: 523.25, gain: 0.085, attack: 0.02, lpFreq: 1900 });
+      this._playTone(ctx, { when: 0.09, duration: 0.52, type: 'sine', freq: 392.0, freqEnd: 369.99, gain: 0.07, attack: 0.03, lpFreq: 1600 });
     } else if (timbre === 'advance') {
       // Soft parchment rustle click
       this._playTone(ctx, { duration: 0.09, type: 'triangle', freq: 340, freqEnd: 220, gain: 0.045, attack: 0.005, lpFreq: 900 });

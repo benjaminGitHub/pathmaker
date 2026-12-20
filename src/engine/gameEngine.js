@@ -98,7 +98,9 @@ export function createInitialGame({
     mainRoad: [null, null, null], // 1..3 King's Road slots depending on active playmat
     shortcut: [null], // 1..3 Danger! slots depending on active playmat
     destination: null, // FACE UP from Path Deck, shared by both routes
-    camp: [], // face-down Maiden cards; triggers reveal at 4
+    camp: [], // face-down Maiden cards; triggers reveal at 4 (starts empty; 1st Maiden added after Round 1 Mapping)
+    firstMappingCampDone: false,
+    storyEvent: null, // { seq, sceneId, variantId } for narrative cutscenes
     escapedBosses: [], // 3 = lose
 
     // Voting & Travel
@@ -134,13 +136,11 @@ export function createInitialGame({
     activeEventTracker: null,
   };
 
-  addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, Neutral Status, 3 Path cards, 1 starting Treasure each, 1 mystery Maiden in Camp, and the 3 Bosses lurking in the bottom half of the Path Deck.');
+  addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, Neutral Status, 3 Path cards, 1 starting Treasure each, and the 3 Bosses lurking in the bottom half of the Path Deck.');
   for (const p of state.players) {
     const t = drawFromTreasureDeck(state);
     if (t) p.treasureHand.push(t);
   }
-  const setupMaiden = drawFromMaidenDeck(state);
-  if (setupMaiden) addMaidenToCamp(state, setupMaiden, 'Setup');
   for (let i = 0; i < 4; i++) {
     drawPathToHandLimit(state, i);
   }
@@ -749,7 +749,24 @@ function enterForkVotingPhase(state, actorIndex, fromGatehouse = false) {
   );
 }
 
+const WITCH_STORY_VARIANTS = ['wicked_witch', 'young_witch', 'old_witch', 'swamp_witch'];
+
 function finalizeMappingPhase(state, actorIndex) {
+  if (!state.firstMappingCampDone) {
+    state.firstMappingCampDone = true;
+    const firstMaiden = drawFromMaidenDeck(state);
+    if (firstMaiden) {
+      addMaidenToCamp(state, firstMaiden, 'The Witches');
+    }
+    const variantId =
+      WITCH_STORY_VARIANTS[Math.floor(Math.random() * WITCH_STORY_VARIANTS.length)];
+    state.storyEvent = {
+      seq: nextRollId(state),
+      sceneId: 'witches_abduction',
+      variantId,
+    };
+  }
+
   const unresolvedGate = (state.gateRoad || []).filter(sl => sl && !sl.resolved);
   if (unresolvedGate.length > 0) {
     state.chosenPath = 'gate';

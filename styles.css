@@ -12632,6 +12632,12 @@ button.scenic-zone-head:hover .scenic-zone-name {
 .story-actor[data-aura="ember"] .story-actor-aura {
   background: radial-gradient(circle, rgba(206, 58, 30, 0.46) 0%, rgba(118, 22, 14, 0.16) 55%, transparent 76%);
 }
+.story-actor[data-aura="violet"] .story-actor-aura {
+  background: radial-gradient(circle, rgba(164, 98, 214, 0.56) 0%, rgba(88, 36, 134, 0.2) 55%, transparent 76%);
+}
+.story-actor[data-aura="emerald"] .story-actor-aura {
+  background: radial-gradient(circle, rgba(84, 186, 124, 0.54) 0%, rgba(28, 92, 58, 0.2) 55%, transparent 76%);
+}
 
 .story-actor-mask {
   position: relative;
@@ -12917,6 +12923,91 @@ button.scenic-zone-head:hover .scenic-zone-name {
   .story-marginalia-right { width: 26px; right: 4px; }
   .story-hint { display: none; }
 }
+
+/* Single-speaker Pyre-style spotlight mode (e.g., Witches abduction scene) */
+.story-overlay.is-spotlight {
+  background: rgba(6, 5, 10, 0.72);
+  backdrop-filter: blur(2px);
+}
+.story-overlay.is-spotlight .story-bg {
+  opacity: 0.42;
+  filter: brightness(0.28) contrast(1.18) saturate(0.65) blur(1.8px);
+}
+.story-overlay.is-spotlight .story-vignette {
+  background:
+    radial-gradient(ellipse 70% 62% at 68% 45%, rgba(28, 16, 40, 0.08) 0%, rgba(7, 5, 12, 0.76) 72%, rgba(4, 3, 7, 0.92) 100%),
+    linear-gradient(180deg, rgba(6, 4, 10, 0.65) 0%, rgba(8, 6, 14, 0.14) 38%, rgba(6, 4, 10, 0.88) 92%);
+}
+.story-overlay.is-spotlight .story-cast {
+  justify-content: flex-end;
+  max-width: 960px;
+  padding-right: clamp(8px, 3vw, 40px);
+  inset: 0 0 92px 0;
+}
+.story-overlay.is-spotlight .story-actor {
+  width: min(44vw, 390px);
+  max-width: 390px;
+  height: min(70vh, 520px);
+  margin: 0;
+  transform: translateY(22px) scale(0.96);
+  opacity: 0;
+}
+.story-overlay.is-spotlight .story-actor.is-speaking {
+  transform: translateY(0) scale(1);
+  opacity: 1 !important;
+}
+.story-overlay.is-spotlight .story-actor-mask {
+  -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 44%, #000 58%, rgba(0, 0, 0, 0.65) 80%, transparent 99%);
+  mask-image: radial-gradient(ellipse 62% 58% at 50% 44%, #000 58%, rgba(0, 0, 0, 0.65) 80%, transparent 99%);
+}
+.story-overlay.is-spotlight .story-actor.is-speaking .story-actor-img {
+  filter: brightness(0.92) contrast(1.06) saturate(0.96);
+  transform: scale(1.02);
+}
+.story-overlay.is-spotlight .story-actor.is-speaking .story-actor-cloak {
+  opacity: 0.12;
+}
+.story-overlay.is-spotlight .story-actor.is-speaking .story-actor-aura {
+  opacity: 0.78;
+}
+.story-overlay.is-spotlight .story-nameplate[data-pos="right"] {
+  left: auto;
+  right: 28px;
+  transform: none;
+}
+.story-overlay.is-spotlight .story-nameplate-text {
+  letter-spacing: 0.14em;
+}
+.story-overlay.is-spotlight .story-camp-callout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #6b3818;
+  opacity: 0.88;
+}
+
+@media (max-width: 680px) {
+  .story-overlay.is-spotlight .story-cast {
+    justify-content: center;
+    padding-right: 0;
+    inset: 0 0 112px 0;
+  }
+  .story-overlay.is-spotlight .story-actor {
+    width: min(76vw, 310px);
+    height: min(56vh, 390px);
+  }
+  .story-overlay.is-spotlight .story-nameplate[data-pos="right"] {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+}
+
 
 
 

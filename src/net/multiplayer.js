@@ -187,6 +187,7 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     enemyFxQueue: Array.isArray(state.enemyFxQueue) ? JSON.parse(JSON.stringify(state.enemyFxQueue)) : [],
     eventFxSeq: state.eventFxSeq || 0,
     eventFxQueue: Array.isArray(state.eventFxQueue) ? JSON.parse(JSON.stringify(state.eventFxQueue)) : [],
+    storyEvent: state.storyEvent ? { ...state.storyEvent } : null,
   };
 }
 
