@@ -1511,6 +1511,18 @@ class SoundEngine {
       // Eerie witchy minor shimmer (C#5 -> C5 -> G4)
       this._playTone(ctx, { duration: 0.45, type: 'triangle', freq: 554.37, freqEnd: 523.25, gain: 0.085, attack: 0.02, lpFreq: 1900 });
       this._playTone(ctx, { when: 0.09, duration: 0.52, type: 'sine', freq: 392.0, freqEnd: 369.99, gain: 0.07, attack: 0.03, lpFreq: 1600 });
+    } else if (timbre === 'companion_rowan') {
+      // Grounded warm low acoustic fifth (D3 -> A3)
+      this._playTone(ctx, { duration: 0.34, type: 'triangle', freq: 146.83, gain: 0.075, attack: 0.015, lpFreq: 950 });
+      this._playTone(ctx, { when: 0.05, duration: 0.32, type: 'sine', freq: 220.0, gain: 0.055, attack: 0.02, lpFreq: 1200 });
+    } else if (timbre === 'companion_elara') {
+      // Clear harp-like chime (E4 -> B4)
+      this._playTone(ctx, { duration: 0.32, type: 'sine', freq: 329.63, gain: 0.068, attack: 0.012, lpFreq: 1900 });
+      this._playTone(ctx, { when: 0.06, duration: 0.36, type: 'triangle', freq: 493.88, gain: 0.05, attack: 0.015, lpFreq: 2100 });
+    } else if (timbre === 'companion_thorne') {
+      // Quick nimble pluck (G3 -> D4)
+      this._playTone(ctx, { duration: 0.24, type: 'triangle', freq: 196.0, gain: 0.07, attack: 0.008, lpFreq: 1500 });
+      this._playTone(ctx, { when: 0.05, duration: 0.26, type: 'triangle', freq: 293.66, gain: 0.055, attack: 0.01, lpFreq: 1700 });
     } else if (timbre === 'advance') {
       // Soft parchment rustle click
       this._playTone(ctx, { duration: 0.09, type: 'triangle', freq: 340, freqEnd: 220, gain: 0.045, attack: 0.005, lpFreq: 900 });

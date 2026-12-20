@@ -100,7 +100,8 @@ export function createInitialGame({
     destination: null, // FACE UP from Path Deck, shared by both routes
     camp: [], // face-down Maiden cards; triggers reveal at 4 (starts empty; 1st Maiden added after Round 1 Mapping)
     firstMappingCampDone: false,
-    storyEvent: null, // { seq, sceneId, variantId } for narrative cutscenes
+    storyEvent: null, // latest { seq, sceneId, variantId }
+    storyEventQueue: [], // ordered FIFO queue of { seq, sceneId, variantId } for sequential cutscenes
     escapedBosses: [], // 3 = lose
 
     // Voting & Travel
@@ -751,6 +752,22 @@ function enterForkVotingPhase(state, actorIndex, fromGatehouse = false) {
 
 const WITCH_STORY_VARIANTS = ['wicked_witch', 'young_witch', 'old_witch', 'swamp_witch'];
 
+export function enqueueStoryEvent(state, sceneId, variantId = null) {
+  if (!state) return null;
+  if (!Array.isArray(state.storyEventQueue)) state.storyEventQueue = [];
+  const ev = {
+    seq: nextRollId(state),
+    sceneId,
+    variantId,
+  };
+  state.storyEvent = ev;
+  state.storyEventQueue.push(ev);
+  if (state.storyEventQueue.length > 20) {
+    state.storyEventQueue.splice(0, state.storyEventQueue.length - 20);
+  }
+  return ev;
+}
+
 function finalizeMappingPhase(state, actorIndex) {
   if (!state.firstMappingCampDone) {
     state.firstMappingCampDone = true;
@@ -760,11 +777,7 @@ function finalizeMappingPhase(state, actorIndex) {
     }
     const variantId =
       WITCH_STORY_VARIANTS[Math.floor(Math.random() * WITCH_STORY_VARIANTS.length)];
-    state.storyEvent = {
-      seq: nextRollId(state),
-      sceneId: 'witches_abduction',
-      variantId,
-    };
+    enqueueStoryEvent(state, 'witches_abduction', variantId);
   }
 
   const unresolvedGate = (state.gateRoad || []).filter(sl => sl && !sl.resolved);

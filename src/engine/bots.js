@@ -6,6 +6,7 @@ import { CLASS_PAIR_BY_FACE } from '../data/cards.js';
 import {
   addLog,
   castPathVote,
+  enqueueStoryEvent,
   equipTreasureFromHand,
   getClassDef,
   getForcedExtraRollInfo,
@@ -839,6 +840,39 @@ function handleBotPlacement(state, botIdx) {
     setBotChatter(state, botIdx, 'buryMain', { tone: 'warn', stickyPhase: 'map_vote' });
   } else if (targetPath === 'main' && placedRoadScore >= 1.8) {
     setBotChatter(state, botIdx, 'goodMain', { tone: 'main', stickyPhase: 'map_vote' });
+  }
+
+  // Round 1 Mapping narrative monologue for Rowan (1), Elara (2), and Thorne (3)
+  if (
+    state.turnNumber === 1 &&
+    bot.isBot &&
+    botIdx >= 1 &&
+    botIdx <= 3 &&
+    (targetPath === 'main' || targetPath === 'shortcut')
+  ) {
+    const companionKey = botIdx === 1 ? 'rowan' : botIdx === 2 ? 'elara' : 'thorne';
+    const roadKey = targetPath === 'main' ? 'king' : 'danger';
+    let wantsRoad;
+    if (chosen.card.isBoss) {
+      wantsRoad = readyToFightBoss;
+    } else if (targetPath === 'main') {
+      wantsRoad =
+        placedRoadScore >= 0.5 &&
+        !slotNote.includes('frontloading') &&
+        !slotNote.includes('burying') &&
+        !slotNote.includes('dumping');
+    } else {
+      wantsRoad =
+        placedRoadScore >= 0.8 &&
+        !slotNote.includes('tucking') &&
+        !slotNote.includes('dumping') &&
+        !slotNote.includes('discarded');
+    }
+    enqueueStoryEvent(
+      state,
+      'companion_mapping_r1',
+      `${companionKey}_${roadKey}_${wantsRoad ? 'want' : 'avoid'}`
+    );
   }
 
   addLog(state, 'bot', `${bot.name} maps ${slotLabel}.`, reason);

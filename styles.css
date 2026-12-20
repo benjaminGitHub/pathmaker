@@ -12648,6 +12648,15 @@ button.scenic-zone-head:hover .scenic-zone-name {
 .story-actor[data-aura="emerald"] .story-actor-aura {
   background: radial-gradient(circle, rgba(84, 186, 124, 0.54) 0%, rgba(28, 92, 58, 0.2) 55%, transparent 76%);
 }
+.story-actor[data-aura="pine"] .story-actor-aura {
+  background: radial-gradient(circle, rgba(114, 162, 108, 0.52) 0%, rgba(48, 80, 48, 0.18) 55%, transparent 76%);
+}
+.story-actor[data-aura="burgundy"] .story-actor-aura {
+  background: radial-gradient(circle, rgba(196, 114, 114, 0.52) 0%, rgba(116, 46, 52, 0.18) 55%, transparent 76%);
+}
+.story-actor[data-aura="slate"] .story-actor-aura {
+  background: radial-gradient(circle, rgba(118, 158, 198, 0.52) 0%, rgba(48, 72, 102, 0.18) 55%, transparent 76%);
+}
 
 .story-actor-mask {
   position: relative;

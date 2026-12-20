@@ -5,6 +5,10 @@ export const STORY_LORE = {
     'When all three hidden Bosses slip past the party untouched, their union completes and the realm falls.',
   maidens:
     'Rescued Maidens wait in Camp — fill Camp with 4 safe Maidens to win, but beware Witches hidden among them!',
+  "King's Road":
+    'The upper route on the map — generally steadier footing, triggering King\'s Road (Crown) effects.',
+  Danger:
+    'The lower route on the map — harsher risks and Danger! (Skull) effects, sometimes guarding rich rewards.',
 };
 
 export const STORY_SCENES = {
@@ -64,12 +68,196 @@ export const STORY_SCENES = {
     ],
   },
 
+  companion_mapping_r1: {
+    id: 'companion_mapping_r1',
+    mode: 'spotlight',
+    settingLabel: 'At the Crossroads',
+    backdrop: 'assets/tabletop/playmat_map.webp',
+    emberPalette: 'warm',
+    variants: {
+      // --- ROWAN (Gruff, seasoned frontier scout) ---
+      rowan_king_want: {
+        callout: "🗺️ Placed a card on King's Road",
+        cast: [{ id: 'rowan', img: 'assets/players/p2.webp', pos: 'right', aura: 'pine' }],
+        beats: [
+          {
+            speaker: 'rowan',
+            speakerName: 'Rowan',
+            pos: 'right',
+            borderColor: '#6d9164',
+            timbre: 'companion_rowan',
+            text: "“I've scouted ahead along the {King's Road}. Ground looks solid — our passage should be safe.”",
+          },
+        ],
+      },
+      rowan_king_avoid: {
+        callout: "🗺️ Placed a card on King's Road",
+        cast: [{ id: 'rowan', img: 'assets/players/p2_pensive.webp', pos: 'right', aura: 'pine' }],
+        beats: [
+          {
+            speaker: 'rowan',
+            speakerName: 'Rowan',
+            pos: 'right',
+            borderColor: '#8d7448',
+            timbre: 'companion_rowan',
+            text: "“Fresh tracks on the {King's Road}… and none of them friendly. We'd best steer clear of it if we can.”",
+          },
+        ],
+      },
+      rowan_danger_want: {
+        callout: '🗺️ Placed a card on Danger!',
+        cast: [{ id: 'rowan', img: 'assets/players/p2.webp', pos: 'right', aura: 'pine' }],
+        beats: [
+          {
+            speaker: 'rowan',
+            speakerName: 'Rowan',
+            pos: 'right',
+            borderColor: '#6d9164',
+            timbre: 'companion_rowan',
+            text: '“Caught sight of something worthwhile off the beaten path. The {Danger} trail might be worth the detour.”',
+          },
+        ],
+      },
+      rowan_danger_avoid: {
+        callout: '🗺️ Placed a card on Danger!',
+        cast: [{ id: 'rowan', img: 'assets/players/p2_pensive.webp', pos: 'right', aura: 'pine' }],
+        beats: [
+          {
+            speaker: 'rowan',
+            speakerName: 'Rowan',
+            pos: 'right',
+            borderColor: '#8d7448',
+            timbre: 'companion_rowan',
+            text: "“I've seen enough ambushes to know a bad ridge. Stick to the {King's Road} if we want to make it there in one piece.”",
+          },
+        ],
+      },
+
+      // --- ELARA (Poised, observant, well-connected strategist) ---
+      elara_king_want: {
+        callout: "🗺️ Placed a card on King's Road",
+        cast: [{ id: 'elara', img: 'assets/players/p3.webp', pos: 'right', aura: 'burgundy' }],
+        beats: [
+          {
+            speaker: 'elara',
+            speakerName: 'Elara',
+            pos: 'right',
+            borderColor: '#b36b6b',
+            timbre: 'companion_elara',
+            text: "“Word from the roadside inns is promising — the {King's Road} should serve us well today.”",
+          },
+        ],
+      },
+      elara_king_avoid: {
+        callout: "🗺️ Placed a card on King's Road",
+        cast: [{ id: 'elara', img: 'assets/players/p3_pensive.webp', pos: 'right', aura: 'burgundy' }],
+        beats: [
+          {
+            speaker: 'elara',
+            speakerName: 'Elara',
+            pos: 'right',
+            borderColor: '#9c5b5b',
+            timbre: 'companion_elara',
+            text: "“My sources whisper of trouble along the {King's Road}. If we have a choice, we should avoid it.”",
+          },
+        ],
+      },
+      elara_danger_want: {
+        callout: '🗺️ Placed a card on Danger!',
+        cast: [{ id: 'elara', img: 'assets/players/p3.webp', pos: 'right', aura: 'burgundy' }],
+        beats: [
+          {
+            speaker: 'elara',
+            speakerName: 'Elara',
+            pos: 'right',
+            borderColor: '#b36b6b',
+            timbre: 'companion_elara',
+            text: '“Rumor has it something rather worthwhile lies off the beaten path. Taking the {Danger} road could pay off.”',
+          },
+        ],
+      },
+      elara_danger_avoid: {
+        callout: '🗺️ Placed a card on Danger!',
+        cast: [{ id: 'elara', img: 'assets/players/p3_pensive.webp', pos: 'right', aura: 'burgundy' }],
+        beats: [
+          {
+            speaker: 'elara',
+            speakerName: 'Elara',
+            pos: 'right',
+            borderColor: '#9c5b5b',
+            timbre: 'companion_elara',
+            text: "“Nothing waits down the {Danger} path but needless risk. Let's keep to the {King's Road} and reach our destination safely.”",
+          },
+        ],
+      },
+
+      // --- THORNE (Brash, cheeky, thrill-seeking opportunist) ---
+      thorne_king_want: {
+        callout: "🗺️ Placed a card on King's Road",
+        cast: [{ id: 'thorne', img: 'assets/players/p4.webp', pos: 'right', aura: 'slate' }],
+        beats: [
+          {
+            speaker: 'thorne',
+            speakerName: 'Thorne',
+            pos: 'right',
+            borderColor: '#6b8fae',
+            timbre: 'companion_thorne',
+            text: "“Heh, good news — the {King's Road} is wide open and looking sweet. Let's march!”",
+          },
+        ],
+      },
+      thorne_king_avoid: {
+        callout: "🗺️ Placed a card on King's Road",
+        cast: [{ id: 'thorne', img: 'assets/players/p4_pensive.webp', pos: 'right', aura: 'slate' }],
+        beats: [
+          {
+            speaker: 'thorne',
+            speakerName: 'Thorne',
+            pos: 'right',
+            borderColor: '#6b7e94',
+            timbre: 'companion_thorne',
+            text: "“Uh… don't look at me, but the {King's Road} just got ugly. Trust me — take the other way.”",
+          },
+        ],
+      },
+      thorne_danger_want: {
+        callout: '🗺️ Placed a card on Danger!',
+        cast: [{ id: 'thorne', img: 'assets/players/p4.webp', pos: 'right', aura: 'slate' }],
+        beats: [
+          {
+            speaker: 'thorne',
+            speakerName: 'Thorne',
+            pos: 'right',
+            borderColor: '#6b8fae',
+            timbre: 'companion_thorne',
+            text: "“Now we're talking! Word is there's a real prize tucked down the {Danger} path — what do you say we risk it?”",
+          },
+        ],
+      },
+      thorne_danger_avoid: {
+        callout: '🗺️ Placed a card on Danger!',
+        cast: [{ id: 'thorne', img: 'assets/players/p4_pensive.webp', pos: 'right', aura: 'slate' }],
+        beats: [
+          {
+            speaker: 'thorne',
+            speakerName: 'Thorne',
+            pos: 'right',
+            borderColor: '#6b7e94',
+            timbre: 'companion_thorne',
+            text: "“Even I'm not crazy enough for the {Danger} trail right now. Stick to the {King's Road} and save our hides.”",
+          },
+        ],
+      },
+    },
+  },
+
   witches_abduction: {
     id: 'witches_abduction',
     mode: 'spotlight',
     settingLabel: 'Edge of the Camp',
     backdrop: 'assets/tabletop/lobby_crossroads.webp',
     emberPalette: 'witch',
+    callout: '🔥 1 Maiden card placed face down into Camp',
     variants: {
       wicked_witch: {
         cast: [
@@ -167,6 +355,7 @@ export function resolveStoryScene(sceneId, variantId = null) {
   return {
     ...base,
     variantId: chosenKey,
+    callout: variant.callout ?? base.callout ?? '',
     cast: variant.cast,
     beats: variant.beats,
   };

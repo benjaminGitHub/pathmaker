@@ -185,7 +185,7 @@ const mp = new MultiplayerManager({
     ui.mySeatIndex = mp.mySeatIndex;
     if (ui.activeModal === 'setup' || ui.activeModal === 'welcome') ui.activeModal = null;
     ensureDefaultSelection();
-    if (wasInSetup && sanitizedState?.status === 'playing' && sanitizedState?.round === 1) {
+    if (wasInSetup && sanitizedState?.status === 'playing' && sanitizedState?.turnNumber === 1) {
       ui.seenStoryEventSeq = sanitizedState?.storyEvent?.seq || 0;
       openStoryScene('convergence_prologue');
     }
@@ -458,10 +458,9 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
     .join('');
 
   const firstBeat = scene.beats[0] || {};
-  const campCalloutHtml =
-    scene.id === 'witches_abduction'
-      ? '<div class="story-camp-callout">🔥 1 Maiden card placed face down into Camp</div>'
-      : '';
+  const campCalloutHtml = scene.callout
+    ? `<div class="story-camp-callout">${esc(scene.callout)}</div>`
+    : '';
 
   root.innerHTML = `
     <div class="story-bg" style="background-image:url('${esc(artUrl(scene.backdrop))}')"></div>
@@ -636,8 +635,7 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
 
 function syncStoryEventBeforeRender() {
   const s = ui.state;
-  const ev = s?.storyEvent;
-  if (!ev || !ev.seq || ev.seq <= ui.seenStoryEventSeq) return;
+  if (!s) return;
   if (
     s.status !== 'playing' ||
     ui.activeModal === 'welcome' ||
@@ -647,8 +645,15 @@ function syncStoryEventBeforeRender() {
   ) {
     return;
   }
-  ui.seenStoryEventSeq = ev.seq;
-  openStoryScene(ev.sceneId, { variantId: ev.variantId });
+  const queue = Array.isArray(s.storyEventQueue) && s.storyEventQueue.length > 0
+    ? s.storyEventQueue
+    : s.storyEvent
+      ? [s.storyEvent]
+      : [];
+  const nextEv = queue.find(ev => ev && ev.seq && ev.seq > ui.seenStoryEventSeq);
+  if (!nextEv) return;
+  ui.seenStoryEventSeq = nextEv.seq;
+  openStoryScene(nextEv.sceneId, { variantId: nextEv.variantId });
 }
 
 function getCardImage(card, kind) {
