@@ -7,8 +7,8 @@ export const STORY_LORE = {
     'Rescued Maidens wait in Camp — fill Camp with 4 safe Maidens to win, but beware Witches hidden among them!',
   "King's Road":
     'The upper route on the map — generally steadier footing, triggering King\'s Road (Crown) effects.',
-  Danger:
-    'The lower route on the map — harsher risks and Danger! (Skull) effects, sometimes guarding rich rewards.',
+  Dreadwood:
+    'The shadowed lower route on the map — harsher risks and Dreadwood (Skull) effects, sometimes guarding rich rewards.',
 };
 
 export const STORY_SCENES = {
@@ -72,7 +72,7 @@ export const STORY_SCENES = {
     id: 'companion_mapping_r1',
     mode: 'spotlight',
     settingLabel: 'At the Crossroads',
-    backdrop: 'assets/tabletop/playmat_map.webp',
+    backdrop: 'assets/tabletop/playmat_map.webp?v=2',
     emberPalette: 'warm',
     variants: {
       // --- ROWAN (Gruff, seasoned frontier scout) ---
@@ -105,7 +105,7 @@ export const STORY_SCENES = {
         ],
       },
       rowan_danger_want: {
-        callout: '🗺️ Placed a card on Danger!',
+        callout: '🗺️ Placed a card in the Dreadwood',
         cast: [{ id: 'rowan', img: 'assets/players/p2.webp', pos: 'right', aura: 'pine' }],
         beats: [
           {
@@ -114,12 +114,12 @@ export const STORY_SCENES = {
             pos: 'right',
             borderColor: '#6d9164',
             timbre: 'companion_rowan',
-            text: '“Caught sight of something worthwhile off the beaten path. The {Danger} trail might be worth the detour.”',
+            text: '“Caught sight of something worthwhile off the beaten path. Cutting through the {Dreadwood} might be worth the detour.”',
           },
         ],
       },
       rowan_danger_avoid: {
-        callout: '🗺️ Placed a card on Danger!',
+        callout: '🗺️ Placed a card in the Dreadwood',
         cast: [{ id: 'rowan', img: 'assets/players/p2_pensive.webp', pos: 'right', aura: 'pine' }],
         beats: [
           {
@@ -128,7 +128,7 @@ export const STORY_SCENES = {
             pos: 'right',
             borderColor: '#8d7448',
             timbre: 'companion_rowan',
-            text: "“I've seen enough ambushes to know a bad ridge. Stick to the {King's Road} if we want to make it there in one piece.”",
+            text: "“I've seen enough ambushes to know bad woods. Stick to the {King's Road} if we want to make it there in one piece.”",
           },
         ],
       },
@@ -163,7 +163,7 @@ export const STORY_SCENES = {
         ],
       },
       elara_danger_want: {
-        callout: '🗺️ Placed a card on Danger!',
+        callout: '🗺️ Placed a card in the Dreadwood',
         cast: [{ id: 'elara', img: 'assets/players/p3.webp', pos: 'right', aura: 'burgundy' }],
         beats: [
           {
@@ -172,12 +172,12 @@ export const STORY_SCENES = {
             pos: 'right',
             borderColor: '#b36b6b',
             timbre: 'companion_elara',
-            text: '“Rumor has it something rather worthwhile lies off the beaten path. Taking the {Danger} road could pay off.”',
+            text: '“Rumor has it something rather worthwhile lies off the beaten path. Venturing into the {Dreadwood} could pay off.”',
           },
         ],
       },
       elara_danger_avoid: {
-        callout: '🗺️ Placed a card on Danger!',
+        callout: '🗺️ Placed a card in the Dreadwood',
         cast: [{ id: 'elara', img: 'assets/players/p3_pensive.webp', pos: 'right', aura: 'burgundy' }],
         beats: [
           {
@@ -186,7 +186,7 @@ export const STORY_SCENES = {
             pos: 'right',
             borderColor: '#9c5b5b',
             timbre: 'companion_elara',
-            text: "“Nothing waits down the {Danger} path but needless risk. Let's keep to the {King's Road} and reach our destination safely.”",
+            text: "“Nothing waits inside the {Dreadwood} but needless risk. Let's keep to the {King's Road} and reach our destination safely.”",
           },
         ],
       },
@@ -221,7 +221,7 @@ export const STORY_SCENES = {
         ],
       },
       thorne_danger_want: {
-        callout: '🗺️ Placed a card on Danger!',
+        callout: '🗺️ Placed a card in the Dreadwood',
         cast: [{ id: 'thorne', img: 'assets/players/p4.webp', pos: 'right', aura: 'slate' }],
         beats: [
           {
@@ -230,12 +230,12 @@ export const STORY_SCENES = {
             pos: 'right',
             borderColor: '#6b8fae',
             timbre: 'companion_thorne',
-            text: "“Now we're talking! Word is there's a real prize tucked down the {Danger} path — what do you say we risk it?”",
+            text: "“Now we're talking! Word is there's a real prize tucked away in the {Dreadwood} — what do you say we risk it?”",
           },
         ],
       },
       thorne_danger_avoid: {
-        callout: '🗺️ Placed a card on Danger!',
+        callout: '🗺️ Placed a card in the Dreadwood',
         cast: [{ id: 'thorne', img: 'assets/players/p4_pensive.webp', pos: 'right', aura: 'slate' }],
         beats: [
           {
@@ -244,7 +244,7 @@ export const STORY_SCENES = {
             pos: 'right',
             borderColor: '#6b7e94',
             timbre: 'companion_thorne',
-            text: "“Even I'm not crazy enough for the {Danger} trail right now. Stick to the {King's Road} and save our hides.”",
+            text: "“Even I'm not crazy enough to step into the {Dreadwood} right now. Stick to the {King's Road} and save our hides.”",
           },
         ],
       },
@@ -346,7 +346,7 @@ export const STORY_SCENES = {
     id: 'warrior_princess',
     mode: 'spotlight',
     settingLabel: 'Warrior Princess',
-    backdrop: 'assets/tabletop/playmat_map.webp',
+    backdrop: 'assets/tabletop/playmat_map.webp?v=2',
     emberPalette: 'warm',
     variants: {
       bless: {

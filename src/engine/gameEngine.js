@@ -96,7 +96,7 @@ export function createInitialGame({
     playmatBag: shuffle(['twin_trails', 'bramble_gauntlet', 'gatehouse']),
     gateRoad: [], // 0 slots normally; 1 shared opener slot on The Gatehouse
     mainRoad: [null, null, null], // 1..3 King's Road slots depending on active playmat
-    shortcut: [null], // 1..3 Danger! slots depending on active playmat
+    shortcut: [null], // 1..3 Dreadwood slots depending on active playmat
     destination: null, // FACE UP from Path Deck, shared by both routes
     camp: [], // face-down Maiden cards; triggers reveal at 4 (starts empty; 1st Maiden added after Round 1 Mapping)
     firstMappingCampDone: false,
@@ -626,7 +626,7 @@ export function switchRoundPlaymat(state, playmatId) {
 
 export function getRouteLabel(routeKey) {
   if (routeKey === 'main') return "King's Road";
-  if (routeKey === 'shortcut') return 'Danger!';
+  if (routeKey === 'shortcut') return 'Dreadwood';
   if (routeKey === 'gate') return 'Gatehouse';
   if (routeKey === 'dest') return 'Destination';
   return String(routeKey || '');
@@ -639,7 +639,7 @@ export function getActivePathSlotLabel(state, slotIndex) {
   if (sl?.origin === 'shortcut' || (!sl?.origin && state.chosenPath === 'shortcut')) {
     const shortLen = (state.shortcut || []).length;
     const rIdx = sl?.roadSlotIndex ?? 0;
-    return shortLen > 1 ? `Danger! Slot ${rIdx + 1}` : 'Danger!';
+    return shortLen > 1 ? `Dreadwood Slot ${rIdx + 1}` : 'Dreadwood';
   }
   const mainLen = (state.mainRoad || []).length;
   const roadIdx = sl?.roadSlotIndex ?? slotIndex;
@@ -685,8 +685,8 @@ function enterForkVotingPhase(state, actorIndex, fromGatehouse = false) {
   if (sirenOnMain || sirenOnShortcut) {
     const luredRoute = sirenOnShortcut ? 'shortcut' : 'main';
     const sirenSlot = sirenOnShortcut || sirenOnMain;
-    const luredLabel = luredRoute === 'shortcut' ? 'Danger!' : "King's Road";
-    const loserLabel = luredRoute === 'main' ? 'Danger!' : "King's Road";
+    const luredLabel = luredRoute === 'shortcut' ? 'Dreadwood' : "King's Road";
+    const loserLabel = luredRoute === 'main' ? 'Dreadwood' : "King's Road";
     const bossesBefore = state.escapedBosses.length;
     commitChosenPath(
       state,
@@ -731,7 +731,7 @@ function enterForkVotingPhase(state, actorIndex, fromGatehouse = false) {
     commitChosenPath(
       state,
       'shortcut',
-      'Only Danger! has encounters remaining — proceeding straight onto Danger!!'
+      'Only Dreadwood has encounters remaining — proceeding straight into the Dreadwood!'
     );
     return;
   }
@@ -748,8 +748,8 @@ function enterForkVotingPhase(state, actorIndex, fromGatehouse = false) {
     state,
     'phase',
     fromGatehouse
-      ? `Gatehouse cleared! You reach the fork — point to King's Road or Danger! (Torchbearer ${state.players[state.leaderIndex].name} breaks ties).`
-      : `The Map is complete! Entering Travel Vote — point to King's Road or Danger! (Torchbearer ${state.players[state.leaderIndex].name} breaks ties).`
+      ? `Gatehouse cleared! You reach the fork — point to King's Road or Dreadwood (Torchbearer ${state.players[state.leaderIndex].name} breaks ties).`
+      : `The Map is complete! Entering Travel Vote — point to King's Road or Dreadwood (Torchbearer ${state.players[state.leaderIndex].name} breaks ties).`
   );
 }
 
@@ -934,7 +934,7 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
   let knowledgeKey = '';
   let slotLabel = '';
 
-  // Torchbearer places 1 FACE-UP card on ANY open road slot (Gatehouse, King's Road, or Danger!);
+  // Torchbearer places 1 FACE-UP card on ANY open road slot (Gatehouse, King's Road, or Dreadwood);
   // Players 2, 3, 4 each place 1 FACE-DOWN card on any remaining open road slot.
   if (pathKey === 'gate' && slotIndex >= 0 && slotIndex < (state.gateRoad || []).length) {
     if (state.gateRoad[slotIndex] !== null) return false;
@@ -947,7 +947,7 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
   } else if (pathKey === 'shortcut' && slotIndex >= 0 && slotIndex < (state.shortcut || []).length) {
     if (state.shortcut[slotIndex] !== null) return false;
     knowledgeKey = `shortcut:${slotIndex}`;
-    slotLabel = state.shortcut.length > 1 ? `Danger! Slot ${slotIndex + 1}` : 'Danger!';
+    slotLabel = state.shortcut.length > 1 ? `Dreadwood Slot ${slotIndex + 1}` : 'Dreadwood';
   } else {
     return false;
   }
@@ -1043,7 +1043,7 @@ export function castPathVote(state, playerIndex, choice, aiReason = null) {
 
 function commitChosenPath(state, winner, logText) {
   state.chosenPath = winner;
-  const loserLabel = winner === 'main' ? 'Danger!' : "King's Road";
+  const loserLabel = winner === 'main' ? 'Dreadwood' : "King's Road";
   const discardedArr = winner === 'main' ? [...(state.shortcut || [])] : [...(state.mainRoad || [])];
   const unresolvedGate = (state.gateRoad || []).filter(sl => sl && !sl.resolved);
   const chosenArr =
@@ -1336,7 +1336,7 @@ function getFortunetellerTargets(state) {
       if (sc && !sc.faceUp) {
         options.push({
           id: `shortcut_${i}`,
-          label: state.shortcut.length > 1 ? `Turn Danger! Slot ${i + 1} Face Up` : 'Turn Danger! Face Up',
+          label: state.shortcut.length > 1 ? `Turn Dreadwood Slot ${i + 1} Face Up` : 'Turn Dreadwood Face Up',
           desc: `Placed by ${state.players[sc.placedBy]?.name || 'Path Deck'}.`,
         });
       }
@@ -2054,13 +2054,13 @@ function resolveEventCard(state, card, mode) {
       return;
     }
     if (state.treasureDiscard.length === 0) {
-      addLog(state, 'event', 'Quiet Graveyard (Danger!): Treasure Discard pile is empty.');
+      addLog(state, 'event', 'Quiet Graveyard (Dreadwood): Treasure Discard pile is empty.');
       return done();
     }
     const topCard = state.treasureDiscard[state.treasureDiscard.length - 1];
     const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
     if (eligible.length === 0) {
-      addLog(state, 'event', `Quiet Graveyard (Danger!): No eligible player (non-Cursed with <2 Treasures) to claim ${topCard.name}.`);
+      addLog(state, 'event', `Quiet Graveyard (Dreadwood): No eligible player (non-Cursed with <2 Treasures) to claim ${topCard.name}.`);
       return done();
     }
     state.pendingPrompt = {
@@ -2068,7 +2068,7 @@ function resolveEventCard(state, card, mode) {
       eventId: 'quiet_graveyard_dark',
       card,
       playerIndex: leader.index,
-      title: `Quiet Graveyard (Danger!): Claim ${topCard.name}?`,
+      title: `Quiet Graveyard (Dreadwood): Claim ${topCard.name}?`,
       subtitle: `One player may Curse themselves to take ${topCard.name} (${topCard.effect}) from the top of the Treasure Discard pile.`,
       options: [
         ...eligible.map(pl => ({
@@ -2099,7 +2099,7 @@ function resolveEventCard(state, card, mode) {
       };
       return;
     }
-    deltaAlignment(state, leader.index, -1, 'Conscription (Danger!)');
+    deltaAlignment(state, leader.index, -1, 'Conscription (Dreadwood)');
     return done();
   }
 
@@ -2158,7 +2158,7 @@ function resolveEventCard(state, card, mode) {
       addLog(
         state,
         'warn',
-        `Dark Forest (Danger!): ${
+        `Dark Forest (Dreadwood): ${
           flippedCount > 0
             ? `Flipped ${flippedCount} revealed Camp card${flippedCount > 1 ? 's' : ''} face down and shuffled`
             : 'Shuffled'
@@ -2188,7 +2188,7 @@ function resolveEventCard(state, card, mode) {
         addLog(state, 'event', "Abandoned Cart (King's Road): Treasure Deck is empty.");
       }
     } else {
-      damagePlayer(state, leader.index, 1, 'Abandoned Cart (Danger!)');
+      damagePlayer(state, leader.index, 1, 'Abandoned Cart (Dreadwood)');
     }
     return done();
   }
@@ -2320,7 +2320,7 @@ function resolveEventCard(state, card, mode) {
     if (mode === 'dark') {
       const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
       if (eligible.length === 0) {
-        addLog(state, 'event', 'Gift (Danger!): No eligible player (non-Cursed with <2 Treasures).');
+        addLog(state, 'event', 'Gift (Dreadwood): No eligible player (non-Cursed with <2 Treasures).');
         return done();
       }
       state.pendingPrompt = {
@@ -2328,7 +2328,7 @@ function resolveEventCard(state, card, mode) {
         eventId: 'choose_player_curse_treasure',
         card,
         playerIndex: leader.index,
-        title: 'Gift (Danger!): Curse for 1 Treasure?',
+        title: 'Gift (Dreadwood): Curse for 1 Treasure?',
         subtitle: 'One player may Curse themselves to draw 1 Treasure.',
         options: [
           ...eligible.map(pl => ({
@@ -2428,7 +2428,7 @@ function resolveEventCard(state, card, mode) {
     if (mode === 'dark') {
       const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
       if (eligible.length === 0) {
-        addLog(state, 'event', 'Traveling Merchant (Danger!): No eligible player (non-Cursed with <2 Treasures).');
+        addLog(state, 'event', 'Traveling Merchant (Dreadwood): No eligible player (non-Cursed with <2 Treasures).');
         return done();
       }
       state.pendingPrompt = {
@@ -2436,7 +2436,7 @@ function resolveEventCard(state, card, mode) {
         eventId: 'choose_player_curse_treasure',
         card,
         playerIndex: leader.index,
-        title: 'Traveling Merchant (Danger!): Curse for 1 Treasure?',
+        title: 'Traveling Merchant (Dreadwood): Curse for 1 Treasure?',
         subtitle: 'One player may Curse themselves to draw 1 Treasure.',
         options: [
           ...eligible.map(pl => ({
@@ -2982,10 +2982,10 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         state.treasureDeck = shuffle(state.treasureDeck);
         if (p.treasureHand.length < 2) {
           p.treasureHand.push(foundEq);
-          addLog(state, 'event', `Orc (Danger!): ${p.name} searches the Treasure Deck and takes ${foundEq.name}!`);
+          addLog(state, 'event', `Orc (Dreadwood): ${p.name} searches the Treasure Deck and takes ${foundEq.name}!`);
         } else {
           state.treasureDiscard.push(foundEq);
-          addLog(state, 'event', `Orc (Danger!): ${p.name} found ${foundEq.name} (discarded — Treasure hand full).`);
+          addLog(state, 'event', `Orc (Dreadwood): ${p.name} found ${foundEq.name} (discarded — Treasure hand full).`);
         }
       }
     }
@@ -3006,19 +3006,19 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
       const spent = spendOneTreasure(state, p.index, paymentUid);
       healPlayer(state, p.index, 4, spent ? `Inn (paid ${spent.name})` : 'Inn');
     } else if (card.id === 'inn' && optionId === 'brawl_loot') {
-      damagePlayer(state, p.index, 1, 'Inn (Danger!)');
+      damagePlayer(state, p.index, 1, 'Inn (Dreadwood)');
       if (state.status === 'playing' && !p.knockedOut) {
         const t = drawFromTreasureDeck(state);
         if (t) {
           if (p.treasureHand.length < 2) {
             p.treasureHand.push(t);
-            addLog(state, 'event', `Inn (Danger!): ${p.name} takes 1 damage and draws ${t.name}!`);
+            addLog(state, 'event', `Inn (Dreadwood): ${p.name} takes 1 damage and draws ${t.name}!`);
           } else {
             state.treasureDiscard.push(t);
-            addLog(state, 'event', `Inn (Danger!): ${p.name}'s Treasure hand is full — ${t.name} discarded.`);
+            addLog(state, 'event', `Inn (Dreadwood): ${p.name}'s Treasure hand is full — ${t.name} discarded.`);
           }
         } else {
-          addLog(state, 'event', 'Inn (Danger!): Treasure Deck is empty.');
+          addLog(state, 'event', 'Inn (Dreadwood): Treasure Deck is empty.');
         }
       }
     } else if (card.id === 'inn' && optionId === 'class_berserker') {
@@ -3073,11 +3073,11 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         const m = state.camp[campIdx];
         if (m && !m.faceUpInCamp) {
           m.faceUpInCamp = true;
-          recordRevealedCard(state, 'Magic Tower (Danger!)', `Camp Slot ${campIdx + 1}`, m, 'maiden', p.index);
+          recordRevealedCard(state, 'Magic Tower (Dreadwood)', `Camp Slot ${campIdx + 1}`, m, 'maiden', p.index);
           addLog(
             state,
             m.isWitch ? 'warn' : 'event',
-            `Magic Tower (Danger!): ${p.name} spent ${spentLabel} to Peek Camp Slot ${campIdx + 1} → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
+            `Magic Tower (Dreadwood): ${p.name} spent ${spentLabel} to Peek Camp Slot ${campIdx + 1} → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
           );
         }
       }
@@ -3109,13 +3109,13 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         if (drawn) {
           if (p.maidenHand.length < 1) {
             p.maidenHand.push(drawn);
-            addLog(state, 'event', `Back Alley (Danger!): ${p.name} spent ${spentLabel} and drew a Maiden card!`);
+            addLog(state, 'event', `Back Alley (Dreadwood): ${p.name} spent ${spentLabel} and drew a Maiden card!`);
           } else {
             addMaidenToCamp(state, drawn, 'Back Alley overflow (hand full)');
-            addLog(state, 'event', `Back Alley (Danger!): ${p.name} spent ${spentLabel} — Maiden hand full, sent face down to Camp.`);
+            addLog(state, 'event', `Back Alley (Dreadwood): ${p.name} spent ${spentLabel} — Maiden hand full, sent face down to Camp.`);
           }
         } else {
-          addLog(state, 'event', 'Back Alley (Danger!): Maiden Deck is empty.');
+          addLog(state, 'event', 'Back Alley (Dreadwood): Maiden Deck is empty.');
         }
       }
     }
@@ -3230,7 +3230,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
       if (victim.treasureHand.length > 0 && p.treasureHand.length < 2) {
         const stolen = victim.treasureHand.pop();
         p.treasureHand.push(stolen);
-        addLog(state, 'event', `Brief Respite (Danger!): ${p.name} steals a Treasure from ${victim.name}.`);
+        addLog(state, 'event', `Brief Respite (Dreadwood): ${p.name} steals a Treasure from ${victim.name}.`);
       }
     } else if (eventId === 'abandoned_cart' && optionId === 'roll') {
       const r = rollDie('purple');
@@ -3362,9 +3362,9 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
       const target = state.players[tIdx];
       if (target && target.alignment > 1 && state.treasureDiscard.length > 0 && target.treasureHand.length < 2) {
         const topCard = state.treasureDiscard.pop();
-        deltaAlignment(state, tIdx, -1, 'Quiet Graveyard (Danger!)');
+        deltaAlignment(state, tIdx, -1, 'Quiet Graveyard (Dreadwood)');
         target.treasureHand.push(topCard);
-        addLog(state, 'event', `Quiet Graveyard (Danger!): ${target.name} Curses themselves and claims ${topCard.name} from Treasure Discard!`);
+        addLog(state, 'event', `Quiet Graveyard (Dreadwood): ${target.name} Curses themselves and claims ${topCard.name} from Treasure Discard!`);
       }
     } else if (eventId === 'conscription_light' && optionId.startsWith('pick_')) {
       const tIdx = Number(optionId.split('_')[1]);
@@ -3396,15 +3396,15 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
       const tIdx = Number(optionId.split('_')[1]);
       const target = state.players[tIdx];
       if (target && target.alignment > 1) {
-        deltaAlignment(state, tIdx, -1, `${card.name} (Danger!)`);
+        deltaAlignment(state, tIdx, -1, `${card.name} (Dreadwood)`);
         const t = drawFromTreasureDeck(state);
         if (t) {
           if (target.treasureHand.length < 2) {
             target.treasureHand.push(t);
-            addLog(state, 'event', `${card.name} (Danger!): ${target.name} Curses themselves and draws ${t.name}!`);
+            addLog(state, 'event', `${card.name} (Dreadwood): ${target.name} Curses themselves and draws ${t.name}!`);
           } else {
             state.treasureDiscard.push(t);
-            addLog(state, 'event', `${card.name} (Danger!): ${target.name}'s Treasure hand is full — ${t.name} discarded.`);
+            addLog(state, 'event', `${card.name} (Dreadwood): ${target.name}'s Treasure hand is full — ${t.name} discarded.`);
           }
         }
       }
@@ -3562,7 +3562,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
           sl.faceUp = true;
           const key = `shortcut:${slotIdx}`;
           for (const pl of state.players) pl.knownPathCards[key] = sl.card;
-          const lbl = state.shortcut.length > 1 ? `Danger! Slot ${slotIdx + 1}` : 'Danger!';
+          const lbl = state.shortcut.length > 1 ? `Dreadwood Slot ${slotIdx + 1}` : 'Dreadwood';
           recordRevealedCard(state, sourceLabel, lbl, sl.card, sl.card.cardType, p.index);
           addLog(
             state,
@@ -3883,7 +3883,7 @@ export function rollEnemyDangerDice(state) {
 
   // Remaining queue: Double Claws first, then Single Claws.
   // Double Claws are always assigned 1 at a time (already 2 claws);
-  // Voracious Wolves / Blue Dragon (Danger!) pair only Single Claw dice 2 at a time.
+  // Voracious Wolves / Blue Dragon (Dreadwood) pair only Single Claw dice 2 at a time.
   const queue = [...doubleDice, ...singleDice];
   const takeChunkFromQueue = () => {
     if (queue.length === 0) return [];
@@ -4491,7 +4491,7 @@ function handleEnemyDefeated(state) {
   const isOrcDark = enemy.id === 'orc' && mode === 'dark';
 
   if (enemy.id === 'angel' && mode === 'dark') {
-    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Defeated Angel (Danger!)');
+    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Defeated Angel (Dreadwood)');
     treasureRewards += 4;
   }
   if (isBanditGangLight) {
@@ -4511,7 +4511,7 @@ function handleEnemyDefeated(state) {
   if (['bandit', 'bandit_gang'].includes(enemy.id) && mode === 'dark') {
     const extraT = enemy.id === 'bandit_gang' ? 2 : 1;
     treasureRewards += extraT;
-    addLog(state, 'event', `${enemy.name} (Danger!): +${extraT} bonus Treasure!`);
+    addLog(state, 'event', `${enemy.name} (Dreadwood): +${extraT} bonus Treasure!`);
   }
   if (enemy.id === 'rabbit') {
     const hpBefore = state.players.map(pl => pl.hp);
@@ -4614,7 +4614,7 @@ function handleEnemyDefeated(state) {
 
   state.pathDiscard.push(enemy);
 
-  // Orc (Danger!): Leader searches Treasure Deck for an Equipment of their choice
+  // Orc (Dreadwood): Leader searches Treasure Deck for an Equipment of their choice
   if (isOrcDark) {
     const equips = state.treasureDeck.filter(t => t.type === 'Equipment');
     if (equips.length > 0) {
@@ -4623,7 +4623,7 @@ function handleEnemyDefeated(state) {
         rewardKind: 'orc_equipment',
         playerIndex: leaderIdx,
         card: enemy,
-        title: 'Orc (Danger!): Search Treasure Deck for an Equipment',
+        title: 'Orc (Dreadwood): Search Treasure Deck for an Equipment',
         subtitle: 'Choose an Equipment card from the Treasure Deck (deck will shuffle afterwards).',
         options: [
           ...equips.map(eq => ({

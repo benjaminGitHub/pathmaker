@@ -248,7 +248,7 @@ function getCompactFooterText(card, kind) {
       inn: 'Pay 1 Heal · Brawl / Brawler',
       barracks: 'Heal 1 · Knight/Archer / Brawler',
       sirens_song: 'Face-Up · Lures Path · Curse',
-      dark_shrine: 'Danger! Only · Sacrifice → Acolyte',
+      dark_shrine: 'Dreadwood Only · Sacrifice → Acolyte',
       wingman: 'Deal Maiden to Ally',
       chapel: 'Pay 1: Bless/Class · Purge',
       betrothal: 'Swap Companion',
@@ -557,7 +557,7 @@ export function renderGameCard(card, kind, opts = {}) {
     if (card.lightEffect || card.darkEffect) {
       const roadPips = [];
       if (card.lightEffect) roadPips.push(`<span class="pm-road-pip is-king" title="King's Road Effect">${renderKingRoadSvg()}</span>`);
-      if (card.darkEffect) roadPips.push(`<span class="pm-road-pip is-danger" title="Danger! Effect">${renderDangerRoadSvg()}</span>`);
+      if (card.darkEffect) roadPips.push(`<span class="pm-road-pip is-danger" title="Dreadwood Effect">${renderDangerRoadSvg()}</span>`);
       rightCrests = `<div class="pm-road-duo">${roadPips.join('')}</div>`;
     }
   } else if (k === 'maiden') {

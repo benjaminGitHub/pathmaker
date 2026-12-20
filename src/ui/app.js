@@ -6214,7 +6214,7 @@ function renderEventSpotlight() {
     spot.mode === 'light'
       ? "👑 King's Road"
       : spot.mode === 'dark'
-      ? '💀 Danger!'
+      ? '💀 Dreadwood'
       : spot.tone === 'danger'
       ? '⚠ Hazard Event'
       : '✦ Event Resolved';
@@ -6444,7 +6444,7 @@ function renderTopBar() {
     pathing:
       s.chosenPath === 'gate'
         ? `R${s.turnNumber} · Gatehouse`
-        : `R${s.turnNumber} · ${s.chosenPath === 'shortcut' ? 'Danger!' : "King's Rd"} ${Math.min(totalSteps, s.pathProgress + 1)}/${totalSteps}`,
+        : `R${s.turnNumber} · ${s.chosenPath === 'shortcut' ? 'Dreadwood' : "King's Rd"} ${Math.min(totalSteps, s.pathProgress + 1)}/${totalSteps}`,
     battle: `Battle · R${s.battle?.round || 1}`,
   }[s.phase] || phaseLabel;
   const topIsBossMobile = Boolean(s.pathDeck[s.pathDeck.length - 1]?.isBoss);
@@ -6627,7 +6627,7 @@ function renderMobileAllyStrip() {
         const v = s.votes[p.index];
         contextBadge =
           v === 'shortcut'
-            ? `<span class="mobile-ally-badge is-danger">Danger!</span>`
+            ? `<span class="mobile-ally-badge is-danger">Dreadwood</span>`
             : v === 'main'
               ? `<span class="mobile-ally-badge is-main">King's Rd</span>`
               : `<span class="mobile-ally-badge is-dim">Voting…</span>`;
@@ -7126,7 +7126,7 @@ function renderActionBanner() {
 
   if (isPartyTraveling()) {
     const roadName =
-      s.chosenPath === 'shortcut' ? 'Danger!' : s.chosenPath === 'gate' ? 'the Gatehouse road' : "King's Road";
+      s.chosenPath === 'shortcut' ? 'Dreadwood' : s.chosenPath === 'gate' ? 'the Gatehouse road' : "King's Road";
     const destLbl = ui.travelAnim?.targetLabel || getActivePathSlotLabel(s, s.pathProgress);
     return `
       <div class="action-banner is-travel-march ${s.chosenPath === 'shortcut' ? 'is-danger-march' : ''}">
@@ -7154,8 +7154,8 @@ function renderActionBanner() {
     const mat = getPlaymatLayout(s);
     const hasGate = (s.gateRoad || []).length > 0;
     const slotChoicesText = hasGate
-      ? "Gatehouse, King's Road, or Danger!"
-      : "King's Road or Danger!";
+      ? "Gatehouse, King's Road, or Dreadwood"
+      : "King's Road or Dreadwood";
     if (active.index === myIdx && !active.isBot) {
       const isMyLeader = myIdx === s.leaderIndex;
       let bannerMsg = '';
@@ -7218,14 +7218,14 @@ function renderActionBanner() {
           <span class="desktop-only-inline">
             <strong>${gateCleared ? 'Gatehouse Cleared · Fork Vote!' : 'Travel Vote!'}</strong> ${
               !myVote
-                ? `Click <strong>King's Road</strong> (${mainCount} encounter${mainCount === 1 ? '' : 's'}) or <strong>Danger!</strong> (${shortCount} encounter${shortCount === 1 ? '' : 's'}) on the signpost to point!`
+                ? `Click <strong>King's Road</strong> (${mainCount} encounter${mainCount === 1 ? '' : 's'}) or <strong>Dreadwood</strong> (${shortCount} encounter${shortCount === 1 ? '' : 's'}) on the signpost to point!`
                 : 'Waiting for remaining votes...'
             } Unchosen route is discarded (Bosses join The Convergence!); ${keptText} Torchbearer (${esc(leader.name)}) breaks ties.
           </span>
           <span class="mobile-only-inline">
             <strong>${gateCleared ? 'Fork Vote!' : 'Travel Vote!'}</strong> ${
               !myVote
-                ? 'Tap <strong>King\'s Road</strong> or <strong>Danger!</strong> below. Torchbearer breaks ties.'
+                ? 'Tap <strong>King\'s Road</strong> or <strong>Dreadwood</strong> below. Torchbearer breaks ties.'
                 : 'Waiting for remaining votes...'
             }
           </span>
@@ -7534,7 +7534,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
     .map((sl, i) => {
       const aIdx = shortActiveIdxs[i];
       const canDropHere = myTurnToMap && s.shortcut?.[i] === null;
-      const slotTitle = shortLen > 1 ? `Danger ${i + 1}` : 'Danger!';
+      const slotTitle = shortLen > 1 ? `Dreadwood ${i + 1}` : 'Dreadwood';
       return `
         <div class="scenic-slot-anchor anchor-s${i + 1} ${isMainTravel ? 'is-dimmed' : ''}" style="--slot-rot:${shortRots[i] || '0deg'}">
           ${renderSingleMapSlot({
@@ -7767,11 +7767,11 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           </span>
         </button>
 
-        <!-- Lower Weathered Hazard Arrow Plank: Danger! (Shortcut) -->
+        <!-- Lower Weathered Hazard Arrow Plank: Dreadwood (Shortcut) -->
         <button type="button"
                 ${canClickSignpost ? 'id="btn-vote-shortcut"' : ''}
                 class="scenic-signpost plank-shortcut ${canClickSignpost ? 'is-vote-clickable' : ''} ${myVote === 'shortcut' ? 'is-my-vote' : ''} ${isMainTravel ? 'is-dimmed' : ''}"
-                ${canClickSignpost ? `data-action="vote" data-path="shortcut" title="Click to point to Danger! (${shortVoteCount} encounter${shortVoteCount === 1 ? '' : 's'})"` : 'tabindex="-1"'}>
+                ${canClickSignpost ? `data-action="vote" data-path="shortcut" title="Click to point to Dreadwood (${shortVoteCount} encounter${shortVoteCount === 1 ? '' : 's'})"` : 'tabindex="-1"'}>
           <svg class="signpost-plank-svg" viewBox="0 0 158 44" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="spDangerWood" x1="0" y1="0" x2="0" y2="1">
@@ -7807,7 +7807,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
               <line x1="7" y1="11.2" x2="7" y2="13.2" stroke="#1e0b0c" stroke-width="1" />
               <line x1="9" y1="11.2" x2="9" y2="13.2" stroke="#1e0b0c" stroke-width="1" />
             </svg>
-            <span class="signpost-title-text">Danger!</span>
+            <span class="signpost-title-text">Dreadwood</span>
             ${canClickSignpost ? `<span class="signpost-point-badge">${shortVoteCount}</span>` : ''}
           </span>
         </button>
@@ -7828,10 +7828,10 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
         }
         ${
           votersShort.length > 0
-            ? `<div class="scenic-vote-cluster cluster-shortcut" aria-label="Votes for Danger! (Shortcut)">
+            ? `<div class="scenic-vote-cluster cluster-shortcut" aria-label="Votes for Dreadwood (Shortcut)">
                  ${votersShort
                    .map(
-                     p => `<div class="scenic-vote-token token-shortcut" title="${esc(p.name)} pointed to Danger! (Shortcut)">
+                     p => `<div class="scenic-vote-token token-shortcut" title="${esc(p.name)} pointed to Dreadwood (Shortcut)">
                              <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
                            </div>`
                    )
@@ -8589,7 +8589,7 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
   });
   (s.shortcut || []).forEach((sl, idx) => {
     if (sl === null) {
-      const base = shortLen > 1 ? `Danger ${idx + 1}` : 'Danger!';
+      const base = shortLen > 1 ? `Dreadwood ${idx + 1}` : 'Dreadwood';
       slots.push({
         pathKey: 'shortcut',
         slotIdx: idx,
@@ -8618,7 +8618,7 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
                   sl => `<button type="button" class="mobile-place-slot-btn is-${sl.tone}" data-action="mobile-place-now" data-uid="${esc(selCard.uid)}" data-path="${sl.pathKey}" data-slot="${sl.slotIdx}">${sl.label}</button>`
                 )
                 .join('')
-            : `<span style="font-size:11px;color:var(--crimson-bright);padding:4px 6px">Only playable on Danger!</span>`
+            : `<span style="font-size:11px;color:var(--crimson-bright);padding:4px 6px">Only playable in the Dreadwood</span>`
         }
         <button type="button" class="mobile-place-slot-btn is-inspect" data-action="inspect-my-card" data-kind="${selCard.cardType}" data-uid="${esc(selCard.uid)}">Inspect</button>
       </div>
@@ -9020,7 +9020,7 @@ function renderModals() {
             </div>
 
             <div class="welcome-pillar">
-              <img class="welcome-pillar-thumb" src="${artUrl('assets/tabletop/playmat_map.webp')}" alt="" />
+              <img class="welcome-pillar-thumb" src="${artUrl('assets/tabletop/playmat_map.webp?v=2')}" alt="" />
               <div>
                 <div class="welcome-pillar-title">2. Point to Vote</div>
                 <div class="welcome-pillar-text">Choose <strong style="color:#ffe2a2">Main Road</strong> or <strong style="color:#9ed0ff">Shortcut</strong>. The unchosen route is discarded immediately.</div>
@@ -9143,7 +9143,7 @@ function renderModals() {
             <div class="primer-shortcut-row ${votePrev === 'main' ? 'is-dimmed' : ''}">
               <img src="${artUrl(BACKS.boss)}" alt="Crimson Boss Card Back" />
               <div>
-                <div style="font-size:12px;font-weight:700;color:#ffb8ad">💀 Danger! (1 Hidden Card) — CRIMSON BOSS BACK!</div>
+                <div style="font-size:12px;font-weight:700;color:#ffb8ad">💀 Dreadwood (1 Hidden Card) — CRIMSON BOSS BACK!</div>
                 <div class="primer-row-desc">Thorne placed a Boss here! Everyone sees the crimson back (but not which Boss it is).</div>
               </div>
             </div>
@@ -9152,7 +9152,7 @@ function renderModals() {
           <div class="primer-vote-caption ${votePrev === 'main' ? 'is-main' : 'is-short'}">
             ${
               votePrev === 'main'
-                ? '<strong>Main Road chosen:</strong> You play Chapel → Main 2 → Main 3 → Bandit. The unchosen <strong>Danger! Boss joins The Convergence</strong>!'
+                ? '<strong>Main Road chosen:</strong> You play Chapel → Main 2 → Main 3 → Bandit. The unchosen <strong>Dreadwood Boss joins The Convergence</strong>!'
                 : '<strong>Shortcut chosen:</strong> Main Road is discarded, and you march straight into the <strong>face-down Boss</strong> (great when geared up—dangerous early!).'
             }
           </div>
@@ -9451,7 +9451,7 @@ function renderModals() {
                 ${c.companionEffect ? `<div class="rule-block"><div class="rule-block-label">Companion</div><div>${formatCardRulesHtml(c.companionEffect)}</div></div>` : ''}
                 ${c.effect ? `<div class="rule-block"><div class="rule-block-label">Effect</div><div>${formatCardRulesHtml(c.effect)}</div></div>` : ''}
                 ${c.lightEffect ? `<div class="rule-block"><div class="rule-block-label" style="color:#f5cc70">👑 King's Road</div><div>${formatCardRulesHtml(c.lightEffect)}</div></div>` : ''}
-                ${c.darkEffect ? `<div class="rule-block"><div class="rule-block-label" style="color:#f09a8b">💀 Danger!</div><div>${formatCardRulesHtml(c.darkEffect)}</div></div>` : ''}
+                ${c.darkEffect ? `<div class="rule-block"><div class="rule-block-label" style="color:#f09a8b">💀 Dreadwood</div><div>${formatCardRulesHtml(c.darkEffect)}</div></div>` : ''}
               </div>
             </div>
           </div>
@@ -9775,11 +9775,11 @@ function renderModals() {
     if (kind === 'enemy') {
       blocks.push(['Stats (Spreadsheet)', `HP: ${card.hp} · Danger: ${card.danger} Red Dice · Maidens: ${card.maidens} · Treasures: ${card.treasures}`]);
       if (card.lightEffect) blocks.push(["👑 King's Road", card.lightEffect]);
-      if (card.darkEffect) blocks.push(['💀 Danger!', card.darkEffect]);
+      if (card.darkEffect) blocks.push(['💀 Dreadwood', card.darkEffect]);
       if (card.special) blocks.push(['Special Rules', card.special]);
     } else if (kind === 'event') {
       if (card.lightEffect) blocks.push(["👑 King's Road", card.lightEffect]);
-      if (card.darkEffect) blocks.push(['💀 Danger!', card.darkEffect]);
+      if (card.darkEffect) blocks.push(['💀 Dreadwood', card.darkEffect]);
       if (card.effect) blocks.push(['Event Effect', card.effect]);
     } else if (kind === 'maiden') {
       blocks.push(['Type', card.isWitch ? 'WITCH (Dangerous in Camp!)' : 'Maiden (Safe for Camp)']);
@@ -10378,8 +10378,8 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
-              <div><strong>1. Mapping:</strong> At the start of each round, flip the top card of the Path Deck face up onto <strong>Destination</strong>. Then each player takes 1 turn going clockwise starting with the Torchbearer (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Torchbearer's turn, place <strong>1 Path card face up</strong> onto <strong>any open road space</strong> (<strong>King's Road 1–3</strong> or <strong>Danger!</strong>). Each remaining player places <strong>1 Path card face down</strong> into any remaining open road space. <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
-              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Danger!</strong> (2 encounters); the Torchbearer breaks ties. The unchosen route is discarded immediately (Bosses join The Convergence), while the <strong>Destination</strong> is always kept and resolved last. The Torchbearer flips and resolves each encounter in order, using the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Danger!). When the Destination is resolved, pass the Torch clockwise for the next Round!</div>
+              <div><strong>1. Mapping:</strong> At the start of each round, flip the top card of the Path Deck face up onto <strong>Destination</strong>. Then each player takes 1 turn going clockwise starting with the Torchbearer (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Torchbearer's turn, place <strong>1 Path card face up</strong> onto <strong>any open road space</strong> (<strong>King's Road 1–3</strong> or <strong>Dreadwood</strong>). Each remaining player places <strong>1 Path card face down</strong> into any remaining open road space. <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
+              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Dreadwood</strong> (2 encounters); the Torchbearer breaks ties. The unchosen route is discarded immediately (Bosses join The Convergence), while the <strong>Destination</strong> is always kept and resolved last. The Torchbearer flips and resolves each encounter in order, using the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Dreadwood). When the Destination is resolved, pass the Torch clockwise for the next Round!</div>
               <div style="margin-top:4px"><strong>3. Battle:</strong> The Torchbearer rolls Red Danger dice equal to Danger Value. Assign rolled Claw <strong>dice</strong> clockwise (Double Claws first, then Single Claws): Tanks (Soldier, Knight, Paladin, Shield) each claim 1 Double Claw die first (clockwise from the Torchbearer, max 1 per player, skipping their first normal pass). Then remaining Claw dice go clockwise from the Torchbearer. Attacks resolve clockwise; Hits reduce Enemy HP (0 = victory!) and Shields block Pending Injuries (including Claws from your own Red attack dice).</div>
             </div>
             <div class="rule-block">

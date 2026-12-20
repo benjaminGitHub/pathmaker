@@ -7841,7 +7841,7 @@ body {
   background-color: #183024;
   background-image:
     radial-gradient(ellipse 84% 76% at 50% 46%, rgba(18, 38, 28, 0.28) 0%, rgba(12, 28, 20, 0.54) 64%, rgba(7, 17, 12, 0.82) 100%),
-    url('assets/tabletop/playmat_map.webp');
+    url('assets/tabletop/playmat_map.webp?v=2');
   background-size: cover;
   background-position: center;
   border: 3px solid #3f2416;
@@ -7863,19 +7863,19 @@ body {
 .workspace[data-phase="voting"] .center-board.playmat-felt {
   background-image:
     radial-gradient(ellipse 78% 68% at 50% 46%, rgba(196, 148, 76, 0.14) 0%, rgba(14, 31, 22, 0.52) 62%, rgba(7, 17, 12, 0.82) 100%),
-    url('assets/tabletop/playmat_map.webp');
+    url('assets/tabletop/playmat_map.webp?v=2');
 }
 
 .workspace[data-phase="pathing"] .center-board.playmat-felt {
   background-image:
     radial-gradient(ellipse 80% 72% at 50% 45%, rgba(36, 78, 56, 0.18) 0%, rgba(12, 28, 20, 0.56) 64%, rgba(7, 16, 12, 0.84) 100%),
-    url('assets/tabletop/playmat_map.webp');
+    url('assets/tabletop/playmat_map.webp?v=2');
 }
 
 .workspace[data-phase="battle"] .center-board.playmat-felt {
   background-image:
     radial-gradient(ellipse 76% 68% at 50% 46%, rgba(128, 36, 28, 0.2) 0%, rgba(15, 25, 20, 0.62) 62%, rgba(8, 13, 11, 0.88) 100%),
-    url('assets/tabletop/playmat_map.webp');
+    url('assets/tabletop/playmat_map.webp?v=2');
 }
 
 /* Keep Godmode bot hands compact on one scrollable line so Battle stays above fold on 1366x800 */
@@ -8119,7 +8119,7 @@ body {
   border-radius: 12px;
   overflow: hidden;
   background-color: #211a13;
-  background-image: url('assets/tabletop/playmat_map.webp');
+  background-image: url('assets/tabletop/playmat_map.webp?v=2');
   background-size: cover;
   background-position: center;
   border: 2px solid rgba(206, 166, 98, 0.58);
@@ -8129,19 +8129,19 @@ body {
 }
 
 .scenic-path-board.mat-crossroads {
-  background-image: url('assets/tabletop/playmat_map.webp');
+  background-image: url('assets/tabletop/playmat_map.webp?v=2');
 }
 
 .scenic-path-board.mat-twin_trails {
-  background-image: url('assets/tabletop/playmat_twin_trails.webp?v=2');
+  background-image: url('assets/tabletop/playmat_twin_trails.webp?v=3');
 }
 
 .scenic-path-board.mat-bramble_gauntlet {
-  background-image: url('assets/tabletop/playmat_bramble_gauntlet.webp?v=3');
+  background-image: url('assets/tabletop/playmat_bramble_gauntlet.webp?v=4');
 }
 
 .scenic-path-board.mat-gatehouse {
-  background-image: url('assets/tabletop/playmat_gatehouse.webp?v=2');
+  background-image: url('assets/tabletop/playmat_gatehouse.webp?v=3');
 }
 
 .scenic-board-vignette {
@@ -8731,14 +8731,14 @@ body {
   filter: saturate(0.42) brightness(0.74);
 }
 
-/* Mat 1A: Crossroads (default: 3 King's Road vs 1 Danger! -> Dest) */
+/* Mat 1A: Crossroads (default: 3 King's Road vs 1 Dreadwood -> Dest) */
 .scenic-slot-anchor.anchor-m1 { left: 35.5%; top: 30.5%; }
 .scenic-slot-anchor.anchor-m2 { left: 51.5%; top: 33.5%; }
 .scenic-slot-anchor.anchor-m3 { left: 67.2%; top: 30.5%; }
 .scenic-slot-anchor.anchor-s1 { left: 52.5%; top: 76.5%; }
 .scenic-slot-anchor.anchor-dest { left: 85.2%; top: 38.5%; }
 
-/* Mat 1B: Twin Trails (2 King's Road vs 2 Danger! -> Dest) */
+/* Mat 1B: Twin Trails (2 King's Road vs 2 Dreadwood -> Dest) */
 .scenic-path-board.mat-twin_trails .anchor-m1 { left: 42.5%; top: 28.0%; }
 .scenic-path-board.mat-twin_trails .anchor-m2 { left: 65.5%; top: 25.5%; }
 .scenic-path-board.mat-twin_trails .anchor-s1 { left: 42.5%; top: 72.0%; }
@@ -8746,7 +8746,7 @@ body {
 .scenic-path-board.mat-twin_trails .anchor-dest { left: 85.2%; top: 43.0%; }
 .scenic-path-board.mat-twin_trails .scenic-camp-zone { left: 1.4%; }
 
-/* Mat 2A: Bramble Gauntlet (1 King's Road vs 3 Danger! -> Dest) */
+/* Mat 2A: Bramble Gauntlet (1 King's Road vs 3 Dreadwood -> Dest) */
 .scenic-path-board.mat-bramble_gauntlet .anchor-m1 { left: 50.0%; top: 28.0%; }
 .scenic-path-board.mat-bramble_gauntlet .anchor-s1 { left: 37.5%; top: 65.0%; }
 .scenic-path-board.mat-bramble_gauntlet .anchor-s2 { left: 53.0%; top: 75.5%; }
@@ -8754,7 +8754,7 @@ body {
 .scenic-path-board.mat-bramble_gauntlet .anchor-dest { left: 85.5%; top: 34.5%; }
 .scenic-path-board.mat-bramble_gauntlet .scenic-camp-zone { left: 1.4%; }
 
-/* Mat 2B: The Gatehouse (Shared Gate -> 2 King's Road vs 1 Danger! -> Citadel Keep Dest) */
+/* Mat 2B: The Gatehouse (Shared Gate -> 2 King's Road vs 1 Dreadwood -> Citadel Keep Dest) */
 .scenic-path-board.mat-gatehouse .anchor-g1 { left: 17.5%; top: 36.0%; }
 .scenic-path-board.mat-gatehouse .anchor-m1 { left: 48.0%; top: 28.5%; }
 .scenic-path-board.mat-gatehouse .anchor-m2 { left: 64.5%; top: 24.5%; }
@@ -11091,7 +11091,7 @@ button.scenic-zone-head:hover .scenic-zone-name {
     overflow: visible !important;
   }
 
-  /* 2-Column Carved Signpost Vote Bar (King's Road | Danger!) with Vote Portraits Below */
+  /* 2-Column Carved Signpost Vote Bar (King's Road | Dreadwood) with Vote Portraits Below */
   .scenic-crossroads-assembly {
     position: static !important;
     left: auto !important;
@@ -11164,7 +11164,7 @@ button.scenic-zone-head:hover .scenic-zone-name {
     white-space: normal;
   }
 
-  /* Converging 2-Track Grid: Row 1 = Main 1/2/3, Row 2 = Danger! | Converges -> | Dest */
+  /* Converging 2-Track Grid: Row 1 = Main 1/2/3, Row 2 = Dreadwood | Converges -> | Dest */
   .scenic-slots-layer {
     position: relative !important;
     inset: auto !important;

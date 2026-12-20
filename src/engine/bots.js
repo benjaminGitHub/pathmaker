@@ -188,7 +188,7 @@ function evaluateBossEncounter(state) {
   return -11.0; // 1 in Convergence, not strong enough yet
 }
 
-// Heuristic value of walking onto a card for this party right now (routeKey: 'main' = King's Road, 'shortcut' = Danger!)
+// Heuristic value of walking onto a card for this party right now (routeKey: 'main' = King's Road, 'shortcut' = Dreadwood)
 function evaluateCardForParty(state, card, routeKey = null) {
   if (!card) return 0;
   const { diceTotal, hpTotal } = partyPowerScore(state);
@@ -202,7 +202,7 @@ function evaluateCardForParty(state, card, routeKey = null) {
     if (card.id === 'conscription') {
       const needsClass = state.players.some(p => !p.classId);
       if (isKing) return needsClass ? 2.8 : -0.4;
-      if (isDanger) return -1.2; // Danger!: Curse yourself
+      if (isDanger) return -1.2; // Dreadwood: Curse yourself
       return needsClass ? 1.5 : -0.5;
     }
     if (card.id === 'quiet_graveyard') {
@@ -223,7 +223,7 @@ function evaluateCardForParty(state, card, routeKey = null) {
     }
     if (card.id === 'abandoned_cart') {
       if (isKing) return 3.2; // King's Road: Draw 1 Treasure!
-      if (isDanger) return hpTotal <= 10 ? -2.8 : -1.8; // Danger!: Lose 1 hit point
+      if (isDanger) return hpTotal <= 10 ? -2.8 : -1.8; // Dreadwood: Lose 1 hit point
       return 1.4;
     }
     if (card.id === 'barracks') {
@@ -313,7 +313,7 @@ function evaluateCardForParty(state, card, routeKey = null) {
       p => p.alignment < 3 && p.classId !== 'dark_knight' && p.classId !== 'black_mage'
     ).length;
     if (isKing) return 3.4 + unblessed * 0.7; // King's Road: Auto-skip & Bless ALL players (zero fight!)
-    if (isDanger) return diceTotal >= 11 && hpTotal >= 13 ? 4.2 : -2.8; // Danger!: Fight for +4 Treasure & Curse all
+    if (isDanger) return diceTotal >= 11 && hpTotal >= 13 ? 4.2 : -2.8; // Dreadwood: Fight for +4 Treasure & Curse all
     return 3.0 + unblessed * 0.4;
   }
 
@@ -323,7 +323,7 @@ function evaluateCardForParty(state, card, routeKey = null) {
     ).length;
     if (isKing) return unblessed > 0 ? 3.8 : 2.8; // King's Road: Mandatory skip & Bless revealer (zero fight!)
     if (isDanger) {
-      // Danger!: Fight to recruit her as a +1 Black / +1 Blue Companion!
+      // Dreadwood: Fight to recruit her as a +1 Black / +1 Blue Companion!
       const openCompSlot = state.players.some(pl => !pl.companion);
       return diceTotal >= 10 && hpTotal >= 13 ? (openCompSlot ? 4.4 : 2.4) : -3.4;
     }
@@ -354,10 +354,10 @@ function evaluateCardForParty(state, card, routeKey = null) {
   if (card.id === 'bandit' && isDanger && diceTotal >= 5 && hpTotal >= 9) baseScore += 1.1; // +1 bonus Treasure!
   if (card.id === 'black_dragon') {
     if (isKing) baseScore += 1.8; // King's Road: Starts with 4 fewer HP (12/16)!
-    if (isDanger) baseScore -= 1.3; // Danger!: HP loss Curses!
+    if (isDanger) baseScore -= 1.3; // Dreadwood: HP loss Curses!
   }
   if (card.id === 'blue_dragon' && isDanger) baseScore -= 1.5; // Single Claws 2 at a time!
-  if (card.id === 'voracious_wolves' && isDanger) baseScore -= 1.2; // Danger!: Single Claws 2 at a time!
+  if (card.id === 'voracious_wolves' && isDanger) baseScore -= 1.2; // Dreadwood: Single Claws 2 at a time!
 
   return baseScore;
 }
@@ -478,15 +478,15 @@ let _chatterSeq = 0;
 
 const BOT_CHATTER = {
   tactician: {
-    baitMain: ["Don't touch King's Road.", 'Take Danger!—skip Main.'],
-    stockShortcut: ['Left a clean play on Danger!.', 'Shortcut is the smart line.'],
+    baitMain: ["Don't touch King's Road.", 'Take the Dreadwood—skip Main.'],
+    stockShortcut: ['Left a clean play in Dreadwood.', 'Dreadwood is the smart line.'],
     buryMain: ["King's Road just got risky.", "I'd skip Main this round."],
     goodMain: ["King's Road is solid.", 'Good value down Main.'],
-    weakShortcut: ['Skip Danger!—go Main.', "Nothing worth it on Danger!."],
+    weakShortcut: ['Skip Dreadwood—go Main.', "Nothing worth it in Dreadwood."],
     forcedBoss: ['Watch that crimson back.', 'Had to drop a Boss—careful.'],
     bossReady: ["We're ready. End the Boss!", 'Time to slay this Boss.'],
     voteMain: ["King's Road is optimal.", "Let's take King's Road."],
-    voteShortcut: ['Danger! trims the risk.', 'Shortcut—keep it tight.'],
+    voteShortcut: ['Dreadwood trims the risk.', 'Through the Dreadwood—keep it tight.'],
     voteUrgentBoss: ["Can't let that Boss converge!"],
     kill: ['Clean finish.', 'Target down.'],
     bigHit: ['Solid strike.', 'Right on target.'],
@@ -498,14 +498,14 @@ const BOT_CHATTER = {
   },
   pathfinder: {
     baitMain: ["Trust me—don't go Main!", 'Avoid King\'s Road this round.'],
-    stockShortcut: ['Shortcut is worth a look.', 'Left a gift on Danger!.'],
+    stockShortcut: ['Dreadwood is worth a look.', 'Left a gift in the Dreadwood.'],
     buryMain: ["King's Road just turned ugly.", 'Stay off Main if you can.'],
     goodMain: ["King's Road looks clear.", 'Good trail on Main.'],
-    weakShortcut: ['Danger! is a trap—go Main.', "Wouldn't bother with Danger!."],
+    weakShortcut: ['Dreadwood is a trap—go Main.', "Wouldn't bother with Dreadwood."],
     forcedBoss: ['Oof... watch that Boss back!', 'Sorry—had to place a Boss.'],
     bossReady: ["Geared up—let's hunt that Boss!"],
     voteMain: ["King's Road—trust the map.", 'Need the stops on Main.'],
-    voteShortcut: ['Short & fast—take Danger!.', 'Danger! looks cleaner.'],
+    voteShortcut: ['Short & fast—take Dreadwood.', 'Dreadwood looks cleaner.'],
     voteUrgentBoss: ["Stop! Can't let that Boss flee!"],
     kill: ['Trail cleared!', 'Down it goes!'],
     bigHit: ["That'll leave a mark!", 'Direct hit!'],
@@ -517,14 +517,14 @@ const BOT_CHATTER = {
   },
   caretaker: {
     baitMain: ["Stay off King's Road, please!", "That road's trouble..."],
-    stockShortcut: ["Let's keep this round short.", 'Quick path on Danger!.'],
+    stockShortcut: ["Let's keep this round short.", 'Quick path through Dreadwood.'],
     buryMain: ['Main Road got dangerous!', "Let's avoid Main this time."],
     goodMain: ['Put some relief on Main.', "King's Road will patch us up."],
-    weakShortcut: ["Stay on King's Road with me.", "Danger! isn't safe."],
+    weakShortcut: ["Stay on King's Road with me.", "Dreadwood isn't safe."],
     forcedBoss: ['Oh no... had to drop a Boss!', 'Careful—Boss on the board!'],
     bossReady: ["We're strong enough. Let's win!"],
     voteMain: ["King's Road has what we need.", 'We need the stops on Main.'],
-    voteShortcut: ["Too hurt for the long road!", 'Danger!—get us through safe.'],
+    voteShortcut: ["Too hurt for the long road!", 'Dreadwood—get us through safe.'],
     voteUrgentBoss: ["Can't let a 3rd Boss complete the Convergence!"],
     kill: ['Everyone still standing?', 'Phew—got it!'],
     bigHit: ['Nice blow!', 'Keep pressing!'],
@@ -536,14 +536,14 @@ const BOT_CHATTER = {
   },
   treasure_hunter: {
     baitMain: ['King\'s Road looks nasty.', 'Even I\'d skip Main here.'],
-    stockShortcut: ['Fine—Danger! has a prize.', 'Quick grab on Danger!.'],
+    stockShortcut: ['Fine—Dreadwood has a prize.', 'Quick grab in the Dreadwood.'],
     buryMain: ['Oops—Main just got spicy.', 'Might wanna duck Main.'],
     goodMain: ["King's Road is stacked!", 'Good loot down Main!'],
-    weakShortcut: ['Nothing good on Danger!.', 'Skip the shortcut—go Main!'],
+    weakShortcut: ['Nothing good in Dreadwood.', 'Skip the woods—go Main!'],
     forcedBoss: ['Hope we\'re feeling brave!', 'Big bounty—or big trouble...'],
     bossReady: ['Time to collect that Boss bounty!'],
     voteMain: ['More road, more treasure!', "King's Road—let's get paid."],
-    voteShortcut: ['Alright, alright—Danger! it is.', 'Fine, let\'s rush Destination.'],
+    voteShortcut: ['Alright, alright—Dreadwood it is.', 'Fine, let\'s rush Destination.'],
     voteUrgentBoss: ["Don't let that Boss walk!"],
     kill: ["Bounty's ours!", 'Payday!'],
     bigHit: ['Boom! Felt that one!', 'Now THAT is damage!'],
@@ -616,7 +616,7 @@ function handleBotPlacement(state, botIdx) {
   let slotNote = '';
 
   if (isLeader) {
-    // Torchbearer places 1 FACE-UP card on ANY open road slot (Gatehouse, King's Road, or Danger!)
+    // Torchbearer places 1 FACE-UP card on ANY open road slot (Gatehouse, King's Road, or Dreadwood)
     const openGate = (state.gateRoad || []).map((s, i) => (s === null ? i : -1)).filter(i => i >= 0);
     const openMain = (state.mainRoad || []).map((s, i) => (s === null ? i : -1)).filter(i => i >= 0);
     const openShort = (state.shortcut || []).map((s, i) => (s === null ? i : -1)).filter(i => i >= 0);
@@ -649,7 +649,7 @@ function handleBotPlacement(state, botIdx) {
       } else if (shortcutOpen && !destDangerous && openShort.length <= openMain.length) {
         targetPath = 'shortcut';
         chosenSlot = nextShortSlot;
-        slotNote = 'party is Boss-ready — placing Boss face-up on Danger! for a fast kill';
+        slotNote = 'party is Boss-ready — placing Boss face-up on Dreadwood for a fast kill';
       } else if (openMain.length > 0) {
         targetPath = 'main';
         chosenSlot = openMain[0];
@@ -657,7 +657,7 @@ function handleBotPlacement(state, botIdx) {
       } else {
         targetPath = 'shortcut';
         chosenSlot = nextShortSlot;
-        slotNote = 'party is Boss-ready — placing Boss face-up on Danger!';
+        slotNote = 'party is Boss-ready — placing Boss face-up on Dreadwood';
       }
     } else if (trailblazeCard && destVeryScary) {
       chosen = trailblazeCard;
@@ -672,7 +672,7 @@ function handleBotPlacement(state, botIdx) {
       } else {
         targetPath = 'shortcut';
         chosenSlot = nextShortSlot;
-        slotNote = `${persona.label}: placing Trailblaze face-up on Danger! to reroll scary Destination (${destCard.name})!`;
+        slotNote = `${persona.label}: placing Trailblaze face-up on Dreadwood to reroll scary Destination (${destCard.name})!`;
       }
     } else if (openGate.length > 0 && bestMain && bestMain.mainScore >= 1.6) {
       // On The Gatehouse, Torchbearer opens with a helpful shared opener card!
@@ -694,8 +694,8 @@ function handleBotPlacement(state, botIdx) {
       chosenSlot = nextShortSlot;
       chosen = dangerSpecialist || bestShort;
       slotNote = dangerSpecialist
-        ? `${persona.label}: advertising ${dangerSpecialist.card.name} face-up on Danger! for its Danger! payoff`
-        : `${persona.label}: opening face-up on Danger! with ${bestShort.card.name}`;
+        ? `${persona.label}: advertising ${dangerSpecialist.card.name} face-up on Dreadwood for its Dreadwood payoff`
+        : `${persona.label}: opening face-up on Dreadwood with ${bestShort.card.name}`;
     } else if (openMain.length > 0) {
       targetPath = 'main';
       chosenSlot = openMain[0];
@@ -712,7 +712,7 @@ function handleBotPlacement(state, botIdx) {
 
       if (shouldBaitShortcut) {
         chosen = worstMain;
-        slotNote = `${persona.label}: frontloading ${worstMain.card.name} face-up on King's Road to encourage taking Danger! and discarding it`;
+        slotNote = `${persona.label}: frontloading ${worstMain.card.name} face-up on King's Road to encourage taking Dreadwood and discarding it`;
       } else {
         chosen = bestMain || bossScored[0];
         slotNote =
@@ -731,10 +731,10 @@ function handleBotPlacement(state, botIdx) {
       targetPath = 'shortcut';
       chosenSlot = nextShortSlot;
       chosen = bestShort || bossScored[0];
-      slotNote = `${persona.label}: opening face-up on Danger!`;
+      slotNote = `${persona.label}: opening face-up on Dreadwood`;
     }
   } else {
-    // Players 2, 3, 4 place 1 face-down card on ANY remaining open road slot (Gatehouse, King's Road, or Danger!)
+    // Players 2, 3, 4 place 1 face-down card on ANY remaining open road slot (Gatehouse, King's Road, or Dreadwood)
     const openGate = (state.gateRoad || []).map((s, i) => (s === null ? i : -1)).filter(i => i >= 0);
     const openMain = (state.mainRoad || []).map((s, i) => (s === null ? i : -1)).filter(i => i >= 0);
     const openShort = (state.shortcut || []).map((s, i) => (s === null ? i : -1)).filter(i => i >= 0);
@@ -767,7 +767,7 @@ function handleBotPlacement(state, botIdx) {
       } else if (shortcutOpen && !sirenOnMain && (openShort.length <= openMain.length || openMain.length === 0)) {
         targetPath = 'shortcut';
         chosenSlot = nextShortSlot;
-        slotNote = 'party is Boss-ready — placing Boss on Danger! for quick kill';
+        slotNote = 'party is Boss-ready — placing Boss on Dreadwood for quick kill';
       } else if (openMain.length > 0) {
         targetPath = 'main';
         chosenSlot = openMain[0];
@@ -775,7 +775,7 @@ function handleBotPlacement(state, botIdx) {
       } else {
         targetPath = 'shortcut';
         chosenSlot = nextShortSlot;
-        slotNote = 'party is Boss-ready — placing Boss on Danger!';
+        slotNote = 'party is Boss-ready — placing Boss on Dreadwood';
       }
     } else if (nonBossScored.length > 0) {
       const legalGate = nonBossMain.filter(s => s.card.id !== 'dark_shrine');
@@ -798,7 +798,7 @@ function handleBotPlacement(state, botIdx) {
           targetPath = 'shortcut';
           chosenSlot = nextShortSlot;
           chosen = worstShort;
-          slotNote = `${persona.label}: dumping ${worstShort.card.name} on Danger! (Siren's Song forces King's Road)${holdingNote}`;
+          slotNote = `${persona.label}: dumping ${worstShort.card.name} on Dreadwood (Siren's Song forces King's Road)${holdingNote}`;
         } else if (openMain.length > 0) {
           targetPath = 'main';
           chosenSlot = openMain[0];
@@ -813,19 +813,19 @@ function handleBotPlacement(state, botIdx) {
           targetPath = 'shortcut';
           chosenSlot = nextShortSlot;
           chosen = worstShort;
-          slotNote = `${persona.label}: filling Danger! (will be discarded by Siren's Song)${holdingNote}`;
+          slotNote = `${persona.label}: filling Dreadwood (will be discarded by Siren's Song)${holdingNote}`;
         }
       } else if (sirenOnShortcut) {
         if (openMain.length > 0) {
           targetPath = 'main';
           chosenSlot = openMain[0];
           chosen = worstMain;
-          slotNote = `${persona.label}: dumping ${worstMain.card.name} on King's Road (Siren's Song forces Danger!)${holdingNote}`;
+          slotNote = `${persona.label}: dumping ${worstMain.card.name} on King's Road (Siren's Song forces Dreadwood)${holdingNote}`;
         } else if (shortcutOpen) {
           targetPath = 'shortcut';
           chosenSlot = nextShortSlot;
           chosen = bestShort;
-          slotNote = `${persona.label}: stocking Siren-lured Danger! with ${bestShort.card.name}${holdingNote}`;
+          slotNote = `${persona.label}: stocking Siren-lured Dreadwood with ${bestShort.card.name}${holdingNote}`;
         } else {
           targetPath = 'gate';
           chosenSlot = openGate[0];
@@ -854,8 +854,8 @@ function handleBotPlacement(state, botIdx) {
             chosenSlot = nextShortSlot;
             chosen = dangerSpecialist || bestShort;
             slotNote = dangerSpecialist
-              ? `${persona.label}: stocking Danger! for ${dangerSpecialist.card.name}'s Danger! bonus${holdingNote}`
-              : `${persona.label}: stocking Danger! with strong card ${bestShort.card.name}${holdingNote}`;
+              ? `${persona.label}: stocking Dreadwood for ${dangerSpecialist.card.name}'s Dreadwood bonus${holdingNote}`
+              : `${persona.label}: stocking Dreadwood with strong card ${bestShort.card.name}${holdingNote}`;
           } else if (destDangerous && (isHealingCard(bestMain.card) || isMaidenCard(bestMain.card) || isUpgradeCard(bestMain.card))) {
             targetPath = 'main';
             chosenSlot = openMain[0];
@@ -865,12 +865,12 @@ function handleBotPlacement(state, botIdx) {
             targetPath = 'shortcut';
             chosenSlot = nextShortSlot;
             chosen = worstShort;
-            slotNote = `${persona.label}: tucking weak card onto Danger! so King's Road stays clean${holdingNote}`;
+            slotNote = `${persona.label}: tucking weak card onto Dreadwood so King's Road stays clean${holdingNote}`;
           } else if (worstMain.mainScore < 0 && worstMain.card.id !== 'sirens_song' && persona.baitBadMain1) {
             targetPath = 'main';
             chosenSlot = openMain[0];
             chosen = worstMain;
-            slotNote = `${persona.label}: burying risky card on King's Road to keep Danger! clean${holdingNote}`;
+            slotNote = `${persona.label}: burying risky card on King's Road to keep Dreadwood clean${holdingNote}`;
           } else {
             targetPath = 'main';
             chosenSlot = openMain[0];
@@ -891,8 +891,8 @@ function handleBotPlacement(state, botIdx) {
             : bestShort;
           slotNote =
             chosen === bestShort && chosen.dangerScore >= 0.8
-              ? `${persona.label}: placing helpful card on Danger!${holdingNote}`
-              : `${persona.label}: tucking weaker card on Danger! (King's Road looks safer)${holdingNote}`;
+              ? `${persona.label}: placing helpful card on Dreadwood${holdingNote}`
+              : `${persona.label}: tucking weaker card on Dreadwood (King's Road looks safer)${holdingNote}`;
         } else if (openMain.length > 0) {
           targetPath = 'main';
           chosenSlot = openMain[0];
@@ -911,11 +911,11 @@ function handleBotPlacement(state, botIdx) {
       if (sirenOnMain && shortcutOpen && state.escapedBosses.length < 2) {
         targetPath = 'shortcut';
         chosenSlot = nextShortSlot;
-        slotNote = "forced Boss placement on Danger! (discarded safely via Siren's Song)";
+        slotNote = "forced Boss placement on Dreadwood (discarded safely via Siren's Song)";
       } else if (shortcutOpen && main1Score >= 0 && !sirenOnShortcut) {
         targetPath = 'shortcut';
         chosenSlot = nextShortSlot;
-        slotNote = "forced Boss placement — hiding on Danger! so party can take King's Road";
+        slotNote = "forced Boss placement — hiding on Dreadwood so party can take King's Road";
       } else if (openMain.length > 0) {
         targetPath = 'main';
         chosenSlot = openMain[0];
@@ -923,7 +923,7 @@ function handleBotPlacement(state, botIdx) {
       } else if (shortcutOpen) {
         targetPath = 'shortcut';
         chosenSlot = nextShortSlot;
-        slotNote = 'forced Boss placement on Danger!';
+        slotNote = 'forced Boss placement on Dreadwood';
       } else {
         targetPath = 'gate';
         chosenSlot = openGate[0];
@@ -932,18 +932,18 @@ function handleBotPlacement(state, botIdx) {
     }
   }
 
-  // Enforce Dark Shrine's placement rule: only playable on Danger! (Shortcut) when holding another card
+  // Enforce Dark Shrine's placement rule: only playable on Dreadwood (Shortcut) when holding another card
   if (chosen.card.id === 'dark_shrine' && targetPath !== 'shortcut' && bot.pathHand.length > 1) {
     const openShortNow = (state.shortcut || []).map((s, i) => (s === null ? i : -1)).filter(i => i >= 0);
     if (openShortNow.length > 0) {
       targetPath = 'shortcut';
       chosenSlot = openShortNow[0];
-      slotNote = `${persona.label}: Dark Shrine must be placed on Danger!`;
+      slotNote = `${persona.label}: Dark Shrine must be placed on Dreadwood`;
     } else {
       const legalAlt = nonBossMain.find(s => s.card.id !== 'dark_shrine') || scored.find(s => s.card.id !== 'dark_shrine');
       if (legalAlt) {
         chosen = legalAlt;
-        slotNote = `${persona.label}: holding Dark Shrine (cannot be placed off Danger!); placing ${legalAlt.card.name} instead`;
+        slotNote = `${persona.label}: holding Dark Shrine (cannot be placed off Dreadwood); placing ${legalAlt.card.name} instead`;
       }
     }
   }
@@ -956,7 +956,7 @@ function handleBotPlacement(state, botIdx) {
       : targetPath === 'gate'
         ? 'Gatehouse'
         : targetPath === 'shortcut'
-          ? (state.shortcut || []).length > 1 ? `Danger! Slot ${chosenSlot + 1}` : 'Danger!'
+          ? (state.shortcut || []).length > 1 ? `Dreadwood Slot ${chosenSlot + 1}` : 'Dreadwood'
           : (state.mainRoad || []).length > 1 ? `King's Road Slot ${chosenSlot + 1}` : "King's Road";
   const reason = `[${persona.label}] Hand [${scored.map(s => `${s.card.name}(M:${s.mainScore.toFixed(1)}/D:${s.dangerScore.toFixed(1)})`).join(', ')}]; placed ${chosen.card.name} on ${slotLabel} (${slotNote}).`;
 
@@ -1130,7 +1130,7 @@ function scoreRouteForBot(state, bot, routeKey) {
     }
   }
 
-  // Unresolved Gatehouse card (if any) would inherit the voted road's King's Road vs Danger! effect
+  // Unresolved Gatehouse card (if any) would inherit the voted road's King's Road vs Dreadwood effect
   for (let i = 0; i < (state.gateRoad || []).length; i++) {
     const gSlot = state.gateRoad[i];
     if (!gSlot || gSlot.resolved) continue;
@@ -1166,7 +1166,7 @@ function scoreRouteForBot(state, bot, routeKey) {
     }
   }
 
-  // Destination inherits the voted road's King's Road vs Danger! effect!
+  // Destination inherits the voted road's King's Road vs Dreadwood effect!
   if (destCard && (destCard.lightEffect || destCard.darkEffect)) {
     score += evaluateCardForParty(state, destCard, routeKey);
   }
@@ -1861,7 +1861,7 @@ function handleBotPrompt(state, botIdx) {
       const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
       const peekOpt = opts.find(o => o.id.startsWith('peek_camp_'));
       if (peekOpt && hiddenCamp >= 2 && getPayableTreasures(bot).length >= 1) {
-        return resolvePendingPrompt(state, peekOpt.id, `Magic Tower (Danger!): Paying 1 Treasure to Peek Camp (${hiddenCamp} hidden).`);
+        return resolvePendingPrompt(state, peekOpt.id, `Magic Tower (Dreadwood): Paying 1 Treasure to Peek Camp (${hiddenCamp} hidden).`);
       }
       return resolvePendingPrompt(state, 'skip', 'Saving Treasure at Magic Tower.');
     }
@@ -1881,7 +1881,7 @@ function handleBotPrompt(state, botIdx) {
       }
       const buyMaidenOpt = opts.find(o => o.id === 'buy_maiden');
       if (buyMaidenOpt && (!bot.companion || state.camp.length >= 2) && getPayableTreasures(bot).length >= 1) {
-        return resolvePendingPrompt(state, 'buy_maiden', 'Back Alley (Danger!): Paying 1 Treasure for a Maiden.');
+        return resolvePendingPrompt(state, 'buy_maiden', 'Back Alley (Dreadwood): Paying 1 Treasure for a Maiden.');
       }
       return resolvePendingPrompt(state, 'skip', 'Keeping current class and Treasures at Back Alley.');
     }
@@ -2086,9 +2086,9 @@ function handleBotPrompt(state, botIdx) {
         })
         .sort((a, b) => b.sc - a.sc);
       if (scored[0] && scored[0].sc >= 3) {
-        return resolvePendingPrompt(state, scored[0].o.id, `Quiet Graveyard (Danger!): ${scored[0].pl.name} claims ${topCard?.name || 'discarded Treasure'}.`);
+        return resolvePendingPrompt(state, scored[0].o.id, `Quiet Graveyard (Dreadwood): ${scored[0].pl.name} claims ${topCard?.name || 'discarded Treasure'}.`);
       }
-      return resolvePendingPrompt(state, 'skip', 'Quiet Graveyard (Danger!): Skipping Curse for discarded Treasure.');
+      return resolvePendingPrompt(state, 'skip', 'Quiet Graveyard (Dreadwood): Skipping Curse for discarded Treasure.');
     }
     if (id === 'conscription_light') {
       const classless = opts.find(o => {
@@ -2135,7 +2135,7 @@ function handleBotPrompt(state, botIdx) {
         })
         .sort((a, b) => b.sc - a.sc);
       if (scored[0] && scored[0].sc >= 2.5) {
-        return resolvePendingPrompt(state, scored[0].o.id, `${prompt.card?.name || 'Event'} (Danger!): ${scored[0].pl.name} volunteers to Curse self for 1 Treasure.`);
+        return resolvePendingPrompt(state, scored[0].o.id, `${prompt.card?.name || 'Event'} (Dreadwood): ${scored[0].pl.name} volunteers to Curse self for 1 Treasure.`);
       }
       return resolvePendingPrompt(state, 'skip', 'Skipping Curse-for-Treasure trade.');
     }
