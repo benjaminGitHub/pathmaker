@@ -131,7 +131,10 @@ export function createInitialGame({
       (Array.isArray(seatNames) && seatNames[idx]) ||
       (idx === 0 ? humanName : BOT_NAMES[idx - 1]),
     isBot: resolvedSeatModes[idx] === 'bot',
-    portrait: `assets/players/p${idx + 1}.webp`,
+    portrait:
+      resolvedSeatModes[idx] === 'bot'
+        ? `assets/players/p${idx + 1}.webp`
+        : chosenBgs[idx]?.img || `assets/players/p${idx + 1}.webp`,
     hp: 4,
     maxHp: 4,
     alignment: 2, // Status: 1 = Cursed, 2 = Neutral, 3 = Blessed
@@ -381,6 +384,8 @@ export function discardPathCard(state, card, reason = '') {
       state.status = 'lost';
       state.endReason = `The Convergence is complete (${state.escapedBosses.map(b => b.name).join(', ')})! All 3 Bosses have gathered — the Realm falls.`;
       addLog(state, 'lose', state.endReason);
+    } else if (state.escapedBosses.length === 2 && state.status === 'playing') {
+      enqueueStoryEvent(state, 'convergence_warning', card.id);
     }
   } else {
     state.pathDiscard.push(card);
@@ -661,12 +666,16 @@ export function revealCamp(state) {
     state.status = 'won';
     state.endReason = `Camp Revealed (4/4): ${names} — 0 Witches! You rescued 4 Maidens and WON the game!`;
     addLog(state, 'win', state.endReason);
+    enqueueStoryEvent(state, 'camp_climax', 'camp_victory');
   } else if (witches.length >= 2) {
     state.status = 'lost';
     state.endReason = `Camp Revealed (4/4): ${names} — ${witches.length} Witches infiltrated the Camp! You LOSE!`;
     addLog(state, 'lose', state.endReason);
+    enqueueStoryEvent(state, 'camp_climax', 'witch_defeat');
   } else {
     addLog(state, 'warn', `Camp Revealed (4/4): ${names} — 1 Witch found! All 4 Camp cards are discarded.`);
+    const exposedWitch = witches[0];
+    enqueueStoryEvent(state, 'camp_climax', exposedWitch?.id || 'wicked_witch');
     for (const m of revealed) state.maidenDiscard.push(m);
     state.camp = [];
   }
@@ -1207,7 +1216,7 @@ function resolvePathVote(state) {
     tieBreak = ` (Tie broken by Torchbearer ${state.players[state.leaderIndex].name})`;
   }
 
-  const loserLabel = winner === 'main' ? 'Shortcut' : 'Main Road';
+  const loserLabel = winner === 'main' ? 'Dreadwood' : "King's Road";
   commitChosenPath(
     state,
     winner,
@@ -1507,6 +1516,7 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     if (state.phase !== 'battle' || !state.battle) return false;
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
+    state.lastConsumableFx = { seq: nextRollId(state), id: item.id, playerIndex };
     const enemy = state.battle.enemy;
     state.battle = null;
     addLog(state, 'event', `${p.name} throws a Smoke Bomb! Encounter with ${enemy.name} ends.`);
@@ -1558,6 +1568,7 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     const targetIdx = typeof targetArg === 'number' ? targetArg : playerIndex;
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
+    state.lastConsumableFx = { seq: nextRollId(state), id: item.id, playerIndex };
     healPlayer(state, targetIdx, 4, `${p.name}'s Potion`);
     return true;
   }
@@ -1565,6 +1576,7 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
   if (item.id === 'bottled_favor') {
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
+    state.lastConsumableFx = { seq: nextRollId(state), id: item.id, playerIndex };
     deltaAlignment(state, playerIndex, 2, 'Bottled Favor');
     return true;
   }
@@ -1573,6 +1585,7 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     if (state.phase !== 'battle' || !state.battle) return false;
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
+    state.lastConsumableFx = { seq: nextRollId(state), id: item.id, playerIndex };
     state.battle.rageStacks[playerIndex] = (state.battle.rageStacks[playerIndex] || 0) + 1;
     addLog(state, 'combat', `${p.name} drinks a Rage Potion! +1 Black die for the rest of this battle.`);
     return true;
@@ -1582,6 +1595,7 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     if (state.phase !== 'battle' || !state.battle) return false;
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
+    state.lastConsumableFx = { seq: nextRollId(state), id: item.id, playerIndex };
     const n = getPlayerCount(state);
     state.battle.pendingInjuries = Array(n).fill(0);
     state.battle.pendingDice = Array.from({ length: n }, () => []);
@@ -1594,7 +1608,31 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
     p.companionLocked = true;
+    state.lastConsumableFx = { seq: nextRollId(state), id: item.id, playerIndex };
     addLog(state, 'event', `${p.name} slips on the Wedding Ring! ${p.companion.name} can never be removed or replaced.`);
+    return true;
+  }
+
+  if (item.id === 'seekers_lantern') {
+    if (state.phase === 'battle') return false;
+    const hiddenIndices = [];
+    state.camp.forEach((c, ci) => {
+      if (c && !c.faceUpInCamp) hiddenIndices.push(ci);
+    });
+    if (hiddenIndices.length === 0) return false;
+    const chosenCampIdx =
+      typeof targetArg === 'number' && hiddenIndices.includes(targetArg) ? targetArg : hiddenIndices[0];
+    const targetCard = state.camp[chosenCampIdx];
+    p.treasureHand.splice(idx, 1);
+    state.treasureDiscard.push(item);
+    targetCard.faceUpInCamp = true;
+    state.lastConsumableFx = { seq: nextRollId(state), id: item.id, playerIndex };
+    recordRevealedCard(state, "Seeker's Lantern", `Camp Slot #${chosenCampIdx + 1}`, targetCard, 'maiden', playerIndex);
+    addLog(
+      state,
+      targetCard.isWitch ? 'warn' : 'event',
+      `${p.name} shines Seeker's Lantern on Camp Slot #${chosenCampIdx + 1}! Revealed ${targetCard.name}${targetCard.isWitch ? ' [WITCH!]' : ''}.`
+    );
     return true;
   }
 
@@ -2240,6 +2278,7 @@ function resolveEventCard(state, card, mode) {
       const comp = leader.companion;
       leader.companion = null;
       discardCompanionCard(state, leader.index, comp, false);
+      enqueueStoryEvent(state, 'companion_divorce', comp.id);
       addLog(state, 'warn', `Separation: ${leader.name} discards Companion ${comp.name}.`);
     } else if (leader.companion) {
       addLog(state, 'event', `Separation: ${leader.companion.name} cannot be removed!`);
@@ -3812,6 +3851,10 @@ function beginBattleState(state, enemy, alignmentMode) {
     lastRoll: null,
   };
 
+  if (enemy.isBoss) {
+    enqueueStoryEvent(state, 'boss_intro', enemy.id);
+  }
+
   addLog(
     state,
     'combat',
@@ -4610,6 +4653,7 @@ function handleEnemyDefeated(state) {
     state.status = 'won';
     state.endReason = `You defeated the Boss ${enemy.name}, shattering The Convergence — YOU WIN!`;
     addLog(state, 'win', state.endReason);
+    enqueueStoryEvent(state, 'boss_victory', enemy.id);
     return;
   }
 

@@ -9,8 +9,12 @@ import {
   CLASS_PAIR_BY_FACE,
   CLASS_PAIRS,
   DICE_DEFS,
+  ENEMY_DEFS,
+  EVENT_DEFS,
+  MAIDEN_DEFS,
   PLAYMAT_BY_ID,
   PLAYMAT_LAYOUTS,
+  TREASURE_DEFS,
 } from '../data/cards.js';
 import { getNextBotActor, stepBotAI } from '../engine/bots.js';
 import {
@@ -31,6 +35,7 @@ import {
 } from '../net/multiplayer.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
+import { uiIcon } from './icons.js';
 import { renderGameCard, formatCardRulesHtml, cleanArtUrl } from './cardRenderer.js';
 import { WebGLDiceBoxRenderer } from './dice3d.js';
 import { STORY_LORE, STORY_SCENES, resolveStoryScene } from '../data/stories.js';
@@ -54,7 +59,8 @@ const ui = {
   loadedDieSelectedIndex: null,
   inspectedCard: null, // { card, kind }
   promptCardInspectMap: {}, // optionId -> { card, kind } for active event prompt previews
-  activeModal: 'welcome', // 'welcome' | 'primer' | 'setup' | 'codex' | 'rules' | 'heal_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
+  activeModal: 'welcome', // 'welcome' | 'primer' | 'setup' | 'codex' | 'rules' | 'heal_target' | 'lantern_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
+  codexTab: 'classes', // 'classes' | 'enemies' | 'events' | 'treasures' | 'maidens'
   primerSlide: 0,
   primerVotePreview: 'main',
   primerStatusPreview: 'neutral',
@@ -726,32 +732,58 @@ function syncStoryEventBeforeRender() {
     return;
   }
 
-  // Trigger climactic 3-boss unison defeat scene on any loss, then open the Defeat End Screen
-  if (s.status === 'lost' && !ui.defeatSceneTriggered) {
-    ui.defeatSceneTriggered = true;
-    const hasBossFlight =
-      (ui.convergenceAnim?.pending?.length || 0) > 0 ||
-      (ui.convergenceAnim?.holdUntil || 0) > Date.now();
-    const delayMs = hasBossFlight
-      ? Math.min(1550, Math.max(900, (ui.convergenceAnim?.holdUntil || 0) - Date.now()))
-      : 120;
-    if (ui.defeatSceneTimer) clearTimeout(ui.defeatSceneTimer);
-    ui.defeatSceneTimer = setTimeout(() => {
-      ui.defeatSceneTimer = null;
-      if (ui.state?.status !== 'lost' || ui.activeModal === 'setup') return;
-      openStoryScene('convergence_defeat', {
+  const queue = getStoryQueue(s);
+  const nextEv = queue.find(ev => ev && ev.seq && ev.seq > ui.seenStoryEventSeq);
+
+  // Trigger Victory epilogue scenes (boss_victory / camp_climax) right before Victory End Screen
+  if (s.status === 'won') {
+    if (nextEv && (nextEv.sceneId === 'boss_victory' || nextEv.sceneId === 'camp_climax')) {
+      ui.seenStoryEventSeq = nextEv.seq;
+      openStoryScene(nextEv.sceneId, {
+        variantId: nextEv.variantId,
         onComplete: () => {
-          ui.defeatSceneCompleted = true;
+          render();
         },
       });
-    }, delayMs);
+    }
+    return;
+  }
+
+  // Trigger Witch Defeat scene (if any) BEFORE the 3-boss unison defeat scene, then Defeat End Screen
+  if (s.status === 'lost') {
+    if (nextEv && nextEv.sceneId === 'camp_climax' && nextEv.variantId === 'witch_defeat') {
+      ui.seenStoryEventSeq = nextEv.seq;
+      openStoryScene(nextEv.sceneId, {
+        variantId: nextEv.variantId,
+        onComplete: () => {
+          render();
+        },
+      });
+      return;
+    }
+    if (!ui.defeatSceneTriggered) {
+      ui.defeatSceneTriggered = true;
+      const hasBossFlight =
+        (ui.convergenceAnim?.pending?.length || 0) > 0 ||
+        (ui.convergenceAnim?.holdUntil || 0) > Date.now();
+      const delayMs = hasBossFlight
+        ? Math.min(1550, Math.max(900, (ui.convergenceAnim?.holdUntil || 0) - Date.now()))
+        : 120;
+      if (ui.defeatSceneTimer) clearTimeout(ui.defeatSceneTimer);
+      ui.defeatSceneTimer = setTimeout(() => {
+        ui.defeatSceneTimer = null;
+        if (ui.state?.status !== 'lost' || ui.activeModal === 'setup') return;
+        openStoryScene('convergence_defeat', {
+          onComplete: () => {
+            ui.defeatSceneCompleted = true;
+          },
+        });
+      }, delayMs);
+    }
     return;
   }
 
   if (s.status !== 'playing') return;
-
-  const queue = getStoryQueue(s);
-  const nextEv = queue.find(ev => ev && ev.seq && ev.seq > ui.seenStoryEventSeq);
   if (!nextEv) return;
 
   const now = Date.now();
@@ -806,6 +838,35 @@ function syncStoryEventBeforeRender() {
       }, waitMs);
       return;
     }
+  }
+
+  // 3. 2/3 Convergence warning waits until the boss finishes flying into The Convergence
+  if (nextEv.sceneId === 'convergence_warning') {
+    const hasBossFlight =
+      (ui.convergenceAnim?.pending?.length || 0) > 0 || (ui.convergenceAnim?.holdUntil || 0) > now;
+    if (hasBossFlight) {
+      const waitMs = Math.min(1300, Math.max(650, (ui.convergenceAnim?.holdUntil || 0) - now + 60));
+      pauseBotTimer();
+      ui.storyDelayTimer = setTimeout(() => {
+        ui.storyDelayTimer = null;
+        if (ui.state?.status !== 'playing' || ui.storyScene) return;
+        ui.seenStoryEventSeq = nextEv.seq;
+        openStoryScene(nextEv.sceneId, { variantId: nextEv.variantId });
+      }, waitMs);
+      return;
+    }
+  }
+
+  // 4. Boss unmasking intro pauses briefly so the battle arena settles before the Boss speaks
+  if (nextEv.sceneId === 'boss_intro' && !reduced) {
+    pauseBotTimer();
+    ui.storyDelayTimer = setTimeout(() => {
+      ui.storyDelayTimer = null;
+      if (ui.state?.status !== 'playing' || ui.storyScene) return;
+      ui.seenStoryEventSeq = nextEv.seq;
+      openStoryScene(nextEv.sceneId, { variantId: nextEv.variantId });
+    }, isFast ? 220 : 420);
+    return;
   }
 
   ui.seenStoryEventSeq = nextEv.seq;
@@ -4600,9 +4661,13 @@ function captureAudioSnapshot(s) {
     pathSubstep: s.pathSubstep,
     campCount: s.camp.length,
     campRevealKey: s.lastCampReveal ? JSON.stringify(s.lastCampReveal) : '',
+    consumableSeq: s.lastConsumableFx?.seq || 0,
     battleEnemyId: s.battle?.enemy?.id || null,
+    battleEnemyIsBoss: Boolean(s.battle?.enemy?.isBoss),
     battleEnemyHp: s.battle ? s.battle.enemyHp : null,
     hps: s.players.map(p => p.hp),
+    classes: s.players.map(p => p.classId || null),
+    treasureCounts: s.players.map(p => (p.treasureHand || []).length),
     gearSig: s.players.map(p => `${p.classId || ''}|${p.equipment?.id || ''}|${p.companion?.id || ''}`).join(';'),
   };
 }
@@ -4616,20 +4681,31 @@ function syncAudioFromState() {
   if (!prev || ui.activeModal === 'setup') return;
 
   if (prev.status === 'playing' && cur.status === 'won') {
+    if (cur.campRevealKey && cur.campRevealKey !== prev.campRevealKey) sfx.campRevealBuild();
     sfx.victory();
     return;
   }
   if (prev.status === 'playing' && cur.status === 'lost') {
+    if (cur.campRevealKey && cur.campRevealKey !== prev.campRevealKey) sfx.campWipeRumble();
     sfx.defeat();
     return;
   }
 
-  if (cur.campRevealKey && cur.campRevealKey !== prev.campRevealKey && (s.lastCampReveal?.witchCount || 0) > 0) {
-    sfx.witchAlert();
+  if (cur.campRevealKey && cur.campRevealKey !== prev.campRevealKey) {
+    if ((s.lastCampReveal?.witchCount || 0) > 0) {
+      sfx.campWipeRumble();
+    } else {
+      sfx.campRevealBuild();
+    }
+  }
+
+  if (cur.consumableSeq && cur.consumableSeq !== prev.consumableSeq && s.lastConsumableFx?.id) {
+    sfx.useConsumable(s.lastConsumableFx.id);
   }
 
   if (prev.phase !== 'battle' && cur.phase === 'battle') {
-    sfx.battleStart();
+    if (cur.battleEnemyIsBoss) sfx.bossBattleStart();
+    else sfx.battleStart();
   } else if (prev.phase === 'battle' && cur.phase !== 'battle') {
     sfx.enemyDefeated();
   } else if (prev.phase === 'battle' && cur.phase === 'battle' && prev.battleEnemyHp !== null && cur.battleEnemyHp < prev.battleEnemyHp) {
@@ -4666,6 +4742,24 @@ function syncAudioFromState() {
     sfx.playerDamage(scaledAmt, { isKo: anyKo, totalDamage: totalPartyDmg });
   } else if (anyHeal && !(prev.phase === 'battle' && cur.phase !== 'battle')) sfx.heal();
 
+  // Detect Class promotion (flip from side A -> side B of the same double-sided Class card)
+  let promoted = false;
+  for (let i = 0; i < cur.classes.length; i++) {
+    const beforeCid = prev.classes?.[i];
+    const afterCid = cur.classes[i];
+    if (beforeCid && afterCid && beforeCid !== afterCid) {
+      const pBefore = CLASS_PAIR_BY_FACE[beforeCid];
+      const pAfter = CLASS_PAIR_BY_FACE[afterCid];
+      if (pBefore && pAfter && pBefore.pairId === pAfter.pairId) {
+        promoted = true;
+        break;
+      }
+    }
+  }
+  if (promoted) {
+    sfx.classPromote();
+  }
+
   if (cur.votesCount > prev.votesCount) {
     sfx.vote();
   }
@@ -4679,8 +4773,13 @@ function syncAudioFromState() {
   if (cur.campCount > prev.campCount) {
     sfx.campRescue();
   }
-  if (cur.gearSig !== prev.gearSig) {
-    sfx.equip();
+  if (!promoted && cur.gearSig !== prev.gearSig) {
+    const paidTreasure = cur.treasureCounts.some((cnt, i) => cnt < (prev.treasureCounts?.[i] || 0));
+    if (paidTreasure && cur.consumableSeq === prev.consumableSeq && cur.phase !== 'battle') {
+      sfx.shopBuy();
+    } else {
+      sfx.equip();
+    }
   }
 }
 
@@ -4694,6 +4793,7 @@ function computeMusicPhase() {
   }
   if (ui.activeModal === 'setup') return 'lobby';
   if (s.status === 'won') return 'victory';
+  if (s.status === 'lost') return 'defeat';
   if (s.status !== 'playing') return 'silent';
   if (s.phase === 'battle') {
     return s.battle?.enemy?.isBoss ? 'boss_battle' : 'battle';
@@ -4787,6 +4887,7 @@ function pauseBotTimer() {
 function setGamePaused(nextPaused) {
   const want = Boolean(nextPaused);
   if (ui.paused === want) return;
+  sfx.pauseToggle(want);
   const now = Date.now();
   ui.paused = want;
   document.body.classList.toggle('is-game-paused', want);
@@ -4925,7 +5026,7 @@ function syncCampWipeBeforeRender() {
   if (ui.activeModal !== 'setup' && ui.activeModal !== 'welcome') {
     ui.campWipeNotice = rev;
     pauseBotTimer();
-    sfx.campPeek(true);
+    sfx.campWipeRumble();
   }
 }
 
@@ -6500,12 +6601,12 @@ function renderEventSpotlight() {
 
   const modeBadge =
     spot.mode === 'light'
-      ? "👑 King's Road"
+      ? `${uiIcon('crown')} King's Road`
       : spot.mode === 'dark'
-      ? '💀 Dreadwood'
+      ? `${uiIcon('dreadwood')} Dreadwood`
       : spot.tone === 'danger'
-      ? '⚠ Hazard Event'
-      : '✦ Event Resolved';
+      ? `${uiIcon('danger')} Hazard Event`
+      : `${uiIcon('sparkles')} Event Resolved`;
 
   const chips = [];
   for (const d of spot.deltas || []) {
@@ -6514,9 +6615,9 @@ function renderEventSpotlight() {
       chips.push(`<span class="event-delta-chip tone-${p.tone}">${esc(d.playerName)}: ${esc(p.text)}</span>`);
     });
   }
-  if (spot.campDelta > 0) chips.push(`<span class="event-delta-chip tone-good">Camp +${spot.campDelta}</span>`);
-  else if (spot.campDelta < 0) chips.push(`<span class="event-delta-chip tone-gold">Camp ${spot.campDelta}</span>`);
-  if (spot.bossDelta > 0) chips.push(`<span class="event-delta-chip tone-bad">⚠ Convergence +${spot.bossDelta}</span>`);
+  if (spot.campDelta > 0) chips.push(`<span class="event-delta-chip tone-good">${uiIcon('camp')} Camp +${spot.campDelta}</span>`);
+  else if (spot.campDelta < 0) chips.push(`<span class="event-delta-chip tone-gold">${uiIcon('camp')} Camp ${spot.campDelta}</span>`);
+  if (spot.bossDelta > 0) chips.push(`<span class="event-delta-chip tone-bad">${uiIcon('danger')} Convergence +${spot.bossDelta}</span>`);
 
   const ef = ui.eventFx;
   const isEntering = ef.renderedSpotlightSeq !== spot.seq;
@@ -6538,7 +6639,7 @@ function renderEventSpotlight() {
         </div>
         <div class="event-spotlight-body">
           <div class="event-spotlight-top">
-            <span class="event-spotlight-badge">${modeBadge}${ui.paused ? ' · ⏸ Paused' : ''}</span>
+            <span class="event-spotlight-badge">${modeBadge}${ui.paused ? ` · ${uiIcon('pause')} Paused` : ''}</span>
             <button type="button" class="btn btn-xs" data-action="dismiss-event-spotlight" title="Dismiss and continue">✕</button>
           </div>
           <h3 class="event-spotlight-title">${esc(spot.card.name)}</h3>
@@ -6754,26 +6855,26 @@ function renderTopBar() {
       <div class="mobile-slim-bar">
         <div class="mobile-slim-left">
           <span class="phase-badge mobile-phase-pill ${s.phase === 'battle' ? 'phase-battle' : ''}">${esc(mobilePhaseLabel)}</span>
-          ${topIsBossMobile ? `<span class="mobile-boss-top-pip" title="Boss on top of Path Deck!">🔥 Boss</span>` : ''}
+          ${topIsBossMobile ? `<span class="mobile-boss-top-pip" title="Boss on top of Path Deck!">${uiIcon('danger')} Boss</span>` : ''}
         </div>
         <div class="mobile-slim-right">
           ${
             s.status === 'playing'
-              ? `<button type="button" class="mobile-hdr-pill is-pause ${ui.paused ? 'is-active' : ''}" data-action="toggle-pause" title="${ui.paused ? 'Resume game & timers [P]' : 'Pause game & popup timers [P]'}">${ui.paused ? '▶' : '⏸'}</button>`
+              ? `<button type="button" class="mobile-hdr-pill is-pause ${ui.paused ? 'is-active' : ''}" data-action="toggle-pause" title="${ui.paused ? 'Resume game & timers [P]' : 'Pause game & popup timers [P]'}">${ui.paused ? uiIcon('play') : uiIcon('pause')}</button>`
               : ''
           }
           ${
             ui.botSpeed === 'step' && botActor
-              ? `<button type="button" class="mobile-hdr-pill is-step" data-action="step-bot" title="Step ${esc(s.players[botActor.playerIndex].name)}">▶</button>`
+              ? `<button type="button" class="mobile-hdr-pill is-step" data-action="step-bot" title="Step ${esc(s.players[botActor.playerIndex].name)}">${uiIcon('play')}</button>`
               : ''
           }
           <button type="button" class="mobile-hdr-pill is-camp ${ui.mobileSheet?.kind === 'camp' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="camp" title="View Camp (${getDisplayedCamp(s).length}/4)">
-            🔥 <strong>${getDisplayedCamp(s).length}/4</strong>
+            ${uiIcon('camp')} <strong>${getDisplayedCamp(s).length}/4</strong>
           </button>
           <button type="button" class="mobile-hdr-pill is-escaped ${s.escapedBosses.length > 0 ? 'has-escaped' : ''} ${ui.mobileSheet?.kind === 'escaped' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="escaped" title="View The Convergence (${s.escapedBosses.length}/3)">
-            💀 <strong>${s.escapedBosses.length}/3</strong>
+            ${uiIcon('dreadwood')} <strong>${s.escapedBosses.length}/3</strong>
           </button>
-          <button type="button" class="mobile-hdr-pill ${ui.mobileLogOpen ? 'is-active' : ''}" data-action="toggle-mobile-log" title="Chronicle &amp; Chat">📜</button>
+          <button type="button" class="mobile-hdr-pill ${ui.mobileLogOpen ? 'is-active' : ''}" data-action="toggle-mobile-log" title="Chronicle &amp; Chat">${uiIcon('book')}</button>
           <button type="button" class="mobile-hdr-pill is-menu ${ui.mobileSheet?.kind === 'menu' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="menu" aria-label="Menu" title="Table Menu">☰</button>
         </div>
       </div>
@@ -6783,13 +6884,13 @@ function renderTopBar() {
         <span class="phase-badge ${s.phase === 'battle' ? 'phase-battle' : ''}">${esc(phaseLabel)}</span>
         ${
           s.players.length === 2
-            ? `<span class="duo-mode-pill" title="True 2-Adventurer Mode: scaled enemy HP &amp; Danger; each hero places 2 road cards during Mapping">⚔ Duo · 2P</span>`
+            ? `<span class="duo-mode-pill" title="True 2-Adventurer Mode: scaled enemy HP &amp; Danger; each hero places 2 road cards during Mapping">${uiIcon('sword')} Duo · 2P</span>`
             : ''
         }
         ${
           mp.mode !== 'solo' && mp.roomCode
             ? `<button class="mp-chip ${mp.status === 'disconnected' || mp.status === 'error' ? 'offline' : ''}" data-action="copy-invite" title="Click to copy Invite Link">
-                ${mp.mode === 'host' ? '👑' : '🌐'} Room ${esc(mp.roomCode)}${ui.copyToast ? ' · Copied!' : ''}
+                ${mp.mode === 'host' ? uiIcon('crown') : uiIcon('sparkles')} Room ${esc(mp.roomCode)}${ui.copyToast ? ' · Copied!' : ''}
               </button>`
             : ''
         }
@@ -6806,25 +6907,25 @@ function renderTopBar() {
         })()}
         <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="maiden" data-deck-pile-hud="maiden" title="Maiden Deck (${getDisplayedMaidenDeckCount(s)} left · ${s.maidenDiscard.length} discarded) — click to browse discard">Maidens <strong>${getDisplayedMaidenDeckCount(s)}</strong></button>
         <button type="button" class="counter-chip deck-hud-chip" data-action="open-discard" data-deck="treasure" data-deck-pile-hud="treasure" title="Treasure Deck (${s.treasureDeck.length} left · ${s.treasureDiscard.length} discarded) — click to browse discard">Treasures <strong>${s.treasureDeck.length}</strong></button>
-        <button type="button" class="counter-chip camp-chip" data-action="open-camp" style="cursor:pointer" title="View Camp (${getDisplayedCamp(s).length}/4 Maidens — click to inspect anytime, even in Battle)">Camp <strong>${getDisplayedCamp(s).length}/4</strong>${getDisplayedCamp(s).some(m => m.faceUpInCamp) ? ' 👁' : ''}</button>
-        <span class="counter-chip danger-chip" title="The Convergence — If 3 Bosses converge, the party loses">Convergence <strong>${s.escapedBosses.length}/3</strong></span>
+        <button type="button" class="counter-chip camp-chip" data-action="open-camp" style="cursor:pointer" title="View Camp (${getDisplayedCamp(s).length}/4 Maidens — click to inspect anytime, even in Battle)">${uiIcon('camp')} Camp <strong>${getDisplayedCamp(s).length}/4</strong>${getDisplayedCamp(s).some(m => m.faceUpInCamp) ? ` ${uiIcon('eye')}` : ''}</button>
+        <span class="counter-chip danger-chip" title="The Convergence — If 3 Bosses converge, the party loses">${uiIcon('dreadwood')} Convergence <strong>${s.escapedBosses.length}/3</strong></span>
       </div>
 
       <div class="hud-controls">
         ${
           s.status === 'playing'
-            ? `<button id="btn-pause-toggle" class="btn btn-sm btn-pause ${ui.paused ? 'is-paused' : ''}" data-action="toggle-pause" title="${ui.paused ? 'Resume game & popup timers [P]' : 'Pause game & freeze popup timers [P]'}">${ui.paused ? '▶ Resume' : '⏸ Pause'}</button>`
+            ? `<button id="btn-pause-toggle" class="btn btn-sm btn-pause ${ui.paused ? 'is-paused' : ''}" data-action="toggle-pause" title="${ui.paused ? 'Resume game & popup timers [P]' : 'Pause game & freeze popup timers [P]'}">${ui.paused ? `${uiIcon('play')} Resume` : `${uiIcon('pause')} Pause`}</button>`
             : ''
         }
         ${
           ui.botSpeed === 'step' && botActor
-            ? `<button id="btn-step-bot" class="btn btn-primary btn-sm" data-action="step-bot">Step Bot: ${esc(s.players[botActor.playerIndex].name)} ▶</button>`
+            ? `<button id="btn-step-bot" class="btn btn-primary btn-sm" data-action="step-bot">Step Bot: ${esc(s.players[botActor.playerIndex].name)} ${uiIcon('play')}</button>`
             : ''
         }
         ${
           canUseGodmode()
             ? `<button id="btn-godmode" class="btn btn-sm btn-godmode ${isGodmodeOn() ? 'active' : ''}" data-action="toggle-godmode" title="Toggle Godmode [G] — see all hands, hidden cards & AI reasoning">
-                ${isGodmodeOn() ? '👁 GODMODE ON' : '👁 Godmode'}
+                ${uiIcon('eye')} ${isGodmodeOn() ? 'GODMODE ON' : 'Godmode'}
               </button>`
             : ''
         }
@@ -6837,10 +6938,10 @@ function renderTopBar() {
               </select>`
             : ''
         }
-        <button id="btn-mobile-log" class="btn btn-sm ${ui.mobileLogOpen ? 'btn-primary' : ''}" data-action="toggle-mobile-log" title="Toggle Leather Chronicle Journal & Table Chat">📜 Log</button>
+        <button id="btn-mobile-log" class="btn btn-sm ${ui.mobileLogOpen ? 'btn-primary' : ''}" data-action="toggle-mobile-log" title="Toggle Leather Chronicle Journal & Table Chat">${uiIcon('book')} Log</button>
         <button id="btn-music-toggle" class="btn btn-sm ${music.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-music" title="Music: ${music.isMuted() ? 'OFF' : `ON (${computeMusicPhase().replace('_', ' ')})`} [N]">${music.isMuted() ? '🎵✕' : '🎵'}</button>
         <button id="btn-sfx-toggle" class="btn btn-sm ${sfx.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-sfx" title="Sound Effects: ${sfx.isMuted() ? 'OFF' : 'ON'} [M]">${sfx.isMuted() ? '🔇' : '🔊'}</button>
-        <button id="btn-codex" class="btn btn-sm" data-action="open-codex">Classes</button>
+        <button id="btn-codex" class="btn btn-sm" data-action="open-codex">${uiIcon('book')} Codex</button>
         <button id="btn-rules" class="btn btn-sm" data-action="open-rules">Rules</button>
         <button id="btn-new-game" class="btn btn-sm" data-action="open-setup">${mp.mode !== 'solo' ? 'Lobby' : 'New Game'}</button>
       </div>
@@ -6855,7 +6956,7 @@ function renderPauseRibbon() {
     <div id="pause-ribbon" class="pause-ribbon" role="status" aria-live="polite">
       <span class="pause-ribbon-dot" aria-hidden="true"></span>
       <span class="pause-ribbon-label">PAUSED · Bots &amp; popup timers frozen</span>
-      <button type="button" class="btn btn-xs btn-primary pause-ribbon-btn" data-action="toggle-pause">▶ Resume <kbd>P</kbd></button>
+      <button type="button" class="btn btn-xs btn-primary pause-ribbon-btn" data-action="toggle-pause">${uiIcon('play')} Resume <kbd>P</kbd></button>
     </div>
   `;
 }
@@ -7845,7 +7946,7 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
     .map((sl, i) => {
       const aIdx = mainActiveIdxs[i];
       const canDropHere = myTurnToMap && s.mainRoad?.[i] === null;
-      const slotTitle = mainLen > 1 ? `Main ${i + 1}` : "King's Rd";
+      const slotTitle = mainLen > 1 ? `King's Rd ${i + 1}` : "King's Rd";
       return `
         <div class="scenic-slot-anchor anchor-m${i + 1} ${isShortTravel ? 'is-dimmed' : ''}" style="--slot-rot:${mainRots[i] || '0deg'}">
           ${renderSingleMapSlot({
@@ -8149,10 +8250,10 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
         <!-- Physical Wooden Hero Portrait Vote Tokens anchored to the signpost planks -->
         ${
           votersMain.length > 0
-            ? `<div class="scenic-vote-cluster cluster-main" aria-label="Votes for King's Road (Main Road)">
+            ? `<div class="scenic-vote-cluster cluster-main" aria-label="Votes for King's Road">
                  ${votersMain
                    .map(
-                     p => `<div class="scenic-vote-token" title="${esc(p.name)} pointed to King's Road (Main Road)">
+                     p => `<div class="scenic-vote-token" title="${esc(p.name)} pointed to King's Road">
                              <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
                            </div>`
                    )
@@ -8162,10 +8263,10 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
         }
         ${
           votersShort.length > 0
-            ? `<div class="scenic-vote-cluster cluster-shortcut" aria-label="Votes for Dreadwood (Shortcut)">
+            ? `<div class="scenic-vote-cluster cluster-shortcut" aria-label="Votes for Dreadwood">
                  ${votersShort
                    .map(
-                     p => `<div class="scenic-vote-token token-shortcut" title="${esc(p.name)} pointed to Dreadwood (Shortcut)">
+                     p => `<div class="scenic-vote-token token-shortcut" title="${esc(p.name)} pointed to Dreadwood">
                              <img src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
                            </div>`
                    )
@@ -8298,7 +8399,7 @@ function renderActiveTravelTrack() {
   }
   const totalSteps = Math.max(1, slots.length);
   const routeLabel = getRouteLabel(s.chosenPath);
-  const discardedLabel = s.chosenPath === 'main' ? 'Shortcut' : 'Main Road';
+  const discardedLabel = s.chosenPath === 'main' ? 'Dreadwood' : "King's Road";
 
   return `
     <div class="path-track chosen-path pathing-expanded ${s.chosenPath === 'shortcut' ? 'is-shortcut-travel' : ''}">
@@ -8529,6 +8630,11 @@ function renderBattleArena() {
           <div class="enemy-hp-fill" style="width:${hpPct}%"></div>
           <div class="enemy-hp-label">${shownEnemyHp} / ${b.enemyMaxHp} HP</div>
         </div>
+        ${
+          s.players.length === 2 && enemy.duoScaled
+            ? `<div class="duo-enemy-scale-badge" title="2-Adventurer Duo scaling: printed ${enemy.baseHp} HP / Danger ${enemy.baseDanger} scaled to ${enemy.hp} HP / Danger ${enemy.danger}">${uiIcon('sword')} Duo Scaled · ${enemy.hp} HP / Danger ${b.danger} <span class="duo-base-ref">(4P: ${enemy.baseHp}/${enemy.baseDanger})</span></div>`
+            : ''
+        }
         <div class="enemy-rules-box">
           <div><strong>Rewards:</strong> ${enemy.maidens} Maidens · ${enemy.treasures} Treasures</div>
           ${enemy.lightEffect && b.alignmentMode === 'light' ? `<div style="color:#f4d98a;margin-top:3px"><strong>Light Active:</strong> ${esc(enemy.lightEffect)}</div>` : ''}
@@ -8917,7 +9023,7 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
       slots.push({
         pathKey: 'main',
         slotIdx: idx,
-        label: `${torchPrefix}${mainLen > 1 ? `Main ${idx + 1}` : "King's Rd"}`,
+        label: `${torchPrefix}${mainLen > 1 ? `King's Rd ${idx + 1}` : "King's Rd"}`,
         tone: 'gold',
       });
     }
@@ -9193,6 +9299,7 @@ function renderPlayerDock() {
                         (t.id === 'potion' ||
                           t.id === 'bottled_favor' ||
                           (t.id === 'wedding_ring' && Boolean(me.companion) && !me.companionLocked) ||
+                          (t.id === 'seekers_lantern' && !isBattle && s.camp.some(c => c && !c.faceUpInCamp)) ||
                           (t.id === 'loaded_die' && isMyBattlePostRoll) ||
                           (isBattle && ['rage_potion', 'trick_room', 'smoke_bomb'].includes(t.id)));
                       const treasureActionsHtml = isCouncilTurn
@@ -9350,7 +9457,7 @@ function renderModals() {
               </div>
               <div>
                 <div class="welcome-pillar-title">1. Map in Secret</div>
-                <div class="welcome-pillar-text">Place Path cards onto Main Road &amp; Shortcut. <strong style="color:#f7a294">Crimson Boss backs</strong> warn everyone at the table.</div>
+                <div class="welcome-pillar-text">Place Path cards onto King's Road &amp; Dreadwood. <strong style="color:#f7a294">Crimson Boss backs</strong> warn everyone at the table.</div>
               </div>
             </div>
 
@@ -9358,7 +9465,7 @@ function renderModals() {
               <img class="welcome-pillar-thumb" src="${artUrl('assets/tabletop/playmat_map.webp?v=2')}" alt="" />
               <div>
                 <div class="welcome-pillar-title">2. Point to Vote</div>
-                <div class="welcome-pillar-text">Choose <strong style="color:#ffe2a2">Main Road</strong> or <strong style="color:#9ed0ff">Shortcut</strong>. The unchosen route is discarded immediately.</div>
+                <div class="welcome-pillar-text">Choose <strong style="color:#ffe2a2">King's Road</strong> or <strong style="color:#c898ff">Dreadwood</strong>. The unchosen route is discarded immediately.</div>
               </div>
             </div>
 
@@ -9366,7 +9473,7 @@ function renderModals() {
               <div class="welcome-pillar-dice" aria-hidden="true">
                 <div class="welcome-pillar-dice-row">
                   <span class="welcome-mini-die is-red">${DIE_DOUBLE_CLAW_SVG}</span>
-                  <span class="welcome-mini-die is-black">🛡</span>
+                  <span class="welcome-mini-die is-black">${uiIcon('shield')}</span>
                 </div>
               </div>
               <div>
@@ -9393,9 +9500,9 @@ function renderModals() {
     const stepLabels = ['1. Goal', '2. Map & Vote', '3. Dice & Battle', '4. Status & Camp'];
 
     const statusCopy = {
-      blessed: '<strong>☀ Blessed:</strong> Rolls <strong>+1 Amber die</strong> on attacks (2 Hits, 2 Shields, 2 Blanks).',
+      blessed: `<strong>${uiIcon('blessed')} Blessed:</strong> Rolls <strong>+1 Amber die</strong> on attacks (2 Hits, 2 Shields, 2 Blanks).`,
       neutral: '<strong>○ Neutral (Start):</strong> No bonus die. You may pay <strong>Curse</strong> costs on classes &amp; gear.',
-      cursed: '<strong>💀 Cursed:</strong> Rolls <strong>+1 Red die</strong> on attacks (any Claws rolled hit yourself, blockable by Shields). Cannot pay Curse costs.',
+      cursed: `<strong>${uiIcon('cursed')} Cursed:</strong> Rolls <strong>+1 Red die</strong> on attacks (any Claws rolled hit yourself, blockable by Shields). Cannot pay Curse costs.`,
     };
 
     let slideBody = '';
@@ -9447,25 +9554,25 @@ function renderModals() {
             <div class="primer-row-desc">Each round starts by flipping the top Path card face up onto <strong>Destination</strong>. The Torchbearer places <strong>1 card face up</strong> on any road slot, and Players 2–4 each hide 1 card on any remaining slot. <strong>Boss card backs are always crimson.</strong></div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn btn-xs ${votePrev === 'main' ? 'btn-emerald' : ''}" data-action="primer-vote-preview" data-route="main">Preview: Main Road</button>
-            <button type="button" class="btn btn-xs ${votePrev === 'short' ? 'btn-danger' : ''}" data-action="primer-vote-preview" data-route="short">Preview: Shortcut</button>
+            <button type="button" class="btn btn-xs ${votePrev === 'main' ? 'btn-emerald' : ''}" data-action="primer-vote-preview" data-route="main">Preview: King's Road</button>
+            <button type="button" class="btn btn-xs ${votePrev === 'short' ? 'btn-danger' : ''}" data-action="primer-vote-preview" data-route="short">Preview: Dreadwood</button>
           </div>
         </div>
 
         <div class="primer-panel">
           <div class="primer-map-grid">
             <div class="primer-slot ${votePrev === 'short' ? 'is-dimmed' : ''}">
-              <div class="primer-slot-label">Main 1 (Torchbearer Face-Up)</div>
+              <div class="primer-slot-label">King's Road 1 (Torchbearer)</div>
               <img src="${cleanArtUrl('assets/art/events/chapel.webp')}" alt="Chapel" />
               <div class="primer-slot-sub">Chapel · Gear/Heal</div>
             </div>
             <div class="primer-slot ${votePrev === 'short' ? 'is-dimmed' : ''}">
-              <div class="primer-slot-label" style="color:#b8c7be">Main 2 (Hidden)</div>
+              <div class="primer-slot-label" style="color:#b8c7be">King's Road 2 (Hidden)</div>
               <img src="${artUrl(BACKS.path)}" alt="Path Card Back" />
               <div class="primer-slot-sub">Placed by Rowan</div>
             </div>
             <div class="primer-slot ${votePrev === 'short' ? 'is-dimmed' : ''}">
-              <div class="primer-slot-label" style="color:#b8c7be">Main 3 (Hidden)</div>
+              <div class="primer-slot-label" style="color:#b8c7be">King's Road 3 (Hidden)</div>
               <img src="${artUrl(BACKS.path)}" alt="Path Card Back" />
               <div class="primer-slot-sub">Placed by Elara</div>
             </div>
@@ -9478,7 +9585,7 @@ function renderModals() {
             <div class="primer-shortcut-row ${votePrev === 'main' ? 'is-dimmed' : ''}">
               <img src="${artUrl(BACKS.boss)}" alt="Crimson Boss Card Back" />
               <div>
-                <div style="font-size:12px;font-weight:700;color:#ffb8ad">💀 Dreadwood (1 Hidden Card) — CRIMSON BOSS BACK!</div>
+                <div style="font-size:12px;font-weight:700;color:#ffb8ad">${uiIcon('dreadwood')} Dreadwood (1 Hidden Card) — CRIMSON BOSS BACK!</div>
                 <div class="primer-row-desc">Thorne placed a Boss here! Everyone sees the crimson back (but not which Boss it is).</div>
               </div>
             </div>
@@ -9487,8 +9594,8 @@ function renderModals() {
           <div class="primer-vote-caption ${votePrev === 'main' ? 'is-main' : 'is-short'}">
             ${
               votePrev === 'main'
-                ? '<strong>Main Road chosen:</strong> You play Chapel → Main 2 → Main 3 → Bandit. The unchosen <strong>Dreadwood Boss joins The Convergence</strong>!'
-                : '<strong>Shortcut chosen:</strong> Main Road is discarded, and you march straight into the <strong>face-down Boss</strong> (great when geared up—dangerous early!).'
+                ? "<strong>King's Road chosen:</strong> You play Chapel → Road 2 → Road 3 → Bandit. The unchosen <strong>Dreadwood Boss joins The Convergence</strong>!"
+                : "<strong>Dreadwood chosen:</strong> King's Road is discarded, and you march straight into the <strong>face-down Boss</strong> (great when geared up—dangerous early!)."
             }
           </div>
         </div>
@@ -9869,7 +9976,12 @@ function renderModals() {
   }
 
   // 1b. Grand Victory Banner Modal (Boss Slain OR 4 Safe Maidens in Camp!)
-  if (s.status === 'won' && !ui.victoryBannerDismissed && !ui.activeModal) {
+  const hasPendingWinScene =
+    s.status === 'won' &&
+    getStoryQueue(s).some(
+      ev => ev && ev.seq > ui.seenStoryEventSeq && (ev.sceneId === 'boss_victory' || ev.sceneId === 'camp_climax')
+    );
+  if (s.status === 'won' && !ui.victoryBannerDismissed && !ui.activeModal && !ui.storyScene && !hasPendingWinScene) {
     const isCampWin = Boolean(s.lastCampReveal?.endedGame && s.lastCampReveal?.outcome === 'won' && s.lastCampReveal?.cards?.length > 0);
     const boss = s.winningBoss || null;
     const eyebrow = isCampWin ? '✦ 4 Safe Maidens Rescued ✦' : '✦ The Convergence Is Shattered ✦';
@@ -9885,7 +9997,7 @@ function renderModals() {
         : s.endReason || `Peace returns to the Realm in Round ${s.turnNumber}!`;
 
     const statusBadge = al =>
-      al >= 3 ? '☀ Blessed' : al <= 1 ? '💀 Cursed' : '○ Neutral';
+      al >= 3 ? `${uiIcon('blessed')} Blessed` : al <= 1 ? `${uiIcon('cursed')} Cursed` : '○ Neutral';
 
     const statsGridHtml = `
       <div class="victory-stats-row">
@@ -9904,8 +10016,18 @@ function renderModals() {
       </div>
     `;
 
+    const victoryDawnHeroHtml = `
+      <div class="victory-dawn-hero">
+        <img class="victory-dawn-img" src="${esc(artUrl('assets/art/victory_dawn.webp'))}" alt="Dawn over the Crossroads" />
+        <div class="victory-dawn-caption">
+          ${uiIcon('sparkles')} <strong>Dawn Breaks Over the Realm</strong> · The shadow lifts from the King's Road
+        </div>
+      </div>
+    `;
+
     const centerpieceHtml = isCampWin
       ? `
+        ${victoryDawnHeroHtml}
         <div class="camp-end-grid">
           ${s.lastCampReveal.cards
             .map(
@@ -9914,7 +10036,7 @@ function renderModals() {
                 <div class="camp-end-card-inner">
                   ${renderGameCard(m, 'maiden', { mode: 'full' })}
                 </div>
-                <span class="camp-end-badge is-safe">♥ Safe Maiden</span>
+                <span class="camp-end-badge is-safe">${uiIcon('heart')} Safe Maiden</span>
               </div>
             `
             )
@@ -9924,6 +10046,7 @@ function renderModals() {
       `
       : boss
         ? `
+          ${victoryDawnHeroHtml}
           <div class="victory-boss-showcase">
             <div class="victory-slain-card-wrap card-just-flipped">
               ${renderGameCard(boss, 'enemy', { mode: 'full', liveHp: 0, maxHp: boss.hp })}
@@ -9938,7 +10061,7 @@ function renderModals() {
             </div>
           </div>
         `
-        : statsGridHtml;
+        : `${victoryDawnHeroHtml}${statsGridHtml}`;
 
     return `
       <div id="victory-banner-modal" class="modal-backdrop victory-banner-backdrop" data-action="dismiss-victory-banner">
@@ -9951,7 +10074,7 @@ function renderModals() {
           <div class="victory-banner-body">
             ${centerpieceHtml}
             <div>
-              <div class="victory-party-head">👑 Victorious Party</div>
+              <div class="victory-party-head">${uiIcon('crown')} Victorious Party</div>
               <div class="victory-party-grid">
                 ${s.players
                   .map(pl => {
@@ -9966,8 +10089,8 @@ function renderModals() {
                           </div>
                         </div>
                         <div class="victory-hero-meta">
-                          ♥ ${pl.hp}/${pl.maxHp} HP · ${statusBadge(pl.alignment)}<br/>
-                          ⚔ ${esc(pl.equipment ? pl.equipment.name : 'No Gear')} · ♥ ${esc(pl.companion ? pl.companion.name : 'No Companion')}
+                          ${uiIcon('heart')} ${pl.hp}/${pl.maxHp} HP · ${statusBadge(pl.alignment)}<br/>
+                          ${uiIcon('sword')} ${esc(pl.equipment ? pl.equipment.name : 'No Gear')} · ${uiIcon('maiden')} ${esc(pl.companion ? pl.companion.name : 'No Companion')}
                         </div>
                       </div>
                     `;
@@ -9978,14 +10101,14 @@ function renderModals() {
           </div>
           <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px">
             <button type="button" class="btn btn-sm" data-action="dismiss-victory-banner">View Final Board</button>
-            <button type="button" class="btn btn-primary btn-sm" data-action="open-setup">Play Again ▶</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="open-setup">Play Again ${uiIcon('play')}</button>
           </div>
         </div>
       </div>
     `;
   }
 
-  // 1c. Grand Defeat End Screen Modal (appears right after the 3-boss "NOW WE ARE ONE!" scene!)
+  // 1c. Grand Defeat End Screen Modal (appears right after the 3-boss "AT LAST… WE ARE ONE." scene!)
   if (
     s.status === 'lost' &&
     ui.defeatSceneCompleted &&
@@ -9998,10 +10121,10 @@ function renderModals() {
     const isConvergenceLoss = (s.escapedBosses || []).length >= 3;
 
     const eyebrow = isCampLoss
-      ? `💀 Camp Infiltrated · ${rev.witchCount} Witches Revealed`
+      ? `${uiIcon('dreadwood')} Camp Infiltrated · ${rev.witchCount} Witches Revealed`
       : isConvergenceLoss
-        ? '💀 The Convergence Is Complete · 3/3 Bosses'
-        : '💀 The Road Runs Dry';
+        ? `${uiIcon('dreadwood')} The Convergence Is Complete · 3/3 Bosses`
+        : `${uiIcon('dreadwood')} The Road Runs Dry`;
 
     const subtitle = isCampLoss
       ? `${rev.witchCount} Witches hid among your 4 Camp Maidens, sabotaging the party from within so the Bosses could converge unchecked.`
@@ -10016,13 +10139,13 @@ function renderModals() {
         : 'Why You Lost — Out of Path Cards';
 
     const causeDetail = isCampLoss
-      ? `When Camp reached 4 cards, ${rev.witchCount} Witches were revealed (2 or more Witches at 4 Camp cards triggers an immediate Defeat). Use Peek effects (Premonition, Fortuneteller, Magic Tower, Back Alley) and Purge effects (Chapel, Inquisition) to expose and banish Witches before Camp fills.`
+      ? `When Camp reached 4 cards, ${rev.witchCount} Witches were revealed (2 or more Witches at 4 Camp cards triggers an immediate Defeat). Use Peek effects (Seeker's Lantern, Premonition, Fortuneteller, Magic Tower, Back Alley) and Purge effects (Chapel, Inquisition) to expose and banish Witches before Camp fills.`
       : isConvergenceLoss
         ? `Whenever a Boss card is discarded unchecked — on an unchosen road, a wiped battle, or a Knocked Out player's hand — it joins The Convergence. Once all 3 Bosses converge, the party loses.`
         : `Every Path card in the deck and in all four hands was spent without felling a Boss or securing 4 safe Maidens in Camp. With no road left to stop them, the Bosses completed The Convergence.`;
 
     const statusBadge = al =>
-      al >= 3 ? '☀ Blessed' : al <= 1 ? '💀 Cursed' : '○ Neutral';
+      al >= 3 ? `${uiIcon('blessed')} Blessed` : al <= 1 ? `${uiIcon('cursed')} Cursed` : '○ Neutral';
 
     const statsGridHtml = `
       <div class="victory-stats-row">
@@ -10705,36 +10828,145 @@ function renderModals() {
     `;
   }
 
-  // 4. Class Codex Modal
-  if (ui.activeModal === 'codex') {
+  // 3b. Seeker's Lantern Camp Slot Picker Modal
+  if (ui.activeModal === 'lantern_target' && ui.pendingItemAction) {
+    const uid = ui.pendingItemAction.uid;
+    const hiddenSlots = [];
+    s.camp.forEach((m, ci) => {
+      if (m && !m.faceUpInCamp) hiddenSlots.push({ idx: ci, card: m });
+    });
     return `
       <div class="modal-backdrop" data-action="close-modal">
-        <div class="modal-card" style="max-width:940px">
+        <div class="modal-card" style="max-width:460px">
           <div class="modal-header">
-            <h2>Class Codex (12 Unique Double-Sided Cards)</h2>
-            <button class="btn btn-sm" data-action="close-modal">Close ✕</button>
+            <h2>${uiIcon('lantern')} Seeker's Lantern — Choose Camp Card</h2>
+            <button class="btn btn-sm" data-action="close-modal">Cancel ✕</button>
           </div>
           <div class="modal-body">
-            <p style="color:var(--text-muted)">Classes are unique across the table. If another player gains a Class you hold, the card moves to them.</p>
-            <div class="codex-grid">
-              ${CLASS_PAIRS.map(pair => {
-                const owner = s.players.find(pl => pl.classId === pair.front.id || pl.classId === pair.back.id);
-                return `
-                  <div class="codex-pair">
-                    ${[pair.front, pair.back]
-                      .map(
-                        face => `
-                        <div class="codex-face" data-action="inspect-class-id" data-id="${face.id}">
-                          <div class="codex-face-card">${renderGameCard(face, 'class', { mode: 'full' })}</div>
-                          <strong>${esc(face.name)} ${owner && owner.classId === face.id ? `<span class="tag tag-leader">${esc(owner.name)}</span>` : ''}</strong>
-                        </div>
-                      `
-                      )
-                      .join('')}
-                  </div>
-                `;
-              }).join('')}
+            <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px">
+              Select a face-down Camp card to illuminate and reveal face up to all players.
+            </p>
+            <div class="prompt-options">
+              ${hiddenSlots
+                .map(
+                  sl => `
+                  <button class="prompt-opt-btn" data-action="confirm-lantern-target" data-uid="${esc(uid)}" data-slot="${sl.idx}">
+                    <strong>${uiIcon('camp')} Camp Slot #${sl.idx + 1} (Face-Down)</strong>
+                    <span class="prompt-opt-desc">Shine Seeker's Lantern to reveal this Maiden or Witch to the party.</span>
+                  </button>
+                `
+                )
+                .join('')}
             </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 4. Full Tabbed Card Codex Modal
+  if (ui.activeModal === 'codex') {
+    const tab = ui.codexTab || 'classes';
+    const tabs = [
+      { id: 'classes', label: `Classes (${CLASS_PAIRS.length})` },
+      { id: 'enemies', label: `Enemies (${ENEMY_DEFS.length})` },
+      { id: 'events', label: `Events (${EVENT_DEFS.length})` },
+      { id: 'treasures', label: `Treasures (${TREASURE_DEFS.length})` },
+      { id: 'maidens', label: `Maidens (${MAIDEN_DEFS.length})` },
+    ];
+
+    let tabSubtitle = '';
+    let tabBodyHtml = '';
+    if (tab === 'classes') {
+      tabSubtitle = `${CLASS_PAIRS.length} unique double-sided Class cards (${CLASS_PAIRS.length * 2} faces). If another player gains a Class you hold, the card moves to them.`;
+      tabBodyHtml = `
+        <div class="codex-grid">
+          ${CLASS_PAIRS.map(pair => {
+            const owner = s.players.find(pl => pl.classId === pair.front.id || pl.classId === pair.back.id);
+            return `
+              <div class="codex-pair">
+                ${[pair.front, pair.back]
+                  .map(
+                    face => `
+                    <div class="codex-face" data-action="inspect-class-id" data-id="${face.id}">
+                      <div class="codex-face-card">${renderGameCard(face, 'class', { mode: 'full' })}</div>
+                      <strong>${esc(face.name)} ${owner && owner.classId === face.id ? `<span class="tag tag-leader">${esc(owner.name)}</span>` : ''}</strong>
+                    </div>
+                  `
+                  )
+                  .join('')}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    } else {
+      const catalogMap = {
+        enemies: {
+          defs: ENEMY_DEFS,
+          kind: 'enemy',
+          sub: `${ENEMY_DEFS.length} Enemy types (3 Triad Bosses + ${ENEMY_DEFS.length - 3} Road Foes). Click any card to inspect.`,
+        },
+        events: {
+          defs: EVENT_DEFS,
+          kind: 'event',
+          sub: `${EVENT_DEFS.length} Event encounters across King's Road & Dreadwood. Click any card to inspect.`,
+        },
+        treasures: {
+          defs: TREASURE_DEFS,
+          kind: 'treasure',
+          sub: `${TREASURE_DEFS.length} Treasures (${TREASURE_DEFS.filter(t => t.type === 'Equipment').length} Equipment · ${TREASURE_DEFS.filter(t => t.type === 'Consumable').length} Consumables). Click any card to inspect.`,
+        },
+        maidens: {
+          defs: MAIDEN_DEFS,
+          kind: 'maiden',
+          sub: `${MAIDEN_DEFS.length} Maidens (${MAIDEN_DEFS.filter(m => !m.isWitch).length} Companions · ${MAIDEN_DEFS.filter(m => m.isWitch).length} Witches). Maiden Deck does not cycle.`,
+        },
+      };
+      const entry = catalogMap[tab] || catalogMap.enemies;
+      tabSubtitle = entry.sub;
+      tabBodyHtml = `
+        <div class="codex-deck-grid">
+          ${entry.defs
+            .map(
+              def => `
+              <div class="codex-card-tile" data-action="inspect-codex-card" data-kind="${entry.kind}" data-id="${esc(def.id)}">
+                <div class="codex-face-card">${renderGameCard(def, entry.kind, { mode: 'full' })}</div>
+                <div class="codex-card-caption">
+                  <strong>${esc(def.name)}</strong>
+                  ${(def.copies || 1) > 1 ? `<span class="codex-copy-pill">×${def.copies}</span>` : ''}
+                  ${def.isBoss ? `<span class="codex-copy-pill is-boss">BOSS</span>` : ''}
+                  ${def.isWitch ? `<span class="codex-copy-pill is-witch">WITCH</span>` : ''}
+                </div>
+              </div>
+            `
+            )
+            .join('')}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card codex-modal-card" style="max-width:980px">
+          <div class="modal-header">
+            <h2>${uiIcon('book')} Card Codex</h2>
+            <button class="btn btn-sm" data-action="close-modal">Close ✕</button>
+          </div>
+          <div class="codex-tabs-bar">
+            ${tabs
+              .map(
+                t => `
+                <button type="button" class="codex-tab-btn ${tab === t.id ? 'is-active' : ''}" data-action="switch-codex-tab" data-tab="${t.id}">
+                  ${esc(t.label)}
+                </button>
+              `
+              )
+              .join('')}
+          </div>
+          <div class="modal-body">
+            <p style="color:var(--text-muted);margin-bottom:12px">${esc(tabSubtitle)}</p>
+            ${tabBodyHtml}
           </div>
         </div>
       </div>
@@ -12034,6 +12266,7 @@ appEl.addEventListener('click', e => {
       ui.peekBoardFromPrompt = false;
       ui.selectedShopPaymentUid = null;
       ui.shopNeedsPaymentPick = false;
+      if (paymentUid) sfx.shopBuy();
       dispatchAction('resolve-prompt', { optionId, paymentUid });
       break;
     }
@@ -12051,8 +12284,40 @@ appEl.addEventListener('click', e => {
       ui.selectedShopPaymentUid = null;
       ui.shopNeedsPaymentPick = false;
       if (info?.optionId) {
+        if (info.paymentUid) sfx.shopBuy();
         dispatchAction('resolve-prompt', { optionId: info.optionId, paymentUid: info.paymentUid ?? null });
       } else {
+        render();
+      }
+      break;
+    }
+
+    case 'switch-codex-tab': {
+      const nextTab = target.dataset.tab;
+      if (['classes', 'enemies', 'events', 'treasures', 'maidens'].includes(nextTab)) {
+        ui.codexTab = nextTab;
+        sfx.uiClick();
+        render();
+      }
+      break;
+    }
+
+    case 'inspect-codex-card': {
+      const kind = target.dataset.kind;
+      const id = target.dataset.id;
+      const pool =
+        kind === 'enemy'
+          ? ENEMY_DEFS
+          : kind === 'event'
+          ? EVENT_DEFS
+          : kind === 'treasure'
+          ? TREASURE_DEFS
+          : kind === 'maiden'
+          ? MAIDEN_DEFS
+          : [];
+      const card = pool.find(c => c.id === id);
+      if (card) {
+        ui.inspectedCard = { card, kind };
         render();
       }
       break;
@@ -12076,6 +12341,20 @@ appEl.addEventListener('click', e => {
         ui.pendingItemAction = { uid };
         ui.activeModal = 'smoke_bomb';
         render();
+      } else if (item.id === 'seekers_lantern') {
+        const hiddenSlots = [];
+        s.camp.forEach((m, ci) => {
+          if (m && !m.faceUpInCamp) hiddenSlots.push(ci);
+        });
+        if (hiddenSlots.length === 0) break;
+        if (hiddenSlots.length === 1) {
+          dispatchAction('use-treasure', { uid, targetArg: hiddenSlots[0] });
+        } else {
+          pauseBotTimer();
+          ui.pendingItemAction = { uid };
+          ui.activeModal = 'lantern_target';
+          render();
+        }
       } else if (item.id === 'loaded_die') {
         pauseBotTimer();
         ui.pendingItemAction = { uid };
@@ -12085,6 +12364,16 @@ appEl.addEventListener('click', e => {
       } else {
         dispatchAction('use-treasure', { uid });
       }
+      break;
+    }
+
+    case 'confirm-lantern-target': {
+      const uid = target.dataset.uid;
+      const slotIdx = Number(target.dataset.slot);
+      ui.activeModal = null;
+      ui.pendingItemAction = null;
+      dispatchAction('use-treasure', { uid, targetArg: slotIdx });
+      if (mp.mode === 'guest') render();
       break;
     }
 
@@ -12195,6 +12484,7 @@ appEl.addEventListener('click', e => {
       break;
 
     case 'use-ignore-injury':
+      sfx.evadeDodge();
       dispatchAction('ignore-injury');
       break;
 

@@ -682,6 +682,14 @@ export const TREASURE_DEFS = [
     img: 'assets/art/treasures/wedding_ring.webp',
     effect: 'Your companion can no longer be removed or replaced.',
   },
+  {
+    id: 'seekers_lantern',
+    name: "Seeker's Lantern",
+    type: 'Consumable',
+    copies: 2,
+    img: 'assets/art/treasures/seekers_lantern.webp',
+    effect: 'Outside Battle: Peek at 1 face-down card in Camp (reveals it face up to all players).',
+  },
   // Equipment
   {
     id: 'great_axe',

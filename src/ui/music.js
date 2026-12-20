@@ -311,6 +311,48 @@ const TRACKS = {
       'timpani', 'tick', 'dum', 'tak', 'timpani', 'tak', 'dum', 'tak',
     ],
   },
+
+  // Defeat: Ashes of the Crossroads — somber D-minor elegy (Dm -> Bb -> Gm -> A7, 64 BPM)
+  defeat: {
+    bpm: 64,
+    steps: 32,
+    darkDrone: {
+      0: [N.D2, N.A2],
+      8: [N.Bb2 / 2, N.F2],
+      16: [N.G2, N.D3],
+      24: [N.A2, N.E3],
+    },
+    padChords: {
+      0: [N.D2, N.F2, N.A2],
+      8: [N.Bb2 / 2, N.D3, N.F3],
+      16: [N.G2, N.Bb2, N.D3],
+      24: [N.A2, N.Cs3 || 138.59, N.E3],
+    },
+    choir: [
+      N.D3, 0, 0, 0, 0, 0, 0, 0,
+      N.F3, 0, 0, 0, 0, 0, 0, 0,
+      N.G3, 0, 0, 0, 0, 0, 0, 0,
+      N.E3, 0, 0, 0, N.Cs4, 0, 0, 0,
+    ],
+    bell: [
+      N.D4, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0,
+      N.G3, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, N.A3, 0, 0, 0,
+    ],
+    harp: [
+      N.D4, 0, N.A3, 0, N.F4, 0, N.E4, 0,
+      N.D4, 0, N.Bb3, 0, N.F4, 0, N.D4, 0,
+      N.Bb3, 0, N.G3, 0, N.D4, 0, N.C4, 0,
+      N.A3, 0, N.E4, 0, N.Cs4, 0, 0, 0,
+    ],
+    flute: [
+      0, 0, N.A4, 0, 0, N.G4, N.F4, 0,
+      N.D4, 0, 0, 0, 0, 0, N.F4, 0,
+      N.G4, 0, 0, N.F4, N.E4, 0, N.D4, 0,
+      N.E4, 0, 0, 0, 0, 0, 0, 0,
+    ],
+  },
 };
 
 class MusicEngine {

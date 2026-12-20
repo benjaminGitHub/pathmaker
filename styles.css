@@ -13986,3 +13986,160 @@ body.is-game-paused .round-start-banner {
   color: #f4d38c;
   font-family: 'Cinzel', Georgia, serif;
 }
+
+/* Custom Inline Storybook Tactics SVG Icons */
+.ui-ico {
+  display: inline-block;
+  width: 1.08em;
+  height: 1.08em;
+  vertical-align: -0.17em;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+/* Frame background-derived portraits cleanly on the character's head & torso */
+.seat-avatar,
+.mobile-ally-avatar,
+.mobile-ally-sheet-avatar,
+.mobile-self-avatar,
+.victory-hero-top img,
+.scenic-vote-token img {
+  object-fit: cover;
+  object-position: center 18%;
+}
+
+/* Bespoke Victory Dawn Centerpiece Art */
+.victory-dawn-hero {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1.5px solid rgba(242, 204, 114, 0.62);
+  background: #1a130b;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62), 0 0 28px rgba(242, 194, 92, 0.28);
+  margin: 0 auto 14px;
+  max-width: 580px;
+}
+.victory-dawn-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.victory-dawn-caption {
+  padding: 7px 12px;
+  font-size: 11.5px;
+  text-align: center;
+  color: #f3e2bc;
+  background: linear-gradient(180deg, rgba(38, 27, 14, 0.94), rgba(22, 16, 9, 0.98));
+  border-top: 1px solid rgba(242, 204, 114, 0.34);
+  letter-spacing: 0.03em;
+}
+.victory-dawn-caption strong {
+  color: #ffe39b;
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+/* Full Tabbed Card Codex */
+.codex-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 18px 0;
+  border-bottom: 1px solid rgba(214, 178, 108, 0.2);
+  background: rgba(18, 13, 10, 0.55);
+}
+.codex-tab-btn {
+  appearance: none;
+  border: 1px solid rgba(214, 178, 108, 0.28);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  padding: 7px 13px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: rgba(30, 22, 16, 0.6);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.codex-tab-btn:hover {
+  color: #f8e6bd;
+  background: rgba(54, 38, 24, 0.78);
+}
+.codex-tab-btn.is-active {
+  color: #fff2ce;
+  background: linear-gradient(180deg, rgba(84, 58, 28, 0.92), rgba(44, 30, 18, 0.96));
+  border-color: rgba(240, 202, 118, 0.7);
+}
+.codex-deck-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 14px;
+}
+.codex-card-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 178, 114, 0.22);
+  background: rgba(26, 19, 14, 0.72);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.codex-card-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(242, 204, 120, 0.65);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+.codex-card-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #f3e4c6;
+}
+.codex-copy-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  background: rgba(214, 178, 108, 0.18);
+  border: 1px solid rgba(214, 178, 108, 0.4);
+  color: #f4d694;
+  flex-shrink: 0;
+}
+.codex-copy-pill.is-boss {
+  background: rgba(196, 48, 42, 0.34);
+  border-color: rgba(244, 124, 114, 0.65);
+  color: #ffd8d2;
+}
+.codex-copy-pill.is-witch {
+  background: rgba(132, 68, 196, 0.32);
+  border-color: rgba(196, 142, 248, 0.62);
+  color: #ebd6ff;
+}
+
+/* 2P Duo Enemy Scaling Badge in Battle */
+.duo-enemy-scale-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  margin-top: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fce2a6;
+  background: linear-gradient(180deg, rgba(64, 44, 20, 0.85), rgba(38, 26, 12, 0.92));
+  border: 1px solid rgba(235, 194, 104, 0.48);
+}
+.duo-enemy-scale-badge .duo-base-ref {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+

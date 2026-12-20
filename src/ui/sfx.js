@@ -1640,6 +1640,13 @@ class SoundEngine {
       this._playTone(ctx, { when: 0.02, duration: 1.55, type: 'triangle', freq: 146.83, freqEnd: 144.0, gain: 0.14, attack: 0.03, lpFreq: 950 });
       this._playTone(ctx, { when: 0.05, duration: 1.45, type: 'sawtooth', freq: 220.0, freqEnd: 216.0, gain: 0.095, attack: 0.04, lpFreq: 1200 });
       this._playTone(ctx, { when: 0.08, duration: 1.5, type: 'sine', freq: 311.13, freqEnd: 304.0, gain: 0.085, attack: 0.06, lpFreq: 1800 });
+    } else if (timbre === 'boss_shatter') {
+      // Dramatic radiant shatter + descending dark resonance as a Boss falls
+      this._playNoise(ctx, { duration: 0.32, gain: 0.14, hpFreq: 1600, lpFreq: 7500 });
+      this._playTone(ctx, { duration: 0.9, type: 'sawtooth', freq: 146.83, freqEnd: 55.0, gain: 0.11, attack: 0.015, lpFreq: 520 });
+      [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => {
+        this._playTone(ctx, { when: 0.06 + i * 0.065, duration: 0.48, type: 'triangle', freq: f, gain: 0.08, attack: 0.008, lpFreq: 3400 });
+      });
     } else if (timbre === 'advance') {
       // Soft parchment rustle click
       this._playTone(ctx, { duration: 0.09, type: 'triangle', freq: 340, freqEnd: 220, gain: 0.045, attack: 0.005, lpFreq: 900 });
@@ -1647,6 +1654,114 @@ class SoundEngine {
       // Regal low brassy fifth for the crowned tyrant
       this._playTone(ctx, { duration: 0.68, type: 'triangle', freq: 110, freqEnd: 106, gain: 0.09, attack: 0.04, lpFreq: 380 });
       this._playTone(ctx, { when: 0.05, duration: 0.62, type: 'sine', freq: 164.81, freqEnd: 160.0, gain: 0.06, attack: 0.05, lpFreq: 500 });
+    }
+  }
+
+  classPromote() {
+    const ctx = this._ready('classPromote', 180);
+    if (!ctx) return;
+    // Heroic rising golden trumpet + harp shimmer when a class promotes
+    const notes = [392.0, 493.88, 587.33, 783.99, 987.77];
+    notes.forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.055, duration: 0.36, type: 'triangle', freq: f, gain: 0.13, attack: 0.008, lpFreq: 3400 });
+      this._playTone(ctx, { when: i * 0.055 + 0.015, duration: 0.3, type: 'sine', freq: f * 1.5, gain: 0.045, attack: 0.01, lpFreq: 4200 });
+    });
+  }
+
+  shopBuy() {
+    const ctx = this._ready('shopBuy', 100);
+    if (!ctx) return;
+    // Crisp coin clink + brass register chime
+    this._playTone(ctx, { duration: 0.11, type: 'sine', freq: 1975.5, freqEnd: 2093.0, gain: 0.1, attack: 0.003, lpFreq: 5600 });
+    this._playTone(ctx, { when: 0.055, duration: 0.22, type: 'sine', freq: 2637.0, freqEnd: 2600.0, gain: 0.095, attack: 0.003, lpFreq: 6000 });
+    this._playTone(ctx, { when: 0.065, duration: 0.18, type: 'triangle', freq: 1318.5, gain: 0.06, attack: 0.004, lpFreq: 3600 });
+  }
+
+  useConsumable(id = 'potion') {
+    const ctx = this._ready(`consumable:${id}`, 120);
+    if (!ctx) return;
+    if (id === 'potion') {
+      // Bubbly herbal glug + warm restorative shimmer
+      [330, 415, 523.25].forEach((f, i) => {
+        this._playTone(ctx, { when: i * 0.065, duration: 0.12, type: 'sine', freq: f, freqEnd: f * 1.28, gain: 0.11, attack: 0.008, lpFreq: 2200 });
+      });
+      this._playTone(ctx, { when: 0.18, duration: 0.32, type: 'triangle', freq: 659.25, gain: 0.1, attack: 0.015, lpFreq: 3000 });
+    } else if (id === 'rage_potion') {
+      // Fiery crimson surge + low percussive snap
+      this._playTone(ctx, { duration: 0.34, type: 'sawtooth', freq: 130, freqEnd: 260, gain: 0.12, attack: 0.02, lpFreq: 900 });
+      this._playNoise(ctx, { when: 0.04, duration: 0.22, gain: 0.11, hpFreq: 700, lpFreq: 3200 });
+    } else if (id === 'smoke_bomb') {
+      // Soft explosive poof + airy shadow dissolve
+      this._playTone(ctx, { duration: 0.12, type: 'sine', freq: 160, freqEnd: 58, gain: 0.16, attack: 0.004, lpFreq: 420 });
+      this._playNoise(ctx, { when: 0.01, duration: 0.34, gain: 0.16, hpFreq: 380, lpFreq: 2600 });
+    } else if (id === 'trick_room') {
+      // Inverted arcane shimmer warp (descending-then-rising tritone)
+      [622.25, 440.0, 587.33, 830.61].forEach((f, i) => {
+        this._playTone(ctx, { when: i * 0.055, duration: 0.24, type: 'sine', freq: f, freqEnd: f * 0.96, gain: 0.095, attack: 0.008, lpFreq: 3400 });
+      });
+    } else if (id === 'bottled_favor') {
+      // Bright radiant blessing arpeggio
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        this._playTone(ctx, { when: i * 0.05, duration: 0.34, type: 'sine', freq: f, gain: 0.1, attack: 0.008, lpFreq: 4200 });
+      });
+    } else if (id === 'wedding_ring') {
+      // Romantic golden chapel bell triad
+      [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => {
+        this._playTone(ctx, { when: i * 0.07, duration: 0.55, type: 'sine', freq: f, gain: 0.09, attack: 0.006, lpFreq: 4800 });
+      });
+    } else if (id === 'seekers_lantern') {
+      // Brass latch click + piercing golden-white revealing beam chime
+      this._playNoise(ctx, { duration: 0.04, gain: 0.09, hpFreq: 2200, lpFreq: 5800 });
+      this._playTone(ctx, { when: 0.03, duration: 0.42, type: 'triangle', freq: 587.33, freqEnd: 880.0, gain: 0.11, attack: 0.012, lpFreq: 3600 });
+      this._playTone(ctx, { when: 0.12, duration: 0.48, type: 'sine', freq: 1174.66, gain: 0.085, attack: 0.015, lpFreq: 4800 });
+    } else {
+      this._playTone(ctx, { duration: 0.2, type: 'triangle', freq: 480, freqEnd: 640, gain: 0.1, attack: 0.008, lpFreq: 2400 });
+    }
+  }
+
+  evadeDodge() {
+    const ctx = this._ready('evadeDodge', 100);
+    if (!ctx) return;
+    // Nimble cloak whoosh + swift airy zip
+    this._playNoise(ctx, { duration: 0.19, gain: 0.14, hpFreq: 950, lpFreq: 4400 });
+    this._playTone(ctx, { duration: 0.16, type: 'sine', freq: 540, freqEnd: 920, gain: 0.085, attack: 0.006, lpFreq: 3200 });
+  }
+
+  bossBattleStart() {
+    const ctx = this._ready('bossBattleStart', 350);
+    if (!ctx) return;
+    // Deep dread brass horn + thunderous war drum impact
+    this._playTone(ctx, { duration: 1.15, type: 'sawtooth', freq: 73.42, freqEnd: 69.3, gain: 0.15, attack: 0.03, lpFreq: 360 });
+    this._playTone(ctx, { when: 0.03, duration: 1.0, type: 'triangle', freq: 146.83, freqEnd: 138.59, gain: 0.14, attack: 0.025, lpFreq: 840 });
+    this._playTone(ctx, { when: 0.08, duration: 0.9, type: 'sawtooth', freq: 220.0, freqEnd: 207.65, gain: 0.09, attack: 0.03, lpFreq: 1200 });
+    this._playTone(ctx, { when: 0.0, duration: 0.36, type: 'sine', freq: 115, freqEnd: 38, gain: 0.24, attack: 0.005, lpFreq: 320 });
+  }
+
+  campRevealBuild() {
+    const ctx = this._ready('campRevealBuild', 220);
+    if (!ctx) return;
+    // Rising suspenseful harp sweep as all 4 Camp cards flip
+    [293.66, 349.23, 440.0, 523.25, 659.25].forEach((f, i) => {
+      this._playTone(ctx, { when: i * 0.065, duration: 0.38, type: 'triangle', freq: f, gain: 0.09, attack: 0.01, lpFreq: 2600 });
+    });
+  }
+
+  campWipeRumble() {
+    const ctx = this._ready('campWipeRumble', 250);
+    if (!ctx) return;
+    // Witch tritone sting + camp scatter rumble
+    this._playTone(ctx, { duration: 0.55, type: 'sawtooth', freq: 155.56, freqEnd: 110.0, gain: 0.13, attack: 0.015, lpFreq: 580 });
+    this._playTone(ctx, { when: 0.06, duration: 0.52, type: 'triangle', freq: 311.13, freqEnd: 220.0, gain: 0.11, attack: 0.015, lpFreq: 1200 });
+    this._playNoise(ctx, { when: 0.08, duration: 0.34, gain: 0.14, hpFreq: 260, lpFreq: 1500 });
+  }
+
+  pauseToggle(paused = true) {
+    const ctx = this._ready('pauseToggle', 80);
+    if (!ctx) return;
+    if (paused) {
+      this._playTone(ctx, { duration: 0.12, type: 'triangle', freq: 440, freqEnd: 330, gain: 0.075, attack: 0.005, lpFreq: 1600 });
+    } else {
+      this._playTone(ctx, { duration: 0.12, type: 'triangle', freq: 330, freqEnd: 466.16, gain: 0.075, attack: 0.005, lpFreq: 1800 });
     }
   }
 

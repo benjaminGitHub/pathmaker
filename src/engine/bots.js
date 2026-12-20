@@ -480,11 +480,11 @@ let _chatterSeq = 0;
 
 const BOT_CHATTER = {
   tactician: {
-    baitMain: ["Don't touch King's Road.", 'Take the Dreadwood—skip Main.'],
+    baitMain: ["Don't touch King's Road.", "Take the Dreadwood—skip King's Road."],
     stockShortcut: ['Left a clean play in Dreadwood.', 'Dreadwood is the smart line.'],
-    buryMain: ["King's Road just got risky.", "I'd skip Main this round."],
-    goodMain: ["King's Road is solid.", 'Good value down Main.'],
-    weakShortcut: ['Skip Dreadwood—go Main.', "Nothing worth it in Dreadwood."],
+    buryMain: ["King's Road just got risky.", "I'd avoid King's Road this round."],
+    goodMain: ["King's Road is solid.", "Good value down King's Road."],
+    weakShortcut: ["Skip Dreadwood—take King's Road.", "Nothing worth it in Dreadwood."],
     forcedBoss: ['Watch that crimson back.', 'Had to drop a Boss—careful.'],
     bossReady: ["We're ready. End the Boss!", 'Time to slay this Boss.'],
     voteMain: ["King's Road is optimal.", "Let's take King's Road."],
@@ -499,14 +499,14 @@ const BOT_CHATTER = {
     equip: ['Good upgrade.'],
   },
   pathfinder: {
-    baitMain: ["Trust me—don't go Main!", 'Avoid King\'s Road this round.'],
+    baitMain: ["Trust me—skip King's Road!", "Avoid King's Road this round."],
     stockShortcut: ['Dreadwood is worth a look.', 'Left a gift in the Dreadwood.'],
-    buryMain: ["King's Road just turned ugly.", 'Stay off Main if you can.'],
-    goodMain: ["King's Road looks clear.", 'Good trail on Main.'],
-    weakShortcut: ['Dreadwood is a trap—go Main.', "Wouldn't bother with Dreadwood."],
+    buryMain: ["King's Road just turned ugly.", "Stay off King's Road if you can."],
+    goodMain: ["King's Road looks clear.", "Good trail on King's Road."],
+    weakShortcut: ["Dreadwood is a trap—take King's Road.", "Wouldn't bother with Dreadwood."],
     forcedBoss: ['Oof... watch that Boss back!', 'Sorry—had to place a Boss.'],
     bossReady: ["Geared up—let's hunt that Boss!"],
-    voteMain: ["King's Road—trust the map.", 'Need the stops on Main.'],
+    voteMain: ["King's Road—trust the map.", "Need the stops on King's Road."],
     voteShortcut: ['Short & fast—take Dreadwood.', 'Dreadwood looks cleaner.'],
     voteUrgentBoss: ["Stop! Can't let that Boss flee!"],
     kill: ['Trail cleared!', 'Down it goes!'],
@@ -520,12 +520,12 @@ const BOT_CHATTER = {
   caretaker: {
     baitMain: ["Stay off King's Road, please!", "That road's trouble..."],
     stockShortcut: ["Let's keep this round short.", 'Quick path through Dreadwood.'],
-    buryMain: ['Main Road got dangerous!', "Let's avoid Main this time."],
-    goodMain: ['Put some relief on Main.', "King's Road will patch us up."],
+    buryMain: ["King's Road got dangerous!", "Let's avoid King's Road this time."],
+    goodMain: ["Put some relief on King's Road.", "King's Road will patch us up."],
     weakShortcut: ["Stay on King's Road with me.", "Dreadwood isn't safe."],
     forcedBoss: ['Oh no... had to drop a Boss!', 'Careful—Boss on the board!'],
     bossReady: ["We're strong enough. Let's win!"],
-    voteMain: ["King's Road has what we need.", 'We need the stops on Main.'],
+    voteMain: ["King's Road has what we need.", "We need the stops on King's Road."],
     voteShortcut: ["Too hurt for the long road!", 'Dreadwood—get us through safe.'],
     voteUrgentBoss: ["Can't let a 3rd Boss complete the Convergence!"],
     kill: ['Everyone still standing?', 'Phew—got it!'],
@@ -533,15 +533,15 @@ const BOT_CHATTER = {
     bigBlock: ['Not today!', 'Held the line!'],
     lowHp: ['Oof—anyone have a Potion?', "I'm badly hurt!"],
     campSafe: ['Another Maiden safe in Camp!'],
-    campSus: ['Let\'s visit Chapel before Camp fills...'],
+    campSus: ["Let's visit Chapel before Camp fills..."],
     equip: ['That will help protect us.'],
   },
   treasure_hunter: {
-    baitMain: ['King\'s Road looks nasty.', 'Even I\'d skip Main here.'],
+    baitMain: ["King's Road looks nasty.", "Even I'd skip King's Road here."],
     stockShortcut: ['Fine—Dreadwood has a prize.', 'Quick grab in the Dreadwood.'],
-    buryMain: ['Oops—Main just got spicy.', 'Might wanna duck Main.'],
-    goodMain: ["King's Road is stacked!", 'Good loot down Main!'],
-    weakShortcut: ['Nothing good in Dreadwood.', 'Skip the woods—go Main!'],
+    buryMain: ["Oops—King's Road just got spicy.", "Might wanna duck King's Road."],
+    goodMain: ["King's Road is stacked!", "Good loot down King's Road!"],
+    weakShortcut: ['Nothing good in Dreadwood.', "Skip the woods—King's Road!"],
     forcedBoss: ['Hope we\'re feeling brave!', 'Big bounty—or big trouble...'],
     bossReady: ['Time to collect that Boss bounty!'],
     voteMain: ['More road, more treasure!', "King's Road—let's get paid."],
@@ -1210,10 +1210,10 @@ function handleBotVote(state, botIdx) {
   const fatalIfDiscardShort = state.escapedBosses.length + evalShort.knownBosses >= 3;
   if (fatalIfDiscardMain && !fatalIfDiscardShort) {
     adjMain += 45;
-    bossUrgency = ' [Urgent: discarding Main Road would complete The Convergence (3/3)!]';
+    bossUrgency = " [Urgent: discarding King's Road would complete The Convergence (3/3)!]";
   } else if (fatalIfDiscardShort && !fatalIfDiscardMain) {
     adjShort += 45;
-    bossUrgency = ' [Urgent: discarding Shortcut would complete The Convergence (3/3)!]';
+    bossUrgency = ' [Urgent: discarding Dreadwood would complete The Convergence (3/3)!]';
   } else if ((evalMain.knownBosses > 0 || evalShort.knownBosses > 0) && !isPartyBossReady(state)) {
     const info = assessBossReadiness(state);
     if (info.wipeCausesConvergenceLoss) {
@@ -1225,7 +1225,7 @@ function handleBotVote(state, botIdx) {
     ? ` · Prepping before dangerous Destination (${state.destination.card.name})`
     : '';
   const choice = adjMain >= adjShort ? 'main' : 'shortcut';
-  const reason = `[${persona.label}] Main Road (${adjMain.toFixed(1)}): [${evalMain.knownNames.join(', ') || 'all hidden'}] vs Shortcut (${adjShort.toFixed(1)}): [${evalShort.knownNames.join(', ') || 'hidden'}]${destNote}${bossUrgency}${bossAvoidNote}`;
+  const reason = `[${persona.label}] King's Road (${adjMain.toFixed(1)}): [${evalMain.knownNames.join(', ') || 'all hidden'}] vs Dreadwood (${adjShort.toFixed(1)}): [${evalShort.knownNames.join(', ') || 'hidden'}]${destNote}${bossUrgency}${bossAvoidNote}`;
 
   if (bossUrgency) {
     setBotChatter(state, botIdx, 'voteUrgentBoss', { tone: 'boss', stickyPhase: 'voting' });
@@ -1266,6 +1266,12 @@ function handleBotPathPrepAndReveal(state, botIdx) {
       playConsumableTreasure(state, botIdx, t.uid);
     } else if (t.id === 'wedding_ring' && bot.companion && !bot.companionLocked && !bot.companion.isWitch) {
       playConsumableTreasure(state, botIdx, t.uid);
+    } else if (t.id === 'seekers_lantern') {
+      const hiddenIdx = state.camp.findIndex(c => c && !c.faceUpInCamp);
+      if (hiddenIdx >= 0) {
+        addLog(state, 'bot', `${bot.name} shines Seeker's Lantern into Camp.`, `Peeks face-down Camp Slot #${hiddenIdx + 1}.`);
+        playConsumableTreasure(state, botIdx, t.uid, hiddenIdx);
+      }
     }
   }
 

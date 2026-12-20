@@ -1084,6 +1084,415 @@ export const STORY_SCENES = {
     },
   },
 
+  boss_intro: {
+    id: 'boss_intro',
+    mode: 'spotlight',
+    settingLabel: 'The Triad Revealed',
+    backdrop: 'assets/tabletop/lobby_crossroads.webp',
+    emberPalette: 'convergence',
+    variants: {
+      unjust_despot: {
+        settingLabel: 'A Tyrant Unmasked',
+        callout: 'Boss Battle · Gilded Tyrant steps from the shadows',
+        cast: [
+          {
+            id: 'unjust_despot',
+            img: 'assets/art/enemies/unjust_despot.webp',
+            pos: 'right',
+            aura: 'gold',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'unjust_despot',
+            speakerName: 'Gilded Tyrant',
+            pos: 'right',
+            borderColor: '#d9a441',
+            timbre: 'tyrant',
+            text: '“Ah—strays who wandered off the King’s Road. Kneel, empty your pockets, and I may spare your bones.”',
+          },
+        ],
+      },
+      eternal_demon: {
+        settingLabel: 'The Abyss Awakens',
+        callout: 'Boss Battle · Abyssal Fiend steps from the shadows',
+        cast: [
+          {
+            id: 'eternal_demon',
+            img: 'assets/art/enemies/eternal_demon.webp',
+            pos: 'right',
+            aura: 'ember',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'eternal_demon',
+            speakerName: 'Abyssal Fiend',
+            pos: 'right',
+            borderColor: '#d95448',
+            timbre: 'fiend',
+            text: '“Fire and ash! You dare step between us and the new order? Burn where you stand!”',
+          },
+        ],
+      },
+      infinite_purity: {
+        settingLabel: 'The Silent Seraph',
+        callout: 'Boss Battle · Infinite Purity descends',
+        cast: [
+          {
+            id: 'infinite_purity',
+            img: 'assets/art/enemies/infinite_purity.webp',
+            pos: 'right',
+            aura: 'silver',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'infinite_purity',
+            speakerName: 'Infinite Purity',
+            pos: 'right',
+            borderColor: '#c4d2e8',
+            timbre: 'purity',
+            text: '“…”',
+          },
+        ],
+      },
+    },
+  },
+
+  convergence_warning: {
+    id: 'convergence_warning',
+    mode: 'spotlight',
+    settingLabel: 'The Triad Draws Near',
+    backdrop: 'assets/tabletop/lobby_crossroads.webp',
+    emberPalette: 'convergence',
+    variants: {
+      unjust_despot: {
+        callout: '2 / 3 Bosses Converged — One more ends the Realm!',
+        cast: [
+          {
+            id: 'unjust_despot',
+            img: 'assets/art/enemies/unjust_despot.webp',
+            pos: 'right',
+            aura: 'gold',
+            shadowed: true,
+          },
+        ],
+        beats: [
+          {
+            speaker: 'unjust_despot',
+            speakerName: 'Gilded Tyrant',
+            pos: 'right',
+            borderColor: '#d9a441',
+            timbre: 'tyrant',
+            text: '“Two of us already wait in the dark. One more slip, and everything you hold is mine.”',
+          },
+        ],
+      },
+      eternal_demon: {
+        callout: '2 / 3 Bosses Converged — One more ends the Realm!',
+        cast: [
+          {
+            id: 'eternal_demon',
+            img: 'assets/art/enemies/eternal_demon.webp',
+            pos: 'right',
+            aura: 'ember',
+            shadowed: true,
+          },
+        ],
+        beats: [
+          {
+            speaker: 'eternal_demon',
+            speakerName: 'Abyssal Fiend',
+            pos: 'right',
+            borderColor: '#d95448',
+            timbre: 'fiend',
+            text: '“Two already stand united. Let the third join us, and this old world turns to ember!”',
+          },
+        ],
+      },
+      infinite_purity: {
+        callout: '2 / 3 Bosses Converged — One more ends the Realm!',
+        cast: [
+          {
+            id: 'infinite_purity',
+            img: 'assets/art/enemies/infinite_purity.webp',
+            pos: 'right',
+            aura: 'silver',
+            shadowed: true,
+          },
+        ],
+        beats: [
+          {
+            speaker: 'infinite_purity',
+            speakerName: 'Infinite Purity',
+            pos: 'right',
+            borderColor: '#c4d2e8',
+            timbre: 'purity',
+            text: '“…”',
+          },
+        ],
+      },
+    },
+  },
+
+  camp_climax: {
+    id: 'camp_climax',
+    mode: 'spotlight',
+    settingLabel: 'The Camp Revealed',
+    backdrop: 'assets/tabletop/lobby_crossroads.webp',
+    emberPalette: 'witch',
+    variants: {
+      wicked_witch: {
+        settingLabel: 'Sabotage in Camp!',
+        callout: '1 Witch Exposed — All 4 Camp cards scattered!',
+        cast: [
+          { id: 'wicked_witch', img: 'assets/art/maidens/wicked_witch.webp', pos: 'right', aura: 'amethyst' },
+        ],
+        beats: [
+          {
+            speaker: 'wicked_witch',
+            speakerName: 'Wicked Witch',
+            pos: 'right',
+            borderColor: '#9b59d0',
+            timbre: 'witch',
+            text: '“Ha! You left the fire unguarded, little heroes! Scatter, maidens—our masters are waiting!”',
+          },
+        ],
+      },
+      old_witch: {
+        settingLabel: 'Sabotage in Camp!',
+        callout: '1 Witch Exposed — All 4 Camp cards scattered!',
+        cast: [
+          { id: 'old_witch', img: 'assets/art/maidens/old_witch.webp', pos: 'right', aura: 'emerald' },
+        ],
+        beats: [
+          {
+            speaker: 'old_witch',
+            speakerName: 'Old Witch',
+            pos: 'right',
+            borderColor: '#728558',
+            timbre: 'witch',
+            text: '“Heh heh heh… Four tents, and you never checked who crept beneath the canvas! Out into the dark!”',
+          },
+        ],
+      },
+      swamp_witch: {
+        settingLabel: 'Sabotage in Camp!',
+        callout: '1 Witch Exposed — All 4 Camp cards scattered!',
+        cast: [
+          { id: 'swamp_witch', img: 'assets/art/maidens/swamp_witch.webp', pos: 'right', aura: 'emerald' },
+        ],
+        beats: [
+          {
+            speaker: 'swamp_witch',
+            speakerName: 'Swamp Witch',
+            pos: 'right',
+            borderColor: '#4c8e68',
+            timbre: 'witch',
+            text: '“The mist took your camp before you even struck the match. Back into the mire with all of them…”',
+          },
+        ],
+      },
+      young_witch: {
+        settingLabel: 'Sabotage in Camp!',
+        callout: '1 Witch Exposed — All 4 Camp cards scattered!',
+        cast: [
+          { id: 'young_witch', img: 'assets/art/maidens/young_witch.webp', pos: 'right', aura: 'amethyst' },
+        ],
+        beats: [
+          {
+            speaker: 'young_witch',
+            speakerName: 'Young Witch',
+            pos: 'right',
+            borderColor: '#b56fe8',
+            timbre: 'witch',
+            text: '“Honestly, did you think I’d just sit quietly by your campfire? Keep better watch next time!”',
+          },
+        ],
+      },
+      camp_victory: {
+        settingLabel: 'Dawn Over the Camp',
+        callout: '4 Safe Maidens Rescued — The Ritual is Broken!',
+        cast: [
+          { id: 'fair_maiden', img: 'assets/art/maidens/fair_maiden.webp', pos: 'left', aura: 'gold' },
+          { id: 'selfless_heroine', img: 'assets/art/maidens/selfless_heroine.webp', pos: 'right', aura: 'gold' },
+        ],
+        beats: [
+          {
+            speaker: 'fair_maiden',
+            speakerName: 'Fair Maiden',
+            pos: 'left',
+            borderColor: '#e8c468',
+            timbre: 'companion_join_bright',
+            text: '“Dawn breaks—and every soul in camp is safe! Without their captives, the witches’ ritual is broken forever!”',
+          },
+        ],
+      },
+      witch_defeat: {
+        settingLabel: 'Coven’s Triumph',
+        callout: '2+ Witches Revealed in Camp — The Realm Falls!',
+        cast: [
+          { id: 'wicked_witch', img: 'assets/art/maidens/wicked_witch.webp', pos: 'left', aura: 'amethyst' },
+          { id: 'old_witch', img: 'assets/art/maidens/old_witch.webp', pos: 'right', aura: 'emerald' },
+        ],
+        beats: [
+          {
+            speaker: 'wicked_witch',
+            speakerName: 'Wicked Witch',
+            pos: 'left',
+            borderColor: '#9b59d0',
+            timbre: 'witch',
+            text: '“Two of us inside the firelight—how deliciously careless! The camp is ours, and now our masters rise!”',
+          },
+        ],
+      },
+    },
+  },
+
+  boss_victory: {
+    id: 'boss_victory',
+    mode: 'spotlight',
+    settingLabel: 'The Convergence Shatters',
+    backdrop: 'assets/art/victory_dawn.webp',
+    emberPalette: 'gold',
+    variants: {
+      unjust_despot: {
+        callout: 'Gilded Tyrant Felled — The Convergence is Broken!',
+        cast: [
+          { id: 'unjust_despot', img: 'assets/art/enemies/unjust_despot.webp', pos: 'right', aura: 'gold' },
+        ],
+        beats: [
+          {
+            speaker: 'unjust_despot',
+            speakerName: 'Gilded Tyrant',
+            pos: 'right',
+            borderColor: '#d9a441',
+            timbre: 'boss_shatter',
+            text: '“Impossible… my crown… my gold… How could wanderers shatter what was promised to me?!”',
+          },
+        ],
+      },
+      eternal_demon: {
+        callout: 'Abyssal Fiend Felled — The Convergence is Broken!',
+        cast: [
+          { id: 'eternal_demon', img: 'assets/art/enemies/eternal_demon.webp', pos: 'right', aura: 'ember' },
+        ],
+        beats: [
+          {
+            speaker: 'eternal_demon',
+            speakerName: 'Abyssal Fiend',
+            pos: 'right',
+            borderColor: '#d95448',
+            timbre: 'boss_shatter',
+            text: '“No—the Convergence! We were so close… the flame… is dying…”',
+          },
+        ],
+      },
+      infinite_purity: {
+        callout: 'Infinite Purity Felled — The Convergence is Broken!',
+        cast: [
+          { id: 'infinite_purity', img: 'assets/art/enemies/infinite_purity.webp', pos: 'right', aura: 'silver' },
+        ],
+        beats: [
+          {
+            speaker: 'infinite_purity',
+            speakerName: 'Infinite Purity',
+            pos: 'right',
+            borderColor: '#c4d2e8',
+            timbre: 'boss_shatter',
+            text: '“…”',
+          },
+        ],
+      },
+    },
+  },
+
+  companion_divorce: {
+    id: 'companion_divorce',
+    mode: 'spotlight',
+    settingLabel: 'Parting Ways',
+    backdrop: 'assets/tabletop/lobby_crossroads.webp',
+    emberPalette: 'gold',
+    variants: {
+      warrior_princess: {
+        callout: 'Warrior Princess leaves your side',
+        cast: [{ id: 'warrior_princess_pensive', img: 'assets/art/enemies/warrior_princess_pensive.webp', pos: 'right', aura: 'silver' }],
+        beats: [{ speaker: 'warrior_princess_pensive', speakerName: 'Warrior Princess', pos: 'right', borderColor: '#d48272', timbre: 'warrior_princess_sad', text: '“If our roads must part here, so be it. Walk with honor—we will not meet as allies again.”' }],
+      },
+      fair_maiden: {
+        callout: 'Fair Maiden leaves your side',
+        cast: [{ id: 'fair_maiden_pensive', img: 'assets/art/maidens/fair_maiden_pensive.webp', pos: 'right', aura: 'silver' }],
+        beats: [{ speaker: 'fair_maiden_pensive', speakerName: 'Fair Maiden', pos: 'right', borderColor: '#d8b878', timbre: 'companion_sad_soft', text: '“I thought we’d see the dawn together… Still, I pray your road stays kind.”' }],
+      },
+      selfless_heroine: {
+        callout: 'Selfless Heroine leaves your side',
+        cast: [{ id: 'selfless_heroine_pensive', img: 'assets/art/maidens/selfless_heroine_pensive.webp', pos: 'right', aura: 'silver' }],
+        beats: [{ speaker: 'selfless_heroine_pensive', speakerName: 'Selfless Heroine', pos: 'right', borderColor: '#d4a96a', timbre: 'warrior_princess_sad', text: '“If my oath is no longer needed here, I will lend my shield to another road. Stay safe.”' }],
+      },
+      barmaid: {
+        callout: 'Barmaid leaves your side',
+        cast: [{ id: 'barmaid_pensive', img: 'assets/art/maidens/barmaid_pensive.webp', pos: 'right', aura: 'gold' }],
+        beats: [{ speaker: 'barmaid_pensive', speakerName: 'Barmaid', pos: 'right', borderColor: '#c88d55', timbre: 'companion_sad_warm', text: '“Well… can’t say I didn’t see it coming. Look me up at the tavern if you make it back.”' }],
+      },
+      noblewoman: {
+        callout: 'Noblewoman leaves your side',
+        cast: [{ id: 'noblewoman_pensive', img: 'assets/art/maidens/noblewoman_pensive.webp', pos: 'right', aura: 'gold' }],
+        beats: [{ speaker: 'noblewoman_pensive', speakerName: 'Noblewoman', pos: 'right', borderColor: '#d4b46c', timbre: 'companion_sad_soft', text: '“Then our arrangement is concluded. Do try not to embarrass yourself without my counsel.”' }],
+      },
+      pretty_boy: {
+        callout: 'Pretty Boy leaves your side',
+        cast: [{ id: 'pretty_boy_pensive', img: 'assets/art/maidens/pretty_boy_pensive.webp', pos: 'right', aura: 'gold' }],
+        beats: [{ speaker: 'pretty_boy_pensive', speakerName: 'Pretty Boy', pos: 'right', borderColor: '#d49d6a', timbre: 'companion_sad_warm', text: '“Breaking my heart out on the open road? Cold… Truly cold. Farewell, then.”' }],
+      },
+      fortuneteller: {
+        callout: 'Fortuneteller leaves your side',
+        cast: [{ id: 'fortuneteller_pensive', img: 'assets/art/maidens/fortuneteller_pensive.webp', pos: 'right', aura: 'amethyst' }],
+        beats: [{ speaker: 'fortuneteller_pensive', speakerName: 'Fortuneteller', pos: 'right', borderColor: '#9c7cd8', timbre: 'companion_sad_mystic', text: '“The cards warned me this thread would snap. I only hoped they were wrong.”' }],
+      },
+      bard: {
+        callout: 'Bard leaves your side',
+        cast: [{ id: 'bard_pensive', img: 'assets/art/maidens/bard_pensive.webp', pos: 'right', aura: 'gold' }],
+        beats: [{ speaker: 'bard_pensive', speakerName: 'Bard', pos: 'right', borderColor: '#d6a45c', timbre: 'companion_sad_lute', text: '“Every ballad has a final verse, I suppose… Play the rest of this tune without me.”' }],
+      },
+      runaway_sorceress: {
+        callout: 'Runaway Sorceress leaves your side',
+        cast: [{ id: 'runaway_sorceress_pensive', img: 'assets/art/maidens/runaway_sorceress_pensive.webp', pos: 'right', aura: 'amethyst' }],
+        beats: [{ speaker: 'runaway_sorceress_pensive', speakerName: 'Runaway Sorceress', pos: 'right', borderColor: '#8d72d4', timbre: 'companion_sad_mystic', text: '“Fine—I’m used to walking alone anyway. Don’t blame me when the magic runs dry.”' }],
+      },
+      lady_of_the_night: {
+        callout: 'Lady of the Night leaves your side',
+        cast: [{ id: 'lady_of_the_night_pensive', img: 'assets/art/maidens/lady_of_the_night_pensive.webp', pos: 'right', aura: 'amethyst' }],
+        beats: [{ speaker: 'lady_of_the_night_pensive', speakerName: 'Lady of the Night', pos: 'right', borderColor: '#b06490', timbre: 'companion_sad_soft', text: '“No hard feelings, darling. Shadows were never meant to stay past midnight.”' }],
+      },
+      unfair_maiden: {
+        callout: 'Unfair Maiden leaves your side',
+        cast: [{ id: 'unfair_maiden_pensive', img: 'assets/art/maidens/unfair_maiden_pensive.webp', pos: 'right', aura: 'emerald' }],
+        beats: [{ speaker: 'unfair_maiden_pensive', speakerName: 'Unfair Maiden', pos: 'right', borderColor: '#7a8a68', timbre: 'companion_sad_warm', text: '“You’re cutting me loose? Good riddance—my luck was wasted on this lot anyway!”' }],
+      },
+      wicked_witch: {
+        callout: 'Wicked Witch leaves your side',
+        cast: [{ id: 'wicked_witch_pensive', img: 'assets/art/maidens/wicked_witch_pensive.webp', pos: 'right', aura: 'amethyst' }],
+        beats: [{ speaker: 'wicked_witch_pensive', speakerName: 'Wicked Witch', pos: 'right', borderColor: '#9b59d0', timbre: 'witch', text: '“Freed from your ridiculous vow at last! Oh, you’ll regret letting me slip back into the woods…”' }],
+      },
+      old_witch: {
+        callout: 'Old Witch leaves your side',
+        cast: [{ id: 'old_witch_pensive', img: 'assets/art/maidens/old_witch_pensive.webp', pos: 'right', aura: 'emerald' }],
+        beats: [{ speaker: 'old_witch_pensive', speakerName: 'Old Witch', pos: 'right', borderColor: '#728558', timbre: 'witch', text: '“Heh heh… Divorce papers won’t wash my curse off your boots, dearie!”' }],
+      },
+      swamp_witch: {
+        callout: 'Swamp Witch leaves your side',
+        cast: [{ id: 'swamp_witch_pensive', img: 'assets/art/maidens/swamp_witch_pensive.webp', pos: 'right', aura: 'emerald' }],
+        beats: [{ speaker: 'swamp_witch_pensive', speakerName: 'Swamp Witch', pos: 'right', borderColor: '#4c8e68', timbre: 'witch', text: '“Good. The dry air was suffocating me. Back to the bog I slip…”' }],
+      },
+      young_witch: {
+        callout: 'Young Witch leaves your side',
+        cast: [{ id: 'young_witch_pensive', img: 'assets/art/maidens/young_witch_pensive.webp', pos: 'right', aura: 'amethyst' }],
+        beats: [{ speaker: 'young_witch_pensive', speakerName: 'Young Witch', pos: 'right', borderColor: '#b56fe8', timbre: 'witch', text: '“Hmph! Your loss, honestly. Let’s see how far you get without my talent!”' }],
+      },
+    },
+  },
+
   convergence_defeat: {
     id: 'convergence_defeat',
     mode: 'unison',
