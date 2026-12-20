@@ -1532,6 +1532,24 @@ class SoundEngine {
       this._playTone(ctx, { when: 0.05, duration: 0.62, type: 'sine', freq: 164.81, freqEnd: 160.0, gain: 0.06, attack: 0.05, lpFreq: 500 });
     }
   }
+
+  convergenceToll(count = 1) {
+    const ctx = this._ready(`convToll:${count}`, 220);
+    if (!ctx) return;
+    // Escalating ominous abbey bell + crimson dread tritone as 1/3 -> 2/3 -> 3/3 bosses converge
+    const base = count >= 3 ? 98.0 : count === 2 ? 110.0 : 123.47;
+    this._playTone(ctx, { duration: 1.15, type: 'sawtooth', freq: base, freqEnd: base * 0.92, gain: 0.11, attack: 0.03, lpFreq: 360 });
+    this._playTone(ctx, { when: 0.04, duration: 1.05, type: 'triangle', freq: base * 2, freqEnd: base * 1.94, gain: 0.13, attack: 0.02, lpFreq: 900 });
+    this._playTone(ctx, { when: 0.1, duration: 0.95, type: 'sine', freq: base * 2.828, freqEnd: base * 2.74, gain: 0.085, attack: 0.03, lpFreq: 1400 });
+  }
+
+  convergenceImpact() {
+    const ctx = this._ready('convImpact', 120);
+    if (!ctx) return;
+    // Heavy wax-seal / stone-altar lock slam
+    this._playTone(ctx, { duration: 0.28, type: 'sine', freq: 130, freqEnd: 46, gain: 0.22, attack: 0.004, lpFreq: 420 });
+    this._playTone(ctx, { when: 0.015, duration: 0.22, type: 'triangle', freq: 210, freqEnd: 92, gain: 0.12, attack: 0.005, lpFreq: 750 });
+  }
 }
 
 export const sfx = new SoundEngine();

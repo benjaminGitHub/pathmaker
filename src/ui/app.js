@@ -170,6 +170,13 @@ const ui = {
   },
   storyScene: null, // Active story cutscene runtime object mounted on document.body
   seenStoryEventSeq: 0,
+  convergenceAnim: {
+    initialized: false,
+    seenCount: 0,
+    seenUids: new Set(),
+    pending: [],
+    holdUntil: 0,
+  },
 };
 
 const mp = new MultiplayerManager({
@@ -1148,6 +1155,14 @@ function resetDiceAnim() {
   ui.campEndDismissed = false;
   ui.victoryBannerDismissed = false;
   ui.pendingClassStealConfirm = null;
+  ui.convergenceAnim = {
+    initialized: false,
+    seenCount: 0,
+    seenUids: new Set(),
+    pending: [],
+    holdUntil: 0,
+  };
+  document.querySelectorAll('.convergence-flight-layer').forEach(el => el.remove());
   if (ui.flipTracker?.promptHoldTimer) {
     clearTimeout(ui.flipTracker.promptHoldTimer);
   }
@@ -5350,10 +5365,247 @@ function getRemainingEventFxMs() {
   const placeHold = Math.max(0, (ui.placeTracker?.botHoldUntil || 0) - now);
   const drawHold = Math.max(0, (ui.drawTracker?.botHoldUntil || 0) - now);
   const travelHold = Math.max(0, (ui.travelAnim?.botHoldUntil || 0) - now);
-  const baseHold = Math.max(roundHold, flipHold, placeHold, drawHold, travelHold);
+  const convHold = Math.max(0, (ui.convergenceAnim?.holdUntil || 0) - now);
+  const baseHold = Math.max(roundHold, flipHold, placeHold, drawHold, travelHold, convHold);
   if (!ef) return baseHold;
   if (ef.spotlightPaused && ef.spotlight) return Math.max(550, baseHold);
   return Math.max(baseHold, Math.max(0, (ef.holdUntil || 0) - now));
+}
+
+function captureBossConvergenceOrigin(boss) {
+  const selectors = [
+    boss?.uid ? `.path-slot[data-card-uid="${CSS.escape(boss.uid)}"]` : null,
+    boss?.id ? `.path-slot .game-card[data-card-id="${CSS.escape(boss.id)}"]` : null,
+    '.enemy-card-stage',
+    '.path-slot img[alt="Face-down Boss card"]',
+    boss?.uid ? `[data-uid="${CSS.escape(boss.uid)}"]` : null,
+    '.mini-back-stack.is-boss-hand',
+  ].filter(Boolean);
+  for (const sel of selectors) {
+    const el = appEl.querySelector(sel);
+    if (el) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 8 && r.height > 8) {
+        return { left: r.left, top: r.top, width: r.width, height: r.height };
+      }
+    }
+  }
+  const board = appEl.querySelector('.center-board');
+  if (board) {
+    const b = board.getBoundingClientRect();
+    if (b.width > 0 && b.height > 0) {
+      return { left: b.left + b.width / 2 - 46, top: b.top + b.height / 2 - 64, width: 92, height: 128 };
+    }
+  }
+  return {
+    left: window.innerWidth / 2 - 46,
+    top: window.innerHeight / 2 - 64,
+    width: 92,
+    height: 128,
+  };
+}
+
+function syncConvergenceAnimBeforeRender() {
+  const s = ui.state;
+  const ca = ui.convergenceAnim;
+  if (!s || !ca) return;
+  const escaped = Array.isArray(s.escapedBosses) ? s.escapedBosses : [];
+
+  if (
+    ui.activeModal === 'setup' ||
+    ui.activeModal === 'welcome' ||
+    ui.activeModal === 'primer'
+  ) {
+    ca.initialized = false;
+    ca.seenCount = escaped.length;
+    ca.seenUids = new Set(escaped.map(b => b?.uid || b?.id).filter(Boolean));
+    ca.pending = [];
+    return;
+  }
+
+  if (escaped.length < ca.seenCount) {
+    ca.seenCount = escaped.length;
+    ca.seenUids = new Set(escaped.map(b => b?.uid || b?.id).filter(Boolean));
+    ca.pending = [];
+    return;
+  }
+
+  if (ca.initialized && escaped.length > ca.seenCount) {
+    for (let i = ca.seenCount; i < escaped.length; i++) {
+      const boss = escaped[i];
+      if (!boss) continue;
+      const key = boss.uid || `${boss.id}_${i}`;
+      if (ca.seenUids.has(key)) continue;
+      ca.seenUids.add(key);
+      ca.pending.push({
+        boss: { ...boss },
+        slotIdx: i,
+        newTotal: i + 1,
+        originRect: captureBossConvergenceOrigin(boss),
+      });
+    }
+  } else {
+    ca.seenUids = new Set(escaped.map((b, i) => b?.uid || `${b?.id}_${i}`).filter(Boolean));
+  }
+
+  ca.initialized = true;
+  ca.seenCount = escaped.length;
+}
+
+function findConvergenceTarget(slotIdx) {
+  const candidates = [
+    appEl.querySelector(`[data-convergence-slot="${slotIdx}"]`),
+    appEl.querySelector('.boss-zone-box'),
+    appEl.querySelector('.mobile-hdr-pill.is-escaped'),
+    appEl.querySelector('.counter-chip.danger-chip'),
+  ].filter(Boolean);
+  for (const el of candidates) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 4 && r.height > 4) return { el, rect: r };
+  }
+  return null;
+}
+
+function launchPendingConvergenceAnims() {
+  const ca = ui.convergenceAnim;
+  if (!ca || !ca.pending || ca.pending.length === 0) return;
+  const items = ca.pending.splice(0, ca.pending.length);
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const totalFlightMs = reduced ? 320 : isFast ? 900 : 1420;
+  const staggerMs = reduced ? 120 : isFast ? 350 : 620;
+  ca.holdUntil = Math.max(ca.holdUntil || 0, Date.now() + totalFlightMs + (items.length - 1) * staggerMs + 280);
+
+  items.forEach((item, idx) => {
+    const target = findConvergenceTarget(item.slotIdx);
+    const destEl = target?.el || null;
+    if (destEl && destEl.classList.contains('boss-slot')) {
+      destEl.classList.add('is-convergence-incoming');
+    }
+
+    setTimeout(() => {
+      try {
+        sfx.convergenceToll(item.newTotal);
+      } catch (_) {}
+
+      const freshTarget = findConvergenceTarget(item.slotIdx) || target;
+      const destRect = freshTarget?.rect || {
+        left: window.innerWidth - 90,
+        top: 64,
+        width: 56,
+        height: 76,
+      };
+      const origin = item.originRect || {
+        left: window.innerWidth / 2 - 46,
+        top: window.innerHeight / 2 - 64,
+        width: 92,
+        height: 128,
+      };
+
+      const layer = document.createElement('div');
+      layer.className = 'convergence-flight-layer';
+
+      const ribbon = document.createElement('div');
+      ribbon.className = 'convergence-flight-ribbon';
+      ribbon.innerHTML = `
+        <div class="convergence-flight-ribbon-eyebrow">${
+          item.newTotal >= 3
+            ? '💀 THE CONVERGENCE IS COMPLETE · 3/3'
+            : `⚠ CONVERGENCE GROWS · ${item.newTotal}/3`
+        }</div>
+        <div class="convergence-flight-ribbon-title">${esc(item.boss.name)} joins The Convergence!</div>
+      `;
+      layer.appendChild(ribbon);
+
+      const card = document.createElement('div');
+      card.className = 'convergence-flight-card';
+      card.style.width = `${origin.width}px`;
+      card.style.height = `${origin.height}px`;
+      card.style.transform = `translate3d(${origin.left}px, ${origin.top}px, 0)`;
+      card.innerHTML = `
+        <div class="convergence-flight-ring"></div>
+        <div class="convergence-flight-inner">
+          <img src="${esc(cleanArtUrl(item.boss.img))}" alt="${esc(item.boss.name)}" draggable="false" />
+          <div class="convergence-flight-title">${esc(item.boss.name)}</div>
+        </div>
+      `;
+      layer.appendChild(card);
+      document.body.appendChild(layer);
+
+      requestAnimationFrame(() => {
+        ribbon.classList.add('is-shown');
+      });
+
+      const hoverW = Math.min(138, Math.max(106, window.innerWidth * 0.14));
+      const hoverH = Math.round(hoverW * 1.38);
+      const hoverX = Math.round(window.innerWidth / 2 - hoverW / 2);
+      const hoverY = Math.round(Math.max(window.innerHeight * 0.34, 150) - hoverH * 0.15);
+
+      const onArrive = () => {
+        try {
+          sfx.convergenceImpact();
+        } catch (_) {}
+        const liveSlot = appEl.querySelector(`[data-convergence-slot="${item.slotIdx}"]`);
+        if (liveSlot) {
+          liveSlot.classList.remove('is-convergence-incoming');
+          liveSlot.classList.remove('is-convergence-slam');
+          void liveSlot.offsetWidth;
+          liveSlot.classList.add('is-convergence-slam');
+          setTimeout(() => liveSlot.classList.remove('is-convergence-slam'), 650);
+        }
+        const pulseEls = appEl.querySelectorAll('.boss-zone-box, .mobile-hdr-pill.is-escaped, .counter-chip.danger-chip');
+        pulseEls.forEach(el => {
+          el.classList.remove('is-convergence-pulse');
+          void el.offsetWidth;
+          el.classList.add('is-convergence-pulse');
+          setTimeout(() => el.classList.remove('is-convergence-pulse'), 820);
+        });
+        card.style.opacity = '0';
+        ribbon.classList.remove('is-shown');
+        setTimeout(() => {
+          if (layer.parentNode) layer.parentNode.removeChild(layer);
+        }, 360);
+      };
+
+      if (typeof card.animate === 'function' && !reduced) {
+        const anim = card.animate(
+          [
+            {
+              transform: `translate3d(${origin.left}px, ${origin.top}px, 0) scale(1) rotate(-4deg)`,
+              width: `${origin.width}px`,
+              height: `${origin.height}px`,
+              offset: 0,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            },
+            {
+              transform: `translate3d(${hoverX}px, ${hoverY}px, 0) scale(1.06) rotate(0deg)`,
+              width: `${hoverW}px`,
+              height: `${hoverH}px`,
+              offset: 0.32,
+              easing: 'ease-in-out',
+            },
+            {
+              transform: `translate3d(${hoverX}px, ${hoverY - 6}px, 0) scale(1.08) rotate(1deg)`,
+              width: `${hoverW}px`,
+              height: `${hoverH}px`,
+              offset: 0.60,
+              easing: 'cubic-bezier(0.55, 0.05, 0.35, 1)',
+            },
+            {
+              transform: `translate3d(${destRect.left}px, ${destRect.top}px, 0) scale(1) rotate(0deg)`,
+              width: `${Math.max(40, destRect.width)}px`,
+              height: `${Math.max(54, destRect.height)}px`,
+              offset: 1,
+            },
+          ],
+          { duration: totalFlightMs, fill: 'forwards' }
+        );
+        anim.onfinish = onArrive;
+      } else {
+        setTimeout(onArrive, totalFlightMs);
+      }
+    }, idx * staggerMs);
+  });
 }
 
 function syncRoundStartBeforeRender() {
@@ -7484,9 +7736,9 @@ function renderScenicBoardZones() {
           ${[0, 1, 2]
             .map(i => {
               const b = s.escapedBosses[i];
-              if (!b) return `<div class="boss-slot scenic-mini-slot"><span class="wax-seal-empty">${['I', 'II', 'III'][i]}</span></div>`;
+              if (!b) return `<div class="boss-slot scenic-mini-slot" data-convergence-slot="${i}"><span class="wax-seal-empty">${['I', 'II', 'III'][i]}</span></div>`;
               return `
-                <div class="boss-slot scenic-mini-slot is-escaped" style="border-style:solid;border-color:#d95b5b">
+                <div class="boss-slot scenic-mini-slot is-escaped" data-convergence-slot="${i}" style="border-style:solid;border-color:#d95b5b">
                   ${renderGameCard(b, 'enemy', {
                     mode: 'mini',
                     attrs: `data-action="inspect-boss" data-index="${i}" title="Inspect ${esc(b.name)}"`,
@@ -7691,9 +7943,9 @@ function renderSideZones() {
           ${[0, 1, 2]
             .map(i => {
               const b = s.escapedBosses[i];
-              if (!b) return `<div class="boss-slot"><span class="wax-seal-empty">${['I', 'II', 'III'][i]}</span></div>`;
+              if (!b) return `<div class="boss-slot" data-convergence-slot="${i}"><span class="wax-seal-empty">${['I', 'II', 'III'][i]}</span></div>`;
               return `
-                <div class="boss-slot is-escaped" style="border-style:solid;border-color:#d95b5b">
+                <div class="boss-slot is-escaped" data-convergence-slot="${i}" style="border-style:solid;border-color:#d95b5b">
                   ${renderGameCard(b, 'enemy', {
                     mode: 'mini',
                     attrs: `data-action="inspect-boss" data-index="${i}" title="Inspect ${esc(b.name)}"`,
@@ -9015,10 +9267,15 @@ function renderModals() {
     const isCampWin = Boolean(s.lastCampReveal?.endedGame && s.lastCampReveal?.outcome === 'won' && s.lastCampReveal?.cards?.length > 0);
     const boss = s.winningBoss || null;
     const eyebrow = isCampWin ? '✦ 4 Safe Maidens Rescued ✦' : '✦ The Convergence Is Shattered ✦';
+    const bossTitle = boss
+      ? boss.id === 'infinite_purity'
+        ? boss.name
+        : `the ${boss.name}`
+      : '';
     const subtitle = isCampWin
       ? `All 4 rescued Maidens in Camp are safe (0 Witches)! Peace returns to the Realm in Round ${s.turnNumber}.`
       : boss
-        ? `Your party felled ${boss.name} in Round ${s.turnNumber}, breaking the Triad and saving the Realm!`
+        ? `You felled ${bossTitle}, stopping the Convergence and saving the Realm!`
         : s.endReason || `Peace returns to the Realm in Round ${s.turnNumber}!`;
 
     const statusBadge = al =>
@@ -9880,6 +10137,7 @@ function render() {
   syncEventFxBeforeRender();
   syncRoundStartBeforeRender();
   syncTravelAnimBeforeRender();
+  syncConvergenceAnimBeforeRender();
   syncStoryEventBeforeRender();
   syncAudioFromState();
   syncMusicPhase();
@@ -10030,6 +10288,7 @@ function render() {
   const launchedMapPlace = launchPendingMapPlaceAnims();
   launchPendingDrawAnims(launchedMapPlace ? 220 : 0);
   launchRoundStartAnims();
+  launchPendingConvergenceAnims();
   launchPendingEventFloaters();
   syncScenicSignpostAnchors();
   syncWebGLDiceBoxFrame();
