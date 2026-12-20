@@ -5712,6 +5712,35 @@ button.prompt-card-action-tag:active {
   box-shadow: 0 22px 58px rgba(0, 0, 0, 0.82), 0 0 30px rgba(212, 58, 58, 0.32);
 }
 
+.modal-card.modal-camp-wipe {
+  border-color: #d97a4a;
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.84), 0 0 34px rgba(196, 86, 56, 0.34);
+}
+
+.modal-header.modal-header-wipe {
+  background: linear-gradient(90deg, rgba(168, 52, 42, 0.36), rgba(112, 46, 98, 0.24));
+  border-bottom-color: rgba(236, 138, 92, 0.42);
+}
+
+.modal-header.modal-header-wipe h2 {
+  color: #ffd0b0;
+}
+
+.camp-wipe-callout {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(154, 48, 38, 0.22);
+  border: 1px solid rgba(232, 128, 88, 0.48);
+  color: #f6e4d2;
+  font-size: 13px;
+  line-height: 1.48;
+}
+
+.camp-wipe-callout strong {
+  color: #ffd39a;
+}
+
 .modal-header.modal-header-win {
   background: linear-gradient(90deg, rgba(46, 138, 92, 0.34), rgba(20, 46, 32, 0.2));
   border-bottom-color: rgba(126, 232, 178, 0.35);

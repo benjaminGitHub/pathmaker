@@ -539,6 +539,7 @@ export function revealCamp(state) {
   const names = revealed.map(m => `${m.name}${m.isWitch ? ' [WITCH!]' : ''}`).join(', ');
   const endedGame = witches.length === 0 || witches.length >= 2;
   state.lastCampReveal = {
+    revealId: nextRollId(state),
     cards: revealed.map(m => ({ ...m })),
     witchCount: witches.length,
     endedGame,

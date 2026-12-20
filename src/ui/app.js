@@ -88,6 +88,8 @@ const ui = {
   evasiveSelected: [],
   seenRevealId: null,
   revealedCardNotice: null,
+  seenCampWipeId: null,
+  campWipeNotice: null,
   campEndDismissed: false,
   victoryBannerDismissed: false,
   defeatSceneTriggered: false,
@@ -1292,6 +1294,8 @@ function resetDiceAnim() {
   ui.audioPrev = null;
   ui.seenRevealId = null;
   ui.revealedCardNotice = null;
+  ui.seenCampWipeId = null;
+  ui.campWipeNotice = null;
   ui.campEndDismissed = false;
   ui.victoryBannerDismissed = false;
   ui.defeatSceneTriggered = false;
@@ -4561,7 +4565,7 @@ function syncAudioFromState() {
     return;
   }
 
-  if (cur.campRevealKey && cur.campRevealKey !== prev.campRevealKey && s.lastCampReveal?.witches > 0) {
+  if (cur.campRevealKey && cur.campRevealKey !== prev.campRevealKey && (s.lastCampReveal?.witchCount || 0) > 0) {
     sfx.witchAlert();
   }
 
@@ -4684,6 +4688,7 @@ function isBotPausedByUI() {
     ui.paused ||
       PAUSE_BOT_MODALS.has(ui.activeModal) ||
       ui.revealedCardNotice ||
+      ui.campWipeNotice ||
       ui.pendingClassStealConfirm ||
       ui.storyScene ||
       ui.storyDelayTimer
@@ -4846,6 +4851,19 @@ function syncRevealedCardBeforeRender() {
     if (rev.kind === 'maiden' && String(rev.location || '').toLowerCase().includes('camp')) {
       sfx.campPeek(Boolean(rev.card?.isWitch));
     }
+  }
+}
+
+function syncCampWipeBeforeRender() {
+  const rev = ui.state?.lastCampReveal;
+  if (!rev || rev.outcome !== 'wiped' || !Array.isArray(rev.cards) || rev.cards.length === 0) return;
+  const revKey = rev.revealId || rev.cards.map(c => c?.uid || c?.id || '').join('|');
+  if (revKey === ui.seenCampWipeId) return;
+  ui.seenCampWipeId = revKey;
+  if (ui.activeModal !== 'setup' && ui.activeModal !== 'welcome') {
+    ui.campWipeNotice = rev;
+    pauseBotTimer();
+    sfx.campPeek(true);
   }
 }
 
@@ -6393,7 +6411,7 @@ function renderEventSpotlight() {
   const myIdx = ui.mySeatIndex;
   const spot = ui.eventFx?.spotlight;
   if (!spot || !spot.card) return '';
-  if (ui.activeModal === 'setup' || ui.revealedCardNotice) return '';
+  if (ui.activeModal === 'setup' || ui.revealedCardNotice || ui.campWipeNotice) return '';
   // Never cover a human interactive prompt modal
   const hasHumanBlockingPrompt = Boolean(
     s.pendingPrompt &&
@@ -9682,6 +9700,47 @@ function renderModals() {
     `;
   }
 
+  // 1b-ii. 1-Witch Camp Reveal Modal (Camp reached 4/4 with 1 Witch -> all 4 cards discarded, game continues!)
+  if (ui.campWipeNotice && ui.campWipeNotice.cards?.length > 0 && s.status === 'playing') {
+    const rev = ui.campWipeNotice;
+    const witchCard = rev.cards.find(m => m?.isWitch);
+    const witchName = witchCard?.name || 'A Witch';
+    return `
+      <div class="modal-backdrop" data-action="dismiss-camp-wipe">
+        <div class="modal-card modal-camp-wipe" style="max-width:780px">
+          <div class="modal-header modal-header-wipe">
+            <h2>🔥 Camp Revealed (4/4) — 1 Witch Found!</h2>
+            <button type="button" class="btn btn-sm" data-action="dismiss-camp-wipe" aria-label="Close">✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="camp-end-grid">
+              ${rev.cards
+                .map(
+                  (m, idx) => `
+                  <div class="camp-end-card ${m.isWitch ? 'is-witch' : 'is-safe'} card-just-flipped" style="animation-delay:${idx * 95}ms">
+                    <div class="camp-end-card-inner">
+                      ${renderGameCard(m, 'maiden', { mode: 'full' })}
+                    </div>
+                    <span class="camp-end-badge ${m.isWitch ? 'is-witch' : 'is-safe'}">
+                      ${m.isWitch ? '⚠ WITCH!' : '♥ Safe Maiden'}
+                    </span>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
+            <div class="camp-wipe-callout">
+              <strong>${esc(witchName)}</strong> infiltrated your Camp! Because <strong>exactly 1 Witch</strong> was uncovered among the 4 cards, you narrowly avoided defeat (2+ Witches loses) — but <strong>all 4 Camp cards have been discarded</strong> and Camp resets to <strong>0/4</strong>.
+            </div>
+          </div>
+          <div class="modal-footer" style="display:flex;justify-content:flex-end">
+            <button type="button" class="btn btn-primary" data-action="dismiss-camp-wipe">Continue Expedition ✓</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   // 1b. Grand Victory Banner Modal (Boss Slain OR 4 Safe Maidens in Camp!)
   if (s.status === 'won' && !ui.victoryBannerDismissed && !ui.activeModal) {
     const isCampWin = Boolean(s.lastCampReveal?.endedGame && s.lastCampReveal?.outcome === 'won' && s.lastCampReveal?.cards?.length > 0);
@@ -10724,6 +10783,7 @@ function render() {
   captureBattleAnimRects();
   syncDiceAnimationsBeforeRender();
   syncRevealedCardBeforeRender();
+  syncCampWipeBeforeRender();
   syncCardFlipsBeforeRender();
   syncMapPlacementsBeforeRender();
   syncCardDrawsBeforeRender();
@@ -11601,6 +11661,13 @@ appEl.addEventListener('click', e => {
       scheduleBotIfNeeded();
       break;
 
+    case 'dismiss-camp-wipe':
+      if (target.classList.contains('modal-backdrop') && e.target !== target) break;
+      ui.campWipeNotice = null;
+      render();
+      scheduleBotIfNeeded();
+      break;
+
     case 'dismiss-camp-end':
       if (target.classList.contains('modal-backdrop') && e.target !== target) break;
       ui.campEndDismissed = true;
@@ -12336,6 +12403,10 @@ window.addEventListener('keydown', e => {
       cancelPathDrag();
     } else if (ui.revealedCardNotice) {
       ui.revealedCardNotice = null;
+      render();
+      scheduleBotIfNeeded();
+    } else if (ui.campWipeNotice) {
+      ui.campWipeNotice = null;
       render();
       scheduleBotIfNeeded();
     } else if (ui.mobileLogOpen) {
