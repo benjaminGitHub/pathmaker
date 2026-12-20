@@ -107,7 +107,7 @@ export const STORY_SCENES = {
             pos: 'right',
             borderColor: '#9d68bd',
             timbre: 'witch',
-            text: '“Heehee! Master wants more {maidens} — let\'s snatch another before anyone notices!”',
+            text: '“Hmph! I don\'t know why anyone bothers collecting {maidens} when my power is right here for the taking!”',
           },
         ],
       },
