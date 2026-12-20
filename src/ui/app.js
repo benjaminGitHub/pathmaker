@@ -1488,6 +1488,22 @@ function spawnTransientVfx(className, x, y, text, durationMs, popupList) {
   return el;
 }
 
+function getEquipHitVfxMeta(equipId, equipName) {
+  if (equipId === 'twin_blades') {
+    return { theme: 'twin', icon: '⚔', label: 'TWIN BLADES' };
+  }
+  if (equipId === 'gun') {
+    return { theme: 'gun', icon: '💥', label: 'GUN' };
+  }
+  if (equipId === 'rapier') {
+    return { theme: 'rapier', icon: '✦', label: 'RAPIER' };
+  }
+  if (equipId === 'phantom_kings_crooked_steel') {
+    return { theme: 'crooked', icon: '⚡', label: 'CROOKED STEEL' };
+  }
+  return { theme: 'twin', icon: '⚔', label: String(equipName || 'BONUS').toUpperCase() };
+}
+
 function startAttackResolveAnim(resolved) {
   cancelResolveAnim();
   if (!resolved) return;
@@ -1513,9 +1529,14 @@ function startAttackResolveAnim(resolved) {
 
   const steps = [];
   let lastHitLandMs = now;
+  let totalHitDamage = 0;
   hitDice.forEach((d, orderIdx) => {
     const src = cached.dice?.[String(d.idx)] || cached.attackTray;
     if (!src) return;
+    const hitDmg = Math.max(1, Number(d.hitDmg) || 1);
+    const equipBonus = Math.max(0, Number(d.equipBonus) || 0);
+    const eqMeta = equipBonus > 0 ? getEquipHitVfxMeta(d.equipId, d.equipName) : null;
+    totalHitDamage += hitDmg;
     const launchAtMs = now + orderIdx * staggerMs;
     const landAtMs = launchAtMs + flightMs;
     if (landAtMs > lastHitLandMs) lastHitLandMs = landAtMs;
@@ -1524,12 +1545,19 @@ function startAttackResolveAnim(resolved) {
       orderIdx,
       color: d.color,
       face: d.face,
+      hitDmg,
+      equipBonus,
+      equipId: d.equipId || null,
+      equipName: d.equipName || null,
+      equipTheme: eqMeta?.theme || null,
+      equipIcon: eqMeta?.icon || '⚔',
+      equipLabel: eqMeta?.label || null,
       sx: src.cx,
       sy: src.cy,
       tx: 0,
       ty: 0,
       rotDir: orderIdx % 2 === 0 ? -16 : 16,
-      arcHeight: 38 + (orderIdx % 3) * 10,
+      arcHeight: (equipBonus > 0 ? 48 : 38) + (orderIdx % 3) * 10,
       flightMs,
       launchAtMs,
       landAtMs,
@@ -1672,7 +1700,10 @@ function startAttackResolveAnim(resolved) {
     enemyMaxHp: resolved.enemyMaxHp,
     displayedHp: hitDice.length > 0 || hasClassSpecial ? resolved.enemyHpBefore : resolved.enemyHpAfter,
     totalHitDice: hitDice.length,
+    totalHitDamage: Math.max(1, totalHitDamage || hitDice.length),
     hitsLanded: 0,
+    hitDamageLanded: 0,
+    boostedPopCount: 0,
     hasClassSpecial,
     classSpecialLanded: false,
     totalBlockDice: blockDice.length,
@@ -4151,12 +4182,14 @@ function ensureDiceAnimLoop() {
 
               if (targetRect) {
                 const def = DICE_DEFS[st.color] || DICE_DEFS.black;
+                const isBoosted = st.kind === 'hit' && (st.equipBonus || 0) > 0;
                 const tok = document.createElement('div');
-                tok.className = `resolve-flight-die ${st.kind === 'hit' ? 'flight-hit' : 'flight-block'}`;
+                tok.className = `resolve-flight-die ${st.kind === 'hit' ? 'flight-hit' : 'flight-block'}${isBoosted ? ` is-equip-boosted theme-${st.equipTheme || 'twin'}` : ''}`;
                 tok.dataset.flightKind = st.kind;
                 tok.style.background = def.color;
                 tok.style.color = def.textColor;
-                tok.innerHTML = `<span class="die-face-icon">${diceFaceIcon(st.face)}</span><span class="die-face-text">${diceFaceLabel(st.face)}</span>`;
+                const boostBadge = isBoosted ? `<span class="flight-boost-pill">×${st.hitDmg}</span>` : '';
+                tok.innerHTML = `<span class="die-face-icon">${diceFaceIcon(st.face)}</span><span class="die-face-text">${diceFaceLabel(st.face)}</span>${boostBadge}`;
                 tok.style.transform = `translate3d(${st.sx.toFixed(1)}px, ${st.sy.toFixed(1)}px, 0) scale(1)`;
                 document.body.appendChild(tok);
                 st.tokenEl = tok;
@@ -4183,10 +4216,11 @@ function ensureDiceAnimLoop() {
               st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
               st.tokenEl.style.opacity = opacity.toFixed(3);
             } else {
+              const isBoosted = st.kind === 'hit' && (st.equipBonus || 0) > 0;
               const arcY = -Math.sin(t * Math.PI) * st.arcHeight;
               const x = st.sx + (st.tx - st.sx) * ease;
               const y = st.sy + (st.ty - st.sy) * ease + arcY;
-              const scale = 1.0 + Math.sin(t * Math.PI) * 0.16 - ease * 0.24;
+              const scale = (isBoosted ? 1.12 : 1.0) + Math.sin(t * Math.PI) * (isBoosted ? 0.24 : 0.16) - ease * 0.24;
               const rot = Math.sin(t * Math.PI) * st.rotDir;
               const opacity = t > 0.85 ? Math.max(0, (1 - t) / 0.15) : 1;
               st.tokenEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
@@ -4203,13 +4237,29 @@ function ensureDiceAnimLoop() {
 
             if (st.kind === 'hit') {
               ra.hitsLanded++;
+              const dmgThisDie = Math.max(1, Number(st.hitDmg) || 1);
+              ra.hitDamageLanded = (ra.hitDamageLanded || 0) + dmgThisDie;
               const hitTargetHp = ra.hasClassSpecial ? ra.enemyHpAfterHits : ra.enemyHpAfter;
               const drop = Math.max(0, ra.enemyHpBefore - hitTargetHp);
-              ra.displayedHp = Math.max(
-                hitTargetHp,
-                ra.enemyHpBefore - Math.round((drop * ra.hitsLanded) / Math.max(1, ra.totalHitDice))
-              );
-              sfx.enemyHit();
+              const frac = ra.hitDamageLanded / Math.max(1, ra.totalHitDamage || ra.totalHitDice);
+              ra.displayedHp = Math.max(hitTargetHp, ra.enemyHpBefore - Math.round(drop * frac));
+
+              const isBoosted = (st.equipBonus || 0) > 0;
+              if (isBoosted) {
+                sfx.enemyHitBoosted(dmgThisDie, st.equipId || '');
+                if (st.tx || st.ty) {
+                  const themeCls = `theme-${st.equipTheme || 'twin'}`;
+                  spawnTransientVfx(`equip-hit-burst ${themeCls}`, st.tx, st.ty, '', 440, ra.popups);
+                  const popIdx = ra.boostedPopCount || 0;
+                  ra.boostedPopCount = popIdx + 1;
+                  const calloutY = Math.max(46, st.ty - 24 - (popIdx % 3) * 26);
+                  const calloutX = st.tx + ((popIdx % 2 === 0 ? -1 : 1) * (popIdx > 0 ? 18 : 0));
+                  const labelText = `${st.equipIcon || '⚔'} -${dmgThisDie} · ${st.equipLabel || 'BONUS'}!`;
+                  spawnTransientVfx(`equip-hit-callout ${themeCls}`, calloutX, calloutY, labelText, 980, ra.popups);
+                }
+              } else {
+                sfx.enemyHit();
+              }
 
               if (sameBattle) {
                 const hpWrap = appEl.querySelector('.enemy-hp-bar-wrap');
@@ -4221,8 +4271,8 @@ function ensureDiceAnimLoop() {
                 if (hpFill) hpFill.style.width = `${pct}%`;
                 if (hpLabel) hpLabel.textContent = `${ra.displayedHp} / ${ra.enemyMaxHp} HP`;
                 if (hpPill) hpPill.textContent = `♥ ${ra.displayedHp}/${ra.enemyMaxHp}`;
-                pulseElementClass(hpWrap, 'hp-impact-hit', 340);
-                pulseElementClass(enemyFrame, 'enemy-card-hit', 280);
+                pulseElementClass(hpWrap, 'hp-impact-hit', isBoosted ? 420 : 340);
+                pulseElementClass(enemyFrame, isBoosted ? 'enemy-card-hit-heavy' : 'enemy-card-hit', isBoosted ? 360 : 280);
               }
             } else if (st.kind === 'class_special') {
               ra.classSpecialLanded = true;

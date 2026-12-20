@@ -1267,6 +1267,59 @@ class SoundEngine {
     this._playTone(ctx, { duration: 0.14, type: 'triangle', freq: 260, freqEnd: 88, gain: 0.24, attack: 0.003, lpFreq: 950 });
   }
 
+  enemyHitBoosted(damage = 2, equipId = '') {
+    const ctx = this._ready(`enemyHitBoosted:${equipId}`, 55);
+    if (!ctx) return;
+    const heavy = damage >= 3;
+    const drive = heavy ? 7.5 : 5.2;
+
+    // 1. Heavy crunchy impact core (wave-shaped grit + deeper punchy sub-thump)
+    this._playCrunchBurst(ctx, {
+      when: 0,
+      duration: heavy ? 0.16 : 0.12,
+      drive,
+      filterType: 'bandpass',
+      freq: heavy ? 1950 : 2300,
+      freqEnd: 460,
+      q: 1.4,
+      gain: heavy ? 0.34 : 0.28,
+    });
+    this._playTone(ctx, {
+      when: 0,
+      duration: heavy ? 0.24 : 0.18,
+      type: 'triangle',
+      freq: heavy ? 210 : 240,
+      freqEnd: heavy ? 54 : 68,
+      gain: heavy ? 0.36 : 0.3,
+      attack: 0.002,
+      lpFreq: 980,
+    });
+
+    // 2. Signature equipment accent layer
+    if (equipId === 'twin_blades') {
+      // Crisp double-slash metallic zing + quick second crunch slice
+      this._playTone(ctx, { when: 0.0, duration: 0.11, type: 'sawtooth', freq: 1180, freqEnd: 680, gain: 0.11, attack: 0.002, lpFreq: 3400 });
+      this._playCrunchBurst(ctx, { when: 0.052, duration: 0.09, drive: 5.5, filterType: 'bandpass', freq: 2600, freqEnd: 740, q: 1.8, gain: 0.24 });
+      this._playTone(ctx, { when: 0.055, duration: 0.14, type: 'sawtooth', freq: 1480, freqEnd: 840, gain: 0.12, attack: 0.002, lpFreq: 3800 });
+    } else if (equipId === 'gun') {
+      // Black-powder gunshot crack + punchy chest boom
+      this._playCrunchBurst(ctx, { when: 0, duration: 0.14, drive: 8.5, filterType: 'highpass', freq: 1300, freqEnd: 380, q: 0.9, gain: 0.34 });
+      this._playTone(ctx, { when: 0.005, duration: 0.22, type: 'sawtooth', freq: 165, freqEnd: 42, gain: 0.26, attack: 0.002, lpFreq: 520 });
+    } else if (equipId === 'rapier') {
+      // Razor-sharp silver thrust + bright piercing ring
+      this._playTone(ctx, { when: 0.008, duration: 0.18, type: 'triangle', freq: 1760, freqEnd: 1320, gain: 0.14, attack: 0.002, lpFreq: 4600 });
+      this._playTone(ctx, { when: 0.015, duration: 0.22, type: 'sine', freq: 2637, freqEnd: 2349, gain: 0.08, attack: 0.003, lpFreq: 5200 });
+    } else if (equipId === 'phantom_kings_crooked_steel') {
+      // Massive x3 arcane-steel cleave + dark-gold resonant bite
+      this._playTone(ctx, { when: 0.01, duration: 0.26, type: 'sawtooth', freq: 440, freqEnd: 293.66, gain: 0.16, attack: 0.003, lpFreq: 2400 });
+      this._playTone(ctx, { when: 0.035, duration: 0.3, type: 'triangle', freq: 659.25, freqEnd: 587.33, gain: 0.14, attack: 0.004, lpFreq: 3200 });
+      this._playCrunchBurst(ctx, { when: 0.045, duration: 0.14, drive: 8.0, filterType: 'bandpass', freq: 1650, freqEnd: 360, q: 1.5, gain: 0.28 });
+    } else {
+      // Generic boosted crunch zing
+      this._playTone(ctx, { when: 0.01, duration: 0.14, type: 'sawtooth', freq: 980, freqEnd: 540, gain: 0.11, attack: 0.003, lpFreq: 3000 });
+    }
+  }
+
   _synthDamageCrunch(ctx, damageAmount = 1, { isKo = false, totalDamage = null, whenOffset = 0, volScale = 1 } = {}) {
     const rawDmg = Math.max(1, Number(damageAmount) || 1);
     const total = Math.max(rawDmg, Number(totalDamage) || rawDmg);

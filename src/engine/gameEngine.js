@@ -4277,11 +4277,50 @@ function finalizeAttackRoll(state, ctx) {
     else if (cls.id === 'gambler' && bb.black >= 2) flipPlayerClass(state, playerIndex, '2 Black blanks');
     else if (cls.id === 'snake_eyes' && bb.black >= 1) flipPlayerClass(state, playerIndex, 'Black blank');
   }
-  const rolledDiceSnap = (b.lastRoll?.dice || []).map((d, idx) => ({
-    idx,
-    color: d.color,
-    face: d.face,
-  }));
+  const eq = p.equipment || null;
+  const twinColorsUsed = new Set();
+  const rolledDiceSnap = (b.lastRoll?.dice || []).map((d, idx) => {
+    let hitDmg = 0;
+    let equipBonus = 0;
+    let equipId = null;
+    let equipName = null;
+    if (d.face === 'hit') {
+      hitDmg = 1;
+      if (eq) {
+        if (d.color === 'black' && eq.id === 'gun') {
+          hitDmg = 2;
+          equipBonus = 1;
+          equipId = eq.id;
+          equipName = eq.name;
+        } else if (d.color === 'blue' && eq.id === 'rapier') {
+          hitDmg = 2;
+          equipBonus = 1;
+          equipId = eq.id;
+          equipName = eq.name;
+        } else if (d.color === 'purple' && eq.id === 'phantom_kings_crooked_steel') {
+          hitDmg = 3;
+          equipBonus = 2;
+          equipId = eq.id;
+          equipName = eq.name;
+        } else if (eq.id === 'twin_blades' && !twinColorsUsed.has(d.color)) {
+          twinColorsUsed.add(d.color);
+          hitDmg = 2;
+          equipBonus = 1;
+          equipId = eq.id;
+          equipName = eq.name;
+        }
+      }
+    }
+    return {
+      idx,
+      color: d.color,
+      face: d.face,
+      hitDmg,
+      equipBonus,
+      equipId,
+      equipName,
+    };
+  });
 
   let classSpecial = null;
   const fxCls = (ctx.rolledClassId && CLASS_BY_ID[ctx.rolledClassId]) || cls;
