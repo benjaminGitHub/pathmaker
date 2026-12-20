@@ -474,50 +474,52 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
         <button type="button" class="story-skip-btn" data-story-skip="1">Skip ⏭</button>
       </div>
     </div>
-    <div class="story-cast">${castHtml}</div>
-    <div class="story-banner-wrap">
-      <div class="story-nameplate" data-pos="${esc(firstBeat.pos || 'left')}">
-        <span class="story-nameplate-text">${esc(firstBeat.speakerName || '???')}</span>
+    <div class="story-stage-frame">
+      <div class="story-cast">${castHtml}</div>
+      <div class="story-banner-wrap">
+        <div class="story-nameplate" data-pos="${esc(firstBeat.pos || 'left')}">
+          <span class="story-nameplate-text">${esc(firstBeat.speakerName || '???')}</span>
+        </div>
+        <div class="story-parchment" data-story-advance="1">
+          <svg class="story-lantern-svg" viewBox="0 0 42 78" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M18 2 C18 9, 10 11, 14 17" stroke="#2c2218" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="14" cy="19" r="3" stroke="#2c2218" stroke-width="1.6" fill="#463726"/>
+            <path d="M7 26 L21 26 L24 31 L4 31 Z" fill="#2c2218" stroke="#18120c" stroke-width="1.2"/>
+            <rect x="6" y="31" width="16" height="24" rx="2" fill="#292118" stroke="#18120c" stroke-width="1.6"/>
+            <rect class="story-lantern-glow" x="8.5" y="33.5" width="11" height="19" rx="1.5" fill="url(#storyLanternGrad)"/>
+            <line x1="14" y1="31" x2="14" y2="55" stroke="#241b13" stroke-width="1.2"/>
+            <path d="M5 55 L23 55 L20 60 L8 60 Z" fill="#2c2218" stroke="#18120c" stroke-width="1.2"/>
+            <circle cx="14" cy="63" r="2.2" fill="#2c2218"/>
+            <defs>
+              <radialGradient id="storyLanternGrad" cx="50%" cy="55%" r="60%">
+                <stop offset="0%" stop-color="#fff4c4"/>
+                <stop offset="48%" stop-color="#9ad891"/>
+                <stop offset="100%" stop-color="#2f6642"/>
+              </radialGradient>
+            </defs>
+          </svg>
+          <svg class="story-marginalia-right" viewBox="0 0 40 76" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="22" cy="18" r="10" stroke="#3a2a1a" stroke-width="1" stroke-dasharray="2 2"/>
+            <circle cx="22" cy="18" r="5" stroke="#3a2a1a" stroke-width="0.9"/>
+            <circle cx="22" cy="18" r="1.8" fill="#8b341c"/>
+            <line x1="22" y1="4" x2="22" y2="33" stroke="#3a2a1a" stroke-width="0.9"/>
+            <line x1="9" y1="18" x2="35" y2="18" stroke="#3a2a1a" stroke-width="0.9"/>
+            <path d="M22 38 L22 68 M16 46 L28 46 M19 66 L25 66" stroke="#2b1e12" stroke-width="1.4" stroke-linecap="round"/>
+            <circle cx="13" cy="61" r="2" fill="#8b341c" opacity="0.65"/>
+            <circle cx="30" cy="54" r="1.5" fill="#2b1e12" opacity="0.6"/>
+          </svg>
+          <p class="story-dialogue-text"></p>
+          ${campCalloutHtml}
+          <span class="story-hint">Click to Continue</span>
+        </div>
+        <button type="button" class="story-seal-btn" data-story-advance="1" aria-label="Continue">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="7.5" r="2" fill="#e7cfa0"/>
+            <circle cx="7.5" cy="15.5" r="2" fill="#e7cfa0"/>
+            <circle cx="16.5" cy="15.5" r="2" fill="#e7cfa0"/>
+          </svg>
+        </button>
       </div>
-      <div class="story-parchment" data-story-advance="1">
-        <svg class="story-lantern-svg" viewBox="0 0 42 78" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <path d="M18 2 C18 9, 10 11, 14 17" stroke="#2c2218" stroke-width="2" stroke-linecap="round"/>
-          <circle cx="14" cy="19" r="3" stroke="#2c2218" stroke-width="1.6" fill="#463726"/>
-          <path d="M7 26 L21 26 L24 31 L4 31 Z" fill="#2c2218" stroke="#18120c" stroke-width="1.2"/>
-          <rect x="6" y="31" width="16" height="24" rx="2" fill="#292118" stroke="#18120c" stroke-width="1.6"/>
-          <rect class="story-lantern-glow" x="8.5" y="33.5" width="11" height="19" rx="1.5" fill="url(#storyLanternGrad)"/>
-          <line x1="14" y1="31" x2="14" y2="55" stroke="#241b13" stroke-width="1.2"/>
-          <path d="M5 55 L23 55 L20 60 L8 60 Z" fill="#2c2218" stroke="#18120c" stroke-width="1.2"/>
-          <circle cx="14" cy="63" r="2.2" fill="#2c2218"/>
-          <defs>
-            <radialGradient id="storyLanternGrad" cx="50%" cy="55%" r="60%">
-              <stop offset="0%" stop-color="#fff4c4"/>
-              <stop offset="48%" stop-color="#9ad891"/>
-              <stop offset="100%" stop-color="#2f6642"/>
-            </radialGradient>
-          </defs>
-        </svg>
-        <svg class="story-marginalia-right" viewBox="0 0 40 76" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <circle cx="22" cy="18" r="10" stroke="#3a2a1a" stroke-width="1" stroke-dasharray="2 2"/>
-          <circle cx="22" cy="18" r="5" stroke="#3a2a1a" stroke-width="0.9"/>
-          <circle cx="22" cy="18" r="1.8" fill="#8b341c"/>
-          <line x1="22" y1="4" x2="22" y2="33" stroke="#3a2a1a" stroke-width="0.9"/>
-          <line x1="9" y1="18" x2="35" y2="18" stroke="#3a2a1a" stroke-width="0.9"/>
-          <path d="M22 38 L22 68 M16 46 L28 46 M19 66 L25 66" stroke="#2b1e12" stroke-width="1.4" stroke-linecap="round"/>
-          <circle cx="13" cy="61" r="2" fill="#8b341c" opacity="0.65"/>
-          <circle cx="30" cy="54" r="1.5" fill="#2b1e12" opacity="0.6"/>
-        </svg>
-        <p class="story-dialogue-text"></p>
-        ${campCalloutHtml}
-        <span class="story-hint">Click to Continue</span>
-      </div>
-      <button type="button" class="story-seal-btn" data-story-advance="1" aria-label="Continue">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="7.5" r="2" fill="#e7cfa0"/>
-          <circle cx="7.5" cy="15.5" r="2" fill="#e7cfa0"/>
-          <circle cx="16.5" cy="15.5" r="2" fill="#e7cfa0"/>
-        </svg>
-      </button>
     </div>
   `;
 
