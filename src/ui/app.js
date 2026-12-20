@@ -86,6 +86,10 @@ const ui = {
   revealedCardNotice: null,
   campEndDismissed: false,
   victoryBannerDismissed: false,
+  defeatSceneTriggered: false,
+  defeatSceneCompleted: false,
+  defeatBannerDismissed: false,
+  defeatSceneTimer: null,
   setupTab: initialJoinCode ? 'join' : 'solo', // 'solo' | 'host' | 'join'
   setupBgId: BACKGROUNDS[0].id,
   playerName: 'Adventurer',
@@ -194,6 +198,9 @@ const mp = new MultiplayerManager({
     ensureDefaultSelection();
     if (wasInSetup && sanitizedState?.status === 'playing' && sanitizedState?.turnNumber === 1) {
       ui.seenStoryEventSeq = sanitizedState?.storyEvent?.seq || 0;
+      ui.defeatSceneTriggered = false;
+      ui.defeatSceneCompleted = false;
+      ui.defeatBannerDismissed = false;
       openStoryScene('convergence_prologue');
     }
     render();
@@ -366,10 +373,10 @@ function showStoryBeat(sc, beatIdx) {
   clearTimeout(sc.typeTimer);
   clearTimeout(sc.stepTimer);
 
-  // Update actor lighting: only speaking actor emerges slightly from shadow
+  // Update actor lighting: speaker='all' illuminates the entire cast in unison
   sc.actorEls.forEach((el, id) => {
     el.classList.remove('is-speaking', 'is-receded', 'is-vanished');
-    if (id === beat.speaker) {
+    if (beat.speaker === 'all' || id === beat.speaker) {
       el.classList.add('is-speaking');
     } else {
       el.classList.add('is-receded');
@@ -438,7 +445,12 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
 
   const root = document.createElement('div');
   root.id = 'story-overlay-root';
-  root.className = scene.mode === 'spotlight' ? 'story-overlay is-spotlight' : 'story-overlay';
+  root.className =
+    scene.mode === 'spotlight'
+      ? 'story-overlay is-spotlight'
+      : scene.mode === 'unison'
+        ? 'story-overlay is-unison'
+        : 'story-overlay';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', scene.settingLabel || 'Story Scene');
@@ -574,21 +586,22 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
   // Drifting ambient ash/ember/firefly motes
   const canvas = root.querySelector('.story-embers');
   const ctx = canvas?.getContext('2d');
-  const isWitchPalette = scene.emberPalette === 'witch';
+  const palette = scene.emberPalette || 'default';
   if (canvas && ctx) {
     const motes = [];
     const resize = () => {
       canvas.width = Math.max(1, window.innerWidth);
       canvas.height = Math.max(1, window.innerHeight);
       if (!motes.length) {
-        for (let i = 0; i < 34; i++) {
+        const count = palette === 'convergence' ? 52 : 34;
+        for (let i = 0; i < count; i++) {
           motes.push({
             x: Math.random() * canvas.width,
             y: Math.random() * canvas.height,
-            vx: (Math.random() - 0.5) * 0.24,
-            vy: -0.15 - Math.random() * 0.32,
-            r: 0.9 + Math.random() * 1.8,
-            a: 0.14 + Math.random() * 0.4,
+            vx: (Math.random() - 0.5) * (palette === 'convergence' ? 0.45 : 0.24),
+            vy: -(palette === 'convergence' ? 0.35 + Math.random() * 0.65 : 0.15 + Math.random() * 0.32),
+            r: 0.9 + Math.random() * (palette === 'convergence' ? 2.4 : 1.8),
+            a: 0.14 + Math.random() * (palette === 'convergence' ? 0.58 : 0.4),
             phase: Math.random() * Math.PI * 2,
             warm: Math.random() > 0.42,
           });
@@ -613,10 +626,14 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
         const alpha = m.a * (0.62 + 0.38 * Math.sin(t * 0.002 + m.phase));
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-        if (isWitchPalette) {
+        if (palette === 'witch') {
           ctx.fillStyle = m.warm
             ? `rgba(182, 126, 232, ${alpha.toFixed(3)})`
             : `rgba(120, 218, 152, ${(alpha * 0.85).toFixed(3)})`;
+        } else if (palette === 'convergence') {
+          ctx.fillStyle = m.warm
+            ? `rgba(242, 86, 68, ${alpha.toFixed(3)})`
+            : `rgba(246, 214, 134, ${(alpha * 0.9).toFixed(3)})`;
         } else {
           ctx.fillStyle = m.warm
             ? `rgba(222, 156, 76, ${alpha.toFixed(3)})`
@@ -644,7 +661,6 @@ function syncStoryEventBeforeRender() {
   const s = ui.state;
   if (!s) return;
   if (
-    s.status !== 'playing' ||
     ui.activeModal === 'welcome' ||
     ui.activeModal === 'setup' ||
     ui.activeModal === 'primer' ||
@@ -652,6 +668,31 @@ function syncStoryEventBeforeRender() {
   ) {
     return;
   }
+
+  // Trigger climactic 3-boss unison defeat scene on any loss, then open the Defeat End Screen
+  if (s.status === 'lost' && !ui.defeatSceneTriggered) {
+    ui.defeatSceneTriggered = true;
+    const hasBossFlight =
+      (ui.convergenceAnim?.pending?.length || 0) > 0 ||
+      (ui.convergenceAnim?.holdUntil || 0) > Date.now();
+    const delayMs = hasBossFlight
+      ? Math.min(1550, Math.max(900, (ui.convergenceAnim?.holdUntil || 0) - Date.now()))
+      : 120;
+    if (ui.defeatSceneTimer) clearTimeout(ui.defeatSceneTimer);
+    ui.defeatSceneTimer = setTimeout(() => {
+      ui.defeatSceneTimer = null;
+      if (ui.state?.status !== 'lost' || ui.activeModal === 'setup') return;
+      openStoryScene('convergence_defeat', {
+        onComplete: () => {
+          ui.defeatSceneCompleted = true;
+        },
+      });
+    }, delayMs);
+    return;
+  }
+
+  if (s.status !== 'playing') return;
+
   const queue = Array.isArray(s.storyEventQueue) && s.storyEventQueue.length > 0
     ? s.storyEventQueue
     : s.storyEvent
@@ -1154,6 +1195,13 @@ function resetDiceAnim() {
   ui.revealedCardNotice = null;
   ui.campEndDismissed = false;
   ui.victoryBannerDismissed = false;
+  ui.defeatSceneTriggered = false;
+  ui.defeatSceneCompleted = false;
+  ui.defeatBannerDismissed = false;
+  if (ui.defeatSceneTimer) {
+    clearTimeout(ui.defeatSceneTimer);
+    ui.defeatSceneTimer = null;
+  }
   ui.pendingClassStealConfirm = null;
   ui.convergenceAnim = {
     initialized: false,
@@ -4446,7 +4494,9 @@ function syncAudioFromState() {
 
 function computeMusicPhase() {
   const s = ui.state;
-  if (ui.storyScene) return 'lobby';
+  if (ui.storyScene) {
+    return ui.storyScene.scene?.id === 'convergence_defeat' ? 'silent' : 'lobby';
+  }
   if (ui.activeModal === 'setup') return 'lobby';
   if (s.status === 'won') return 'victory';
   if (s.status !== 'playing') return 'silent';
@@ -6873,8 +6923,11 @@ function renderActionBanner() {
       <div class="action-banner ${isWin ? 'is-victory-banner' : ''}">
         <div class="action-banner-text"><strong>${isWin ? '🏆 VICTORY!' : '💀 DEFEAT!'}</strong> ${esc(s.endReason)}</div>
         <div class="action-banner-actions">
-          ${isWin ? `<button class="btn btn-sm" data-action="reopen-victory-banner">🏆 Victory Banner</button>` : ''}
-          ${endedByCampLoss ? `<button class="btn btn-sm" data-action="reopen-camp-end">Show Camp Cards</button>` : ''}
+          ${
+            isWin
+              ? `<button class="btn btn-sm" data-action="reopen-victory-banner">🏆 Victory Banner</button>`
+              : `<button class="btn btn-sm" data-action="reopen-defeat-banner">💀 Defeat Summary</button>`
+          }
           <button class="btn btn-primary btn-sm" data-action="open-setup">Play Again</button>
         </div>
       </div>
@@ -9379,51 +9432,146 @@ function renderModals() {
     `;
   }
 
-  // 1c. Camp End-Game Defeat Reveal Modal (shows all 4 Camp cards when Witches win via Camp!)
+  // 1c. Grand Defeat End Screen Modal (appears right after the 3-boss "NOW WE ARE ONE!" scene!)
   if (
     s.status === 'lost' &&
-    s.lastCampReveal?.endedGame &&
-    s.lastCampReveal?.cards?.length > 0 &&
-    !ui.campEndDismissed &&
-    !ui.activeModal
+    ui.defeatSceneCompleted &&
+    !ui.defeatBannerDismissed &&
+    !ui.activeModal &&
+    !ui.storyScene
   ) {
     const rev = s.lastCampReveal;
-    const isWin = s.status === 'won';
-    const title = isWin
-      ? '🏆 Camp Revealed — VICTORY! (0 Witches)'
-      : `💀 Camp Revealed — DEFEAT! (${rev.witchCount} Witches)`;
-    const subtitle = isWin
-      ? 'All 4 rescued Maidens in Camp are safe! Peace returns to the Realm.'
-      : `${rev.witchCount} Witches infiltrated your Camp of 4 Maidens!`;
-    return `
-      <div class="modal-backdrop" data-action="dismiss-camp-end">
-        <div class="modal-card modal-card-wide ${isWin ? 'modal-camp-win' : 'modal-camp-lose'}">
-          <div class="modal-header ${isWin ? 'modal-header-win' : 'modal-header-warn'}">
-            <h2>${esc(title)}</h2>
-            <button type="button" class="btn btn-sm" data-action="dismiss-camp-end">View Board ✕</button>
-          </div>
-          <div class="modal-body">
-            <p class="prompt-subtitle" style="margin-bottom:8px">${esc(subtitle)}</p>
-            <div class="camp-end-grid">
-              ${rev.cards
-                .map(
-                  (m, idx) => `
-                  <div class="camp-end-card ${m.isWitch ? 'is-witch' : 'is-safe'} card-just-flipped" style="animation-delay:${idx * 90}ms">
-                    <div class="camp-end-card-inner">
-                      ${renderGameCard(m, 'maiden', { mode: 'full' })}
-                    </div>
-                    <span class="camp-end-badge ${m.isWitch ? 'is-witch' : 'is-safe'}">
-                      ${m.isWitch ? '⚠ WITCH!' : '♥ Safe Maiden'}
-                    </span>
+    const isCampLoss = Boolean(rev?.endedGame && rev?.cards?.length > 0);
+    const isConvergenceLoss = (s.escapedBosses || []).length >= 3;
+
+    const eyebrow = isCampLoss
+      ? `💀 Camp Infiltrated · ${rev.witchCount} Witches Revealed`
+      : isConvergenceLoss
+        ? '💀 The Convergence Is Complete · 3/3 Bosses'
+        : '💀 The Road Runs Dry';
+
+    const subtitle = isCampLoss
+      ? `${rev.witchCount} Witches hid among your 4 Camp Maidens, sabotaging the party from within so the Bosses could converge unchecked.`
+      : isConvergenceLoss
+        ? 'All three Bosses escaped unchecked and united into one — the old world is washed away.'
+        : 'The Path Deck and all Adventurers\' hands ran dry before a Boss could be felled or 4 safe Maidens rescued, leaving The Convergence unopposed.';
+
+    const causeTitle = isCampLoss
+      ? 'Why You Lost — Witches in Camp'
+      : isConvergenceLoss
+        ? 'Why You Lost — 3 Bosses Converged'
+        : 'Why You Lost — Out of Path Cards';
+
+    const causeDetail = isCampLoss
+      ? `When Camp reached 4 cards, ${rev.witchCount} Witches were revealed (2 or more Witches at 4 Camp cards triggers an immediate Defeat). Use Peek effects (Premonition, Fortuneteller, Magic Tower, Back Alley) and Purge effects (Chapel, Inquisition) to expose and banish Witches before Camp fills.`
+      : isConvergenceLoss
+        ? `Whenever a Boss card is discarded unchecked — on an unchosen road, a wiped battle, or a Knocked Out player's hand — it joins The Convergence. Once all 3 Bosses converge, the party loses.`
+        : `Every Path card in the deck and in all four hands was spent without felling a Boss or securing 4 safe Maidens in Camp. With no road left to stop them, the Bosses completed The Convergence.`;
+
+    const statusBadge = al =>
+      al >= 3 ? '☀ Blessed' : al <= 1 ? '💀 Cursed' : '○ Neutral';
+
+    const statsGridHtml = `
+      <div class="victory-stats-row">
+        <div class="victory-stat-tile">
+          <div class="victory-stat-val">${s.turnNumber}</div>
+          <div class="victory-stat-lbl">Rounds</div>
+        </div>
+        <div class="victory-stat-tile">
+          <div class="victory-stat-val">${s.camp.length}/4</div>
+          <div class="victory-stat-lbl">Camp Maidens</div>
+        </div>
+        <div class="victory-stat-tile">
+          <div class="victory-stat-val">${s.escapedBosses.length}/3</div>
+          <div class="victory-stat-lbl">Convergence</div>
+        </div>
+      </div>
+    `;
+
+    const bossTrioHtml = `
+      <div class="defeat-boss-trio">
+        ${[
+          { name: 'Gilded Tyrant', img: 'assets/art/enemies/unjust_despot.webp' },
+          { name: 'Infinite Purity', img: 'assets/art/enemies/infinite_purity.webp' },
+          { name: 'Abyssal Fiend', img: 'assets/art/enemies/eternal_demon.webp' },
+        ]
+          .map(
+            b => `
+              <div class="defeat-boss-tile">
+                <img src="${esc(artUrl(b.img))}" alt="${esc(b.name)}" />
+                <div class="defeat-boss-tile-name">${esc(b.name)}</div>
+              </div>
+            `
+          )
+          .join('')}
+      </div>
+    `;
+
+    const centerpieceHtml = isCampLoss
+      ? `
+        <div class="camp-end-grid">
+          ${rev.cards
+            .map(
+              (m, idx) => `
+                <div class="camp-end-card ${m.isWitch ? 'is-witch' : 'is-safe'} card-just-flipped" style="animation-delay:${idx * 90}ms">
+                  <div class="camp-end-card-inner">
+                    ${renderGameCard(m, 'maiden', { mode: 'full' })}
                   </div>
-                `
-                )
-                .join('')}
+                  <span class="camp-end-badge ${m.isWitch ? 'is-witch' : 'is-safe'}">
+                    ${m.isWitch ? '⚠ WITCH!' : '♥ Safe Maiden'}
+                  </span>
+                </div>
+              `
+            )
+            .join('')}
+        </div>
+      `
+      : bossTrioHtml;
+
+    return `
+      <div id="defeat-banner-modal" class="modal-backdrop defeat-banner-backdrop" data-action="dismiss-defeat-banner">
+        <div class="modal-card modal-card-wide defeat-banner-card">
+          <div class="defeat-banner-hero">
+            <div class="defeat-banner-eyebrow">${esc(eyebrow)}</div>
+            <h2 class="defeat-banner-title">Defeat</h2>
+            <p class="defeat-banner-subtitle">${esc(subtitle)}</p>
+          </div>
+          <div class="defeat-banner-body">
+            ${centerpieceHtml}
+            <div class="defeat-cause-box">
+              <div class="defeat-cause-label">${esc(causeTitle)}</div>
+              <div>${esc(causeDetail)}</div>
+            </div>
+            ${statsGridHtml}
+            <div>
+              <div class="victory-party-head">⚔ Fallen Party</div>
+              <div class="victory-party-grid">
+                ${s.players
+                  .map(pl => {
+                    const clsName = pl.classId && CLASS_BY_ID[pl.classId] ? CLASS_BY_ID[pl.classId].name : 'Adventurer';
+                    return `
+                      <div class="victory-hero-card">
+                        <div class="victory-hero-top">
+                          <img src="${artUrl(pl.portrait)}" alt="${esc(pl.name)}" />
+                          <div>
+                            <div class="victory-hero-name">${esc(pl.name)}${pl.index === myIdx ? ' (You)' : ''}</div>
+                            <div class="victory-hero-class">${esc(clsName)}</div>
+                          </div>
+                        </div>
+                        <div class="victory-hero-meta">
+                          ♥ ${pl.hp}/${pl.maxHp} HP · ${statusBadge(pl.alignment)}<br/>
+                          ⚔ ${esc(pl.equipment ? pl.equipment.name : 'No Gear')} · ♥ ${esc(pl.companion ? pl.companion.name : 'No Companion')}
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>
             </div>
           </div>
           <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px">
-            <button type="button" class="btn btn-sm" data-action="dismiss-camp-end">View Final Board</button>
-            <button type="button" class="btn btn-primary btn-sm" data-action="open-setup">Play Again</button>
+            <button type="button" class="btn btn-sm" data-action="dismiss-defeat-banner">View Final Board</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="open-setup">Play Again ▶</button>
           </div>
         </div>
       </div>
@@ -11004,6 +11152,18 @@ appEl.addEventListener('click', e => {
 
     case 'reopen-victory-banner':
       ui.victoryBannerDismissed = false;
+      render();
+      break;
+
+    case 'dismiss-defeat-banner':
+      if (target.classList.contains('modal-backdrop') && e.target !== target) break;
+      ui.defeatBannerDismissed = true;
+      render();
+      break;
+
+    case 'reopen-defeat-banner':
+      ui.defeatSceneCompleted = true;
+      ui.defeatBannerDismissed = false;
       render();
       break;
 

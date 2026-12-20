@@ -1523,6 +1523,12 @@ class SoundEngine {
       // Quick nimble pluck (G3 -> D4)
       this._playTone(ctx, { duration: 0.24, type: 'triangle', freq: 196.0, gain: 0.07, attack: 0.008, lpFreq: 1500 });
       this._playTone(ctx, { when: 0.05, duration: 0.26, type: 'triangle', freq: 293.66, gain: 0.055, attack: 0.01, lpFreq: 1700 });
+    } else if (timbre === 'convergence_unison') {
+      // Massive ominous 3-boss unison organ/brass chord + sub impact
+      this._playTone(ctx, { duration: 1.65, type: 'sawtooth', freq: 73.42, freqEnd: 69.3, gain: 0.14, attack: 0.04, lpFreq: 380 });
+      this._playTone(ctx, { when: 0.02, duration: 1.55, type: 'triangle', freq: 146.83, freqEnd: 144.0, gain: 0.14, attack: 0.03, lpFreq: 950 });
+      this._playTone(ctx, { when: 0.05, duration: 1.45, type: 'sawtooth', freq: 220.0, freqEnd: 216.0, gain: 0.095, attack: 0.04, lpFreq: 1200 });
+      this._playTone(ctx, { when: 0.08, duration: 1.5, type: 'sine', freq: 311.13, freqEnd: 304.0, gain: 0.085, attack: 0.06, lpFreq: 1800 });
     } else if (timbre === 'advance') {
       // Soft parchment rustle click
       this._playTone(ctx, { duration: 0.09, type: 'triangle', freq: 340, freqEnd: 220, gain: 0.045, attack: 0.005, lpFreq: 900 });
