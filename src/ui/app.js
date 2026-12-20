@@ -10010,21 +10010,11 @@ function renderModals() {
     `;
 
     const bossTrioHtml = `
-      <div class="defeat-boss-trio">
-        ${[
-          { name: 'Gilded Tyrant', img: 'assets/art/enemies/unjust_despot.webp' },
-          { name: 'Infinite Purity', img: 'assets/art/enemies/infinite_purity.webp' },
-          { name: 'Abyssal Fiend', img: 'assets/art/enemies/eternal_demon.webp' },
-        ]
-          .map(
-            b => `
-              <div class="defeat-boss-tile">
-                <img src="${esc(artUrl(b.img))}" alt="${esc(b.name)}" />
-                <div class="defeat-boss-tile-name">${esc(b.name)}</div>
-              </div>
-            `
-          )
-          .join('')}
+      <div class="defeat-convergence-hero">
+        <img class="defeat-convergence-img" src="${esc(artUrl('assets/art/enemies/convergence_one.webp'))}" alt="The Convergence" />
+        <div class="defeat-convergence-caption">
+          <strong>The Convergence</strong> · Gilded Tyrant · Infinite Purity · Abyssal Fiend
+        </div>
       </div>
     `;
 

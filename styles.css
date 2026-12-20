@@ -13925,3 +13925,54 @@ body.is-game-paused .round-start-banner {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* ============================================================================
+   MERGED CONVERGENCE ENTITY — UNISON CUTSCENE & DEFEAT END SCREEN
+   ============================================================================ */
+.story-overlay.is-unison .story-actor[data-actor="convergence_one"] {
+  width: min(88vw, 720px);
+  height: min(56vh, 520px);
+  margin: 0;
+}
+.story-overlay.is-unison .story-actor[data-actor="convergence_one"] .story-actor-mask {
+  -webkit-mask-image: radial-gradient(ellipse 64% 58% at 50% 48%, #000 56%, rgba(0, 0, 0, 0.72) 78%, transparent 98%);
+  mask-image: radial-gradient(ellipse 64% 58% at 50% 48%, #000 56%, rgba(0, 0, 0, 0.72) 78%, transparent 98%);
+}
+.story-overlay.is-unison .story-actor[data-actor="convergence_one"] .story-actor-img {
+  object-fit: contain;
+  object-position: center center;
+  filter: brightness(1.02) contrast(1.08) saturate(1.1);
+}
+.story-overlay.is-unison .story-actor[data-actor="convergence_one"] .story-actor-cloak {
+  opacity: 0.04;
+}
+.defeat-convergence-hero {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(217, 84, 72, 0.52);
+  background: #12090b;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 28px rgba(196, 56, 44, 0.28);
+  margin: 0 auto 12px;
+  max-width: 560px;
+}
+.defeat-convergence-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.defeat-convergence-caption {
+  padding: 7px 12px;
+  font-size: 11.5px;
+  text-align: center;
+  color: #e6c6b8;
+  background: linear-gradient(180deg, rgba(24, 11, 13, 0.92), rgba(14, 7, 9, 0.98));
+  border-top: 1px solid rgba(217, 84, 72, 0.3);
+  letter-spacing: 0.03em;
+}
+.defeat-convergence-caption strong {
+  color: #f4d38c;
+  font-family: 'Cinzel', Georgia, serif;
+}

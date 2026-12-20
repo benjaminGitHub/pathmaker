@@ -1084,25 +1084,11 @@ export const STORY_SCENES = {
     emberPalette: 'convergence',
     cast: [
       {
-        id: 'tyrant',
-        img: 'assets/art/enemies/unjust_despot.webp',
-        pos: 'left',
-        aura: 'gold',
-        scale: 'side',
-      },
-      {
-        id: 'purity',
-        img: 'assets/art/enemies/infinite_purity.webp',
+        id: 'convergence_one',
+        img: 'assets/art/enemies/convergence_one.webp',
         pos: 'center',
-        aura: 'ivory',
-        scale: 'center',
-      },
-      {
-        id: 'fiend',
-        img: 'assets/art/enemies/eternal_demon.webp',
-        pos: 'right',
         aura: 'ember',
-        scale: 'side',
+        scale: 'center',
       },
     ],
     beats: [
@@ -1112,7 +1098,7 @@ export const STORY_SCENES = {
         pos: 'center',
         borderColor: '#d95448',
         timbre: 'convergence_unison',
-        text: '“NOW WE ARE ONE!”',
+        text: '“AT LAST… WE ARE ONE.”',
       },
     ],
   },
