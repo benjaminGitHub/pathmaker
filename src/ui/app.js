@@ -4694,6 +4694,9 @@ function syncRevealedCardBeforeRender() {
   if (ui.activeModal !== 'setup') {
     ui.revealedCardNotice = rev;
     pauseBotTimer();
+    if (rev.kind === 'maiden' && String(rev.location || '').toLowerCase().includes('camp')) {
+      sfx.campPeek(Boolean(rev.card?.isWitch));
+    }
   }
 }
 

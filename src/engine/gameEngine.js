@@ -1256,6 +1256,7 @@ export function playMaidenInstant(state, playerIndex, maidenUid, fromCompanion =
           if (!m.faceUpInCamp) {
             m.faceUpInCamp = true;
             flipped++;
+            recordRevealedCard(state, 'Fortuneteller', `Camp Slot ${i + 1}`, m, 'maiden', playerIndex);
             addLog(state, m.isWitch ? 'warn' : 'event', `Fortuneteller reveals Camp Slot ${i + 1} → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe)'}!`);
           }
         }

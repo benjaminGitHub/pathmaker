@@ -1448,6 +1448,28 @@ class SoundEngine {
     this._playTone(ctx, { when: 0.05, duration: 0.36, type: 'sawtooth', freq: 349.23, freqEnd: 329.63, gain: 0.12, attack: 0.015, lpFreq: 1100 });
   }
 
+  campPeek(isWitch = false) {
+    const ctx = this._ready(`campPeek:${isWitch ? 'witch' : 'maiden'}`, 180);
+    if (!ctx) return;
+    if (isWitch) {
+      // Suspenseful low cello swell + dissonant tritone/minor-2nd sting + eerie cold breath
+      this._playTone(ctx, { when: 0, duration: 0.95, type: 'triangle', freq: 73.42, freqEnd: 69.3, gain: 0.18, attack: 0.06, lpFreq: 340 });
+      this._playTone(ctx, { when: 0.03, duration: 0.88, type: 'sawtooth', freq: 146.83, freqEnd: 138.59, gain: 0.1, attack: 0.07, lpFreq: 560 });
+      this._playTone(ctx, { when: 0.09, duration: 0.78, type: 'sawtooth', freq: 311.13, freqEnd: 302.0, gain: 0.095, attack: 0.03, lpFreq: 1150 });
+      this._playTone(ctx, { when: 0.14, duration: 0.82, type: 'triangle', freq: 329.63, freqEnd: 318.0, gain: 0.085, attack: 0.04, lpFreq: 1300 });
+      this._playNoise(ctx, { when: 0.04, duration: 0.42, filterType: 'bandpass', freq: 1550, freqEnd: 620, q: 2.6, gain: 0.055 });
+    } else {
+      // Light, relieving storybook harp/celesta chime for a safe Maiden
+      const notes = [587.33, 739.99, 880.0, 1174.66];
+      notes.forEach((f, i) => {
+        const w = i * 0.065;
+        const dur = i === notes.length - 1 ? 0.52 : 0.34;
+        this._playTone(ctx, { when: w, duration: dur, type: 'sine', freq: f, gain: 0.12, attack: 0.008, lpFreq: 4200 });
+        this._playTone(ctx, { when: w, duration: dur * 0.72, type: 'triangle', freq: f * 2, gain: 0.032, attack: 0.006, lpFreq: 4600 });
+      });
+    }
+  }
+
   eventReveal(tone = 'neutral') {
     const ctx = this._ready(`eventReveal:${tone}`, 140);
     if (!ctx) return;
