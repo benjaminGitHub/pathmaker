@@ -40,7 +40,7 @@ export const STORY_SCENES = {
         pos: 'left',
         borderColor: '#9c7432',
         timbre: 'tyrant',
-        text: '“Keep your talk of a new age. Once the three of us converge, our power will be absolute — and I\'ll rule whatever is left.”',
+        text: '“Our union is nigh. Soon my power will be unapproachable — all will bow before me!”',
       },
       {
         speaker: 'fiend',
@@ -48,7 +48,7 @@ export const STORY_SCENES = {
         pos: 'right',
         borderColor: '#913825',
         timbre: 'fiend',
-        text: '“Always thinking small. When the {Convergence} is complete, the old world is washed away… and a new one begins.”',
+        text: '“The world will be awash with Fear and Rage! The {Convergence} heralds a new order!”',
       },
       {
         speaker: 'purity',
