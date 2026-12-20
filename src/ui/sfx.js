@@ -1606,6 +1606,23 @@ class SoundEngine {
       // Soft wistful descending minor sigh (E4 -> C4 -> A3)
       this._playTone(ctx, { duration: 0.42, type: 'sine', freq: 329.63, freqEnd: 261.63, gain: 0.068, attack: 0.025, lpFreq: 1400 });
       this._playTone(ctx, { when: 0.14, duration: 0.56, type: 'triangle', freq: 220.0, freqEnd: 215.0, gain: 0.055, attack: 0.04, lpFreq: 1100 });
+    } else if (timbre === 'companion_sad_soft') {
+      // Gentle falling celesta/harp sigh (D5 -> A4)
+      this._playTone(ctx, { duration: 0.36, type: 'sine', freq: 587.33, freqEnd: 523.25, gain: 0.052, attack: 0.018, lpFreq: 1800 });
+      this._playTone(ctx, { when: 0.11, duration: 0.48, type: 'triangle', freq: 440.0, freqEnd: 432.0, gain: 0.042, attack: 0.03, lpFreq: 1300 });
+    } else if (timbre === 'companion_sad_warm') {
+      // Rueful warm muted acoustic step-down (G3 -> F3 -> D3)
+      this._playTone(ctx, { duration: 0.34, type: 'triangle', freq: 196.0, freqEnd: 174.61, gain: 0.068, attack: 0.015, lpFreq: 1100 });
+      this._playTone(ctx, { when: 0.12, duration: 0.46, type: 'sine', freq: 146.83, freqEnd: 142.0, gain: 0.055, attack: 0.03, lpFreq: 900 });
+    } else if (timbre === 'companion_sad_mystic') {
+      // Wistful arcane minor shimmer fade (Eb5 -> Bb4 -> G4)
+      this._playTone(ctx, { duration: 0.4, type: 'sine', freq: 622.25, freqEnd: 466.16, gain: 0.054, attack: 0.025, lpFreq: 1900 });
+      this._playTone(ctx, { when: 0.13, duration: 0.54, type: 'triangle', freq: 392.0, freqEnd: 384.0, gain: 0.048, attack: 0.04, lpFreq: 1500 });
+    } else if (timbre === 'companion_sad_lute') {
+      // Soft descending lute arpeggio (A4 -> F4 -> D4)
+      this._playTone(ctx, { duration: 0.24, type: 'triangle', freq: 440.0, gain: 0.06, attack: 0.006, lpFreq: 1800 });
+      this._playTone(ctx, { when: 0.09, duration: 0.28, type: 'triangle', freq: 349.23, gain: 0.052, attack: 0.006, lpFreq: 1500 });
+      this._playTone(ctx, { when: 0.19, duration: 0.44, type: 'sine', freq: 293.66, freqEnd: 288.0, gain: 0.048, attack: 0.01, lpFreq: 1200 });
     } else if (timbre === 'convergence_unison') {
       // Massive ominous 3-boss unison organ/brass chord + sub impact
       this._playTone(ctx, { duration: 1.65, type: 'sawtooth', freq: 73.42, freqEnd: 69.3, gain: 0.14, attack: 0.04, lpFreq: 380 });

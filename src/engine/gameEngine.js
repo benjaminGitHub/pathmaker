@@ -475,6 +475,8 @@ export function handleKnockOut(state, playerIndex) {
     discardCompanionCard(state, playerIndex, comp, false);
     if (comp.id === 'warrior_princess_comp') {
       enqueueStoryEvent(state, 'warrior_princess', 'ko_leave');
+    } else if (comp.id) {
+      enqueueStoryEvent(state, 'companion_ko', comp.id);
     }
   }
 

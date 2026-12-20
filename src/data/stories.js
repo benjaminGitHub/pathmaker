@@ -418,6 +418,324 @@ export const STORY_SCENES = {
     },
   },
 
+  companion_ko: {
+    id: 'companion_ko',
+    mode: 'spotlight',
+    settingLabel: 'Companion Retreats',
+    backdrop: 'assets/tabletop/playmat_map.webp?v=2',
+    emberPalette: 'warm',
+    variants: {
+      lady_of_the_night: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Lady of the Night slips away',
+        cast: [
+          {
+            id: 'lady_of_the_night_pensive',
+            img: 'assets/art/maidens/lady_of_the_night_pensive.webp',
+            pos: 'right',
+            aura: 'burgundy',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'lady_of_the_night_pensive',
+            speakerName: 'Lady of the Night',
+            pos: 'right',
+            borderColor: '#8d5d6b',
+            timbre: 'companion_sad_soft',
+            text: "“I'm no stranger to rough company, darling, but tonight's price is too steep. I'm slipping back into the alleys.”",
+          },
+        ],
+      },
+      young_witch: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Young Witch abandons the party (Class flipped!)',
+        cast: [
+          {
+            id: 'young_witch_pensive',
+            img: 'assets/art/maidens/young_witch_pensive.webp',
+            pos: 'right',
+            aura: 'violet',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'young_witch_pensive',
+            speakerName: 'Young Witch',
+            pos: 'right',
+            borderColor: '#7d5aa8',
+            timbre: 'witch',
+            text: "“Hmph—falling flat on your face already? I'm not sticking around to get dragged down with you. Enjoy the parting hex!”",
+          },
+        ],
+      },
+      selfless_heroine: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Selfless Heroine withdraws',
+        cast: [
+          {
+            id: 'selfless_heroine_pensive',
+            img: 'assets/art/maidens/selfless_heroine_pensive.webp',
+            pos: 'right',
+            aura: 'slate',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'selfless_heroine_pensive',
+            speakerName: 'Selfless Heroine',
+            pos: 'right',
+            borderColor: '#9f9468',
+            timbre: 'warrior_princess_sad',
+            text: "“Hold on—I tried to shield you, I really did… Forgive me, I can't hold the line any longer.”",
+          },
+        ],
+      },
+      barmaid: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Barmaid retreats to safety',
+        cast: [
+          {
+            id: 'barmaid_pensive',
+            img: 'assets/art/maidens/barmaid_pensive.webp',
+            pos: 'right',
+            aura: 'slate',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'barmaid_pensive',
+            speakerName: 'Barmaid',
+            pos: 'right',
+            borderColor: '#9c7858',
+            timbre: 'companion_sad_warm',
+            text: "“Oof… I can break up a tavern brawl, sure, but this is way out of my league. Catch me back at the hearth, alright?”",
+          },
+        ],
+      },
+      fair_maiden: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Fair Maiden withdraws from the fray',
+        cast: [
+          {
+            id: 'fair_maiden_pensive',
+            img: 'assets/art/maidens/fair_maiden_pensive.webp',
+            pos: 'right',
+            aura: 'slate',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'fair_maiden_pensive',
+            speakerName: 'Fair Maiden',
+            pos: 'right',
+            borderColor: '#7b997a',
+            timbre: 'companion_sad_soft',
+            text: "“Oh no… please be safe! I'm so sorry I couldn't be braver for you…”",
+          },
+        ],
+      },
+      noblewoman: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Noblewoman withdraws from the party',
+        cast: [
+          {
+            id: 'noblewoman_pensive',
+            img: 'assets/art/maidens/noblewoman_pensive.webp',
+            pos: 'right',
+            aura: 'burgundy',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'noblewoman_pensive',
+            speakerName: 'Noblewoman',
+            pos: 'right',
+            borderColor: '#9d5d65',
+            timbre: 'warrior_princess_sad',
+            text: '“This has grown far too perilous. I must withdraw with what dignity remains—do try to survive.”',
+          },
+        ],
+      },
+      pretty_boy: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Pretty Boy beats a hasty retreat',
+        cast: [
+          {
+            id: 'pretty_boy_pensive',
+            img: 'assets/art/maidens/pretty_boy_pensive.webp',
+            pos: 'right',
+            aura: 'slate',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'pretty_boy_pensive',
+            speakerName: 'Pretty Boy',
+            pos: 'right',
+            borderColor: '#5d8a96',
+            timbre: 'companion_sad_warm',
+            text: "“Ngh—not the face… Look, I'd love to stay and play hero, truly, but I need to retreat before I'm ruined!”",
+          },
+        ],
+      },
+      fortuneteller: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Fortuneteller fades from your path',
+        cast: [
+          {
+            id: 'fortuneteller_pensive',
+            img: 'assets/art/maidens/fortuneteller_pensive.webp',
+            pos: 'right',
+            aura: 'violet',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'fortuneteller_pensive',
+            speakerName: 'Fortuneteller',
+            pos: 'right',
+            borderColor: '#7e659e',
+            timbre: 'companion_sad_mystic',
+            text: '“The cards warned me our thread would fray here… Farewell, traveler. May gentler omens find you.”',
+          },
+        ],
+      },
+      bard: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Bard lowers her lute and departs',
+        cast: [
+          {
+            id: 'bard_pensive',
+            img: 'assets/art/maidens/bard_pensive.webp',
+            pos: 'right',
+            aura: 'pine',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'bard_pensive',
+            speakerName: 'Bard',
+            pos: 'right',
+            borderColor: '#6d8d68',
+            timbre: 'companion_sad_lute',
+            text: "“Every ballad has a bitter verse… My strings are spent, friend. I'll sing of your courage from afar.”",
+          },
+        ],
+      },
+      runaway_sorceress: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Runaway Sorceress flees once more',
+        cast: [
+          {
+            id: 'runaway_sorceress_pensive',
+            img: 'assets/art/maidens/runaway_sorceress_pensive.webp',
+            pos: 'right',
+            aura: 'violet',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'runaway_sorceress_pensive',
+            speakerName: 'Runaway Sorceress',
+            pos: 'right',
+            borderColor: '#7b619e',
+            timbre: 'companion_sad_mystic',
+            text: "“No, no, not again—I promised I wouldn't run, I'm sorry! I have to go before it catches me!”",
+          },
+        ],
+      },
+      unfair_maiden: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Unfair Maiden walks out (Class flipped!)',
+        cast: [
+          {
+            id: 'unfair_maiden_pensive',
+            img: 'assets/art/maidens/unfair_maiden_pensive.webp',
+            pos: 'right',
+            aura: 'slate',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'unfair_maiden_pensive',
+            speakerName: 'Unfair Maiden',
+            pos: 'right',
+            borderColor: '#6d7f96',
+            timbre: 'companion_sad_soft',
+            text: "“Honestly, how embarrassing. If you can't even stay on your feet, we are quite finished—good riddance.”",
+          },
+        ],
+      },
+      wicked_witch: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Wicked Witch retreats into shadow',
+        cast: [
+          {
+            id: 'wicked_witch_pensive',
+            img: 'assets/art/maidens/wicked_witch_pensive.webp',
+            pos: 'right',
+            aura: 'violet',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'wicked_witch_pensive',
+            speakerName: 'Wicked Witch',
+            pos: 'right',
+            borderColor: '#6b497d',
+            timbre: 'witch',
+            text: '“Pathetic little mortal… Take a parting sting for wasting my time!”',
+          },
+        ],
+      },
+      old_witch: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Old Witch withdraws with a parting hex',
+        cast: [
+          {
+            id: 'old_witch_pensive',
+            img: 'assets/art/maidens/old_witch_pensive.webp',
+            pos: 'right',
+            aura: 'emerald',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'old_witch_pensive',
+            speakerName: 'Old Witch',
+            pos: 'right',
+            borderColor: '#6c7c57',
+            timbre: 'witch',
+            text: "“Heh—fallen in the dirt already? I'll leave a little curse for the whole lot of you before I go!”",
+          },
+        ],
+      },
+      swamp_witch: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Swamp Witch melts back into the mire',
+        cast: [
+          {
+            id: 'swamp_witch_pensive',
+            img: 'assets/art/maidens/swamp_witch_pensive.webp',
+            pos: 'right',
+            aura: 'emerald',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'swamp_witch_pensive',
+            speakerName: 'Swamp Witch',
+            pos: 'right',
+            borderColor: '#4c8e68',
+            timbre: 'witch',
+            text: '“You collapse so easily… Sink into the mire, then. I return to the fog.”',
+          },
+        ],
+      },
+    },
+  },
+
   convergence_defeat: {
     id: 'convergence_defeat',
     mode: 'unison',
