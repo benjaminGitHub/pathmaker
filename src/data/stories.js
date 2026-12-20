@@ -736,6 +736,346 @@ export const STORY_SCENES = {
     },
   },
 
+  companion_betrothal: {
+    id: 'companion_betrothal',
+    mode: 'spotlight',
+    settingLabel: 'A Sudden Betrothal',
+    backdrop: 'assets/tabletop/playmat_map.webp?v=2',
+    emberPalette: 'warm',
+    variants: {
+      lady_of_the_night: {
+        settingLabel: 'A Sudden Betrothal',
+        callout: '💍 Lady of the Night joins as Companion (+1 Blue)',
+        cast: [
+          {
+            id: 'lady_of_the_night',
+            img: 'assets/art/maidens/lady_of_the_night.webp',
+            pos: 'right',
+            aura: 'burgundy',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'lady_of_the_night',
+            speakerName: 'Lady of the Night',
+            pos: 'right',
+            borderColor: '#a65c72',
+            timbre: 'companion_elara',
+            text: "“Betrothed? Well, that's certainly bolder than most offers I get. Let's see if you're worth the trouble, darling.”",
+          },
+        ],
+      },
+      young_witch: {
+        settingLabel: 'A Mischievous Betrothal',
+        callout: '💍 Young Witch joins as Companion (+1 Purple · Class flipped!)',
+        cast: [
+          {
+            id: 'young_witch',
+            img: 'assets/art/maidens/young_witch.webp',
+            pos: 'right',
+            aura: 'violet',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'young_witch',
+            speakerName: 'Young Witch',
+            pos: 'right',
+            borderColor: '#8d5bc7',
+            timbre: 'witch',
+            text: "“Bound to you by a silly vow? Hmph—fine, I'll lend you my magic, though I'm taking a little creative liberty with your training first.”",
+          },
+        ],
+      },
+      selfless_heroine: {
+        settingLabel: 'A Sudden Betrothal',
+        callout: '💍 Selfless Heroine joins as Companion (+1 Amber)',
+        cast: [
+          {
+            id: 'selfless_heroine',
+            img: 'assets/art/maidens/selfless_heroine.webp',
+            pos: 'right',
+            aura: 'gold',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'selfless_heroine',
+            speakerName: 'Selfless Heroine',
+            pos: 'right',
+            borderColor: '#c9a44b',
+            timbre: 'warrior_princess',
+            text: "“A sudden vow, yet fate brought us together for a reason. Stand behind my shield—I won't let you fall.”",
+          },
+        ],
+      },
+      mary_sue: {
+        settingLabel: 'A Fated Betrothal',
+        callout: '💍 Mary Sue joins permanently as Companion (+1 Black · Locked!)',
+        cast: [
+          {
+            id: 'mary_sue',
+            img: 'assets/art/maidens/mary_sue.webp',
+            pos: 'right',
+            aura: 'gold',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'mary_sue',
+            speakerName: 'Mary Sue',
+            pos: 'right',
+            borderColor: '#dfb44e',
+            timbre: 'companion_join_bright',
+            text: "“Of course destiny chose us! Don't worry, I'm remarkably good at everything—and I promise I'm never, ever leaving your side!”",
+          },
+        ],
+      },
+      barmaid: {
+        settingLabel: 'A Sudden Betrothal',
+        callout: '💍 Barmaid joins as Companion (+1 Black)',
+        cast: [
+          {
+            id: 'barmaid',
+            img: 'assets/art/maidens/barmaid.webp',
+            pos: 'right',
+            aura: 'ember',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'barmaid',
+            speakerName: 'Barmaid',
+            pos: 'right',
+            borderColor: '#c4834b',
+            timbre: 'companion_join_bright',
+            text: "“Wait—we're betrothed now?! Well, you'd better be good company on the road, because I swing a mean skillet when trouble starts.”",
+          },
+        ],
+      },
+      fair_maiden: {
+        settingLabel: 'A Sudden Betrothal',
+        callout: '💍 Fair Maiden joins as Companion (+1 Amber)',
+        cast: [
+          {
+            id: 'fair_maiden',
+            img: 'assets/art/maidens/fair_maiden.webp',
+            pos: 'right',
+            aura: 'pine',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'fair_maiden',
+            speakerName: 'Fair Maiden',
+            pos: 'right',
+            borderColor: '#7fb57d',
+            timbre: 'companion_join_bright',
+            text: "“Oh! That is… rather sudden, isn't it? Still, you have a kind face—I'll gladly walk beside you.”",
+          },
+        ],
+      },
+      noblewoman: {
+        settingLabel: 'A Sudden Betrothal',
+        callout: '💍 Noblewoman joins as Companion (+1 Black)',
+        cast: [
+          {
+            id: 'noblewoman',
+            img: 'assets/art/maidens/noblewoman.webp',
+            pos: 'right',
+            aura: 'burgundy',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'noblewoman',
+            speakerName: 'Noblewoman',
+            pos: 'right',
+            borderColor: '#b85b6a',
+            timbre: 'warrior_princess',
+            text: '“An unannounced betrothal, and without a single formal steward present? Very well—see that you conduct yourself with honor.”',
+          },
+        ],
+      },
+      pretty_boy: {
+        settingLabel: 'A Sudden Betrothal',
+        callout: '💍 Pretty Boy joins as Companion (+1 Blue)',
+        cast: [
+          {
+            id: 'pretty_boy',
+            img: 'assets/art/maidens/pretty_boy.webp',
+            pos: 'right',
+            aura: 'ivory',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'pretty_boy',
+            speakerName: 'Pretty Boy',
+            pos: 'right',
+            borderColor: '#66a5b5',
+            timbre: 'companion_thorne',
+            text: "“A blind betrothal? Lucky you! Try to keep up—I look dreadful when I have to run.”",
+          },
+        ],
+      },
+      fortuneteller: {
+        settingLabel: 'A Fated Betrothal',
+        callout: '💍 Fortuneteller joins as Companion (+1 Blue)',
+        cast: [
+          {
+            id: 'fortuneteller',
+            img: 'assets/art/maidens/fortuneteller.webp',
+            pos: 'right',
+            aura: 'violet',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'fortuneteller',
+            speakerName: 'Fortuneteller',
+            pos: 'right',
+            borderColor: '#9070ba',
+            timbre: 'companion_elara',
+            text: '“I drew this card three mornings ago and smiled. Our threads were bound long before we met at the altar.”',
+          },
+        ],
+      },
+      bard: {
+        settingLabel: 'A Sudden Betrothal',
+        callout: '💍 Bard joins as Companion (+1 Blue)',
+        cast: [
+          {
+            id: 'bard',
+            img: 'assets/art/maidens/bard.webp',
+            pos: 'right',
+            aura: 'pine',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'bard',
+            speakerName: 'Bard',
+            pos: 'right',
+            borderColor: '#76a66e',
+            timbre: 'companion_join_lute',
+            text: "“A whirlwind vow on a dangerous road? Say no more—I've already got the opening verse in my head!”",
+          },
+        ],
+      },
+      runaway_sorceress: {
+        settingLabel: 'A Sudden Betrothal',
+        callout: '💍 Runaway Sorceress joins as Companion (+1 Purple)',
+        cast: [
+          {
+            id: 'runaway_sorceress',
+            img: 'assets/art/maidens/runaway_sorceress.webp',
+            pos: 'right',
+            aura: 'violet',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'runaway_sorceress',
+            speakerName: 'Runaway Sorceress',
+            pos: 'right',
+            borderColor: '#8d6cc0',
+            timbre: 'companion_elara',
+            text: "“Betrothed?! Look, I'm not supposed to stay anywhere for long… b-but if we keep moving, I'll watch your back.”",
+          },
+        ],
+      },
+      unfair_maiden: {
+        settingLabel: 'An Unfortunate Betrothal',
+        callout: '⚠️ Unfair Maiden is force-bound as Companion (0 bonus dice)',
+        cast: [
+          {
+            id: 'unfair_maiden',
+            img: 'assets/art/maidens/unfair_maiden.webp',
+            pos: 'right',
+            aura: 'slate',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'unfair_maiden',
+            speakerName: 'Unfair Maiden',
+            pos: 'right',
+            borderColor: '#7a8ea8',
+            timbre: 'companion_sad_soft',
+            text: "“Betrothed to you? Don't expect me to lift a finger in a fight—and Heaven help you if you ever drop me.”",
+          },
+        ],
+      },
+      wicked_witch: {
+        settingLabel: 'A Cursed Betrothal',
+        callout: '⚠️ Wicked Witch is force-bound as Companion (0 bonus dice)',
+        cast: [
+          {
+            id: 'wicked_witch',
+            img: 'assets/art/maidens/wicked_witch.webp',
+            pos: 'right',
+            aura: 'violet',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'wicked_witch',
+            speakerName: 'Wicked Witch',
+            pos: 'right',
+            borderColor: '#7b4c94',
+            timbre: 'witch',
+            text: "“Oh, how delightful—a mortal tethered to my hip! I shan't help you fight, dear, but I will enjoy watching you bleed.”",
+          },
+        ],
+      },
+      old_witch: {
+        settingLabel: 'A Cursed Betrothal',
+        callout: '⚠️ Old Witch is force-bound as Companion (0 bonus dice)',
+        cast: [
+          {
+            id: 'old_witch',
+            img: 'assets/art/maidens/old_witch.webp',
+            pos: 'right',
+            aura: 'emerald',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'old_witch',
+            speakerName: 'Old Witch',
+            pos: 'right',
+            borderColor: '#728558',
+            timbre: 'witch',
+            text: '“Heh heh heh… A blind vow is a binding vow, little fool! Drag me along if you like—just pray you never lose me.”',
+          },
+        ],
+      },
+      swamp_witch: {
+        settingLabel: 'A Cursed Betrothal',
+        callout: '⚠️ Swamp Witch is force-bound as Companion (0 bonus dice)',
+        cast: [
+          {
+            id: 'swamp_witch',
+            img: 'assets/art/maidens/swamp_witch.webp',
+            pos: 'right',
+            aura: 'emerald',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'swamp_witch',
+            speakerName: 'Swamp Witch',
+            pos: 'right',
+            borderColor: '#4c8e68',
+            timbre: 'witch',
+            text: '“You reached blind into the dark and pulled up the mire. I owe you no aid—only the rot that clings to my heels.”',
+          },
+        ],
+      },
+    },
+  },
+
   convergence_defeat: {
     id: 'convergence_defeat',
     mode: 'unison',

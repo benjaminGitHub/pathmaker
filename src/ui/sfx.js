@@ -1623,6 +1623,17 @@ class SoundEngine {
       this._playTone(ctx, { duration: 0.24, type: 'triangle', freq: 440.0, gain: 0.06, attack: 0.006, lpFreq: 1800 });
       this._playTone(ctx, { when: 0.09, duration: 0.28, type: 'triangle', freq: 349.23, gain: 0.052, attack: 0.006, lpFreq: 1500 });
       this._playTone(ctx, { when: 0.19, duration: 0.44, type: 'sine', freq: 293.66, freqEnd: 288.0, gain: 0.048, attack: 0.01, lpFreq: 1200 });
+    } else if (timbre === 'companion_join_bright') {
+      // Warm cheerful rising major triad chime (D5 -> F#5 -> A5)
+      this._playTone(ctx, { duration: 0.26, type: 'sine', freq: 587.33, gain: 0.058, attack: 0.01, lpFreq: 2400 });
+      this._playTone(ctx, { when: 0.07, duration: 0.34, type: 'triangle', freq: 739.99, gain: 0.048, attack: 0.012, lpFreq: 2600 });
+      this._playTone(ctx, { when: 0.14, duration: 0.42, type: 'sine', freq: 880.0, gain: 0.045, attack: 0.015, lpFreq: 2800 });
+    } else if (timbre === 'companion_join_lute') {
+      // Upbeat Bardic rising lute arpeggio (D4 -> F#4 -> A4 -> D5)
+      this._playTone(ctx, { duration: 0.2, type: 'triangle', freq: 293.66, gain: 0.062, attack: 0.005, lpFreq: 2000 });
+      this._playTone(ctx, { when: 0.065, duration: 0.22, type: 'triangle', freq: 369.99, gain: 0.056, attack: 0.005, lpFreq: 2100 });
+      this._playTone(ctx, { when: 0.13, duration: 0.26, type: 'triangle', freq: 440.0, gain: 0.054, attack: 0.005, lpFreq: 2200 });
+      this._playTone(ctx, { when: 0.195, duration: 0.38, type: 'sine', freq: 587.33, gain: 0.05, attack: 0.008, lpFreq: 2500 });
     } else if (timbre === 'convergence_unison') {
       // Massive ominous 3-boss unison organ/brass chord + sub impact
       this._playTone(ctx, { duration: 1.65, type: 'sawtooth', freq: 73.42, freqEnd: 69.3, gain: 0.14, attack: 0.04, lpFreq: 380 });

@@ -3522,6 +3522,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
           } else {
             addLog(state, 'warn', `Betrothal: ${target.name} draws and is force-bound to ${nm.name} as Companion (0 bonus dice)!`);
           }
+          enqueueStoryEvent(state, 'companion_betrothal', nm.id);
         }
       }
     } else if (eventId === 'choose_player_curse_treasure' && optionId.startsWith('pick_')) {
