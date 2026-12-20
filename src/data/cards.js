@@ -836,7 +836,7 @@ export const ENEMY_DEFS = [
     img: 'assets/enemies/unjust_despot.webp',
     lightEffect: '',
     darkEffect: '',
-    special: 'When 3 red blanks are rolled, everyone loses their held treasure cards.',
+    special: 'When 3 red blanks are rolled, each player discards 1 held treasure card.',
   },
   {
     id: 'red_dragon',

@@ -3740,12 +3740,24 @@ export function rollEnemyDangerDice(state) {
   if (enemy.id === 'unjust_despot' && blanks >= 3) {
     const order = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
     const stolen = order
-      .map(i => ({ playerIndex: i, count: state.players[i].treasureHand.length }))
+      .map(i => ({ playerIndex: i, count: Math.min(1, state.players[i].treasureHand.length) }))
       .filter(s => s.count > 0);
-    addLog(state, 'warn', `Gilded Tyrant rolled ${blanks} Red Blanks! Everyone discards their held Treasure cards!`);
-    for (const pl of state.players) {
-      while (pl.treasureHand.length > 0) discardTreasureCard(state, pl.treasureHand.pop());
+    const takenLog = [];
+    for (const i of order) {
+      const pl = state.players[i];
+      if (pl.treasureHand.length > 0) {
+        const lost = pl.treasureHand.pop();
+        discardTreasureCard(state, lost);
+        takenLog.push(`${pl.name} (${lost.name})`);
+      }
     }
+    addLog(
+      state,
+      'warn',
+      takenLog.length > 0
+        ? `Gilded Tyrant rolled ${blanks} Red Blanks! Each player discards 1 held Treasure: ${takenLog.join(', ')}.`
+        : `Gilded Tyrant rolled ${blanks} Red Blanks! No held Treasures to seize.`
+    );
     state.lastEnemyDangerSpecial = {
       specialId: nextRollId(state),
       rollId: b.dangerRollId,
