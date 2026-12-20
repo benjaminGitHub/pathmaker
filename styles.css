@@ -13837,3 +13837,91 @@ body.is-game-paused .round-start-banner {
 
 
 
+
+
+/* ============================================================================
+   TRUE 2-ADVENTURER (DUO) MODE LAYOUT & SETUP TOGGLE
+   ============================================================================ */
+.party-size-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.party-size-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: #1b1612;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.party-size-card:hover {
+  border-color: rgba(212, 173, 94, 0.55);
+  background: #231c16;
+}
+.party-size-card.is-selected {
+  border-color: var(--brass-bright);
+  background: linear-gradient(180deg, rgba(212, 173, 94, 0.14), rgba(35, 28, 22, 0.96));
+  box-shadow: 0 0 0 1px rgba(212, 173, 94, 0.35), 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+.party-size-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+.party-size-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--brass-bright);
+}
+.party-size-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(212, 173, 94, 0.16);
+  color: #f3d79b;
+  border: 1px solid rgba(212, 173, 94, 0.32);
+}
+.party-size-desc {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.duo-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #f6dca3;
+  background: rgba(196, 150, 68, 0.18);
+  border: 1px solid rgba(212, 173, 94, 0.45);
+}
+.bots-row.is-duo {
+  grid-template-columns: minmax(280px, 520px);
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .party-size-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mobile-ally-strip.is-duo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

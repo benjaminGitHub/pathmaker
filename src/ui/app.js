@@ -98,6 +98,7 @@ const ui = {
   defeatSceneTimer: null,
   setupTab: initialJoinCode ? 'join' : 'solo', // 'solo' | 'host' | 'join'
   setupBgId: BACKGROUNDS[0].id,
+  setupPlayerCount: 4,
   playerName: 'Adventurer',
   joinRoomCode: initialJoinCode,
   allowHostGodmode: false,
@@ -1037,7 +1038,7 @@ function startDangerSpecialAnim(spec, startMs) {
       };
     });
   } else if (spec.kind === 'eternal_demon') {
-    const targets = Array.isArray(spec.targets) ? spec.targets : [0, 1, 2, 3];
+    const targets = Array.isArray(spec.targets) ? spec.targets : (ui.state?.players || []).map(pl => pl.index);
     steps = targets.map((playerIndex, idx) => {
       const launchAtMs = startMs + leadMs + idx * staggerMs;
       const landAtMs = launchAtMs + flightMs;
@@ -1398,7 +1399,7 @@ function startInjuryAssignmentAnim(rollId, assignments, startMs) {
   const isFast = ui.botSpeed === 'fast';
   const staggerMs = reduced ? 45 : isFast ? 115 : 220;
   const flightMs = reduced ? 90 : isFast ? 190 : 340;
-  const seatAssignedCounts = [0, 0, 0, 0];
+  const seatAssignedCounts = (ui.state?.players || []).map(() => 0);
   const twinTheme = ui.state.battle?.injuryTwinTheme || null;
   const isTwinMode = (ui.state.battle?.injuryChunkSize || 1) === 2;
 
@@ -1448,7 +1449,7 @@ function startInjuryAssignmentAnim(rollId, assignments, startMs) {
     twinTheme,
     twinBannerShown: false,
     steps,
-    displayed: [0, 0, 0, 0],
+    displayed: (ui.state?.players || []).map(() => 0),
   };
   ensureDiceAnimLoop();
 }
@@ -5095,10 +5096,11 @@ function syncCardDrawsBeforeRender() {
 
   // Count Path cards placed onto the map on this render per seat so multiplayer guests
   // still see hidden-hand teammates draw replacement Path cards (3 -> 2 -> 3)!
-  const placedPathBySeat = [0, 0, 0, 0];
-  const placedBossBySeat = [0, 0, 0, 0];
+  const seatCount = s.players.length;
+  const placedPathBySeat = Array(seatCount).fill(0);
+  const placedBossBySeat = Array(seatCount).fill(0);
   for (const pAnim of ui.pendingMapPlaceAnims || []) {
-    if (pAnim.placedBy >= 0 && pAnim.placedBy < 4) {
+    if (pAnim.placedBy >= 0 && pAnim.placedBy < seatCount) {
       placedPathBySeat[pAnim.placedBy]++;
       if (pAnim.isBoss) placedBossBySeat[pAnim.placedBy]++;
     }
@@ -6749,6 +6751,11 @@ function renderTopBar() {
         <h1 class="brand-title">TREASURES AND MAIDENS</h1>
         <span class="phase-badge ${s.phase === 'battle' ? 'phase-battle' : ''}">${esc(phaseLabel)}</span>
         ${
+          s.players.length === 2
+            ? `<span class="duo-mode-pill" title="True 2-Adventurer Mode: scaled enemy HP &amp; Danger; each hero places 2 road cards during Mapping">⚔ Duo · 2P</span>`
+            : ''
+        }
+        ${
           mp.mode !== 'solo' && mp.roomCode
             ? `<button class="mp-chip ${mp.status === 'disconnected' || mp.status === 'error' ? 'offline' : ''}" data-action="copy-invite" title="Click to copy Invite Link">
                 ${mp.mode === 'host' ? '👑' : '🌐'} Room ${esc(mp.roomCode)}${ui.copyToast ? ' · Copied!' : ''}
@@ -6870,9 +6877,11 @@ function renderMobileAllyStrip() {
   const councilSel = isMyCouncilPrompt(s) ? getCouncilSelectedCard(s) : null;
   let latestSpeaker = null;
 
-  const alliesHtml = [1, 2, 3]
+  const n = s.players.length;
+  const allyOffsets = Array.from({ length: Math.max(0, n - 1) }, (_, idx) => idx + 1);
+  const alliesHtml = allyOffsets
     .map((off, colIdx) => {
-      const p = s.players[(ui.mySeatIndex + off) % 4];
+      const p = s.players[(ui.mySeatIndex + off) % n];
       const cls = getClassDef(p);
       const pool = getPlayerAttackDicePool(s, p.index);
       const diceCount = Object.values(pool).reduce((a, c) => a + c, 0);
@@ -6965,7 +6974,7 @@ function renderMobileAllyStrip() {
        </div>`
     : '';
 
-  return `<section class="mobile-ally-strip" aria-label="Teammates">${alliesHtml}${mobileBubbleHtml}</section>`;
+  return `<section class="mobile-ally-strip ${n === 2 ? 'is-duo' : ''}" aria-label="Teammates">${alliesHtml}${mobileBubbleHtml}</section>`;
 }
 
 function renderMobileSheets() {
@@ -7448,18 +7457,22 @@ function renderActionBanner() {
       : "King's Road or Dreadwood";
     if (active.index === myIdx && !active.isBot) {
       const isMyLeader = myIdx === s.leaderIndex;
+      const isDuo = s.players.length === 2;
+      const placedSoFar = s.placedCountThisRound?.[myIdx] || 0;
+      const isFaceUpPlacement = isMyLeader && placedSoFar === 0;
+      const duoStepTag = isDuo ? ` · Card ${placedSoFar + 1}/2` : '';
       let bannerMsg = '';
       let mobileBannerMsg = '';
-      if (isMyLeader) {
+      if (isFaceUpPlacement) {
         bannerMsg = noDest
-          ? `<strong>Final Stretch (Torchbearer):</strong> Path Deck is empty (no Destination, no redraws)! Place 1 FACE-UP card on any open road space.`
-          : `<strong>Your Mapping Turn (Torchbearer · ${esc(mat.name)}):</strong> Destination is set! Place 1 FACE-UP card on any open road space (${slotChoicesText}).`;
-        mobileBannerMsg = `<strong>Your Turn (Torchbearer):</strong> Tap a card below → any road slot (face-up).`;
+          ? `<strong>Final Stretch (Torchbearer${duoStepTag}):</strong> Path Deck is empty (no Destination, no redraws)! Place 1 FACE-UP card on any open road space.`
+          : `<strong>Your Mapping Turn (Torchbearer${duoStepTag} · ${esc(mat.name)}):</strong> Destination is set! Place 1 FACE-UP card on any open road space (${slotChoicesText}).`;
+        mobileBannerMsg = `<strong>Your Turn (Torchbearer${duoStepTag}):</strong> Tap a card below → any road slot (face-up).`;
       } else {
         bannerMsg = deckEmpty
-          ? `<strong>Final Stretch:</strong> Path Deck is empty (no redraws)! Place 1 face-down Path card on any open road space.`
-          : `<strong>Your Mapping Turn (${esc(mat.name)}):</strong> Place 1 face-down Path card on any open road space (${slotChoicesText}).`;
-        mobileBannerMsg = `<strong>Your Turn:</strong> Tap a card below → any open road slot (hidden).`;
+          ? `<strong>Final Stretch${duoStepTag ? ` (${duoStepTag.slice(3)})` : ''}:</strong> Path Deck is empty (no redraws)! Place 1 face-down Path card on any open road space.`
+          : `<strong>Your Mapping Turn (${esc(mat.name)}${duoStepTag}):</strong> Place 1 face-down Path card on any open road space (${slotChoicesText}).`;
+        mobileBannerMsg = `<strong>Your Turn${duoStepTag}:</strong> Tap a card below → any open road slot (hidden).`;
       }
       return `
         <div class="action-banner">
@@ -7909,9 +7922,9 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
       ${
         isTravel
           ? `<div class="scenic-party-march ${isShortTravel ? 'is-danger-march' : 'is-king-march'} ${isPartyTraveling() ? 'is-marching' : 'is-parked'}" aria-hidden="true">
-               ${[0, 1, 2, 3]
-                 .map(orderIdx => {
-                   const p = s.players[(s.leaderIndex + orderIdx) % 4];
+               ${s.players
+                 .map((_, orderIdx) => {
+                   const p = s.players[(s.leaderIndex + orderIdx) % s.players.length];
                    if (!p) return '';
                    const cachedPt =
                      ui.travelAnim?.lastCoordsKey === `${s.turnNumber}:${s.chosenPath}`
@@ -9572,12 +9585,39 @@ function renderModals() {
     let bodyHtml = '';
     let footerHtml = '';
 
+    const activePartyCount =
+      tab === 'host' && isHostingLive ? mp.lobbySeats.length : ui.setupPlayerCount;
+    const renderPartySizePicker = (disabled = false) => `
+      <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px">Party Size</div>
+      <div class="party-size-picker">
+        <button type="button" class="party-size-card ${activePartyCount === 4 ? 'is-selected' : ''}" data-action="pick-party-size" data-count="4" ${disabled ? 'disabled' : ''}>
+          <div class="party-size-head">
+            <span class="party-size-title">4 Adventurers</span>
+            <span class="party-size-badge">Classic</span>
+          </div>
+          <span class="party-size-desc">Full 4-hero expedition (1 road card each per Mapping phase; standard enemy HP &amp; Danger).</span>
+        </button>
+        <button type="button" class="party-size-card ${activePartyCount === 2 ? 'is-selected' : ''}" data-action="pick-party-size" data-count="2" ${disabled ? 'disabled' : ''}>
+          <div class="party-size-head">
+            <span class="party-size-title">2 Adventurers</span>
+            <span class="party-size-badge">Duo · Scaled</span>
+          </div>
+          <span class="party-size-desc">True 2-hero mode: enemies scaled down for 2 heroes, and each adventurer places 2 road cards per Mapping phase.</span>
+        </button>
+      </div>
+    `;
+
     if (tab === 'solo') {
       bodyHtml = `
         <p style="color:var(--text-muted)">
-          Play cooperatively with 3 fair-knowledge AI teammates (<strong>Rowan</strong>, <strong>Elara</strong>, and <strong>Thorne</strong>).
+          ${
+            ui.setupPlayerCount === 2
+              ? 'Play a tight <strong>True 2-Adventurer</strong> expedition alongside 1 AI partner (<strong>Rowan</strong>) with enemies scaled for 2 heroes.'
+              : 'Play cooperatively with 3 fair-knowledge AI teammates (<strong>Rowan</strong>, <strong>Elara</strong>, and <strong>Thorne</strong>).'
+          }
           Defeat a <strong>Boss</strong> or rescue <strong>4 non-Witch Maidens</strong> in Camp to win. If <strong>3 Bosses converge</strong> or <strong>2+ Witches</strong> are revealed in Camp, you lose.
         </p>
+        ${renderPartySizePicker(false)}
         ${renderBgPickerGrid()}
         <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:10px 12px;background:#1b1612;border:1px solid var(--border-subtle);border-radius:8px">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
@@ -9620,10 +9660,12 @@ function renderModals() {
                   </button>
                 </div>
               </div>
-              <h3 style="font-size:12.5px;color:var(--brass-bright);margin:4px 0 6px">Table Seats (Friends join automatically via link)</h3>
+              ${!mp.inGame ? renderPartySizePicker(false) : ''}
+              <h3 style="font-size:12.5px;color:var(--brass-bright);margin:4px 0 6px">Table Seats (${mp.lobbySeats.length} Adventurers · Friends join automatically via link)</h3>
               ${renderLobbyRoster()}
             `
             : `
+              ${renderPartySizePicker(false)}
               <div class="mp-form-row">
                 <div class="mp-field">
                   <label for="inp-host-name">Your Display Name</label>
@@ -10442,7 +10484,7 @@ function renderModals() {
 
   if (ui.activeModal === 'smoke_bomb') {
     const { uid } = ui.pendingItemAction || {};
-    const order = [0, 1, 2, 3].map(off => s.players[(s.leaderIndex + off) % 4]);
+    const order = s.players.map((_, off) => s.players[(s.leaderIndex + off) % s.players.length]);
     const maidenRecip = order.filter(pl => pl.maidenHand.length < 1).sort((a, b) => a.maidenHand.length - b.maidenHand.length)[0] || null;
     const treasureRecip = order
       .map(pl => ({ pl, cnt: pl.index === myIdx ? Math.max(0, pl.treasureHand.length - 1) : pl.treasureHand.length }))
@@ -10883,9 +10925,10 @@ function render() {
         </div>
       `;
 
-  // Render the other 3 seats clockwise from the local player's seat
-  const topSeatsHtml = [1, 2, 3]
-    .map(off => renderCharacterMat(s.players[(ui.mySeatIndex + off) % 4], true))
+  // Render all other seats clockwise from the local player's seat (1 ally in Duo, 3 allies in Classic)
+  const seatCount = s.players.length;
+  const topSeatsHtml = Array.from({ length: Math.max(0, seatCount - 1) }, (_, idx) => idx + 1)
+    .map(off => renderCharacterMat(s.players[(ui.mySeatIndex + off) % seatCount], true))
     .join('');
 
   appEl.innerHTML = `
@@ -10894,7 +10937,7 @@ function render() {
     <main class="workspace" data-phase="${s.phase}">
       <div class="tabletop ${s.phase === 'battle' && ui.mobileBattleTab === 'cards' ? 'is-mobile-battle-cards' : ''}">
         ${renderMobileAllyStrip()}
-        <section class="bots-row">
+        <section class="bots-row ${seatCount === 2 ? 'is-duo' : ''}">
           ${topSeatsHtml}
         </section>
         <section class="center-board playmat-felt">
@@ -11570,12 +11613,25 @@ appEl.addEventListener('click', e => {
       render();
       break;
 
+    case 'pick-party-size': {
+      const count = Number(target.dataset.count) === 2 ? 2 : 4;
+      ui.setupPlayerCount = count;
+      if (mp.mode === 'host' && !mp.inGame) {
+        mp.setPartySize(count);
+      }
+      render();
+      break;
+    }
+
     case 'start-game':
       mp.reset();
       resetDiceAnim();
       ui.mySeatIndex = 0;
       ui.seenStoryEventSeq = 0;
-      ui.state = createInitialGame({ humanBackgroundId: ui.setupBgId });
+      ui.state = createInitialGame({
+        humanBackgroundId: ui.setupBgId,
+        playerCount: ui.setupPlayerCount,
+      });
       ui.activeModal = null;
       ui.inspectedCard = null;
       ui.loadedDieSelectedIndex = null;
@@ -11591,6 +11647,7 @@ appEl.addEventListener('click', e => {
         hostName: ui.playerName || 'Host',
         hostBgId: ui.setupBgId,
         allowHostGodmode: ui.allowHostGodmode,
+        playerCount: ui.setupPlayerCount,
       });
       ui.mySeatIndex = 0;
       render();
@@ -11639,6 +11696,7 @@ appEl.addEventListener('click', e => {
       ui.seenStoryEventSeq = 0;
       if (!mp.allowHostGodmode) ui.godmode = false;
       ui.state = createInitialGame({
+        playerCount: seatModes.length,
         seatModes,
         seatNames,
         seatBackgroundIds,

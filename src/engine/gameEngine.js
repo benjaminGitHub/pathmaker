@@ -20,16 +20,96 @@ import {
 
 const BOT_NAMES = ['Rowan', 'Elara', 'Thorne'];
 
+export const DEFAULT_DUO_SCALING = {
+  hpScale: 0.58,
+  bossHpScale: 0.60,
+  dangerMap: { 1: 1, 2: 1, 3: 2, 4: 3, 5: 3, 6: 3 },
+  blankThresholds: {
+    eternal_demon: 2,
+    unjust_despot: 2,
+    red_dragon: 3,
+    smarmy_vizir: 2,
+  },
+  blackDragonLightReduction: 2,
+};
+
+export function getPlayerCount(state) {
+  return Array.isArray(state?.players) && state.players.length > 0 ? state.players.length : 4;
+}
+
+export function getClockwiseIndices(state, startIdx = state?.leaderIndex || 0) {
+  const n = getPlayerCount(state);
+  const out = [];
+  for (let off = 0; off < n; off++) out.push((startIdx + off) % n);
+  return out;
+}
+
+export function scaleEnemyCardForDuo(card, scaling = DEFAULT_DUO_SCALING) {
+  if (!card || card.cardType !== 'enemy') return card;
+  const cfg = {
+    ...DEFAULT_DUO_SCALING,
+    ...(scaling || {}),
+    dangerMap: { ...DEFAULT_DUO_SCALING.dangerMap, ...(scaling?.dangerMap || {}) },
+    blankThresholds: { ...DEFAULT_DUO_SCALING.blankThresholds, ...(scaling?.blankThresholds || {}) },
+  };
+  const baseHp = card.hp;
+  const baseDanger = card.danger;
+  const mult = card.isBoss ? cfg.bossHpScale : cfg.hpScale;
+  const scaledHp = Math.max(1, Math.round(baseHp * mult));
+  const scaledDanger = cfg.dangerMap[baseDanger] ?? Math.max(1, Math.round(baseDanger * 0.65));
+  const scaled = {
+    ...card,
+    baseHp,
+    baseDanger,
+    hp: scaledHp,
+    danger: scaledDanger,
+    duoScaled: true,
+  };
+  if (card.id === 'black_dragon') {
+    const red = cfg.blackDragonLightReduction ?? 2;
+    scaled.duoLightHpReduction = red;
+    scaled.lightEffect = `Black Dragon starts combat with ${red} fewer hit points.`;
+  }
+  if (cfg.blankThresholds[card.id] != null) {
+    const thr = cfg.blankThresholds[card.id];
+    scaled.duoBlankThreshold = thr;
+    if (card.id === 'eternal_demon') {
+      scaled.special = `If ${thr} or more Red Blanks are rolled during a battle round, Curse all players.`;
+    } else if (card.id === 'unjust_despot') {
+      scaled.special = `If ${thr} or more Red Blanks are rolled, each player discards 1 Treasure from their hand.`;
+    } else if (card.id === 'red_dragon') {
+      scaled.special = `If ${thr} or more Red Blanks are rolled, all players lose 1 hit point.`;
+    } else if (card.id === 'smarmy_vizir') {
+      scaled.special = `If ${thr} or more Red Blanks are rolled, all players flip their class card.`;
+    }
+  }
+  return scaled;
+}
+
 export function createInitialGame({
   humanName = 'You',
   humanBackgroundId = null,
-  seatModes = ['human', 'bot', 'bot', 'bot'],
+  playerCount = null,
+  seatModes = null,
   seatNames = null,
   seatBackgroundIds = null,
+  duoScaling = null,
 } = {}) {
+  const count =
+    playerCount === 2 || playerCount === 4
+      ? playerCount
+      : Array.isArray(seatModes) && seatModes.length === 2
+        ? 2
+        : 4;
+  const resolvedSeatModes =
+    Array.isArray(seatModes) && seatModes.length === count
+      ? seatModes
+      : Array.from({ length: count }, (_, idx) => (idx === 0 ? 'human' : 'bot'));
+
+  const seatIndices = Array.from({ length: count }, (_, idx) => idx);
   const bgs = shuffle(BACKGROUNDS);
   const usedIds = new Set();
-  const chosenBgs = [0, 1, 2, 3].map(idx => {
+  const chosenBgs = seatIndices.map(idx => {
     const requestedId =
       (Array.isArray(seatBackgroundIds) && seatBackgroundIds[idx]) ||
       (idx === 0 ? humanBackgroundId : null);
@@ -45,12 +125,12 @@ export function createInitialGame({
     return next;
   });
 
-  const players = [0, 1, 2, 3].map(idx => ({
+  const players = seatIndices.map(idx => ({
     index: idx,
     name:
       (Array.isArray(seatNames) && seatNames[idx]) ||
       (idx === 0 ? humanName : BOT_NAMES[idx - 1]),
-    isBot: seatModes[idx] === 'bot',
+    isBot: resolvedSeatModes[idx] === 'bot',
     portrait: `assets/players/p${idx + 1}.webp`,
     hp: 4,
     maxHp: 4,
@@ -70,22 +150,30 @@ export function createInitialGame({
     peekedTopPath: null,
   }));
 
+  let initialPathDeck = buildPathDeck();
+  if (count === 2) {
+    initialPathDeck = initialPathDeck.map(c => scaleEnemyCardForDuo(c, duoScaling));
+  }
+
   const state = {
     status: 'playing', // 'playing' | 'won' | 'lost'
     endReason: '',
+    playerCount: count,
+    duoMode: count === 2,
     turnNumber: 1,
     leaderIndex: 0,
     activePlayerIndex: 0,
     phase: 'placement', // 'placement' (Mapping) | 'voting' (Travel Vote) | 'pathing' (Travel) | 'battle' (Battle)
     leaderPlacedMain1: false,
     leaderPlacedDest: false,
-    placedThisRound: [false, false, false, false],
+    placedCountThisRound: Array(count).fill(0),
+    placedThisRound: Array(count).fill(false),
     pathDeckExhaustedNotified: false,
     maidenDeckExhaustedNotified: false,
     maidenPlayedThisTurn: false,
 
     // Decks & Discards
-    pathDeck: buildPathDeck(),
+    pathDeck: initialPathDeck,
     pathDiscard: [],
     maidenDeck: buildMaidenDeck(),
     maidenDiscard: [],
@@ -106,8 +194,8 @@ export function createInitialGame({
     escapedBosses: [], // 3 = lose
 
     // Voting & Travel
-    votes: [null, null, null, null], // 'main' | 'shortcut'
-    voteReasons: ['', '', '', ''],
+    votes: Array(count).fill(null), // 'main' | 'shortcut'
+    voteReasons: Array(count).fill(''),
     chosenPath: null, // 'main' | 'shortcut'
     activePath: [], // 4 slots for Main Road or 2 slots for Shortcut (Destination always last when dealt)
     pathProgress: 0, // 0..activePath.length-1
@@ -138,12 +226,18 @@ export function createInitialGame({
     activeEventTracker: null,
   };
 
-  addLog(state, 'system', 'A new journey begins! 4 Adventurers gather with 4 HP, Neutral Status, 3 Path cards, 1 starting Treasure each, and the 3 Bosses lurking in the bottom half of the Path Deck.');
+  addLog(
+    state,
+    'system',
+    count === 2
+      ? 'A new Duo journey begins! 2 Adventurers gather (enemies scaled for 2 heroes, each placing 2 road cards per Mapping phase) with 4 HP, Neutral Status, 3 Path cards, 1 starting Treasure each, and the 3 Bosses lurking in the bottom half of the Path Deck.'
+      : 'A new journey begins! 4 Adventurers gather with 4 HP, Neutral Status, 3 Path cards, 1 starting Treasure each, and the 3 Bosses lurking in the bottom half of the Path Deck.'
+  );
   for (const p of state.players) {
     const t = drawFromTreasureDeck(state);
     if (t) p.treasureHand.push(t);
   }
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < count; i++) {
     drawPathToHandLimit(state, i);
   }
   revealRoundDestination(state);
@@ -530,7 +624,7 @@ export function discardMaidenCard(state, playerIndex, maiden, ignorePenalty = fa
     damagePlayer(state, playerIndex, 1, 'Wicked Witch discarded');
   } else if (maiden.id === 'old_witch') {
     addLog(state, 'warn', `Old Witch discard penalty! All players lose 1 HP.`);
-    for (let i = 0; i < 4; i++) damagePlayer(state, i, 1, 'Old Witch discarded');
+    for (let i = 0; i < getPlayerCount(state); i++) damagePlayer(state, i, 1, 'Old Witch discarded');
   } else if (maiden.id === 'swamp_witch') {
     addLog(state, 'warn', `Swamp Witch discard penalty! ${p.name} is Cursed twice.`);
     deltaAlignment(state, playerIndex, -2, 'Swamp Witch discarded');
@@ -760,8 +854,9 @@ function enterForkVotingPhase(state, actorIndex, fromGatehouse = false) {
   }
 
   state.phase = 'voting';
-  state.votes = [null, null, null, null];
-  state.voteReasons = ['', '', '', ''];
+  const n = getPlayerCount(state);
+  state.votes = Array(n).fill(null);
+  state.voteReasons = Array(n).fill('');
   addLog(
     state,
     'phase',
@@ -895,12 +990,13 @@ function finalizeMappingPhase(state, actorIndex) {
 
 export function startRoundMappingTurn(state) {
   if (state.status !== 'playing') return;
-  state.placedThisRound = [false, false, false, false];
+  const n = getPlayerCount(state);
+  state.placedCountThisRound = Array(n).fill(0);
+  state.placedThisRound = Array(n).fill(false);
   state.activePlayerIndex = state.leaderIndex;
 
   // Top up any player below 3 Path cards while Path Deck still has cards
-  for (let off = 0; off < 4; off++) {
-    const idx = (state.leaderIndex + off) % 4;
+  for (const idx of getClockwiseIndices(state, state.leaderIndex)) {
     if (state.pathDeck.length > 0 && state.players[idx].pathHand.length < 3) {
       drawPathToHandLimit(state, idx);
     }
@@ -925,12 +1021,13 @@ export function startRoundMappingTurn(state) {
   }
 
   // Advance clockwise past any player who has 0 Path cards left in hand
-  for (let off = 0; off < 4; off++) {
-    const idx = (state.leaderIndex + off) % 4;
+  const placementsPerPlayer = n === 2 ? 2 : 1;
+  for (const idx of getClockwiseIndices(state, state.leaderIndex)) {
     if (state.players[idx].pathHand.length > 0) {
       state.activePlayerIndex = idx;
       break;
     }
+    state.placedCountThisRound[idx] = placementsPerPlayer;
     state.placedThisRound[idx] = true;
     addLog(state, 'phase', `${state.players[idx].name} has no Path cards left and skips Mapping.`);
   }
@@ -947,8 +1044,13 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
     return false;
   }
 
+  const n = getPlayerCount(state);
+  const placementsPerPlayer = n === 2 ? 2 : 1;
+  if (!Array.isArray(state.placedCountThisRound) || state.placedCountThisRound.length !== n) {
+    state.placedCountThisRound = Array(n).fill(0);
+  }
   const isLeader = playerIndex === state.leaderIndex;
-  let faceUp = isLeader;
+  let faceUp = isLeader && state.placedCountThisRound[playerIndex] === 0;
   let knowledgeKey = '';
   let slotLabel = '';
 
@@ -993,8 +1095,11 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
     state.shortcut[slotIndex] = slotObj;
   }
   if (isLeader) state.leaderPlacedMain1 = true;
-  if (!Array.isArray(state.placedThisRound)) state.placedThisRound = [false, false, false, false];
-  state.placedThisRound[playerIndex] = true;
+  if (!Array.isArray(state.placedThisRound) || state.placedThisRound.length !== n) {
+    state.placedThisRound = Array(n).fill(false);
+  }
+  state.placedCountThisRound[playerIndex] = (state.placedCountThisRound[playerIndex] || 0) + 1;
+  state.placedThisRound[playerIndex] = state.placedCountThisRound[playerIndex] >= placementsPerPlayer;
 
   // Record fair bot knowledge
   p.knownPathCards[knowledgeKey] = card;
@@ -1020,9 +1125,9 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
 
   let nextPlacer = -1;
   if (!allRoadSlotsFilled) {
-    for (let off = 1; off < 4; off++) {
-      const cand = (playerIndex + off) % 4;
-      if (state.placedThisRound[cand]) continue;
+    for (let off = 1; off <= n; off++) {
+      const cand = (playerIndex + off) % n;
+      if ((state.placedCountThisRound[cand] || 0) >= placementsPerPlayer) continue;
       if (state.pathDeck.length > 0 && state.players[cand].pathHand.length < 3) {
         drawPathToHandLimit(state, cand);
       }
@@ -1030,6 +1135,7 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
         nextPlacer = cand;
         break;
       }
+      state.placedCountThisRound[cand] = placementsPerPlayer;
       state.placedThisRound[cand] = true;
       addLog(state, 'phase', `${state.players[cand].name} has no Path cards left and skips Mapping.`);
     }
@@ -1413,8 +1519,8 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     if (rewardType === 'maiden') {
       const m = drawFromMaidenDeck(state);
       if (m) {
-        const eligible = [0, 1, 2, 3]
-          .map(off => state.players[(leaderIdx + off) % 4])
+        const eligible = getClockwiseIndices(state, leaderIdx)
+          .map(i => state.players[i])
           .filter(pl => pl.maidenHand.length < 1)
           .sort((a, b) => a.maidenHand.length - b.maidenHand.length);
         if (eligible.length > 0) {
@@ -1430,8 +1536,8 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     } else {
       const t = drawFromTreasureDeck(state);
       if (t) {
-        const eligible = [0, 1, 2, 3]
-          .map(off => state.players[(leaderIdx + off) % 4])
+        const eligible = getClockwiseIndices(state, leaderIdx)
+          .map(i => state.players[i])
           .filter(pl => pl.treasureHand.length < 2)
           .sort((a, b) => a.treasureHand.length - b.treasureHand.length);
         if (eligible.length > 0) {
@@ -1476,8 +1582,9 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     if (state.phase !== 'battle' || !state.battle) return false;
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
-    state.battle.pendingInjuries = [0, 0, 0, 0];
-    state.battle.pendingDice = [[], [], [], []];
+    const n = getPlayerCount(state);
+    state.battle.pendingInjuries = Array(n).fill(0);
+    state.battle.pendingDice = Array.from({ length: n }, () => []);
     addLog(state, 'combat', `${p.name} triggers Trick Room! All Pending Injuries are removed!`);
     return true;
   }
@@ -1952,16 +2059,18 @@ export function finishCurrentPathCard(state) {
     }
 
     // Rulebook: When the Destination has been resolved, pass leadership clockwise and begin Mapping again!
-    state.leaderIndex = (state.leaderIndex + 1) % 4;
+    const n = getPlayerCount(state);
+    state.leaderIndex = (state.leaderIndex + 1) % n;
     state.activePlayerIndex = state.leaderIndex;
     const nextMat = pickNextRoundPlaymat(state);
     state.destination = null;
     state.leaderPlacedMain1 = false;
     state.leaderPlacedDest = false;
-    state.placedThisRound = [false, false, false, false];
+    state.placedCountThisRound = Array(n).fill(0);
+    state.placedThisRound = Array(n).fill(false);
     state.activePath = [];
     state.chosenPath = null;
-    state.votes = [null, null, null, null];
+    state.votes = Array(n).fill(null);
     state.maidenPlayedThisTurn = false;
     state.turnNumber++;
     for (const p of state.players) p.knownPathCards = {};
@@ -2002,8 +2111,8 @@ function resolveEventCard(state, card, mode) {
     const maiden = drawFromMaidenDeck(state);
     if (maiden) {
       let given = false;
-      for (let off = 0; off < 4; off++) {
-        const pl = state.players[(leader.index + off) % 4];
+      for (const idx of getClockwiseIndices(state, leader.index)) {
+        const pl = state.players[idx];
         if (pl.maidenHand.length < 1) {
           pl.maidenHand.push(maiden);
           addLog(state, 'event', `Romantic Vista: ${pl.name} receives 1 Maiden card!`);
@@ -2021,7 +2130,7 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'brief_respite') {
-    for (let i = 0; i < 4; i++) healPlayer(state, i, 1, 'Brief Respite');
+    for (let i = 0; i < getPlayerCount(state); i++) healPlayer(state, i, 1, 'Brief Respite');
     addLog(state, 'event', 'Brief Respite: Each player restores 1 hit point.');
     return done();
   }
@@ -2200,7 +2309,7 @@ function resolveEventCard(state, card, mode) {
       const t = drawFromTreasureDeck(state);
       if (t) {
         // Standard Reward rule: fewest Treasures in hand, ties clockwise from Leader, skipping 2/2
-        const order = [0, 1, 2, 3].map(off => state.players[(leader.index + off) % 4]);
+        const order = getClockwiseIndices(state, leader.index).map(i => state.players[i]);
         const eligible = order.filter(pl => pl.treasureHand.length < 2);
         if (eligible.length > 0) {
           eligible.sort((a, b) => a.treasureHand.length - b.treasureHand.length);
@@ -2494,7 +2603,7 @@ function resolveEventCard(state, card, mode) {
       'event',
       `Traveling Merchant (King's Road): Reveals ${peeked.length} wares — ${peeked.map(t => t.name).join(', ')}.`
     );
-    const queue = [0, 1, 2, 3].map(off => (leader.index + off) % 4);
+    const queue = getClockwiseIndices(state, leader.index);
     if (!promptNextTravelingMerchantShopper(state, card, peeked, queue)) {
       for (const t of peeked) state.treasureDiscard.push(t);
       addLog(state, 'event', `Traveling Merchant (King's Road): No players have a Treasure to trade — wares discarded.`);
@@ -2522,11 +2631,11 @@ function resolveEventCard(state, card, mode) {
   // Group ("Each player may...") Events: Inn, Barracks, Dark Shrine, Chapel, Magic Tower, Back Alley
   if (['inn', 'barracks', 'dark_shrine', 'chapel', 'magic_tower', 'back_alley'].includes(id)) {
     if (id === 'barracks') {
-      for (let i = 0; i < 4; i++) healPlayer(state, i, 1, 'Barracks');
+      for (let i = 0; i < getPlayerCount(state); i++) healPlayer(state, i, 1, 'Barracks');
       if (mode === 'dark') {
         const t = drawFromTreasureDeck(state);
         if (t) {
-          const order = [0, 1, 2, 3].map(off => state.players[(leader.index + off) % 4]);
+          const order = getClockwiseIndices(state, leader.index).map(i => state.players[i]);
           const eligible = order.filter(pl => pl.treasureHand.length < 2);
           if (eligible.length > 0) {
             eligible.sort((a, b) => a.treasureHand.length - b.treasureHand.length);
@@ -2543,7 +2652,7 @@ function resolveEventCard(state, card, mode) {
         return done();
       }
     }
-    const queue = [0, 1, 2, 3].map(offset => (leader.index + offset) % 4);
+    const queue = getClockwiseIndices(state, leader.index);
     const groupMeta = { mode, revealerIndex: leader.index, anyAccepted: false };
     promptNextGroupEventPlayer(state, card, queue, groupMeta);
     return;
@@ -3615,7 +3724,7 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
   // Angel Light effect: auto-skip & Bless all players
   if (enemy.id === 'angel' && alignmentMode === 'light') {
     const favorBefore = revealer.alignment;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < getPlayerCount(state); i++) {
       deltaAlignment(state, i, 1, 'Angel (King\'s Road)');
     }
     addLog(state, 'event', `Angel (King's Road): ${revealer.name} skips the battle and all players are Blessed!`);
@@ -3674,9 +3783,11 @@ function beginBattleState(state, enemy, alignmentMode) {
   let startHp = enemy.hp;
   let hpModNote = '';
   if (enemy.id === 'black_dragon' && alignmentMode === 'light') {
-    startHp = Math.max(1, enemy.hp - 4);
-    hpModNote = " (King's Road: -4 HP)";
+    const hpCut = enemy.duoLightHpReduction ?? 4;
+    startHp = Math.max(1, enemy.hp - hpCut);
+    hpModNote = ` (King's Road: -${hpCut} HP)`;
   }
+  const n = getPlayerCount(state);
   state.phase = 'battle';
   state.battle = {
     enemy,
@@ -3692,11 +3803,11 @@ function beginBattleState(state, enemy, alignmentMode) {
     injuryAssignments: [],
     injuryChunkSize: 1,
     injuryTwinTheme: null,
-    pendingInjuries: [0, 0, 0, 0],
-    pendingDice: [[], [], [], []],
+    pendingInjuries: Array(n).fill(0),
+    pendingDice: Array.from({ length: n }, () => []),
     attackerOrder: [],
     attackerPos: 0,
-    rageStacks: [0, 0, 0, 0],
+    rageStacks: Array(n).fill(0),
     lastRoll: null,
   };
 
@@ -3754,11 +3865,13 @@ export function rollEnemyDangerDice(state) {
   }
 
   // Enemy Red-Blank Triggers
-  if (enemy.id === 'eternal_demon' && blanks >= 3) {
+  const n = getPlayerCount(state);
+  const fiendThr = enemy.duoBlankThreshold ?? 3;
+  if (enemy.id === 'eternal_demon' && blanks >= fiendThr) {
     const favorBefore = state.players.map(pl => pl.alignment);
-    const targets = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
+    const targets = getClockwiseIndices(state, state.leaderIndex);
     addLog(state, 'warn', `Abyssal Fiend rolled ${blanks} Red Blanks! All players are Cursed!`);
-    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Abyssal Fiend');
+    for (let i = 0; i < n; i++) deltaAlignment(state, i, -1, 'Abyssal Fiend');
     state.lastEnemyDangerSpecial = {
       specialId: nextRollId(state),
       rollId: b.dangerRollId,
@@ -3770,8 +3883,9 @@ export function rollEnemyDangerDice(state) {
       targets,
     };
   }
-  if (enemy.id === 'unjust_despot' && blanks >= 3) {
-    const order = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
+  const tyrantThr = enemy.duoBlankThreshold ?? 3;
+  if (enemy.id === 'unjust_despot' && blanks >= tyrantThr) {
+    const order = getClockwiseIndices(state, state.leaderIndex);
     const stolen = order
       .map(i => ({ playerIndex: i, count: Math.min(1, state.players[i].treasureHand.length) }))
       .filter(s => s.count > 0);
@@ -3799,13 +3913,13 @@ export function rollEnemyDangerDice(state) {
       stolen,
     };
   }
-  if (enemy.id === 'red_dragon' && blanks >= 4) {
+  const redDragonThr = enemy.duoBlankThreshold ?? 4;
+  if (enemy.id === 'red_dragon' && blanks >= redDragonThr) {
     const hpBefore = state.players.map(pl => pl.hp);
-    const targets = [0, 1, 2, 3]
-      .map(off => (state.leaderIndex + off) % 4)
+    const targets = getClockwiseIndices(state, state.leaderIndex)
       .filter(i => !state.players[i].knockedOut && state.players[i].hp > 0);
     addLog(state, 'warn', `Red Dragon rolled ${blanks} Red Blanks! Fire breath hits everyone for 1 HP!`);
-    for (let i = 0; i < 4; i++) damagePlayer(state, i, 1, 'Red Dragon breath');
+    for (let i = 0; i < n; i++) damagePlayer(state, i, 1, 'Red Dragon breath');
     state.lastRedDragonBreath = {
       breathId: nextRollId(state),
       rollId: b.dangerRollId,
@@ -3815,14 +3929,15 @@ export function rollEnemyDangerDice(state) {
       targets,
     };
   }
-  if (enemy.id === 'smarmy_vizir' && blanks >= 2) {
+  const vizirThr = enemy.duoBlankThreshold ?? 2;
+  if (enemy.id === 'smarmy_vizir' && blanks >= vizirThr) {
     const beforeClasses = state.players.map(pl => ({
       id: pl.classId,
       name: getClassDef(pl)?.name || null,
     }));
     addLog(state, 'warn', `Smarmy Vizir rolled ${blanks} Red Blanks! All players flip their Class cards!`);
-    for (let i = 0; i < 4; i++) flipPlayerClass(state, i, 'Smarmy Vizir');
-    const order = [0, 1, 2, 3].map(off => (state.leaderIndex + off) % 4);
+    for (let i = 0; i < n; i++) flipPlayerClass(state, i, 'Smarmy Vizir');
+    const order = getClockwiseIndices(state, state.leaderIndex);
     const flips = order
       .filter(i => Boolean(beforeClasses[i].id))
       .map(i => {
@@ -3848,8 +3963,8 @@ export function rollEnemyDangerDice(state) {
   if (checkAllKnockedOut(state)) return true;
 
   // Assign rolled Red Claw DICE clockwise starting from Leader (Double Claws first, then Single Claws)
-  b.pendingInjuries = [0, 0, 0, 0];
-  b.pendingDice = [[], [], [], []];
+  b.pendingInjuries = Array(n).fill(0);
+  b.pendingDice = Array.from({ length: n }, () => []);
   const doubleDice = [];
   const singleDice = [];
   rolls.forEach((d, i) => {
@@ -3858,8 +3973,7 @@ export function rollEnemyDangerDice(state) {
   });
 
   const injuryAssignments = [];
-  const aliveOrder = [0, 1, 2, 3]
-    .map(off => (state.leaderIndex + off) % 4)
+  const aliveOrder = getClockwiseIndices(state, state.leaderIndex)
     .filter(idx => !state.players[idx].knockedOut);
 
   const stepSize =
@@ -3979,7 +4093,7 @@ export function rollEnemyDangerDice(state) {
   addLog(state, 'combat', `Pending Injuries assigned → ${assignSummary || 'None!'}`);
 
   b.initialInjuries = [...b.pendingInjuries];
-  b.resolvedThisRound = [false, false, false, false];
+  b.resolvedThisRound = Array(n).fill(false);
   b.attackerOrder = aliveOrder;
   b.attackerPos = 0;
   b.lastRoll = null;
@@ -4253,7 +4367,7 @@ function continueAttackTriggers(state, triggers, ctx) {
     if (tr.text) addLog(state, 'event', tr.text);
 
     if (tr.kind === 'heal_all') {
-      for (let i = 0; i < 4; i++) healPlayer(state, i, tr.amount, 'Dawnmender');
+      for (let i = 0; i < getPlayerCount(state); i++) healPlayer(state, i, tr.amount, 'Dawnmender');
     } else if (tr.kind === 'dark_knight_heal') {
       healPlayer(state, playerIndex, tr.amount, 'Dark Knight');
     } else if (tr.kind === 'priest_align') {
@@ -4457,8 +4571,9 @@ function advanceBattleAttacker(state) {
     b.redDice = [];
     b.dangerRollId = null;
     b.injuryAssignments = [];
-    b.resolvedThisRound = [false, false, false, false];
-    b.initialInjuries = [0, 0, 0, 0];
+    const n = getPlayerCount(state);
+    b.resolvedThisRound = Array(n).fill(false);
+    b.initialInjuries = Array(n).fill(0);
     addLog(state, 'combat', `--- Combat Round ${b.round} vs ${b.enemy.name} (${b.enemyHp}/${b.enemyMaxHp} HP) ---`);
   } else {
     b.substep = 'attacker_prep';
@@ -4497,8 +4612,8 @@ function handleEnemyDefeated(state) {
     return;
   }
 
-  // Soldier -> Veteran upgrade on Dangerous enemy (Danger >= 4)
-  if (enemy.danger >= 4) {
+  // Soldier -> Veteran upgrade on Dangerous enemy (base Danger >= 4)
+  if ((enemy.baseDanger ?? enemy.danger) >= 4) {
     for (const pl of state.players) {
       if (pl.classId === 'soldier') {
         flipPlayerClass(state, pl.index, `Defeated dangerous enemy (${enemy.name})`);
@@ -4513,7 +4628,7 @@ function handleEnemyDefeated(state) {
   const isOrcDark = enemy.id === 'orc' && mode === 'dark';
 
   if (enemy.id === 'angel' && mode === 'dark') {
-    for (let i = 0; i < 4; i++) deltaAlignment(state, i, -1, 'Defeated Angel (Dreadwood)');
+    for (let i = 0; i < getPlayerCount(state); i++) deltaAlignment(state, i, -1, 'Defeated Angel (Dreadwood)');
     treasureRewards += 4;
   }
   if (isBanditGangLight) {
@@ -4538,7 +4653,7 @@ function handleEnemyDefeated(state) {
   if (enemy.id === 'rabbit') {
     const hpBefore = state.players.map(pl => pl.hp);
     const targets = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < getPlayerCount(state); i++) {
       const gained = healPlayer(state, i, 1, 'Rabbit defeated');
       if (gained > 0) targets.push(i);
     }
@@ -4556,8 +4671,8 @@ function handleEnemyDefeated(state) {
   for (let m = 0; m < maidenRewards; m++) {
     const card = drawFromMaidenDeck(state);
     if (!card) break;
-    const eligible = [0, 1, 2, 3]
-      .map(off => state.players[(leaderIdx + off) % 4])
+    const eligible = getClockwiseIndices(state, leaderIdx)
+      .map(i => state.players[i])
       .filter(pl => pl.maidenHand.length < 1)
       .sort((a, b) => a.maidenHand.length - b.maidenHand.length);
     if (eligible.length > 0) {
@@ -4574,8 +4689,8 @@ function handleEnemyDefeated(state) {
   for (let t = 0; t < treasureRewards; t++) {
     const card = drawFromTreasureDeck(state);
     if (!card) break;
-    const eligible = [0, 1, 2, 3]
-      .map(off => state.players[(leaderIdx + off) % 4])
+    const eligible = getClockwiseIndices(state, leaderIdx)
+      .map(i => state.players[i])
       .filter(pl => pl.treasureHand.length < 2)
       .sort((a, b) => a.treasureHand.length - b.treasureHand.length);
     if (eligible.length > 0) {

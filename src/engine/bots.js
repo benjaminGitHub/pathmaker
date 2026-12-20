@@ -132,31 +132,32 @@ function assessBossReadiness(state) {
   const knownWitchInCamp = (state.camp || []).some(m => m.faceUpInCamp && m.isWitch);
   const campNearWin = (state.camp?.length || 0) >= 3 && !knownWitchInCamp;
 
+  const partyScale = (state.players?.length || 4) / 4;
   const upgrades = classCount + eqCount + compCount;
   let ready =
-    diceTotal >= 17 &&
-    estDpr >= 11.5 &&
-    upgrades >= 6 &&
-    eqCount + compCount >= 4 &&
-    hpTotal >= 13 &&
+    diceTotal >= Math.ceil(17 * partyScale) &&
+    estDpr >= 11.5 * partyScale &&
+    upgrades >= Math.ceil(6 * partyScale) &&
+    eqCount + compCount >= Math.ceil(4 * partyScale) &&
+    hpTotal >= Math.round(13 * partyScale) &&
     minHp >= 2 &&
-    (estBlocks >= 3.0 || sustainCount >= 2);
+    (estBlocks >= 3.0 * partyScale || sustainCount >= 2 * partyScale);
 
   // If wiping would trigger a Convergence cascade (held Bosses dropped -> 3/3 loss) and skipping is safe,
   // demand much stronger gear & healthy Boss-holders before risking the fight!
   if (ready && wipeCausesConvergenceLoss && escaped < 2) {
     ready =
-      diceTotal >= 19 &&
-      estDpr >= 13.2 &&
-      hpTotal >= 14 &&
+      diceTotal >= Math.ceil(19 * partyScale) &&
+      estDpr >= 13.2 * partyScale &&
+      hpTotal >= Math.round(14 * partyScale) &&
       minHp >= 2 &&
       lowHpBossHolders === 0 &&
-      (estBlocks >= 3.5 || sustainCount >= 2.5);
+      (estBlocks >= 3.5 * partyScale || sustainCount >= 2.5 * partyScale);
   }
 
   // If 0 Bosses are in Convergence and we are 1 Maiden away from a clean Camp win, don't gamble on a Boss unless overwhelming
   if (ready && escaped === 0 && campNearWin) {
-    ready = estDpr >= 14.5 && hpTotal >= 15;
+    ready = estDpr >= 14.5 * partyScale && hpTotal >= Math.round(15 * partyScale);
   }
 
   return {
@@ -377,7 +378,7 @@ export function getNextBotActor(state) {
   }
 
   if (state.phase === 'voting') {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < state.players.length; i++) {
       if (state.players[i].isBot && state.votes[i] === null) {
         return { playerIndex: i, kind: 'vote' };
       }

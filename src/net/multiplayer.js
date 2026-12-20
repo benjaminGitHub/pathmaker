@@ -136,6 +136,8 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
   return {
     status: state.status,
     endReason: state.endReason,
+    playerCount: state.playerCount || state.players.length,
+    duoMode: Boolean(state.duoMode || state.players.length === 2),
     turnNumber: state.turnNumber,
     leaderIndex: state.leaderIndex,
     activePlayerIndex: state.activePlayerIndex,
@@ -144,7 +146,8 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     placedBThisTurn: state.leaderPlacedDest,
     leaderPlacedMain1: state.leaderPlacedMain1,
     leaderPlacedDest: state.leaderPlacedDest,
-    placedThisRound: [...(state.placedThisRound || [false, false, false, false])],
+    placedCountThisRound: [...(state.placedCountThisRound || state.players.map(() => 0))],
+    placedThisRound: [...(state.placedThisRound || state.players.map(() => false))],
     pathDeckExhaustedNotified: Boolean(state.pathDeckExhaustedNotified),
     maidenDeckExhaustedNotified: Boolean(state.maidenDeckExhaustedNotified),
     maidenPlayedThisTurn: state.maidenPlayedThisTurn,
@@ -165,7 +168,7 @@ export function sanitizeStateForSeat(state, seatIndex, godmode = false) {
     escapedBosses: state.escapedBosses.map(b => ({ ...b })),
 
     votes: [...state.votes],
-    voteReasons: godmode ? [...state.voteReasons] : ['', '', '', ''],
+    voteReasons: godmode ? [...state.voteReasons] : state.players.map(() => ''),
     chosenPath: state.chosenPath,
     activePath: state.activePath.map(sl => sanitizeSlot(sl, seatIndex, godmode)),
     pathProgress: state.pathProgress,
@@ -305,11 +308,13 @@ export class MultiplayerManager {
     this.statusText = '';
     this.inGame = false;
     this.allowHostGodmode = false;
-    this.lobbySeats = this.makeDefaultLobby('You', 'heroic');
+    this.playerCount = 4;
+    this.lobbySeats = this.makeDefaultLobby('You', 'heroic', 4);
   }
 
-  makeDefaultLobby(hostName = 'You', hostBgId = 'heroic') {
-    return [0, 1, 2, 3].map(idx => ({
+  makeDefaultLobby(hostName = 'You', hostBgId = 'heroic', playerCount = 4) {
+    const count = playerCount === 2 ? 2 : 4;
+    return Array.from({ length: count }, (_, idx) => ({
       index: idx,
       mode: idx === 0 ? 'human' : 'bot',
       name: idx === 0 ? hostName : DEFAULT_BOT_NAMES[idx],
@@ -371,13 +376,15 @@ export class MultiplayerManager {
 
   // ---------- HOST FLOW ----------
 
-  startHost({ hostName = 'You', hostBgId = 'heroic', allowHostGodmode = false, customCode = null } = {}) {
+  startHost({ hostName = 'You', hostBgId = 'heroic', allowHostGodmode = false, customCode = null, playerCount = 4 } = {}) {
     this.reset();
+    const count = playerCount === 2 ? 2 : 4;
     this.mode = 'host';
     this.mySeatIndex = 0;
     this.allowHostGodmode = allowHostGodmode;
+    this.playerCount = count;
     this.roomCode = (customCode || generateRoomCode()).toUpperCase().replace(/[^A-Z0-9]/g, '');
-    this.lobbySeats = this.makeDefaultLobby(hostName || 'Host', hostBgId);
+    this.lobbySeats = this.makeDefaultLobby(hostName || 'Host', hostBgId, count);
     this.transport = this.useLocalTransport() ? 'local' : 'peerjs';
 
     if (this.transport === 'local') {
@@ -408,7 +415,7 @@ export class MultiplayerManager {
     this.peer.on('error', err => {
       if (err.type === 'unavailable-id') {
         // Collision — retry with fresh code!
-        this.startHost({ hostName, hostBgId, allowHostGodmode });
+        this.startHost({ hostName, hostBgId, allowHostGodmode, playerCount: count });
         return;
       }
       this.setStatus('error', `Network error (${err.type || 'unknown'}): ${err.message || err}`);
@@ -430,6 +437,38 @@ export class MultiplayerManager {
     };
     this.setStatus('lobby', `Local Room ${this.roomCode} ready (same-browser multi-tab mode).`);
     this._emitLobby();
+  }
+
+  setPartySize(playerCount) {
+    if (this.mode !== 'host' || this.inGame) return;
+    const count = playerCount === 2 ? 2 : 4;
+    if (this.lobbySeats.length === count) return;
+    this.playerCount = count;
+    if (count === 2) {
+      for (let seatIdx = 2; seatIdx < this.lobbySeats.length; seatIdx++) {
+        const conn = this.guestConns.get(seatIdx);
+        if (conn) {
+          try { conn.send({ type: 'KICKED', reason: 'Host switched room to 2-Adventurer Duo Mode.' }); } catch {}
+          try { conn.close(); } catch {}
+          this.guestConns.delete(seatIdx);
+        }
+      }
+      this.lobbySeats = this.lobbySeats.slice(0, 2);
+    } else {
+      while (this.lobbySeats.length < 4) {
+        const idx = this.lobbySeats.length;
+        this.lobbySeats.push({
+          index: idx,
+          mode: 'bot',
+          name: DEFAULT_BOT_NAMES[idx],
+          bgId: null,
+          connected: false,
+          seatToken: null,
+          isHost: false,
+        });
+      }
+    }
+    this._broadcastLobby();
   }
 
   updateHostProfile({ name, bgId, allowHostGodmode }) {
