@@ -42,12 +42,20 @@ export const STORY_SCENES = {
     ],
     beats: [
       {
+        speaker: 'fiend',
+        speakerName: '???',
+        pos: 'right',
+        borderColor: '#913825',
+        timbre: 'fiend',
+        text: '“At last, the old age draws its final breath. Soon the realm will be scoured clean and—”',
+      },
+      {
         speaker: 'tyrant',
         speakerName: '???',
         pos: 'left',
         borderColor: '#9c7432',
         timbre: 'tyrant',
-        text: '“When the three of us become one, no crown or blade will stand against me. The whole world will kneel!”',
+        text: "“Spare me the sermon. Once we're joined, no one in this realm can touch me.”",
       },
       {
         speaker: 'fiend',
@@ -55,7 +63,7 @@ export const STORY_SCENES = {
         pos: 'right',
         borderColor: '#913825',
         timbre: 'fiend',
-        text: '“Let fear and rage consume the old world! The {Convergence} brings a new order!”',
+        text: "“Then stop thinking so small. The {Convergence} isn't for ruling this world—it's for ending it.”",
       },
       {
         speaker: 'purity',
