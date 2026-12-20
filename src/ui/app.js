@@ -18,6 +18,7 @@ import {
   getActivePathSlotLabel,
   getClassDef,
   getForcedExtraRollInfo,
+  getPayableTreasures,
   getPlayerAttackDicePool,
   getPlaymatLayout,
   getRouteLabel,
@@ -60,8 +61,11 @@ const ui = {
   primerReturnTo: 'welcome',
   discardViewerKind: null, // 'path' | 'maiden' | 'treasure' | null
   pendingItemAction: null,
-  pendingClassStealConfirm: null, // { optionId, targetClass, victimIndex, victimName, victimClass }
+  pendingClassStealConfirm: null, // { optionId, paymentUid, targetClass, victimIndex, victimName, victimClass }
   councilSelection: null, // { kind: 'path' | 'maiden' | 'treasure', uid }
+  selectedShopPaymentUid: null, // Treasure uid armed for shop/class payment
+  shopNeedsPaymentPick: false, // Visual nudge when clicking a shop option with 2+ treasures unselected
+  seenChatterSeqs: new Set(), // Chatter seqs already popped in once (prevents replay on re-render)
   peekBoardFromPrompt: false,
   lastPromptKey: '',
   eventFx: {
@@ -290,7 +294,7 @@ function renderStoryTokensPartial(tokens, charCount) {
   return html;
 }
 
-function closeStoryScene({ immediate = false } = {}) {
+function closeStoryScene({ immediate = false, skipRender = false } = {}) {
   const sc = ui.storyScene;
   if (!sc) return;
   if (sc.closing) return;
@@ -306,8 +310,10 @@ function closeStoryScene({ immediate = false } = {}) {
     ui.storyScene = null;
     syncMusicPhase();
     if (typeof cb === 'function') cb();
-    render();
-    scheduleBotIfNeeded();
+    if (!skipRender) {
+      render();
+      scheduleBotIfNeeded();
+    }
   };
 
   if (immediate || !sc.root) {
@@ -437,7 +443,7 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
     if (typeof onComplete === 'function') onComplete();
     return;
   }
-  if (ui.storyScene) closeStoryScene({ immediate: true });
+  if (ui.storyScene) closeStoryScene({ immediate: true, skipRender: true });
   pauseBotTimer();
 
   const existing = document.getElementById('story-overlay-root');
@@ -6201,6 +6207,8 @@ function getValidDropTargets(dragKind, card) {
     if (eqEl) targets.push(eqEl);
   } else if (dragKind === 'potion') {
     appEl.querySelectorAll('[data-drop-zone^="heal-"]').forEach(el => targets.push(el));
+  } else if (dragKind === 'shop_pay') {
+    appEl.querySelectorAll('[data-shop-drop-option]').forEach(el => targets.push(el));
   }
   return targets;
 }
@@ -6252,8 +6260,7 @@ function cancelPathDrag() {
     d.ghostEl.parentNode.removeChild(d.ghostEl);
   }
   document.body.classList.remove('is-dragging-path-card');
-  const src = appEl.querySelector('.hand-card.dragging-source');
-  if (src) src.classList.remove('dragging-source');
+  appEl.querySelectorAll('.dragging-source').forEach(el => el.classList.remove('dragging-source'));
   ui.dragState = null;
 }
 
@@ -6271,6 +6278,11 @@ function ensureDefaultSelection() {
       stillValid = outsideBattle && Boolean(me?.treasureHand.some(c => c.uid === d.uid));
     } else if (d.dragKind === 'potion') {
       stillValid = ui.state.status === 'playing' && Boolean(me?.treasureHand.some(c => c.uid === d.uid));
+    } else if (d.dragKind === 'shop_pay') {
+      stillValid =
+        ui.state.status === 'playing' &&
+        ui.state.pendingPrompt?.playerIndex === ui.mySeatIndex &&
+        Boolean(me && getPayableTreasures(me).some(c => c.uid === d.uid));
     }
     if (!stillValid) cancelPathDrag();
   }
@@ -6398,10 +6410,10 @@ function getActiveBotChatter(s, playerIndex) {
   const c = s.botChatter?.[playerIndex];
   if (!c || !c.text) return null;
   if (c.stickyPhase === 'map_vote') {
-    return c.round === s.round && (s.phase === 'placement' || s.phase === 'voting') ? c : null;
+    return c.round === s.turnNumber && (s.phase === 'placement' || s.phase === 'voting') ? c : null;
   }
   if (c.stickyPhase === 'voting') {
-    return c.round === s.round && s.phase === 'voting' ? c : null;
+    return c.round === s.turnNumber && s.phase === 'voting' ? c : null;
   }
   const age = Date.now() - (c.at || 0);
   return age >= 0 && age < BOT_CHATTER_TTL_MS ? c : null;
@@ -6524,8 +6536,9 @@ function renderMobileAllyStrip() {
     })
     .join('');
 
+  const mobileChatterFresh = latestSpeaker && !ui.seenChatterSeqs.has(latestSpeaker.chatter.seq);
   const mobileBubbleHtml = latestSpeaker
-    ? `<div class="mobile-chatter-bubble from-col-${latestSpeaker.colIdx} tone-${esc(latestSpeaker.chatter.tone)}" data-chatter-seq="${latestSpeaker.chatter.seq}" role="status">
+    ? `<div class="mobile-chatter-bubble ${mobileChatterFresh ? 'is-fresh' : ''} from-col-${latestSpeaker.colIdx} tone-${esc(latestSpeaker.chatter.tone)}" data-chatter-seq="${latestSpeaker.chatter.seq}" role="status">
          <span class="mobile-chatter-who">${esc(latestSpeaker.player.name)}:</span>
          <span class="mobile-chatter-text">“${esc(latestSpeaker.chatter.text)}”</span>
        </div>`
@@ -6843,8 +6856,9 @@ function renderCharacterMat(p, isTopRow) {
   }
 
   const chatter = isTopRow ? getActiveBotChatter(s, p.index) : null;
+  const chatterFresh = chatter && !ui.seenChatterSeqs.has(chatter.seq);
   const chatterHtml = chatter
-    ? `<div class="bot-chatter-bubble tone-${esc(chatter.tone)}" data-chatter-seq="${chatter.seq}" role="status">
+    ? `<div class="bot-chatter-bubble ${chatterFresh ? 'is-fresh' : ''} tone-${esc(chatter.tone)}" data-chatter-seq="${chatter.seq}" role="status">
          <span class="bot-chatter-quote">“${esc(chatter.text)}”</span>
        </div>`
     : '';
@@ -9782,10 +9796,76 @@ function renderModals() {
 
     const hasCardChoices = cardChoices.length > 0;
     const isWideCardPicker = cardChoices.length >= 3;
+    const payableTreasures = getPayableTreasures(me);
+    const hasShopPayOptions = pr.options.some(o => o.requiresTreasurePay) && payableTreasures.length > 0;
+    const validSelectedPay =
+      hasShopPayOptions && ui.selectedShopPaymentUid
+        ? payableTreasures.find(t => t.uid === ui.selectedShopPaymentUid) || null
+        : null;
+    const activePayment = hasShopPayOptions
+      ? payableTreasures.length === 1
+        ? payableTreasures[0]
+        : validSelectedPay
+      : null;
+
+    const shopPayTrayHtml = hasShopPayOptions
+      ? `
+        <div class="shop-pay-tray ${ui.shopNeedsPaymentPick ? 'needs-pick' : ''}" data-shop-pay-tray="1">
+          <div class="shop-pay-tray-head">
+            <span class="shop-pay-tray-title">🪙 Your Treasures to Pay</span>
+            <span class="shop-pay-tray-hint">
+              ${
+                ui.shopNeedsPaymentPick
+                  ? 'Drag a Treasure onto the item or class you want — or click one below to choose it first!'
+                  : activePayment && payableTreasures.length > 1
+                    ? `Drag onto any option above, or click a button to pay with ${esc(activePayment.name)}`
+                    : 'Drag a Treasure onto an item or class above to buy it'
+              }
+            </span>
+          </div>
+          <div class="shop-pay-cards">
+            ${me.treasureHand
+              .map(t => {
+                const isPayable = !t.cannotPay && !t.cannotSpend;
+                const isSelected = Boolean(isPayable && activePayment && activePayment.uid === t.uid && payableTreasures.length > 1);
+                const isDraggingThis = Boolean(ui.dragState?.active && ui.dragState.dragKind === 'shop_pay' && ui.dragState.uid === t.uid);
+                const pillText = !isPayable
+                  ? '🚫 Cannot Pay'
+                  : isSelected
+                    ? '✓ Selected · Drag'
+                    : '✋ Drag to Pay';
+                return `
+                  <div class="shop-pay-card ${isPayable ? 'is-payable' : 'is-unpayable'} ${isSelected ? 'is-selected' : ''} ${isDraggingThis ? 'dragging-source' : ''}"
+                       ${isPayable ? `data-drag-kind="shop_pay" data-drag-uid="${esc(t.uid)}" data-action="select-shop-payment" data-uid="${esc(t.uid)}"` : ''}
+                       title="${esc(isPayable ? `Drag ${t.name} onto an item or class above (or click to select)` : `${t.name} cannot be spent as Treasure`)}">
+                    <div class="shop-pay-card-art">
+                      ${renderGameCard(t, 'treasure', { mode: 'compact' })}
+                    </div>
+                    <span class="shop-pay-card-pill">${pillText}</span>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    const paidTextChoices = hasShopPayOptions ? textChoices.filter(o => o.requiresTreasurePay) : [];
+    const otherTextChoices = hasShopPayOptions ? textChoices.filter(o => !o.requiresTreasurePay) : textChoices;
+    const renderTextOptionBtn = o => {
+      const isPayDrop = Boolean(o.requiresTreasurePay && hasShopPayOptions);
+      return `
+        <button class="prompt-option-btn" data-action="resolve-prompt" data-option="${esc(o.id)}" ${isPayDrop ? `data-shop-drop-option="${esc(o.id)}"` : ''}>
+          <strong>${esc(o.label)}</strong>
+          <span>${esc(isPayDrop && activePayment && payableTreasures.length > 1 ? `Pays ${activePayment.name} · ${o.desc}` : o.desc)}</span>
+        </button>
+      `;
+    };
 
     return `
       <div class="modal-backdrop">
-        <div class="modal-card ${hasCardChoices ? 'modal-card-wide' : ''}">
+        <div class="modal-card ${hasCardChoices || hasShopPayOptions ? 'modal-card-wide' : ''}">
           <div class="modal-header">
             <h2>${esc(pr.title)}</h2>
             <button id="btn-peek-board" type="button" class="btn btn-xs modal-peek-btn" data-action="toggle-prompt-peek" title="Temporarily hide this window to inspect the board">👁 Peek Board</button>
@@ -9805,37 +9885,49 @@ function renderModals() {
                   hasCardChoices
                     ? `<div class="prompt-card-grid">
                         ${cardChoices
-                          .map(
-                            ({ opt, card, kind, badge, stealWarn }) => `
-                              <div class="prompt-card-choice is-split-choice ${stealWarn ? 'is-steal-warning' : ''}">
+                          .map(({ opt, card, kind, badge, stealWarn }) => {
+                            const isPayDrop = Boolean(opt.requiresTreasurePay && hasShopPayOptions);
+                            const dropBannerText =
+                              kind === 'class'
+                                ? 'Drop to Train!'
+                                : kind === 'maiden'
+                                  ? 'Drop to Purge!'
+                                  : 'Drop to Buy!';
+                            const tagLabel =
+                              isPayDrop && activePayment && payableTreasures.length > 1
+                                ? `Pay ${activePayment.name}`
+                                : badge;
+                            return `
+                              <div class="prompt-card-choice is-split-choice ${stealWarn ? 'is-steal-warning' : ''}"
+                                   ${isPayDrop ? `data-shop-drop-option="${esc(opt.id)}"` : ''}>
                                 ${stealWarn ? `<span class="steal-warn-ribbon">${esc(stealWarn)}</span>` : ''}
+                                ${isPayDrop ? `<div class="shop-drop-banner">${esc(dropBannerText)}</div>` : ''}
                                 <button type="button" class="prompt-card-inspect-btn" data-action="inspect-prompt-card" data-option="${esc(opt.id)}" title="Click to inspect ${esc(card.name)}">
                                   <div class="prompt-card-choice-inner">
                                     ${renderGameCard(card, kind, { mode: 'full' })}
                                   </div>
                                   <span class="prompt-card-inspect-hint">🔍 Inspect</span>
                                 </button>
-                                <button type="button" class="prompt-card-action-tag ${stealWarn ? 'is-warn' : ''}" data-action="resolve-prompt" data-option="${esc(opt.id)}" title="${esc(stealWarn ? `${stealWarn} — ${opt.desc}` : `${opt.label} — ${opt.desc}`)}">${esc(badge)}</button>
+                                <button type="button" class="prompt-card-action-tag ${stealWarn ? 'is-warn' : ''}" data-action="resolve-prompt" data-option="${esc(opt.id)}" title="${esc(stealWarn ? `${stealWarn} — ${opt.desc}` : `${opt.label} — ${opt.desc}`)}">${esc(tagLabel)}</button>
                               </div>
-                            `
-                          )
+                            `;
+                          })
                           .join('')}
                       </div>`
                     : ''
                 }
                 ${
-                  textChoices.length > 0
+                  paidTextChoices.length > 0
                     ? `<div class="prompt-options ${hasCardChoices ? 'prompt-options-secondary' : ''}">
-                        ${textChoices
-                          .map(
-                            o => `
-                            <button class="prompt-option-btn" data-action="resolve-prompt" data-option="${esc(o.id)}">
-                              <strong>${esc(o.label)}</strong>
-                              <span>${esc(o.desc)}</span>
-                            </button>
-                          `
-                          )
-                          .join('')}
+                        ${paidTextChoices.map(renderTextOptionBtn).join('')}
+                      </div>`
+                    : ''
+                }
+                ${shopPayTrayHtml}
+                ${
+                  otherTextChoices.length > 0
+                    ? `<div class="prompt-options ${hasCardChoices || hasShopPayOptions ? 'prompt-options-secondary' : ''}">
+                        ${otherTextChoices.map(renderTextOptionBtn).join('')}
                       </div>`
                     : ''
                 }
@@ -10297,6 +10389,8 @@ function render() {
     ui.lastPromptKey = promptKey;
     ui.peekBoardFromPrompt = false;
     ui.councilSelection = null;
+    ui.selectedShopPaymentUid = null;
+    ui.shopNeedsPaymentPick = false;
   }
   if (
     ui.pendingClassStealConfirm &&
@@ -10346,6 +10440,14 @@ function render() {
     ${renderModals()}
     ${renderMobileSheets()}
   `;
+  appEl.querySelectorAll('[data-chatter-seq]').forEach(el => {
+    const seq = Number(el.dataset.chatterSeq);
+    if (Number.isFinite(seq) && seq > 0) ui.seenChatterSeqs.add(seq);
+  });
+  if (ui.seenChatterSeqs.size > 120) {
+    const trimmed = Array.from(ui.seenChatterSeqs).slice(-60);
+    ui.seenChatterSeqs = new Set(trimmed);
+  }
   scheduleBotChatterCleanup(s);
 
   // Bind non-click controls
@@ -11300,18 +11402,47 @@ appEl.addEventListener('click', e => {
       }
       break;
 
+    case 'select-shop-payment': {
+      const uid = target.dataset.uid;
+      if (!uid) break;
+      const payable = getPayableTreasures(me);
+      if (!payable.some(t => t.uid === uid)) break;
+      ui.selectedShopPaymentUid = ui.selectedShopPaymentUid === uid ? null : uid;
+      ui.shopNeedsPaymentPick = false;
+      render();
+      break;
+    }
+
     case 'resolve-prompt': {
       const optionId = target.dataset.option;
+      const opt = s.pendingPrompt?.options?.find(o => o.id === optionId) || null;
+      let paymentUid = null;
+      if (opt?.requiresTreasurePay && s.pendingPrompt?.playerIndex === myIdx) {
+        const payable = getPayableTreasures(me);
+        if (payable.length === 1) {
+          paymentUid = payable[0].uid;
+        } else if (payable.length > 1) {
+          const picked = payable.find(t => t.uid === ui.selectedShopPaymentUid);
+          if (!picked) {
+            ui.shopNeedsPaymentPick = true;
+            render();
+            break;
+          }
+          paymentUid = picked.uid;
+        }
+      }
       const stealInfo = findClassStealVictim(s, myIdx, optionId);
       if (stealInfo && s.pendingPrompt && s.pendingPrompt.playerIndex === myIdx) {
         pauseBotTimer();
-        ui.pendingClassStealConfirm = stealInfo;
+        ui.pendingClassStealConfirm = { ...stealInfo, paymentUid };
         render();
         break;
       }
       ui.councilSelection = null;
       ui.peekBoardFromPrompt = false;
-      dispatchAction('resolve-prompt', { optionId });
+      ui.selectedShopPaymentUid = null;
+      ui.shopNeedsPaymentPick = false;
+      dispatchAction('resolve-prompt', { optionId, paymentUid });
       break;
     }
 
@@ -11325,8 +11456,10 @@ appEl.addEventListener('click', e => {
     case 'confirm-class-steal': {
       const info = ui.pendingClassStealConfirm;
       ui.pendingClassStealConfirm = null;
+      ui.selectedShopPaymentUid = null;
+      ui.shopNeedsPaymentPick = false;
       if (info?.optionId) {
-        dispatchAction('resolve-prompt', { optionId: info.optionId });
+        dispatchAction('resolve-prompt', { optionId: info.optionId, paymentUid: info.paymentUid ?? null });
       } else {
         render();
       }
@@ -11668,6 +11801,10 @@ appEl.addEventListener('pointerdown', e => {
   } else if (dragKind === 'potion') {
     card = me.treasureHand.find(c => c.uid === uid && c.id === 'potion');
     renderKind = 'treasure';
+  } else if (dragKind === 'shop_pay') {
+    if (!s.pendingPrompt || s.pendingPrompt.playerIndex !== ui.mySeatIndex) return;
+    card = getPayableTreasures(me).find(c => c.uid === uid) || null;
+    renderKind = 'treasure';
   }
   if (!card) return;
 
@@ -11740,6 +11877,7 @@ window.addEventListener('pointerup', e => {
   const pathKey = dropSlot?.dataset.dropPath || null;
   const slotIdx = dropSlot && dropSlot.dataset.dropSlot != null ? Number(dropSlot.dataset.dropSlot) : null;
   const dropZone = dropSlot?.dataset.dropZone || null;
+  const shopDropOption = dropSlot?.dataset.shopDropOption || null;
 
   ui.suppressClickUntil = Date.now() + 250;
   cancelPathDrag();
@@ -11758,6 +11896,21 @@ window.addEventListener('pointerup', e => {
     if (Number.isInteger(tIdx)) {
       dispatchAction('use-treasure', { uid, targetArg: tIdx });
     }
+  } else if (dragKind === 'shop_pay' && shopDropOption) {
+    const s = ui.state;
+    const myIdx = ui.mySeatIndex;
+    const stealInfo = findClassStealVictim(s, myIdx, shopDropOption);
+    if (stealInfo && s.pendingPrompt && s.pendingPrompt.playerIndex === myIdx) {
+      pauseBotTimer();
+      ui.pendingClassStealConfirm = { ...stealInfo, paymentUid: uid };
+      render();
+      return;
+    }
+    ui.councilSelection = null;
+    ui.peekBoardFromPrompt = false;
+    ui.selectedShopPaymentUid = null;
+    ui.shopNeedsPaymentPick = false;
+    dispatchAction('resolve-prompt', { optionId: shopDropOption, paymentUid: uid });
   }
 });
 

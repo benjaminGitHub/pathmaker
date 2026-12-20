@@ -434,20 +434,28 @@ function pickChatterLine(personaId, key) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function setBotChatter(state, botIdx, key, { tone = 'neutral', stickyPhase = null } = {}) {
-  const persona = getBotPersonality(botIdx);
-  const text = pickChatterLine(persona.id, key);
-  if (!text) return;
+function setBotChatter(state, botIdx, key, { tone = 'neutral', stickyPhase = null, dedupeKey = null } = {}) {
   if (!state.botChatter || typeof state.botChatter !== 'object') {
     state.botChatter = {};
   }
+  const prev = state.botChatter[botIdx];
+  const now = Date.now();
+  if (prev) {
+    if (dedupeKey && prev.dedupeKey === dedupeKey) return;
+    if (!stickyPhase && prev.key === key && now - (prev.at || 0) < 14000) return;
+  }
+  const persona = getBotPersonality(botIdx);
+  const text = pickChatterLine(persona.id, key);
+  if (!text) return;
   state.botChatter[botIdx] = {
     text,
+    key,
     tone,
     stickyPhase,
-    round: state.round,
+    dedupeKey,
+    round: state.turnNumber,
     seq: ++_chatterSeq,
-    at: Date.now(),
+    at: now,
   };
 }
 
@@ -824,6 +832,10 @@ function handleBotPlacement(state, botIdx) {
           : (state.mainRoad || []).length > 1 ? `King's Road Slot ${chosenSlot + 1}` : "King's Road";
   const reason = `[${persona.label}] Hand [${scored.map(s => `${s.card.name}(M:${s.mainScore.toFixed(1)}/D:${s.dangerScore.toFixed(1)})`).join(', ')}]; placed ${chosen.card.name} on ${slotLabel} (${slotNote}).`;
 
+  addLog(state, 'bot', `${bot.name} maps ${slotLabel}.`, reason);
+  const placed = placePathCard(state, botIdx, chosen.card.uid, targetPath, chosenSlot);
+  if (!placed) return false;
+
   // In-character fair-knowledge table-talk nudge during Mapping
   if (chosen.card.isBoss) {
     setBotChatter(state, botIdx, readyToFightBoss ? 'bossReady' : 'forcedBoss', {
@@ -842,14 +854,19 @@ function handleBotPlacement(state, botIdx) {
     setBotChatter(state, botIdx, 'goodMain', { tone: 'main', stickyPhase: 'map_vote' });
   }
 
-  // Round 1 Mapping narrative monologue for Rowan (1), Elara (2), and Thorne (3)
+  // Round 1 Mapping narrative monologue for Rowan (1), Elara (2), and Thorne (3) — strictly once per bot
+  if (!state.r1MonologueSpoken || typeof state.r1MonologueSpoken !== 'object') {
+    state.r1MonologueSpoken = {};
+  }
   if (
     state.turnNumber === 1 &&
     bot.isBot &&
     botIdx >= 1 &&
     botIdx <= 3 &&
+    !state.r1MonologueSpoken[botIdx] &&
     (targetPath === 'main' || targetPath === 'shortcut')
   ) {
+    state.r1MonologueSpoken[botIdx] = true;
     const companionKey = botIdx === 1 ? 'rowan' : botIdx === 2 ? 'elara' : 'thorne';
     const roadKey = targetPath === 'main' ? 'king' : 'danger';
     let wantsRoad;
@@ -871,12 +888,12 @@ function handleBotPlacement(state, botIdx) {
     enqueueStoryEvent(
       state,
       'companion_mapping_r1',
-      `${companionKey}_${roadKey}_${wantsRoad ? 'want' : 'avoid'}`
+      `${companionKey}_${roadKey}_${wantsRoad ? 'want' : 'avoid'}`,
+      { beforeSceneId: 'witches_abduction' }
     );
   }
 
-  addLog(state, 'bot', `${bot.name} maps ${slotLabel}.`, reason);
-  return placePathCard(state, botIdx, chosen.card.uid, targetPath, chosenSlot);
+  return true;
 }
 
 // ---------- BOT VOTING (FAIR KNOWLEDGE ONLY!) ----------
@@ -1414,15 +1431,16 @@ function handleBotBattlePostRoll(state, botIdx) {
   }
 
   const finalOut = previewRollOutcome(state);
+  const rollDedupe = b.lastRoll?.rollId ? `battle_roll_${b.lastRoll.rollId}` : null;
   if (finalOut) {
     if (finalOut.totalDamage >= b.enemyHp) {
-      setBotChatter(state, botIdx, 'kill', { tone: 'good' });
-    } else if (finalOut.selfDamage > 0 && bot.hp - finalOut.selfDamage <= 1) {
-      setBotChatter(state, botIdx, 'lowHp', { tone: 'warn' });
+      setBotChatter(state, botIdx, 'kill', { tone: 'good', dedupeKey: rollDedupe });
+    } else if (finalOut.selfDamage > 0 && bot.hp - finalOut.selfDamage === 1) {
+      setBotChatter(state, botIdx, 'lowHp', { tone: 'warn', dedupeKey: rollDedupe });
     } else if (finalOut.totalDamage >= 3) {
-      setBotChatter(state, botIdx, 'bigHit', { tone: 'good' });
+      setBotChatter(state, botIdx, 'bigHit', { tone: 'good', dedupeKey: rollDedupe });
     } else if (finalOut.blocked >= 2 && finalOut.selfDamage === 0) {
-      setBotChatter(state, botIdx, 'bigBlock', { tone: 'main' });
+      setBotChatter(state, botIdx, 'bigBlock', { tone: 'main', dedupeKey: rollDedupe });
     }
   }
 
@@ -1817,7 +1835,15 @@ function handleBotPrompt(state, botIdx) {
         return 2;
       };
       const payable = getPayableTreasures(bot);
-      const worstHeldScore = payable.length > 0 ? Math.min(...payable.map(scoreWare)) : 99;
+      let worstHeld = null;
+      let worstHeldScore = 99;
+      for (const held of payable) {
+        const sc = scoreWare(held);
+        if (sc < worstHeldScore) {
+          worstHeldScore = sc;
+          worstHeld = held;
+        }
+      }
       let bestIdx = -1;
       let bestScore = -99;
       peeked.forEach((t, idx) => {
@@ -1827,11 +1853,12 @@ function handleBotPrompt(state, botIdx) {
           bestIdx = idx;
         }
       });
-      if (bestIdx >= 0 && bestScore >= worstHeldScore + 2) {
+      if (bestIdx >= 0 && worstHeld && bestScore >= worstHeldScore + 2) {
         return resolvePendingPrompt(
           state,
           `buy_${bestIdx}`,
-          `Trading weaker Treasure (score ${worstHeldScore}) for ${peeked[bestIdx].name} (score ${bestScore}).`
+          `Trading ${worstHeld.name} (score ${worstHeldScore.toFixed(1)}) for ${peeked[bestIdx].name} (score ${bestScore.toFixed(1)}).`,
+          worstHeld.uid
         );
       }
       return resolvePendingPrompt(state, 'skip', 'Done shopping — passing remaining wares clockwise.');

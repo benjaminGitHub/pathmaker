@@ -241,7 +241,7 @@ export function executePlayerAction(state, seatIndex, action, payload = {}) {
 
     case 'resolve-prompt':
       if (!state.pendingPrompt || state.pendingPrompt.playerIndex !== seatIndex) return false;
-      return resolvePendingPrompt(state, payload.optionId);
+      return resolvePendingPrompt(state, payload.optionId, null, payload.paymentUid ?? null);
 
     case 'equip-treasure':
       return equipTreasureFromHand(state, seatIndex, payload.uid);

@@ -752,14 +752,38 @@ function enterForkVotingPhase(state, actorIndex, fromGatehouse = false) {
 
 const WITCH_STORY_VARIANTS = ['wicked_witch', 'young_witch', 'old_witch', 'swamp_witch'];
 
-export function enqueueStoryEvent(state, sceneId, variantId = null) {
+export function enqueueStoryEvent(state, sceneId, variantId = null, { beforeSceneId = null } = {}) {
   if (!state) return null;
   if (!Array.isArray(state.storyEventQueue)) state.storyEventQueue = [];
+  if (sceneId === 'companion_mapping_r1' && variantId) {
+    const compPrefix = `${String(variantId).split('_')[0]}_`;
+    if (
+      state.storyEventQueue.some(
+        e => e && e.sceneId === 'companion_mapping_r1' && String(e.variantId || '').startsWith(compPrefix)
+      )
+    ) {
+      return null;
+    }
+  }
   const ev = {
     seq: nextRollId(state),
     sceneId,
     variantId,
   };
+  if (beforeSceneId && state.storyEventQueue.length > 0) {
+    const idx = state.storyEventQueue.findIndex(e => e && e.sceneId === beforeSceneId);
+    if (idx >= 0) {
+      state.storyEventQueue.splice(idx, 0, ev);
+      // Re-stamp strictly increasing seq values from idx onward so FIFO playback order matches
+      const baseSeq = state.storyEventQueue[idx + 1]?.seq || ev.seq;
+      ev.seq = baseSeq;
+      for (let i = idx + 1; i < state.storyEventQueue.length; i++) {
+        state.storyEventQueue[i].seq = nextRollId(state);
+      }
+      state.storyEvent = state.storyEventQueue[state.storyEventQueue.length - 1];
+      return ev;
+    }
+  }
   state.storyEvent = ev;
   state.storyEventQueue.push(ev);
   if (state.storyEventQueue.length > 20) {
@@ -2448,6 +2472,7 @@ function promptNextTravelingMerchantShopper(state, card, peeked, queue) {
           id: `buy_${tIdx}`,
           label: `Buy ${t.name} (${t.type})`,
           desc: t.effect,
+          requiresTreasurePay: true,
         })),
         {
           id: 'skip',
@@ -2494,6 +2519,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
           id: 'heal',
           label: 'Pay → Full HP',
           desc: `Restore ${p.name} from ${p.hp} to 4 HP.`,
+          requiresTreasurePay: true,
         });
       }
     } else {
@@ -2518,10 +2544,20 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
   } else if (card.id === 'chapel') {
     if (payable.length > 0) {
       if (roadMode === 'light') {
-        options.push({ id: 'align', label: 'Pay → Bless Yourself', desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(Math.min(3, p.alignment + 1))}` });
+        options.push({
+          id: 'align',
+          label: 'Pay → Bless Yourself',
+          desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(Math.min(3, p.alignment + 1))}`,
+          requiresTreasurePay: true,
+        });
         for (const cid of ['white_mage', 'priest']) {
           const c = CLASS_BY_ID[cid];
-          options.push({ id: `class_${cid}`, label: `Pay → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
+          options.push({
+            id: `class_${cid}`,
+            label: `Pay → ${c.name}`,
+            desc: `${c.effect1} ${c.effect2}`,
+            requiresTreasurePay: true,
+          });
         }
       } else {
         if (p.maidenHand.length > 0) {
@@ -2529,6 +2565,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
             id: 'purge_maiden',
             label: `Pay → Purge ${p.maidenHand[0].name} (Hand)`,
             desc: 'Purge held Maiden (discard ignoring any Witch/discard penalty).',
+            requiresTreasurePay: true,
           });
         }
         state.camp.forEach((m, idx) => {
@@ -2537,6 +2574,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
             id: `purge_camp_${idx}`,
             label: `Pay → Purge Camp Slot ${idx + 1} (${labelName})`,
             desc: 'Purge this Maiden from Camp (discard ignoring any penalty).',
+            requiresTreasurePay: true,
           });
         });
       }
@@ -2562,16 +2600,27 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
     if (payable.length > 0) {
       if (roadMode === 'light') {
         const c = CLASS_BY_ID.mage;
-        options.push({ id: 'class_mage', label: `Pay → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
+        options.push({
+          id: 'class_mage',
+          label: `Pay → ${c.name}`,
+          desc: `${c.effect1} ${c.effect2}`,
+          requiresTreasurePay: true,
+        });
       } else {
         const c = CLASS_BY_ID.blue_mage;
-        options.push({ id: 'class_blue_mage', label: `Pay → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
+        options.push({
+          id: 'class_blue_mage',
+          label: `Pay → ${c.name}`,
+          desc: `${c.effect1} ${c.effect2}`,
+          requiresTreasurePay: true,
+        });
         state.camp.forEach((m, idx) => {
           if (!m.faceUpInCamp) {
             options.push({
               id: `peek_camp_${idx}`,
               label: `Pay → Peek Camp Slot ${idx + 1}`,
               desc: 'Reveal whether this face-down Camp card is a safe Maiden or a Witch.',
+              requiresTreasurePay: true,
             });
           }
         });
@@ -2589,6 +2638,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
               id: `peek_camp_${idx}`,
               label: `Pay → Peek Camp Slot ${idx + 1}`,
               desc: 'One player may Pay 1 Treasure to Peek a face-down Camp card.',
+              requiresTreasurePay: true,
             });
           }
         });
@@ -2601,6 +2651,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
           id: 'buy_maiden',
           label: 'Pay → Draw 1 Maiden',
           desc: 'One player may Pay 1 Treasure to draw 1 Maiden card.',
+          requiresTreasurePay: true,
         });
       }
     }
@@ -2738,7 +2789,7 @@ function openBackAlleyCyclePrompt(state, card, queue, playerIndex, discardedCoun
   };
 }
 
-export function resolvePendingPrompt(state, optionId, aiReason = null) {
+export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUid = null) {
   const prompt = state.pendingPrompt;
   if (!prompt) return false;
   const p = state.players[prompt.playerIndex];
@@ -2899,8 +2950,8 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     state.pendingPrompt = null;
 
     if (card.id === 'inn' && optionId === 'heal') {
-      spendOneTreasure(state, p.index);
-      healPlayer(state, p.index, 4, 'Inn');
+      const spent = spendOneTreasure(state, p.index, paymentUid);
+      healPlayer(state, p.index, 4, spent ? `Inn (paid ${spent.name})` : 'Inn');
     } else if (card.id === 'inn' && optionId === 'brawl_loot') {
       damagePlayer(state, p.index, 1, 'Inn (Danger!)');
       if (state.status === 'playing' && !p.knockedOut) {
@@ -2922,13 +2973,14 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
     } else if (card.id === 'barracks' && optionId.startsWith('class_')) {
       grantPlayerClass(state, p.index, optionId.replace('class_', ''));
     } else if (card.id === 'chapel' && optionId !== 'skip') {
-      spendOneTreasure(state, p.index);
-      if (optionId === 'align') deltaAlignment(state, p.index, 1, 'Chapel');
+      const spent = spendOneTreasure(state, p.index, paymentUid);
+      const spentLabel = spent ? spent.name : '1 Treasure';
+      if (optionId === 'align') deltaAlignment(state, p.index, 1, `Chapel (paid ${spentLabel})`);
       else if (optionId.startsWith('class_')) grantPlayerClass(state, p.index, optionId.replace('class_', ''));
       else if (optionId === 'purge_maiden' && p.maidenHand.length > 0) {
         const purged = p.maidenHand.pop();
         discardMaidenCard(state, p.index, purged, true);
-        addLog(state, 'event', `Chapel Purges ${purged.name} from ${p.name}'s hand!`);
+        addLog(state, 'event', `Chapel: ${p.name} spent ${spentLabel} to Purge ${purged.name} from hand!`);
       } else if (optionId.startsWith('purge_camp_')) {
         const campIdx = Number(optionId.replace('purge_camp_', ''));
         if (campIdx >= 0 && campIdx < state.camp.length) {
@@ -2937,7 +2989,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           addLog(
             state,
             'event',
-            `Chapel: ${p.name} spends 1 Treasure and Purges ${purged.name}${purged.isWitch ? ' [WITCH!]' : ''} from Camp!`
+            `Chapel: ${p.name} spent ${spentLabel} and Purged ${purged.name}${purged.isWitch ? ' [WITCH!]' : ''} from Camp!`
           );
         }
       }
@@ -2955,7 +3007,8 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       if (effectPart === 'heal') healPlayer(state, p.index, 4, 'Dark Shrine');
       else if (effectPart.startsWith('class_')) grantPlayerClass(state, p.index, effectPart.replace('class_', ''));
     } else if (card.id === 'magic_tower' && optionId !== 'skip') {
-      spendOneTreasure(state, p.index);
+      const spent = spendOneTreasure(state, p.index, paymentUid);
+      const spentLabel = spent ? spent.name : '1 Treasure';
       if (optionId.startsWith('class_')) {
         const cid = optionId.replace('class_', '');
         grantPlayerClass(state, p.index, cid);
@@ -2971,7 +3024,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           addLog(
             state,
             m.isWitch ? 'warn' : 'event',
-            `Magic Tower (Danger!): ${p.name} spends 1 Treasure to Peek Camp Slot ${campIdx + 1} → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
+            `Magic Tower (Danger!): ${p.name} spent ${spentLabel} to Peek Camp Slot ${campIdx + 1} → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
           );
         }
       }
@@ -2982,7 +3035,8 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
         grantPlayerClass(state, p.index, 'gambler');
       } else if (optionId.startsWith('peek_camp_')) {
         groupMeta.alleySpecialUsed = true;
-        spendOneTreasure(state, p.index);
+        const spent = spendOneTreasure(state, p.index, paymentUid);
+        const spentLabel = spent ? spent.name : '1 Treasure';
         const campIdx = Number(optionId.replace('peek_camp_', ''));
         const m = state.camp[campIdx];
         if (m && !m.faceUpInCamp) {
@@ -2991,20 +3045,21 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
           addLog(
             state,
             m.isWitch ? 'warn' : 'event',
-            `Back Alley (King's Road): ${p.name} Pays to Peek Camp Slot ${campIdx + 1} → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
+            `Back Alley (King's Road): ${p.name} spent ${spentLabel} to Peek Camp Slot ${campIdx + 1} → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
           );
         }
       } else if (optionId === 'buy_maiden') {
         groupMeta.alleySpecialUsed = true;
-        spendOneTreasure(state, p.index);
+        const spent = spendOneTreasure(state, p.index, paymentUid);
+        const spentLabel = spent ? spent.name : '1 Treasure';
         const drawn = drawFromMaidenDeck(state);
         if (drawn) {
           if (p.maidenHand.length < 1) {
             p.maidenHand.push(drawn);
-            addLog(state, 'event', `Back Alley (Danger!): ${p.name} Pays and draws a Maiden card!`);
+            addLog(state, 'event', `Back Alley (Danger!): ${p.name} spent ${spentLabel} and drew a Maiden card!`);
           } else {
             addMaidenToCamp(state, drawn, 'Back Alley overflow (hand full)');
-            addLog(state, 'event', `Back Alley (Danger!): ${p.name} Pays — Maiden hand full, sent face down to Camp.`);
+            addLog(state, 'event', `Back Alley (Danger!): ${p.name} spent ${spentLabel} — Maiden hand full, sent face down to Camp.`);
           }
         } else {
           addLog(state, 'event', 'Back Alley (Danger!): Maiden Deck is empty.');
@@ -3226,10 +3281,14 @@ export function resolvePendingPrompt(state, optionId, aiReason = null) {
       if (optionId.startsWith('buy_')) {
         const buyIdx = Number(optionId.split('_')[1]);
         if (buyIdx >= 0 && buyIdx < peeked.length && getPayableTreasures(p).length > 0) {
-          spendOneTreasure(state, p.index);
+          const spent = spendOneTreasure(state, p.index, paymentUid);
           const [bought] = peeked.splice(buyIdx, 1);
           p.treasureHand.push(bought);
-          addLog(state, 'event', `Traveling Merchant (King's Road): ${p.name} trades 1 Treasure for ${bought.name}!`);
+          addLog(
+            state,
+            'event',
+            `Traveling Merchant (King's Road): ${p.name} trades ${spent ? spent.name : '1 Treasure'} for ${bought.name}!`
+          );
         }
       }
       // Advance clockwise to the next eligible shopper (max 1 trade per player)
