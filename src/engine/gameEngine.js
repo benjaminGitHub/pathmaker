@@ -458,6 +458,9 @@ export function handleKnockOut(state, playerIndex) {
     const comp = p.companion;
     p.companion = null;
     discardCompanionCard(state, playerIndex, comp, false);
+    if (comp.id === 'warrior_princess_comp') {
+      enqueueStoryEvent(state, 'warrior_princess', 'ko_leave');
+    }
   }
 
   // Discard entire hand
@@ -2866,6 +2869,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         favorAfter: p.alignment,
         label: '☀ PARLEY · BLESSED!',
       });
+      enqueueStoryEvent(state, 'warrior_princess', 'bless');
       state.pathDiscard.push(prompt.card);
       finishCurrentPathCard(state);
     } else {
@@ -2962,6 +2966,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
             playerIndex: idx,
             label: '♥ WARRIOR PRINCESS JOINED!',
           });
+          enqueueStoryEvent(state, 'warrior_princess', 'join');
         } else if (prompt.card) {
           state.pathDiscard.push(prompt.card);
         }
@@ -3623,6 +3628,7 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
       favorAfter: revealer.alignment,
       label: '☀ WARRIOR PRINCESS · BLESSED!',
     });
+    enqueueStoryEvent(state, 'warrior_princess', 'bless');
     state.pathDiscard.push(enemy);
     finishCurrentPathCard(state);
     return;

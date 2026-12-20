@@ -1523,6 +1523,14 @@ class SoundEngine {
       // Quick nimble pluck (G3 -> D4)
       this._playTone(ctx, { duration: 0.24, type: 'triangle', freq: 196.0, gain: 0.07, attack: 0.008, lpFreq: 1500 });
       this._playTone(ctx, { when: 0.05, duration: 0.26, type: 'triangle', freq: 293.66, gain: 0.055, attack: 0.01, lpFreq: 1700 });
+    } else if (timbre === 'warrior_princess') {
+      // Noble warm rising fifth chime (F4 -> C5)
+      this._playTone(ctx, { duration: 0.36, type: 'triangle', freq: 349.23, gain: 0.078, attack: 0.015, lpFreq: 1900 });
+      this._playTone(ctx, { when: 0.07, duration: 0.44, type: 'sine', freq: 523.25, gain: 0.065, attack: 0.02, lpFreq: 2200 });
+    } else if (timbre === 'warrior_princess_sad') {
+      // Soft wistful descending minor sigh (E4 -> C4 -> A3)
+      this._playTone(ctx, { duration: 0.42, type: 'sine', freq: 329.63, freqEnd: 261.63, gain: 0.068, attack: 0.025, lpFreq: 1400 });
+      this._playTone(ctx, { when: 0.14, duration: 0.56, type: 'triangle', freq: 220.0, freqEnd: 215.0, gain: 0.055, attack: 0.04, lpFreq: 1100 });
     } else if (timbre === 'convergence_unison') {
       // Massive ominous 3-boss unison organ/brass chord + sub impact
       this._playTone(ctx, { duration: 1.65, type: 'sawtooth', freq: 73.42, freqEnd: 69.3, gain: 0.14, attack: 0.04, lpFreq: 380 });

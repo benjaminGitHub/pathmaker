@@ -342,6 +342,82 @@ export const STORY_SCENES = {
     },
   },
 
+  warrior_princess: {
+    id: 'warrior_princess',
+    mode: 'spotlight',
+    settingLabel: 'Warrior Princess',
+    backdrop: 'assets/tabletop/playmat_map.webp',
+    emberPalette: 'warm',
+    variants: {
+      bless: {
+        settingLabel: "On the King's Road",
+        callout: '☀ Warrior Princess grants her Blessing',
+        cast: [
+          {
+            id: 'warrior_princess',
+            img: 'assets/art/enemies/warrior_princess.webp',
+            pos: 'right',
+            aura: 'gold',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'warrior_princess',
+            speakerName: 'Warrior Princess',
+            pos: 'right',
+            borderColor: '#c9a048',
+            timbre: 'warrior_princess',
+            text: '“Good luck on your journey, and safe travels.”',
+          },
+        ],
+      },
+      join: {
+        settingLabel: 'A Worthy Ally',
+        callout: '⚔️ Warrior Princess joins as Companion (+1 Black, +1 Blue)',
+        cast: [
+          {
+            id: 'warrior_princess',
+            img: 'assets/art/enemies/warrior_princess.webp',
+            pos: 'right',
+            aura: 'gold',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'warrior_princess',
+            speakerName: 'Warrior Princess',
+            pos: 'right',
+            borderColor: '#d4aa4c',
+            timbre: 'warrior_princess',
+            text: "“Your strength is admirable. I'll fight alongside you!”",
+          },
+        ],
+      },
+      ko_leave: {
+        settingLabel: 'Fallen in Battle',
+        callout: '💔 Warrior Princess leaves the party',
+        cast: [
+          {
+            id: 'warrior_princess_pensive',
+            img: 'assets/art/enemies/warrior_princess_pensive.webp',
+            pos: 'right',
+            aura: 'slate',
+          },
+        ],
+        beats: [
+          {
+            speaker: 'warrior_princess_pensive',
+            speakerName: 'Warrior Princess',
+            pos: 'right',
+            borderColor: '#8d7a64',
+            timbre: 'warrior_princess_sad',
+            text: "“I can't go on any farther, I'm sorry…”",
+          },
+        ],
+      },
+    },
+  },
+
   convergence_defeat: {
     id: 'convergence_defeat',
     mode: 'unison',
@@ -396,6 +472,7 @@ export function resolveStoryScene(sceneId, variantId = null) {
   return {
     ...base,
     variantId: chosenKey,
+    settingLabel: variant.settingLabel ?? base.settingLabel ?? '',
     callout: variant.callout ?? base.callout ?? '',
     cast: variant.cast,
     beats: variant.beats,
