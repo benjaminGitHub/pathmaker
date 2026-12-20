@@ -4628,7 +4628,9 @@ function syncAudioFromState() {
 function computeMusicPhase() {
   const s = ui.state;
   if (ui.storyScene) {
-    return ui.storyScene.scene?.id === 'convergence_defeat' ? 'silent' : 'lobby';
+    const sc = ui.storyScene.scene;
+    if (sc?.id === 'convergence_defeat') return 'silent';
+    if (sc?.mode !== 'spotlight') return 'lobby';
   }
   if (ui.activeModal === 'setup') return 'lobby';
   if (s.status === 'won') return 'victory';
