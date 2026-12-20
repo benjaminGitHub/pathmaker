@@ -71,6 +71,42 @@ const TRACKS = {
     bass: null,
   },
 
+  // Prologue: Shadow Council — slow, ominous D Phrygian dark drones, abbey bells & spectral choir (58 BPM)
+  prologue: {
+    bpm: 58,
+    steps: 32,
+    darkDrone: {
+      0: [N.D2, N.A2],
+      8: [N.D2, N.Eb3],
+      16: [N.D2, N.G2, N.Bb2],
+      24: [N.A2, N.Eb3],
+    },
+    bell: [
+      N.D3, 0, 0, 0, 0, 0, 0, 0,
+      N.Eb3, 0, 0, 0, 0, 0, N.Bb2, 0,
+      N.G3, 0, 0, 0, 0, 0, 0, 0,
+      N.A3, 0, 0, 0, N.Eb3, 0, 0, 0,
+    ],
+    choir: [
+      0, 0, N.A4, 0, 0, 0, N.Bb4, 0,
+      0, 0, N.A4, 0, 0, 0, 0, 0,
+      0, 0, N.G4, 0, 0, 0, N.F4, 0,
+      N.E4, 0, 0, 0, N.Cs4, 0, 0, 0,
+    ],
+    harp: [
+      N.D3, 0, 0, N.A3, 0, 0, N.F3, 0,
+      N.Eb3, 0, 0, N.Bb3, 0, 0, N.G3, 0,
+      N.D3, 0, 0, N.G3, 0, 0, N.Bb3, 0,
+      N.A3, 0, 0, N.Eb4, 0, 0, N.Cs4, 0,
+    ],
+    drum: [
+      'timpani', 0, 0, 0, 0, 0, 'soft', 0,
+      0, 0, 0, 0, 0, 0, 0, 0,
+      'timpani', 0, 0, 0, 0, 0, 'soft', 0,
+      'timpani', 0, 0, 0, 'soft', 0, 0, 0,
+    ],
+  },
+
   // Placement: Candlelit map plotting — subtle, curious, tactical (D Dorian, 90 BPM)
   placement: {
     bpm: 90,
@@ -503,10 +539,32 @@ class MusicEngine {
       }
     }
 
+    // 1b. Deep ominous bowed shadow drone (Prologue)
+    if (track.darkDrone && track.darkDrone[step]) {
+      const chord = track.darkDrone[step];
+      const droneDur = stepDur * 8.4;
+      for (const freq of chord) {
+        this._playDarkDroneNote(freq, t, droneDur, 0.072, bus);
+      }
+    }
+
+    // 1c. Distant abbey / funeral bell toll (Prologue)
+    const bellFreq = track.bell?.[step];
+    if (bellFreq) {
+      this._playAbbeyBellNote(bellFreq, t, Math.min(2.8, stepDur * 5.2), 0.13, bus);
+    }
+
+    // 1d. Haunting spectral choir / glass harmonic (Prologue)
+    const choirFreq = track.choir?.[step];
+    if (choirFreq) {
+      this._playWhisperChoirNote(choirFreq, t, stepDur * 3.6, 0.078, bus);
+    }
+
     // 2. Plucked lute / harp
     const harpFreq = track.harp?.[step];
     if (harpFreq) {
-      this._playHarpNote(harpFreq, t, Math.min(0.68, stepDur * 2.4), 0.15, bus);
+      const harpGain = track.darkDrone ? 0.095 : 0.15;
+      this._playHarpNote(harpFreq, t, Math.min(0.82, stepDur * 2.4), harpGain, bus);
     }
 
     // 3. Soft wooden flute melody
@@ -532,6 +590,122 @@ class MusicEngine {
     if (hit) {
       this._playDrumHit(hit, t, bus);
     }
+  }
+
+  _playDarkDroneNote(freq, t, dur, gain, bus) {
+    // Detuned dual bowed-contrabass sawtooth + sub-sine through slowly breathing dark lowpass
+    const oscA = this.ctx.createOscillator();
+    oscA.type = 'sawtooth';
+    oscA.frequency.setValueAtTime(freq, t);
+
+    const oscB = this.ctx.createOscillator();
+    oscB.type = 'sawtooth';
+    oscB.frequency.setValueAtTime(freq * 0.995, t);
+
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(freq * 0.5, t);
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(0.65, t);
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.setValueAtTime(2.4, t);
+    lp.frequency.setValueAtTime(150, t);
+    lp.frequency.linearRampToValueAtTime(340, t + dur * 0.45);
+    lp.frequency.exponentialRampToValueAtTime(140, t + dur);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(gain, t + Math.min(0.65, dur * 0.28));
+    env.gain.setValueAtTime(gain * 0.88, t + dur * 0.72);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    oscA.connect(lp);
+    oscB.connect(lp);
+    sub.connect(subGain);
+    subGain.connect(lp);
+    lp.connect(env);
+    env.connect(bus);
+
+    oscA.start(t);
+    oscB.start(t);
+    sub.start(t);
+    oscA.stop(t + dur + 0.06);
+    oscB.stop(t + dur + 0.06);
+    sub.stop(t + dur + 0.06);
+  }
+
+  _playAbbeyBellNote(freq, t, dur, gain, bus) {
+    // Dark cathedral bell: fundamental + characteristic minor-third partial (1.2x) + metallic overtone (2.4x)
+    const partials = [
+      { mult: 1.0, vol: 1.0, decay: dur },
+      { mult: 1.2, vol: 0.48, decay: dur * 0.72 },
+      { mult: 2.0, vol: 0.28, decay: dur * 0.52 },
+      { mult: 2.4, vol: 0.16, decay: dur * 0.34 },
+    ];
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1650, t);
+    lp.frequency.exponentialRampToValueAtTime(420, t + dur);
+    lp.connect(bus);
+
+    for (const p of partials) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * p.mult, t);
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(gain * p.vol, t + 0.009);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + p.decay);
+      osc.connect(env);
+      env.connect(lp);
+      osc.start(t);
+      osc.stop(t + p.decay + 0.04);
+    }
+  }
+
+  _playWhisperChoirNote(freq, t, dur, gain, bus) {
+    // Hollow spectral choir swell with slow eerie vibrato
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+
+    const osc5 = this.ctx.createOscillator();
+    osc5.type = 'triangle';
+    osc5.frequency.setValueAtTime(freq * 1.5, t);
+    const g5 = this.ctx.createGain();
+    g5.gain.setValueAtTime(0.14, t);
+
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 3.4;
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.value = 3.2;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'lowpass';
+    bp.frequency.setValueAtTime(1250, t);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(gain, t + Math.min(0.42, dur * 0.32));
+    env.gain.setValueAtTime(gain * 0.78, t + dur * 0.68);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    osc.connect(bp);
+    osc5.connect(g5);
+    g5.connect(bp);
+    bp.connect(env);
+    env.connect(bus);
+
+    osc.start(t);
+    osc5.start(t);
+    lfo.start(t);
+    osc.stop(t + dur + 0.05);
+    osc5.stop(t + dur + 0.05);
+    lfo.stop(t + dur + 0.05);
   }
 
   _playPadNote(freq, t, dur, gain, bus) {

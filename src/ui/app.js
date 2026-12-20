@@ -4630,6 +4630,7 @@ function computeMusicPhase() {
   if (ui.storyScene) {
     const sc = ui.storyScene.scene;
     if (sc?.id === 'convergence_defeat') return 'silent';
+    if (sc?.id === 'convergence_prologue') return 'prologue';
     if (sc?.mode !== 'spotlight') return 'lobby';
   }
   if (ui.activeModal === 'setup') return 'lobby';
