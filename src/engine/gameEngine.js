@@ -81,6 +81,7 @@ export function createInitialGame({
     leaderPlacedDest: false,
     placedThisRound: [false, false, false, false],
     pathDeckExhaustedNotified: false,
+    maidenDeckExhaustedNotified: false,
     maidenPlayedThisTurn: false,
 
     // Decks & Discards
@@ -241,12 +242,26 @@ export function drawPathToHandLimit(state, playerIndex) {
 
 export function drawFromMaidenDeck(state) {
   if (state.maidenDeck.length === 0) {
-    if (state.maidenDiscard.length === 0) return null;
-    state.maidenDeck = shuffle(state.maidenDiscard);
-    state.maidenDiscard = [];
-    addLog(state, 'system', `Maiden Deck reshuffled (${state.maidenDeck.length} cards).`);
+    if (!state.maidenDeckExhaustedNotified) {
+      state.maidenDeckExhaustedNotified = true;
+      addLog(
+        state,
+        'warn',
+        'Maiden Deck exhausted — no more Maidens remain to draw (Maiden Deck does not reshuffle).'
+      );
+    }
+    return null;
   }
-  return state.maidenDeck.pop() || null;
+  const card = state.maidenDeck.pop() || null;
+  if (state.maidenDeck.length === 0 && !state.maidenDeckExhaustedNotified) {
+    state.maidenDeckExhaustedNotified = true;
+    addLog(
+      state,
+      'warn',
+      'The last card has been drawn from the Maiden Deck! No more Maidens remain to draw.'
+    );
+  }
+  return card;
 }
 
 export function drawFromTreasureDeck(state) {
@@ -1389,7 +1404,9 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     addLog(state, 'event', `${p.name} throws a Smoke Bomb! Encounter with ${enemy.name} ends.`);
     discardPathCard(state, enemy, 'Smoke Bomb');
     if (state.status !== 'playing') return true;
-    const rewardType = targetArg || (state.players.some(pl => pl.maidenHand.length < 1) ? 'maiden' : 'treasure');
+    const rewardType =
+      targetArg ||
+      (state.maidenDeck.length > 0 && state.players.some(pl => pl.maidenHand.length < 1) ? 'maiden' : 'treasure');
     const leaderIdx = state.leaderIndex;
     if (rewardType === 'maiden') {
       const m = drawFromMaidenDeck(state);
@@ -1405,6 +1422,8 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
         } else {
           addMaidenToCamp(state, m, 'Smoke Bomb overflow (all Maiden hands full)');
         }
+      } else {
+        addLog(state, 'event', 'Smoke Bomb Reward: Maiden Deck is empty.');
       }
     } else {
       const t = drawFromTreasureDeck(state);
@@ -2120,6 +2139,10 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'betrothal') {
+    if (state.maidenDeck.length === 0) {
+      addLog(state, 'event', 'Betrothal: Maiden Deck is empty — no change.');
+      return done();
+    }
     const eligible = state.players.filter(
       pl => !pl.companion || (!pl.companion.permanentCompanion && !pl.companionLocked)
     );
@@ -2297,6 +2320,10 @@ function resolveEventCard(state, card, mode) {
   }
 
   if (id === 'wingman') {
+    if (state.maidenDeck.length === 0) {
+      addLog(state, 'event', 'Wingman: Maiden Deck is empty.');
+      return done();
+    }
     const eligible = state.players.filter(pl => pl.index !== leader.index && pl.maidenHand.length < 1);
     if (eligible.length === 0) {
       addLog(state, 'event', 'Wingman: All other players already hold a Maiden (hand limit 1).');
@@ -2718,7 +2745,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
     } else {
       const c = CLASS_BY_ID.gambler;
       options.push({ id: 'class_gambler', label: `Become ${c.name} (Free)`, desc: `${c.effect1} ${c.condition}` });
-      if (!meta.alleySpecialUsed && payable.length >= 1) {
+      if (!meta.alleySpecialUsed && payable.length >= 1 && state.maidenDeck.length > 0) {
         options.push({
           id: 'buy_maiden',
           label: 'Pay → Draw 1 Maiden',
@@ -3092,20 +3119,24 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
           );
         }
       } else if (optionId === 'buy_maiden') {
-        groupMeta.alleySpecialUsed = true;
-        const spent = spendOneTreasure(state, p.index, paymentUid);
-        const spentLabel = spent ? spent.name : '1 Treasure';
-        const drawn = drawFromMaidenDeck(state);
-        if (drawn) {
-          if (p.maidenHand.length < 1) {
-            p.maidenHand.push(drawn);
-            addLog(state, 'event', `Back Alley (Dreadwood): ${p.name} spent ${spentLabel} and drew a Maiden card!`);
-          } else {
-            addMaidenToCamp(state, drawn, 'Back Alley overflow (hand full)');
-            addLog(state, 'event', `Back Alley (Dreadwood): ${p.name} spent ${spentLabel} — Maiden hand full, sent face down to Camp.`);
-          }
+        if (state.maidenDeck.length === 0) {
+          addLog(state, 'event', 'Back Alley (Dreadwood): Maiden Deck is empty — no Treasure spent.');
         } else {
-          addLog(state, 'event', 'Back Alley (Dreadwood): Maiden Deck is empty.');
+          groupMeta.alleySpecialUsed = true;
+          const spent = spendOneTreasure(state, p.index, paymentUid);
+          const spentLabel = spent ? spent.name : '1 Treasure';
+          const drawn = drawFromMaidenDeck(state);
+          if (drawn) {
+            if (p.maidenHand.length < 1) {
+              p.maidenHand.push(drawn);
+              addLog(state, 'event', `Back Alley (Dreadwood): ${p.name} spent ${spentLabel} and drew a Maiden card!`);
+            } else {
+              addMaidenToCamp(state, drawn, 'Back Alley overflow (hand full)');
+              addLog(state, 'event', `Back Alley (Dreadwood): ${p.name} spent ${spentLabel} — Maiden hand full, sent face down to Camp.`);
+            }
+          } else {
+            addLog(state, 'event', 'Back Alley (Dreadwood): Maiden Deck is empty.');
+          }
         }
       }
     }

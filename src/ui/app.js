@@ -10448,18 +10448,21 @@ function renderModals() {
       .map(pl => ({ pl, cnt: pl.index === myIdx ? Math.max(0, pl.treasureHand.length - 1) : pl.treasureHand.length }))
       .filter(x => x.cnt < 2)
       .sort((a, b) => a.cnt - b.cnt)[0]?.pl || null;
+    const maidenDeckEmpty = (s.maidenDeck?.length || 0) === 0;
     return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-card" style="max-width:440px">
           <div class="modal-header"><h2>Smoke Bomb — Choose Reward</h2></div>
           <div class="modal-body">
             <div class="prompt-options">
-              <button class="prompt-option-btn" data-action="confirm-smoke-bomb" data-reward="maiden" data-uid="${esc(uid)}">
-                <strong>Reward 1 Maiden</strong>
+              <button class="prompt-option-btn" data-action="confirm-smoke-bomb" data-reward="maiden" data-uid="${esc(uid)}" ${maidenDeckEmpty ? 'disabled' : ''}>
+                <strong>Reward 1 Maiden${maidenDeckEmpty ? ' (Empty)' : ''}</strong>
                 <span>${
-                  maidenRecip
-                    ? `End encounter — ${esc(maidenRecip.name)} receives 1 Maiden.`
-                    : 'End encounter — ⚠ All Maiden hands are full (1/1); Maiden goes face down into Camp.'
+                  maidenDeckEmpty
+                    ? 'Maiden Deck is empty — no Maidens remain to draw.'
+                    : maidenRecip
+                      ? `End encounter — ${esc(maidenRecip.name)} receives 1 Maiden.`
+                      : 'End encounter — ⚠ All Maiden hands are full (1/1); Maiden goes face down into Camp.'
                 }</span>
               </button>
               <button class="prompt-option-btn" data-action="confirm-smoke-bomb" data-reward="treasure" data-uid="${esc(uid)}">
@@ -10691,7 +10694,7 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Setup, Hand Limits &amp; Recovery</div>
-              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>Neutral</strong> Status, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card. Camp starts empty — as soon as the first Mapping phase finishes, <strong>1 Maiden</strong> is drawn face down into Camp. Hand limits are strictly <strong>3 Path</strong>, <strong>2 Treasure</strong>, and <strong>1 Maiden</strong>. If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
+              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>Neutral</strong> Status, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card. Camp starts empty — as soon as the first Mapping phase finishes, <strong>1 Maiden</strong> is drawn face down into Camp. Hand limits are strictly <strong>3 Path</strong>, <strong>2 Treasure</strong>, and <strong>1 Maiden</strong>. Neither the <strong>Path Deck</strong> nor the <strong>Maiden Deck</strong> reshuffles when empty (only the <strong>Treasure Deck</strong> cycles). If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Status (Blessed · Neutral · Cursed)</div>
