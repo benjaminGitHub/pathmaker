@@ -4853,7 +4853,7 @@ function collectPlayerOwnedUids(state) {
     if (pl.equipment?.uid) set.add(pl.equipment.uid);
     if (pl.companion?.uid) set.add(pl.companion.uid);
   }
-  for (const m of state.camp) if (m?.uid) set.add(m.uid);
+  for (const m of getDisplayedCamp(state)) if (m?.uid) set.add(m.uid);
   return set;
 }
 
@@ -5082,7 +5082,9 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
     const midY = dy * 0.4 - Math.min(64, Math.max(24, Math.hypot(dx, dy) * 0.14));
     const endScale = item.isLocal
       ? Math.max(1.05, Math.min(1.55, (destRect.width || startW) / startW))
-      : 0.66;
+      : item.isCamp
+        ? Math.max(0.75, Math.min(1.2, (destRect.width || startW) / startW))
+        : 0.66;
     const tiltDeg = dx >= 0 ? 10 : -10;
     const backArt = item.isBoss ? BACKS.boss : BACKS[item.deckKind] || BACKS.path;
 
