@@ -11086,7 +11086,7 @@ function renderModals() {
 
             <div class="fb-modal-field">
               <label for="fb-modal-text">What happened or stood out?</label>
-              <textarea id="fb-modal-text" class="fb-modal-textarea" maxlength="4000" placeholder="Describe what felt off, confusing, too strong/weak, or broken...">${esc(fd.text || '')}</textarea>
+              <textarea id="fb-modal-text" class="fb-modal-textarea" maxlength="1000" placeholder="Describe what felt off, confusing, too strong/weak, or broken...">${esc(fd.text || '')}</textarea>
             </div>
 
             <div class="fb-modal-ctx">

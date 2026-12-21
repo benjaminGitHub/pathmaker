@@ -1,10 +1,22 @@
 // Shared Playtest Feedback transport for in-game modal & standalone feedback.html
 
-export const FEEDBACK_BUILD_VERSION = '20261221d';
+export const FEEDBACK_BUILD_VERSION = '20261221e';
 
 // Deployed Google Apps Script Web App URL for Treasures and Maidens — Playtest Feedback Sheet:
 export const FEEDBACK_ENDPOINT =
   'https://script.google.com/macros/s/AKfycbz2XcwWG0xxymqdCVPcHx0qD9e-RZwMAbntVf_-oftkuocS1Yo9Xp7PPwqool17pxAm/exec';
+
+export const FEEDBACK_MAX_CHARS = 1000;
+
+export function sanitizeFeedbackField(val, maxLen = FEEDBACK_MAX_CHARS) {
+  const cleaned = String(val == null ? '' : val)
+    .replace(/[\u{E0000}-\u{E007F}]/gu, '')
+    .replace(/[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF]/g, '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .trim();
+  const truncated = cleaned.length > maxLen ? `${cleaned.slice(0, maxLen)}…` : cleaned;
+  return /^[=+\-@\t\r]/.test(truncated) ? `'${truncated}` : truncated;
+}
 
 export const FEEDBACK_CATEGORIES = [
   { id: 'Bug', label: 'Bug' },
@@ -28,7 +40,7 @@ export function getSavedTesterName() {
 
 export function saveTesterName(name) {
   try {
-    const clean = String(name || '').trim();
+    const clean = sanitizeFeedbackField(name, 60).replace(/^'/, '');
     if (clean) localStorage.setItem(TESTER_STORAGE_KEY, clean);
   } catch (_) {}
 }
@@ -142,10 +154,12 @@ export function buildStandaloneFeedbackUrl(ctx = {}) {
 }
 
 export function formatFeedbackText(payload) {
+  const cleanMsg = sanitizeFeedbackField(payload.feedback, FEEDBACK_MAX_CHARS);
+  const cleanTester = payload.tester ? sanitizeFeedbackField(payload.tester, 60) : '';
   const lines = [
     `[Treasures and Maidens · ${payload.category || 'General'}${payload.rating ? ` · ${payload.rating}/5` : ''}]`,
-    payload.tester ? `From: ${payload.tester}` : null,
-    `Feedback: ${payload.feedback}`,
+    cleanTester ? `From: ${cleanTester}` : null,
+    `Feedback: ${cleanMsg}`,
     payload.includeContext === false
       ? null
       : `Context: ${payload.mode || 'Standalone'} | ${payload.roundPhase || 'N/A'} | ${payload.outcome || 'N/A'} | Mat: ${payload.playmat || 'N/A'} | ${payload.device || detectDeviceSummary()} | Build ${payload.build || FEEDBACK_BUILD_VERSION}`,
@@ -154,27 +168,29 @@ export function formatFeedbackText(payload) {
 }
 
 export async function submitFeedback(payload) {
-  const text = String(payload?.feedback || '').trim();
+  const text = sanitizeFeedbackField(payload?.feedback || '', FEEDBACK_MAX_CHARS);
   if (!text) {
     return { ok: false, error: 'Please write a quick note before sending.' };
   }
 
-  const tester = String(payload?.tester || '').trim();
+  const tester = sanitizeFeedbackField(payload?.tester || '', 60);
   if (tester) saveTesterName(tester);
 
   const includeContext = payload?.includeContext !== false;
   const body = {
     tester: tester || 'Anonymous',
-    category: payload?.category || 'General',
+    category: sanitizeFeedbackField(payload?.category || 'General', 40),
     rating: payload?.rating || '',
     feedback: text,
-    mode: includeContext ? payload?.mode || 'Standalone' : '',
-    device: includeContext ? payload?.device || detectDeviceSummary() : '',
-    roundPhase: includeContext ? payload?.roundPhase || '' : '',
-    outcome: includeContext ? payload?.outcome || '' : '',
-    playmat: includeContext ? payload?.playmat || '' : '',
-    build: payload?.build || FEEDBACK_BUILD_VERSION,
-    userAgent: includeContext ? payload?.userAgent || (typeof navigator !== 'undefined' ? navigator.userAgent : '') : '',
+    mode: includeContext ? sanitizeFeedbackField(payload?.mode || 'Standalone', 60) : '',
+    device: includeContext ? sanitizeFeedbackField(payload?.device || detectDeviceSummary(), 80) : '',
+    roundPhase: includeContext ? sanitizeFeedbackField(payload?.roundPhase || '', 80) : '',
+    outcome: includeContext ? sanitizeFeedbackField(payload?.outcome || '', 120) : '',
+    playmat: includeContext ? sanitizeFeedbackField(payload?.playmat || '', 60) : '',
+    build: sanitizeFeedbackField(payload?.build || FEEDBACK_BUILD_VERSION, 40),
+    userAgent: includeContext
+      ? sanitizeFeedbackField(payload?.userAgent || (typeof navigator !== 'undefined' ? navigator.userAgent : ''), 240)
+      : '',
   };
 
   const formattedText = formatFeedbackText({ ...body, includeContext });
