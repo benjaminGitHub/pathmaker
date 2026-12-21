@@ -6977,7 +6977,7 @@ function renderPauseRibbon() {
   `;
 }
 
-const BOT_CHATTER_TTL_MS = 4600;
+const BOT_CHATTER_TTL_MS = 3600;
 
 function getActiveBotChatter(s, playerIndex) {
   if (!s || s.status !== 'playing' || playerIndex === ui.mySeatIndex) return null;
@@ -10082,36 +10082,38 @@ function renderModals() {
     return `
       <div id="victory-banner-modal" class="modal-backdrop victory-banner-backdrop" data-action="dismiss-victory-banner">
         <div class="modal-card modal-card-wide victory-banner-card">
-          <div class="victory-banner-hero">
-            <div class="victory-banner-eyebrow">${esc(eyebrow)}</div>
-            <h2 class="victory-banner-title">Victory!</h2>
-            <p class="victory-banner-subtitle">${esc(subtitle)}</p>
-          </div>
-          <div class="victory-banner-body">
-            ${centerpieceHtml}
-            <div>
-              <div class="victory-party-head">${uiIcon('crown')} Victorious Party</div>
-              <div class="victory-party-grid">
-                ${s.players
-                  .map(pl => {
-                    const clsName = pl.classId && CLASS_BY_ID[pl.classId] ? CLASS_BY_ID[pl.classId].name : 'Adventurer';
-                    return `
-                      <div class="victory-hero-card">
-                        <div class="victory-hero-top">
-                          <img src="${artUrl(pl.portrait)}" alt="${esc(pl.name)}" />
-                          <div>
-                            <div class="victory-hero-name">${esc(pl.name)}${pl.index === myIdx ? ' (You)' : ''}</div>
-                            <div class="victory-hero-class">${esc(clsName)}</div>
+          <div class="victory-banner-scroll">
+            <div class="victory-banner-hero">
+              <div class="victory-banner-eyebrow">${esc(eyebrow)}</div>
+              <h2 class="victory-banner-title">Victory!</h2>
+              <p class="victory-banner-subtitle">${esc(subtitle)}</p>
+            </div>
+            <div class="victory-banner-body">
+              ${centerpieceHtml}
+              <div>
+                <div class="victory-party-head">${uiIcon('crown')} Victorious Party</div>
+                <div class="victory-party-grid">
+                  ${s.players
+                    .map(pl => {
+                      const clsName = pl.classId && CLASS_BY_ID[pl.classId] ? CLASS_BY_ID[pl.classId].name : 'Adventurer';
+                      return `
+                        <div class="victory-hero-card">
+                          <div class="victory-hero-top">
+                            <img src="${artUrl(pl.portrait)}" alt="${esc(pl.name)}" />
+                            <div>
+                              <div class="victory-hero-name">${esc(pl.name)}${pl.index === myIdx ? ' (You)' : ''}</div>
+                              <div class="victory-hero-class">${esc(clsName)}</div>
+                            </div>
+                          </div>
+                          <div class="victory-hero-meta">
+                            ${uiIcon('heart')} ${pl.hp}/${pl.maxHp} HP · ${statusBadge(pl.alignment)}<br/>
+                            ${uiIcon('sword')} ${esc(pl.equipment ? pl.equipment.name : 'No Gear')} · ${uiIcon('maiden')} ${esc(pl.companion ? pl.companion.name : 'No Companion')}
                           </div>
                         </div>
-                        <div class="victory-hero-meta">
-                          ${uiIcon('heart')} ${pl.hp}/${pl.maxHp} HP · ${statusBadge(pl.alignment)}<br/>
-                          ${uiIcon('sword')} ${esc(pl.equipment ? pl.equipment.name : 'No Gear')} · ${uiIcon('maiden')} ${esc(pl.companion ? pl.companion.name : 'No Companion')}
-                        </div>
-                      </div>
-                    `;
-                  })
-                  .join('')}
+                      `;
+                    })
+                    .join('')}
+                </div>
               </div>
             </div>
           </div>
@@ -10200,7 +10202,7 @@ function renderModals() {
                     ${renderGameCard(m, 'maiden', { mode: 'full' })}
                   </div>
                   <span class="camp-end-badge ${m.isWitch ? 'is-witch' : 'is-safe'}">
-                    ${m.isWitch ? '⚠ WITCH!' : '♥ Safe Maiden'}
+                    ${m.isWitch ? `${uiIcon('danger')} WITCH!` : `${uiIcon('heart')} Safe Maiden`}
                   </span>
                 </div>
               `
@@ -10213,47 +10215,49 @@ function renderModals() {
     return `
       <div id="defeat-banner-modal" class="modal-backdrop defeat-banner-backdrop" data-action="dismiss-defeat-banner">
         <div class="modal-card modal-card-wide defeat-banner-card">
-          <div class="defeat-banner-hero">
-            <div class="defeat-banner-eyebrow">${esc(eyebrow)}</div>
-            <h2 class="defeat-banner-title">Defeat</h2>
-            <p class="defeat-banner-subtitle">${esc(subtitle)}</p>
-          </div>
-          <div class="defeat-banner-body">
-            ${centerpieceHtml}
-            <div class="defeat-cause-box">
-              <div class="defeat-cause-label">${esc(causeTitle)}</div>
-              <div>${esc(causeDetail)}</div>
+          <div class="victory-banner-scroll">
+            <div class="defeat-banner-hero">
+              <div class="defeat-banner-eyebrow">${eyebrow}</div>
+              <h2 class="defeat-banner-title">Defeat</h2>
+              <p class="defeat-banner-subtitle">${esc(subtitle)}</p>
             </div>
-            ${statsGridHtml}
-            <div>
-              <div class="victory-party-head">⚔ Fallen Party</div>
-              <div class="victory-party-grid">
-                ${s.players
-                  .map(pl => {
-                    const clsName = pl.classId && CLASS_BY_ID[pl.classId] ? CLASS_BY_ID[pl.classId].name : 'Adventurer';
-                    return `
-                      <div class="victory-hero-card">
-                        <div class="victory-hero-top">
-                          <img src="${artUrl(pl.portrait)}" alt="${esc(pl.name)}" />
-                          <div>
-                            <div class="victory-hero-name">${esc(pl.name)}${pl.index === myIdx ? ' (You)' : ''}</div>
-                            <div class="victory-hero-class">${esc(clsName)}</div>
+            <div class="defeat-banner-body">
+              ${centerpieceHtml}
+              <div class="defeat-cause-box">
+                <div class="defeat-cause-label">${esc(causeTitle)}</div>
+                <div>${esc(causeDetail)}</div>
+              </div>
+              ${statsGridHtml}
+              <div>
+                <div class="victory-party-head">${uiIcon('sword')} Fallen Party</div>
+                <div class="victory-party-grid">
+                  ${s.players
+                    .map(pl => {
+                      const clsName = pl.classId && CLASS_BY_ID[pl.classId] ? CLASS_BY_ID[pl.classId].name : 'Adventurer';
+                      return `
+                        <div class="victory-hero-card">
+                          <div class="victory-hero-top">
+                            <img src="${artUrl(pl.portrait)}" alt="${esc(pl.name)}" />
+                            <div>
+                              <div class="victory-hero-name">${esc(pl.name)}${pl.index === myIdx ? ' (You)' : ''}</div>
+                              <div class="victory-hero-class">${esc(clsName)}</div>
+                            </div>
+                          </div>
+                          <div class="victory-hero-meta">
+                            ${uiIcon('heart')} ${pl.hp}/${pl.maxHp} HP · ${statusBadge(pl.alignment)}<br/>
+                            ${uiIcon('sword')} ${esc(pl.equipment ? pl.equipment.name : 'No Gear')} · ${uiIcon('maiden')} ${esc(pl.companion ? pl.companion.name : 'No Companion')}
                           </div>
                         </div>
-                        <div class="victory-hero-meta">
-                          ♥ ${pl.hp}/${pl.maxHp} HP · ${statusBadge(pl.alignment)}<br/>
-                          ⚔ ${esc(pl.equipment ? pl.equipment.name : 'No Gear')} · ♥ ${esc(pl.companion ? pl.companion.name : 'No Companion')}
-                        </div>
-                      </div>
-                    `;
-                  })
-                  .join('')}
+                      `;
+                    })
+                    .join('')}
+                </div>
               </div>
             </div>
           </div>
           <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px">
             <button type="button" class="btn btn-sm" data-action="dismiss-defeat-banner">View Final Board</button>
-            <button type="button" class="btn btn-primary btn-sm" data-action="open-setup">Play Again ▶</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="open-setup">Play Again ${uiIcon('play')}</button>
           </div>
         </div>
       </div>

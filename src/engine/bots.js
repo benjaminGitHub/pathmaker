@@ -480,15 +480,10 @@ let _chatterSeq = 0;
 
 const BOT_CHATTER = {
   tactician: {
-    baitMain: ["Don't touch King's Road.", "Take the Dreadwood—skip King's Road."],
-    stockShortcut: ['Left a clean play in Dreadwood.', 'Dreadwood is the smart line.'],
-    buryMain: ["King's Road just got risky.", "I'd avoid King's Road this round."],
-    goodMain: ["King's Road is solid.", "Good value down King's Road."],
-    weakShortcut: ["Skip Dreadwood—take King's Road.", "Nothing worth it in Dreadwood."],
-    forcedBoss: ['Watch that crimson back.', 'Had to drop a Boss—careful.'],
+    forcedBoss: ['Watch that crimson back.', 'Had to place a Boss—eyes open.'],
     bossReady: ["We're ready. End the Boss!", 'Time to slay this Boss.'],
-    voteMain: ["King's Road is optimal.", "Let's take King's Road."],
-    voteShortcut: ['Dreadwood trims the risk.', 'Through the Dreadwood—keep it tight.'],
+    voteMain: ["King's Road.", "I'll point to King's Road."],
+    voteShortcut: ['Dreadwood.', "I'm pointing to the Dreadwood."],
     voteUrgentBoss: ["Can't let that Boss converge!"],
     kill: ['Clean finish.', 'Target down.'],
     bigHit: ['Solid strike.', 'Right on target.'],
@@ -499,61 +494,46 @@ const BOT_CHATTER = {
     equip: ['Good upgrade.'],
   },
   pathfinder: {
-    baitMain: ["Trust me—skip King's Road!", "Avoid King's Road this round."],
-    stockShortcut: ['Dreadwood is worth a look.', 'Left a gift in the Dreadwood.'],
-    buryMain: ["King's Road just turned ugly.", "Stay off King's Road if you can."],
-    goodMain: ["King's Road looks clear.", "Good trail on King's Road."],
-    weakShortcut: ["Dreadwood is a trap—take King's Road.", "Wouldn't bother with Dreadwood."],
     forcedBoss: ['Oof... watch that Boss back!', 'Sorry—had to place a Boss.'],
     bossReady: ["Geared up—let's hunt that Boss!"],
-    voteMain: ["King's Road—trust the map.", "Need the stops on King's Road."],
-    voteShortcut: ['Short & fast—take Dreadwood.', 'Dreadwood looks cleaner.'],
+    voteMain: ["King's Road for me.", "Let's try King's Road."],
+    voteShortcut: ['Into the Dreadwood.', 'Dreadwood gets my vote.'],
     voteUrgentBoss: ["Stop! Can't let that Boss flee!"],
     kill: ['Trail cleared!', 'Down it goes!'],
     bigHit: ["That'll leave a mark!", 'Direct hit!'],
     bigBlock: ['Barely grazed me!', 'Dodged the worst!'],
     lowHp: ['Rough trail... need a heal!', 'Hanging by a thread!'],
     campSafe: ['Safe by the campfire.'],
-    campSus: ['Uh... check Camp at a Chapel.'],
+    campSus: ['Camp feels uneasy... we should peek.'],
     equip: ['Handy gear for the road.'],
   },
   caretaker: {
-    baitMain: ["Stay off King's Road, please!", "That road's trouble..."],
-    stockShortcut: ["Let's keep this round short.", 'Quick path through Dreadwood.'],
-    buryMain: ["King's Road got dangerous!", "Let's avoid King's Road this time."],
-    goodMain: ["Put some relief on King's Road.", "King's Road will patch us up."],
-    weakShortcut: ["Stay on King's Road with me.", "Dreadwood isn't safe."],
-    forcedBoss: ['Oh no... had to drop a Boss!', 'Careful—Boss on the board!'],
+    forcedBoss: ['Oh no... had to place a Boss!', 'Careful—Boss on the board!'],
     bossReady: ["We're strong enough. Let's win!"],
-    voteMain: ["King's Road has what we need.", "We need the stops on King's Road."],
-    voteShortcut: ["Too hurt for the long road!", 'Dreadwood—get us through safe.'],
+    voteMain: ["I'll vote King's Road.", "Let's go King's Road."],
+    voteShortcut: ["I'll vote Dreadwood.", 'Dreadwood it is.'],
     voteUrgentBoss: ["Can't let a 3rd Boss complete the Convergence!"],
     kill: ['Everyone still standing?', 'Phew—got it!'],
     bigHit: ['Nice blow!', 'Keep pressing!'],
     bigBlock: ['Not today!', 'Held the line!'],
     lowHp: ['Oof—anyone have a Potion?', "I'm badly hurt!"],
     campSafe: ['Another Maiden safe in Camp!'],
-    campSus: ["Let's visit Chapel before Camp fills..."],
+    campSus: ["Something's off in Camp... let's check it."],
     equip: ['That will help protect us.'],
   },
   treasure_hunter: {
-    baitMain: ["King's Road looks nasty.", "Even I'd skip King's Road here."],
-    stockShortcut: ['Fine—Dreadwood has a prize.', 'Quick grab in the Dreadwood.'],
-    buryMain: ["Oops—King's Road just got spicy.", "Might wanna duck King's Road."],
-    goodMain: ["King's Road is stacked!", "Good loot down King's Road!"],
-    weakShortcut: ['Nothing good in Dreadwood.', "Skip the woods—King's Road!"],
-    forcedBoss: ['Hope we\'re feeling brave!', 'Big bounty—or big trouble...'],
+    forcedBoss: ["Hope we're feeling brave!", 'Big bounty—or big trouble...'],
     bossReady: ['Time to collect that Boss bounty!'],
-    voteMain: ['More road, more treasure!', "King's Road—let's get paid."],
-    voteShortcut: ['Alright, alright—Dreadwood it is.', 'Fine, let\'s rush Destination.'],
+    voteMain: ["King's Road gets my vote.", "I'm picking King's Road."],
+    voteShortcut: ['Dreadwood for me.', 'Alright, Dreadwood.'],
     voteUrgentBoss: ["Don't let that Boss walk!"],
     kill: ["Bounty's ours!", 'Payday!'],
     bigHit: ['Boom! Felt that one!', 'Now THAT is damage!'],
-    bigBlock: ['Can\'t touch this!', 'Not a scratch!'],
+    bigBlock: ["Can't touch this!", 'Not a scratch!'],
     lowHp: ['Okay, okay—need a heal!', 'Too close for comfort!'],
     campSafe: ['Camp is filling up nicely!'],
     campSus: ['Heh... maybe peek Camp later.'],
-    equip: ['Shiny upgrade!', 'Now we\'re talking!'],
+    equip: ['Shiny upgrade!', "Now we're talking!"],
   },
 };
 
@@ -564,7 +544,15 @@ function pickChatterLine(personaId, key) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function setBotChatter(state, botIdx, key, { tone = 'neutral', stickyPhase = null, dedupeKey = null } = {}) {
+const BOT_CHATTER_GLOBAL_COOLDOWN_MS = 14000;
+const BOT_CHATTER_SELF_COOLDOWN_MS = 26000;
+
+function setBotChatter(
+  state,
+  botIdx,
+  key,
+  { tone = 'neutral', stickyPhase = null, dedupeKey = null, chance = 1, urgent = false } = {}
+) {
   if (!state.botChatter || typeof state.botChatter !== 'object') {
     state.botChatter = {};
   }
@@ -572,11 +560,17 @@ function setBotChatter(state, botIdx, key, { tone = 'neutral', stickyPhase = nul
   const now = Date.now();
   if (prev) {
     if (dedupeKey && prev.dedupeKey === dedupeKey) return;
-    if (!stickyPhase && prev.key === key && now - (prev.at || 0) < 14000) return;
+    if (!urgent && now - (prev.at || 0) < BOT_CHATTER_SELF_COOLDOWN_MS) return;
+    if (prev.key === key && now - (prev.at || 0) < BOT_CHATTER_SELF_COOLDOWN_MS) return;
   }
+  if (!urgent && state.lastBotChatterAt && now - state.lastBotChatterAt < BOT_CHATTER_GLOBAL_COOLDOWN_MS) {
+    return;
+  }
+  if (chance < 1 && Math.random() > chance) return;
   const persona = getBotPersonality(botIdx);
   const text = pickChatterLine(persona.id, key);
   if (!text) return;
+  state.lastBotChatterAt = now;
   state.botChatter[botIdx] = {
     text,
     key,
@@ -966,22 +960,13 @@ function handleBotPlacement(state, botIdx) {
   const placed = placePathCard(state, botIdx, chosen.card.uid, targetPath, chosenSlot);
   if (!placed) return false;
 
-  // In-character fair-knowledge table-talk nudge during Mapping
+  // Only comment on publicly visible crimson Boss backs during Mapping — never hint at face-down card strength!
   if (chosen.card.isBoss) {
     setBotChatter(state, botIdx, readyToFightBoss ? 'bossReady' : 'forcedBoss', {
       tone: readyToFightBoss ? 'boss' : 'warn',
       stickyPhase: 'map_vote',
+      chance: 0.65,
     });
-  } else if (slotNote.includes('frontloading')) {
-    setBotChatter(state, botIdx, 'baitMain', { tone: 'danger', stickyPhase: 'map_vote' });
-  } else if (targetPath === 'shortcut' && placedRoadScore >= 1.2) {
-    setBotChatter(state, botIdx, 'stockShortcut', { tone: 'danger', stickyPhase: 'map_vote' });
-  } else if (targetPath === 'shortcut' && placedRoadScore < 0.2) {
-    setBotChatter(state, botIdx, 'weakShortcut', { tone: 'main', stickyPhase: 'map_vote' });
-  } else if (targetPath === 'main' && placedRoadScore < 0) {
-    setBotChatter(state, botIdx, 'buryMain', { tone: 'warn', stickyPhase: 'map_vote' });
-  } else if (targetPath === 'main' && placedRoadScore >= 1.8) {
-    setBotChatter(state, botIdx, 'goodMain', { tone: 'main', stickyPhase: 'map_vote' });
   }
 
   // Round 1 Mapping narrative monologue for Rowan (1), Elara (2), and Thorne (3) — strictly once per bot
@@ -1228,11 +1213,11 @@ function handleBotVote(state, botIdx) {
   const reason = `[${persona.label}] King's Road (${adjMain.toFixed(1)}): [${evalMain.knownNames.join(', ') || 'all hidden'}] vs Dreadwood (${adjShort.toFixed(1)}): [${evalShort.knownNames.join(', ') || 'hidden'}]${destNote}${bossUrgency}${bossAvoidNote}`;
 
   if (bossUrgency) {
-    setBotChatter(state, botIdx, 'voteUrgentBoss', { tone: 'boss', stickyPhase: 'voting' });
+    setBotChatter(state, botIdx, 'voteUrgentBoss', { tone: 'boss', stickyPhase: 'voting', urgent: true });
   } else if (choice === 'main') {
-    setBotChatter(state, botIdx, 'voteMain', { tone: 'main', stickyPhase: 'voting' });
+    setBotChatter(state, botIdx, 'voteMain', { tone: 'main', stickyPhase: 'voting', chance: 0.22 });
   } else {
-    setBotChatter(state, botIdx, 'voteShortcut', { tone: 'danger', stickyPhase: 'voting' });
+    setBotChatter(state, botIdx, 'voteShortcut', { tone: 'danger', stickyPhase: 'voting', chance: 0.22 });
   }
 
   return castPathVote(state, botIdx, choice, reason);
@@ -1306,7 +1291,7 @@ function handleBotPathPrepAndReveal(state, botIdx) {
           `${bot.name} rescues a Maiden into Camp.`,
           `Secretly slipping ${maiden.name} (WITCH) into early Camp (${state.camp.length}/4) to clear hand for new Maidens.`
         );
-        setBotChatter(state, botIdx, 'campSus', { tone: 'warn' });
+        setBotChatter(state, botIdx, 'campSus', { tone: 'warn', chance: 0.45 });
         rescueMaidenToCamp(state, botIdx, maiden.uid);
       } else {
         addLog(state, 'bot', `${bot.name} holds onto their Maiden card.`, `Secretly holding ${maiden.name} (WITCH) — Camp already has ${state.camp.length}/4 cards, too risky to dump.`);
@@ -1333,7 +1318,7 @@ function handleBotPathPrepAndReveal(state, botIdx) {
         setMaidenAsCompanion(state, botIdx, maiden.uid);
       } else if (state.camp.length >= 2 && !hasKnownCampWitch) {
         addLog(state, 'bot', `${bot.name} rescues a Maiden into Camp.`, `${maiden.name} is safe (non-Witch) and Camp is at ${state.camp.length}/4.`);
-        setBotChatter(state, botIdx, 'campSafe', { tone: 'good' });
+        setBotChatter(state, botIdx, 'campSafe', { tone: 'good', chance: 0.3 });
         rescueMaidenToCamp(state, botIdx, maiden.uid);
       } else if (maiden.id === 'bard' && bot.treasureHand.length === 0) {
         addLog(state, 'bot', `${bot.name} plays Bard for Treasures!`, 'Treasure hand empty — drawing 2 Treasures.');
@@ -1572,15 +1557,25 @@ function handleBotBattlePostRoll(state, botIdx) {
 
   const finalOut = previewRollOutcome(state);
   const rollDedupe = b.lastRoll?.rollId ? `battle_roll_${b.lastRoll.rollId}` : null;
+  const battleKey = b.enemy?.uid || b.enemy?.id || 'battle';
   if (finalOut) {
     if (finalOut.totalDamage >= b.enemyHp) {
-      setBotChatter(state, botIdx, 'kill', { tone: 'good', dedupeKey: rollDedupe });
+      setBotChatter(state, botIdx, 'kill', {
+        tone: 'good',
+        dedupeKey: rollDedupe,
+        chance: b.enemy?.isBoss ? 1 : 0.35,
+      });
     } else if (finalOut.selfDamage > 0 && bot.hp - finalOut.selfDamage === 1) {
-      setBotChatter(state, botIdx, 'lowHp', { tone: 'warn', dedupeKey: rollDedupe });
-    } else if (finalOut.totalDamage >= 3) {
-      setBotChatter(state, botIdx, 'bigHit', { tone: 'good', dedupeKey: rollDedupe });
+      setBotChatter(state, botIdx, 'lowHp', {
+        tone: 'warn',
+        dedupeKey: `${battleKey}_lowHp`,
+        chance: 0.65,
+        urgent: true,
+      });
+    } else if (finalOut.totalDamage >= 4) {
+      setBotChatter(state, botIdx, 'bigHit', { tone: 'good', dedupeKey: rollDedupe, chance: 0.28 });
     } else if (finalOut.blocked >= 2 && finalOut.selfDamage === 0) {
-      setBotChatter(state, botIdx, 'bigBlock', { tone: 'main', dedupeKey: rollDedupe });
+      setBotChatter(state, botIdx, 'bigBlock', { tone: 'main', dedupeKey: rollDedupe, chance: 0.25 });
     }
   }
 
