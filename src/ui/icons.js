@@ -108,6 +108,11 @@ const ICON_PATHS = {
           fill="rgba(246,214,132,0.22)" stroke="#f5cf78" stroke-width="1.6" stroke-linejoin="round"/>
     <circle cx="12" cy="12" r="3" fill="#f5cf78" stroke="#382208" stroke-width="1.1"/>
   `,
+  feedback: `
+    <path d="M4.2 5.2h15.6a1.4 1.4 0 0 1 1.4 1.4v9.4a1.4 1.4 0 0 1-1.4 1.4H10l-4.2 3.2v-3.2H4.2a1.4 1.4 0 0 1-1.4-1.4V6.6a1.4 1.4 0 0 1 1.4-1.4z"
+          fill="rgba(218,176,100,0.2)" stroke="#f0cc80" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M7.6 9.6h8.8M7.6 13h5.8" stroke="#f5d996" stroke-width="1.5" stroke-linecap="round"/>
+  `,
 };
 
 export function uiIcon(name, extraClass = '') {

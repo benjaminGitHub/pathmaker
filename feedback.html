@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#14110f" />
+    <title>Playtest Feedback — Treasures and Maidens</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%231a1511'/><path d='M32 8L52 18v15c0 13-8.5 21.5-20 25-11.5-3.5-20-12-20-25V18L32 8z' fill='%23cfa552'/><path d='M32 16l12 6v10c0 8.5-5 14-12 16.5C25 46 20 40.5 20 32V22l12-6z' fill='%23231c15'/></svg>"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #120e0b;
+        --panel: #1f1812;
+        --panel-deep: #15100c;
+        --brass: #c9a156;
+        --brass-soft: rgba(214, 178, 108, 0.32);
+        --text: #f3e6cc;
+        --muted: #b8a88c;
+        --good: #6ed69f;
+        --warn: #f0b254;
+        --danger: #eb7368;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        min-height: 100%;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        color: var(--text);
+        background-color: var(--bg);
+        background-image:
+          radial-gradient(ellipse 75% 65% at 50% 18%, rgba(214, 168, 86, 0.14), rgba(14, 10, 8, 0.88) 70%),
+          url('assets/tabletop/lobby_crossroads.webp');
+        background-size: cover;
+        background-position: center;
+        background-attachment: fixed;
+      }
+      .fb-page {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: max(20px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
+      }
+      .fb-card {
+        width: 100%;
+        max-width: 620px;
+        background: linear-gradient(180deg, rgba(38, 27, 19, 0.96) 0%, rgba(22, 16, 12, 0.98) 100%);
+        border: 1.5px solid rgba(218, 178, 106, 0.62);
+        border-radius: 16px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 238, 194, 0.16);
+        overflow: hidden;
+      }
+      .fb-head {
+        padding: 20px 22px 16px;
+        background: linear-gradient(180deg, rgba(56, 36, 22, 0.92), rgba(30, 21, 14, 0.88));
+        border-bottom: 1px solid var(--brass-soft);
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .fb-eyebrow {
+        font-family: 'Cinzel', Georgia, serif;
+        font-size: 10.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: #e6c67c;
+        margin-bottom: 4px;
+      }
+      .fb-title {
+        margin: 0;
+        font-family: 'Cinzel', Georgia, serif;
+        font-size: clamp(20px, 4vw, 26px);
+        color: #fff2d1;
+        line-height: 1.2;
+      }
+      .fb-sub {
+        margin: 6px 0 0;
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.45;
+      }
+      .fb-back {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--brass-soft);
+        background: rgba(20, 15, 11, 0.72);
+        color: #ecd39c;
+        text-decoration: none;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .fb-back:hover {
+        border-color: var(--brass);
+        background: rgba(48, 34, 22, 0.9);
+      }
+      .fb-body {
+        padding: 18px 22px 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+      }
+      .fb-field label {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #dfc389;
+        margin-bottom: 7px;
+      }
+      .fb-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+      .fb-chip {
+        appearance: none;
+        border: 1px solid var(--brass-soft);
+        background: rgba(20, 15, 11, 0.72);
+        color: #e4d5b7;
+        border-radius: 999px;
+        padding: 7px 13px;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.14s ease;
+      }
+      .fb-chip:hover { border-color: var(--brass); }
+      .fb-chip.is-active {
+        background: linear-gradient(180deg, #b88b3a, #8c6522);
+        border-color: #f4d68c;
+        color: #fff8e6;
+        box-shadow: 0 2px 10px rgba(212, 162, 66, 0.35);
+      }
+      .fb-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        align-items: end;
+      }
+      @media (max-width: 560px) {
+        .fb-row { grid-template-columns: 1fr; }
+        .fb-head { padding: 16px; }
+        .fb-body { padding: 15px 16px 18px; }
+      }
+      .fb-input, .fb-textarea {
+        width: 100%;
+        border: 1px solid var(--brass-soft);
+        border-radius: 10px;
+        background: rgba(14, 11, 8, 0.82);
+        color: var(--text);
+        font: inherit;
+        font-size: 14px;
+        padding: 10px 12px;
+        outline: none;
+      }
+      .fb-input:focus, .fb-textarea:focus {
+        border-color: var(--brass);
+        box-shadow: 0 0 0 2px rgba(201, 161, 86, 0.2);
+      }
+      .fb-textarea {
+        min-height: 130px;
+        resize: vertical;
+        line-height: 1.5;
+      }
+      .fb-stars {
+        display: flex;
+        gap: 5px;
+      }
+      .fb-star {
+        appearance: none;
+        width: 38px;
+        height: 38px;
+        border-radius: 9px;
+        border: 1px solid var(--brass-soft);
+        background: rgba(16, 12, 9, 0.78);
+        color: #8c7b5f;
+        font-size: 16px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.14s ease;
+      }
+      .fb-star.is-lit {
+        color: #ffd875;
+        border-color: rgba(244, 206, 114, 0.78);
+        background: rgba(128, 92, 32, 0.36);
+      }
+      .fb-context {
+        border: 1px solid rgba(214, 178, 108, 0.22);
+        border-radius: 10px;
+        background: rgba(12, 9, 7, 0.62);
+        padding: 10px 12px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .fb-context-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        color: #dfd0b2;
+        font-weight: 600;
+      }
+      .fb-context-top label {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        margin: 0;
+        text-transform: none;
+        letter-spacing: 0;
+        font-size: 12.5px;
+        cursor: pointer;
+      }
+      .fb-context-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .fb-ctx-pill {
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: rgba(42, 32, 22, 0.75);
+        border: 1px solid rgba(214, 178, 108, 0.18);
+        font-size: 11px;
+        color: #d7c5a1;
+      }
+      .fb-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        justify-content: flex-end;
+        padding-top: 4px;
+      }
+      .fb-btn {
+        appearance: none;
+        border: 1px solid var(--brass-soft);
+        border-radius: 10px;
+        padding: 10px 16px;
+        min-height: 44px;
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--text);
+        background: rgba(34, 26, 18, 0.9);
+        cursor: pointer;
+      }
+      .fb-btn:hover { border-color: var(--brass); }
+      .fb-btn-primary {
+        background: linear-gradient(180deg, #c9973e 0%, #996d22 100%);
+        border-color: #f4d78e;
+        color: #fff9ec;
+        box-shadow: 0 4px 16px rgba(188, 138, 44, 0.34);
+      }
+      .fb-btn-primary:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .fb-status {
+        display: none;
+        padding: 11px 13px;
+        border-radius: 10px;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .fb-status.is-show { display: block; }
+      .fb-status.is-ok {
+        background: rgba(24, 72, 46, 0.45);
+        border: 1px solid rgba(110, 214, 159, 0.52);
+        color: #c8f7dc;
+      }
+      .fb-status.is-warn {
+        background: rgba(110, 72, 20, 0.42);
+        border: 1px solid rgba(240, 178, 84, 0.52);
+        color: #fde3b0;
+      }
+      .fb-status.is-err {
+        background: rgba(112, 28, 28, 0.46);
+        border: 1px solid rgba(235, 115, 104, 0.55);
+        color: #ffd0cb;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="fb-page">
+      <section class="fb-card" aria-labelledby="fb-heading">
+        <header class="fb-head">
+          <div>
+            <div class="fb-eyebrow">Treasures and Maidens · Playtest</div>
+            <h1 id="fb-heading" class="fb-title">Send Playtest Feedback</h1>
+            <p class="fb-sub">
+              Spot a bug, balance quirk, confusing rule, or mobile layout issue? Drop a quick note — it lands directly in the playtest sheet.
+            </p>
+          </div>
+          <a class="fb-back" href="index.html">← Back to Game</a>
+        </header>
+
+        <form id="fb-form" class="fb-body" novalidate>
+          <div class="fb-field">
+            <label>Category</label>
+            <div id="fb-categories" class="fb-chips" role="radiogroup" aria-label="Feedback category"></div>
+          </div>
+
+          <div class="fb-row">
+            <div class="fb-field">
+              <label for="fb-tester">Your Name (optional)</label>
+              <input id="fb-tester" class="fb-input" type="text" maxlength="60" placeholder="e.g. Alex" autocomplete="name" />
+            </div>
+            <div class="fb-field">
+              <label>Session Rating (optional)</label>
+              <div id="fb-stars" class="fb-stars" role="group" aria-label="Rating out of 5">
+                <button type="button" class="fb-star" data-star="1" aria-label="1 star">★</button>
+                <button type="button" class="fb-star" data-star="2" aria-label="2 stars">★</button>
+                <button type="button" class="fb-star" data-star="3" aria-label="3 stars">★</button>
+                <button type="button" class="fb-star" data-star="4" aria-label="4 stars">★</button>
+                <button type="button" class="fb-star" data-star="5" aria-label="5 stars">★</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="fb-field">
+            <label for="fb-text">What happened or stood out?</label>
+            <textarea
+              id="fb-text"
+              class="fb-textarea"
+              maxlength="4000"
+              placeholder="e.g. On Twin Trails in 2P Duo, the button felt cramped on iPhone... or: Card X felt too strong / weak because..."
+              required
+            ></textarea>
+          </div>
+
+          <div class="fb-context">
+            <div class="fb-context-top">
+              <label>
+                <input id="fb-include-ctx" type="checkbox" checked />
+                Include device &amp; match context
+              </label>
+            </div>
+            <div id="fb-ctx-pills" class="fb-context-pills"></div>
+          </div>
+
+          <div id="fb-status" class="fb-status" role="status" aria-live="polite"></div>
+
+          <div class="fb-actions">
+            <button type="button" id="fb-copy" class="fb-btn">Copy Report</button>
+            <button type="submit" id="fb-submit" class="fb-btn fb-btn-primary">Send Feedback</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <script type="module">
+      import {
+        FEEDBACK_BUILD_VERSION,
+        FEEDBACK_CATEGORIES,
+        detectDeviceSummary,
+        formatFeedbackText,
+        getSavedTesterName,
+        isFeedbackEndpointConfigured,
+        submitFeedback,
+      } from './src/net/feedback.js?v=20261221c';
+
+      const params = new URLSearchParams(window.location.search);
+      const ctx = {
+        mode: params.get('mode') || 'Standalone',
+        roundPhase: params.get('roundPhase') || 'N/A',
+        outcome: params.get('outcome') || 'N/A',
+        playmat: params.get('playmat') || 'N/A',
+        device: params.get('device') || detectDeviceSummary(),
+        build: params.get('build') || FEEDBACK_BUILD_VERSION,
+        userAgent: navigator.userAgent || '',
+      };
+
+      let selectedCategory = params.get('category') || 'Bug';
+      let selectedRating = 0;
+
+      const catWrap = document.getElementById('fb-categories');
+      const testerInput = document.getElementById('fb-tester');
+      const textInput = document.getElementById('fb-text');
+      const includeCtx = document.getElementById('fb-include-ctx');
+      const pillsWrap = document.getElementById('fb-ctx-pills');
+      const statusBox = document.getElementById('fb-status');
+      const submitBtn = document.getElementById('fb-submit');
+      const copyBtn = document.getElementById('fb-copy');
+
+      testerInput.value = getSavedTesterName();
+
+      function renderCats() {
+        catWrap.innerHTML = FEEDBACK_CATEGORIES.map(
+          c =>
+            `<button type="button" class="fb-chip ${c.id === selectedCategory ? 'is-active' : ''}" data-cat="${c.id}" role="radio" aria-checked="${c.id === selectedCategory}">${c.label}</button>`
+        ).join('');
+      }
+      renderCats();
+
+      catWrap.addEventListener('click', e => {
+        const btn = e.target.closest('[data-cat]');
+        if (!btn) return;
+        selectedCategory = btn.dataset.cat;
+        renderCats();
+      });
+
+      const starBtns = Array.from(document.querySelectorAll('#fb-stars .fb-star'));
+      function renderStars() {
+        starBtns.forEach(btn => {
+          const v = Number(btn.dataset.star);
+          btn.classList.toggle('is-lit', v <= selectedRating);
+        });
+      }
+      document.getElementById('fb-stars').addEventListener('click', e => {
+        const btn = e.target.closest('[data-star]');
+        if (!btn) return;
+        const v = Number(btn.dataset.star);
+        selectedRating = selectedRating === v ? 0 : v;
+        renderStars();
+      });
+
+      function renderPills() {
+        const items = [
+          `Mode: ${ctx.mode}`,
+          ctx.roundPhase !== 'N/A' ? ctx.roundPhase : null,
+          ctx.outcome !== 'N/A' ? ctx.outcome : null,
+          ctx.playmat !== 'N/A' ? `Mat: ${ctx.playmat}` : null,
+          ctx.device,
+          `Build ${ctx.build}`,
+        ].filter(Boolean);
+        pillsWrap.innerHTML = items.map(t => `<span class="fb-ctx-pill">${t.replace(/[<>&"]/g, '')}</span>`).join('');
+        pillsWrap.style.opacity = includeCtx.checked ? '1' : '0.35';
+      }
+      renderPills();
+      includeCtx.addEventListener('change', renderPills);
+
+      function showStatus(kind, msg) {
+        statusBox.className = `fb-status is-show is-${kind}`;
+        statusBox.textContent = msg;
+      }
+
+      if (!isFeedbackEndpointConfigured()) {
+        showStatus(
+          'warn',
+          'Google Sheet webhook is not linked yet — once deployed, submissions will save automatically. You can still use "Copy Report" right now.'
+        );
+      }
+
+      function currentPayload() {
+        return {
+          tester: testerInput.value.trim(),
+          category: selectedCategory,
+          rating: selectedRating || '',
+          feedback: textInput.value.trim(),
+          includeContext: includeCtx.checked,
+          ...ctx,
+        };
+      }
+
+      copyBtn.addEventListener('click', async () => {
+        const payload = currentPayload();
+        if (!payload.feedback) {
+          showStatus('err', 'Write a short note first so there is something to copy.');
+          textInput.focus();
+          return;
+        }
+        const report = formatFeedbackText(payload);
+        try {
+          await navigator.clipboard.writeText(report);
+          showStatus('ok', 'Copied formatted feedback report to your clipboard!');
+        } catch (_) {
+          window.prompt('Copy your playtest report:', report);
+        }
+      });
+
+      document.getElementById('fb-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Sending…';
+        const res = await submitFeedback(currentPayload());
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Send Feedback';
+        if (res.ok) {
+          textInput.value = '';
+          selectedRating = 0;
+          renderStars();
+          showStatus('ok', 'Thank you! Your playtest feedback has been logged to the sheet.');
+        } else if (res.unconfigured) {
+          showStatus('warn', res.error);
+        } else {
+          showStatus('err', res.error || 'Could not send feedback.');
+        }
+      });
+    </script>
+  </body>
+</html>

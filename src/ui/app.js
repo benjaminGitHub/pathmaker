@@ -33,6 +33,15 @@ import {
   MultiplayerManager,
   executePlayerAction,
 } from '../net/multiplayer.js';
+import {
+  FEEDBACK_CATEGORIES,
+  buildGameFeedbackContext,
+  buildStandaloneFeedbackUrl,
+  formatFeedbackText,
+  getSavedTesterName,
+  isFeedbackEndpointConfigured,
+  submitFeedback,
+} from '../net/feedback.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
 import { uiIcon } from './icons.js';
@@ -59,8 +68,19 @@ const ui = {
   loadedDieSelectedIndex: null,
   inspectedCard: null, // { card, kind }
   promptCardInspectMap: {}, // optionId -> { card, kind } for active event prompt previews
-  activeModal: 'welcome', // 'welcome' | 'primer' | 'setup' | 'codex' | 'rules' | 'heal_target' | 'lantern_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
+  activeModal: 'welcome', // 'welcome' | 'primer' | 'setup' | 'codex' | 'rules' | 'feedback' | 'heal_target' | 'lantern_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
   codexTab: 'classes', // 'classes' | 'enemies' | 'events' | 'treasures' | 'maidens'
+  feedbackReturnTo: null,
+  feedbackDraft: {
+    category: 'Bug',
+    rating: 0,
+    tester: getSavedTesterName(),
+    text: '',
+    includeContext: true,
+    sending: false,
+    statusKind: '',
+    statusMsg: '',
+  },
   primerSlide: 0,
   primerVotePreview: 'main',
   primerStatusPreview: 'neutral',
@@ -6959,6 +6979,7 @@ function renderTopBar() {
         <button id="btn-sfx-toggle" class="btn btn-sm ${sfx.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-sfx" title="Sound Effects: ${sfx.isMuted() ? 'OFF' : 'ON'} [M]">${sfx.isMuted() ? '🔇' : '🔊'}</button>
         <button id="btn-codex" class="btn btn-sm" data-action="open-codex">${uiIcon('book')} Codex</button>
         <button id="btn-rules" class="btn btn-sm" data-action="open-rules">Rules</button>
+        <button id="btn-feedback" class="btn btn-sm" data-action="open-feedback" title="Send Playtest Feedback">${uiIcon('feedback')} Feedback</button>
         <button id="btn-new-game" class="btn btn-sm" data-action="open-setup">${mp.mode !== 'solo' ? 'Lobby' : 'New Game'}</button>
       </div>
     </header>
@@ -7159,10 +7180,13 @@ function renderMobileSheets() {
           <span>🔊 SFX</span><strong>${sfx.isMuted() ? 'OFF' : 'ON'}</strong>
         </button>
         <button type="button" class="mobile-sheet-tile" data-action="open-codex">
-          <span>⚔ Classes</span><strong>Codex</strong>
+          <span>${uiIcon('book')} Cards</span><strong>Codex</strong>
         </button>
         <button type="button" class="mobile-sheet-tile" data-action="open-rules">
           <span>📖 Rules</span><strong>Guide</strong>
+        </button>
+        <button type="button" class="mobile-sheet-tile" data-action="open-feedback">
+          <span>${uiIcon('feedback')} Playtest</span><strong>Feedback</strong>
         </button>
       </div>
       <div class="mobile-sheet-decks">
@@ -9500,6 +9524,7 @@ function renderModals() {
           </div>
 
           <div class="welcome-gate-footer">
+            <button id="btn-open-feedback" type="button" class="btn welcome-cta-secondary" data-action="open-feedback" data-from="welcome">${uiIcon('feedback')} Feedback</button>
             <button id="btn-open-primer" type="button" class="btn welcome-cta-secondary" data-action="open-primer" data-from="welcome">How to Play</button>
             <button id="btn-enter-lobby" type="button" class="btn btn-primary welcome-cta-primary" data-action="enter-lobby">Enter the Lobby →</button>
           </div>
@@ -10117,7 +10142,8 @@ function renderModals() {
               </div>
             </div>
           </div>
-          <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px">
+          <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-sm" data-action="open-feedback">${uiIcon('feedback')} Feedback</button>
             <button type="button" class="btn btn-sm" data-action="dismiss-victory-banner">View Final Board</button>
             <button type="button" class="btn btn-primary btn-sm" data-action="open-setup">Play Again ${uiIcon('play')}</button>
           </div>
@@ -10255,7 +10281,8 @@ function renderModals() {
               </div>
             </div>
           </div>
-          <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px">
+          <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-sm" data-action="open-feedback">${uiIcon('feedback')} Feedback</button>
             <button type="button" class="btn btn-sm" data-action="dismiss-defeat-banner">View Final Board</button>
             <button type="button" class="btn btn-primary btn-sm" data-action="open-setup">Play Again ${uiIcon('play')}</button>
           </div>
@@ -10993,6 +11020,103 @@ function renderModals() {
     `;
   }
 
+  // 5b. Playtest Feedback Modal
+  if (ui.activeModal === 'feedback') {
+    const fd = ui.feedbackDraft;
+    const ctx = buildGameFeedbackContext(
+      ui.feedbackReturnTo === 'welcome' || ui.feedbackReturnTo === 'setup' ? null : s,
+      mp.mode === 'solo' ? 'local' : mp.mode
+    );
+    const standaloneUrl = buildStandaloneFeedbackUrl(ctx);
+    const configured = isFeedbackEndpointConfigured();
+    const ctxPills = [
+      `Mode: ${ctx.mode}`,
+      ctx.roundPhase !== 'N/A' ? ctx.roundPhase : null,
+      ctx.outcome !== 'N/A' ? ctx.outcome : null,
+      ctx.playmat !== 'N/A' ? `Mat: ${ctx.playmat}` : null,
+      ctx.device,
+      `Build ${ctx.build}`,
+    ].filter(Boolean);
+    const statusKind =
+      fd.statusKind || (!configured ? 'warn' : '');
+    const statusMsg =
+      fd.statusMsg ||
+      (!configured
+        ? 'Google Sheet webhook URL is not linked yet — once deployed, submissions save automatically. You can still use "Copy Report" now.'
+        : '');
+    return `
+      <div id="feedback-modal" class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card fb-modal-card">
+          <div class="modal-header">
+            <h2>${uiIcon('feedback')} Send Playtest Feedback</h2>
+            <button type="button" class="btn btn-sm" data-action="close-modal">Close ✕</button>
+          </div>
+          <div class="modal-body fb-modal-body">
+            <p class="fb-modal-lead">
+              Spot a bug, balance quirk, confusing rule, or mobile layout issue? Your note goes straight to the playtest sheet.
+            </p>
+
+            <div class="fb-modal-field">
+              <label>Category</label>
+              <div class="fb-modal-chips" role="radiogroup" aria-label="Feedback category">
+                ${FEEDBACK_CATEGORIES.map(
+                  c =>
+                    `<button type="button" class="fb-modal-chip ${fd.category === c.id ? 'is-active' : ''}" data-action="fb-select-cat" data-cat="${esc(c.id)}" role="radio" aria-checked="${fd.category === c.id}">${esc(c.label)}</button>`
+                ).join('')}
+              </div>
+            </div>
+
+            <div class="fb-modal-row">
+              <div class="fb-modal-field">
+                <label for="fb-modal-tester">Your Name (optional)</label>
+                <input id="fb-modal-tester" class="fb-modal-input" type="text" maxlength="60" placeholder="e.g. Alex" value="${esc(fd.tester || '')}" />
+              </div>
+              <div class="fb-modal-field">
+                <label>Rating (optional)</label>
+                <div class="fb-modal-stars" role="group" aria-label="Rating out of 5">
+                  ${[1, 2, 3, 4, 5]
+                    .map(
+                      n =>
+                        `<button type="button" class="fb-modal-star ${n <= (fd.rating || 0) ? 'is-lit' : ''}" data-action="fb-select-star" data-star="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="fb-modal-field">
+              <label for="fb-modal-text">What happened or stood out?</label>
+              <textarea id="fb-modal-text" class="fb-modal-textarea" maxlength="4000" placeholder="Describe what felt off, confusing, too strong/weak, or broken...">${esc(fd.text || '')}</textarea>
+            </div>
+
+            <div class="fb-modal-ctx">
+              <div class="fb-modal-ctx-toggle">
+                <label>
+                  <input id="fb-modal-include-ctx" type="checkbox" ${fd.includeContext !== false ? 'checked' : ''} />
+                  Attach match &amp; device context
+                </label>
+                <a class="fb-modal-ext-link" href="${esc(standaloneUrl)}" target="_blank" rel="noopener">Open standalone page ↗</a>
+              </div>
+              <div class="fb-modal-ctx-pills" style="opacity:${fd.includeContext !== false ? '1' : '0.35'}">
+                ${ctxPills.map(p => `<span class="fb-modal-ctx-pill">${esc(p)}</span>`).join('')}
+              </div>
+            </div>
+
+            ${
+              statusMsg
+                ? `<div class="fb-modal-status is-${esc(statusKind || 'warn')}" role="status" aria-live="polite">${esc(statusMsg)}</div>`
+                : ''
+            }
+          </div>
+          <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-sm" data-action="fb-copy" ${fd.sending ? 'disabled' : ''}>Copy Report</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="fb-submit" ${fd.sending ? 'disabled' : ''}>${fd.sending ? 'Sending…' : 'Send Feedback'}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   // 6. Quick Rules Modal
   if (ui.activeModal === 'rules') {
     return `
@@ -11281,6 +11405,25 @@ function render() {
   if (joinCodeEl) {
     joinCodeEl.oninput = e => {
       ui.joinRoomCode = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    };
+  }
+  const fbTesterEl = document.getElementById('fb-modal-tester');
+  if (fbTesterEl) {
+    fbTesterEl.oninput = e => {
+      ui.feedbackDraft.tester = e.target.value;
+    };
+  }
+  const fbTextEl = document.getElementById('fb-modal-text');
+  if (fbTextEl) {
+    fbTextEl.oninput = e => {
+      ui.feedbackDraft.text = e.target.value;
+    };
+  }
+  const fbCtxEl = document.getElementById('fb-modal-include-ctx');
+  if (fbCtxEl) {
+    fbCtxEl.onchange = e => {
+      ui.feedbackDraft.includeContext = e.target.checked;
+      render();
     };
   }
   const chatForm = document.getElementById('chat-form');
@@ -12122,6 +12265,106 @@ appEl.addEventListener('click', e => {
       render();
       break;
 
+    case 'open-feedback': {
+      const from = target.dataset.from || (ui.activeModal === 'welcome' || ui.activeModal === 'setup' ? ui.activeModal : null);
+      ui.feedbackReturnTo = from;
+      ui.mobileSheet = null;
+      ui.feedbackDraft.statusKind = '';
+      ui.feedbackDraft.statusMsg = '';
+      ui.feedbackDraft.sending = false;
+      if (!ui.feedbackDraft.tester) ui.feedbackDraft.tester = getSavedTesterName();
+      ui.activeModal = 'feedback';
+      render();
+      break;
+    }
+
+    case 'fb-select-cat':
+      ui.feedbackDraft.category = target.dataset.cat || 'General';
+      render();
+      break;
+
+    case 'fb-select-star': {
+      const n = Number(target.dataset.star || 0);
+      ui.feedbackDraft.rating = ui.feedbackDraft.rating === n ? 0 : n;
+      render();
+      break;
+    }
+
+    case 'fb-copy': {
+      const fd = ui.feedbackDraft;
+      const text = String(fd.text || '').trim();
+      if (!text) {
+        fd.statusKind = 'err';
+        fd.statusMsg = 'Write a short note first so there is something to copy.';
+        render();
+        break;
+      }
+      const ctx = buildGameFeedbackContext(
+        ui.feedbackReturnTo === 'welcome' || ui.feedbackReturnTo === 'setup' ? null : s,
+        mp.mode === 'solo' ? 'local' : mp.mode
+      );
+      const report = formatFeedbackText({
+        tester: fd.tester,
+        category: fd.category,
+        rating: fd.rating || '',
+        feedback: text,
+        includeContext: fd.includeContext !== false,
+        ...ctx,
+      });
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard
+          .writeText(report)
+          .then(() => {
+            ui.feedbackDraft.statusKind = 'ok';
+            ui.feedbackDraft.statusMsg = 'Copied formatted playtest report to your clipboard!';
+            render();
+          })
+          .catch(() => {
+            window.prompt('Copy your playtest report:', report);
+          });
+      } else {
+        window.prompt('Copy your playtest report:', report);
+      }
+      break;
+    }
+
+    case 'fb-submit': {
+      const fd = ui.feedbackDraft;
+      if (fd.sending) break;
+      const ctx = buildGameFeedbackContext(
+        ui.feedbackReturnTo === 'welcome' || ui.feedbackReturnTo === 'setup' ? null : s,
+        mp.mode === 'solo' ? 'local' : mp.mode
+      );
+      fd.sending = true;
+      fd.statusKind = '';
+      fd.statusMsg = '';
+      render();
+      submitFeedback({
+        tester: fd.tester,
+        category: fd.category,
+        rating: fd.rating || '',
+        feedback: fd.text,
+        includeContext: fd.includeContext !== false,
+        ...ctx,
+      }).then(res => {
+        fd.sending = false;
+        if (res.ok) {
+          fd.text = '';
+          fd.rating = 0;
+          fd.statusKind = 'ok';
+          fd.statusMsg = 'Thank you! Your playtest feedback has been sent to the sheet.';
+        } else if (res.unconfigured) {
+          fd.statusKind = 'warn';
+          fd.statusMsg = res.error;
+        } else {
+          fd.statusKind = 'err';
+          fd.statusMsg = res.error || 'Could not send feedback.';
+        }
+        render();
+      });
+      break;
+    }
+
     case 'enter-lobby':
       ui.activeModal = 'setup';
       render();
@@ -12170,7 +12413,12 @@ appEl.addEventListener('click', e => {
     case 'close-modal':
       if (target.classList.contains('modal-backdrop') && e.target !== target) break;
       if (ui.activeModal === 'loaded_die') ui.loadedDieSelectedIndex = null;
-      ui.activeModal = null;
+      if (ui.activeModal === 'feedback') {
+        ui.activeModal = ui.feedbackReturnTo || null;
+        ui.feedbackReturnTo = null;
+      } else {
+        ui.activeModal = null;
+      }
       ui.pendingItemAction = null;
       render();
       scheduleBotIfNeeded();
