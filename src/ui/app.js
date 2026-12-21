@@ -6061,7 +6061,10 @@ function launchPendingConvergenceAnims() {
       const hoverX = Math.round(window.innerWidth / 2 - hoverW / 2);
       const hoverY = Math.round(Math.max(window.innerHeight * 0.34, 150) - hoverH * 0.15);
 
+      let arrived = false;
       const onArrive = () => {
+        if (arrived) return;
+        arrived = true;
         try {
           sfx.convergenceImpact();
         } catch (_) {}
@@ -6087,40 +6090,46 @@ function launchPendingConvergenceAnims() {
         }, 360);
       };
 
+      setTimeout(onArrive, totalFlightMs + 220);
       if (typeof card.animate === 'function' && !reduced) {
-        const anim = card.animate(
-          [
-            {
-              transform: `translate3d(${origin.left}px, ${origin.top}px, 0) scale(1) rotate(-4deg)`,
-              width: `${origin.width}px`,
-              height: `${origin.height}px`,
-              offset: 0,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-            },
-            {
-              transform: `translate3d(${hoverX}px, ${hoverY}px, 0) scale(1.06) rotate(0deg)`,
-              width: `${hoverW}px`,
-              height: `${hoverH}px`,
-              offset: 0.32,
-              easing: 'ease-in-out',
-            },
-            {
-              transform: `translate3d(${hoverX}px, ${hoverY - 6}px, 0) scale(1.08) rotate(1deg)`,
-              width: `${hoverW}px`,
-              height: `${hoverH}px`,
-              offset: 0.60,
-              easing: 'cubic-bezier(0.55, 0.05, 0.35, 1)',
-            },
-            {
-              transform: `translate3d(${destRect.left}px, ${destRect.top}px, 0) scale(1) rotate(0deg)`,
-              width: `${Math.max(40, destRect.width)}px`,
-              height: `${Math.max(54, destRect.height)}px`,
-              offset: 1,
-            },
-          ],
-          { duration: totalFlightMs, fill: 'forwards' }
-        );
-        anim.onfinish = onArrive;
+        try {
+          const anim = card.animate(
+            [
+              {
+                transform: `translate3d(${origin.left}px, ${origin.top}px, 0) scale(1) rotate(-4deg)`,
+                width: `${origin.width}px`,
+                height: `${origin.height}px`,
+                offset: 0,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              },
+              {
+                transform: `translate3d(${hoverX}px, ${hoverY}px, 0) scale(1.06) rotate(0deg)`,
+                width: `${hoverW}px`,
+                height: `${hoverH}px`,
+                offset: 0.32,
+                easing: 'ease-in-out',
+              },
+              {
+                transform: `translate3d(${hoverX}px, ${hoverY - 6}px, 0) scale(1.08) rotate(1deg)`,
+                width: `${hoverW}px`,
+                height: `${hoverH}px`,
+                offset: 0.60,
+                easing: 'cubic-bezier(0.55, 0.05, 0.35, 1)',
+              },
+              {
+                transform: `translate3d(${destRect.left}px, ${destRect.top}px, 0) scale(1) rotate(0deg)`,
+                width: `${Math.max(40, destRect.width)}px`,
+                height: `${Math.max(54, destRect.height)}px`,
+                offset: 1,
+              },
+            ],
+            { duration: totalFlightMs, fill: 'forwards' }
+          );
+          anim.addEventListener('finish', onArrive, { once: true });
+          anim.addEventListener('cancel', onArrive, { once: true });
+        } catch (_) {
+          onArrive();
+        }
       } else {
         setTimeout(onArrive, totalFlightMs);
       }
@@ -6284,10 +6293,12 @@ function launchRoundStartAnims() {
   fly.innerHTML = `<img src="${artUrl(flight.isBoss ? BACKS.boss : BACKS.path)}" alt="" draggable="false" />`;
   document.body.appendChild(fly);
 
-  src.el.classList.remove('deck-pile-draw-pulse');
-  void src.el.offsetWidth;
-  src.el.classList.add('deck-pile-draw-pulse');
-  setTimeout(() => src.el.classList.remove('deck-pile-draw-pulse'), 300);
+  if (src.el) {
+    src.el.classList.remove('deck-pile-draw-pulse');
+    void src.el.offsetWidth;
+    src.el.classList.add('deck-pile-draw-pulse');
+    setTimeout(() => src.el.classList.remove('deck-pile-draw-pulse'), 300);
+  }
 
   try {
     sfx.cardPlace?.();
@@ -6301,30 +6312,35 @@ function launchRoundStartAnims() {
     playArrivalFlip();
   };
 
-  const anim = fly.animate(
-    [
-      {
-        transform: 'translate3d(0px, 0px, 0) scale(0.96) rotate(-4deg)',
-        opacity: 0.96,
-      },
-      {
-        transform: `translate3d(${Math.round(midX)}px, ${Math.round(midY)}px, 0) scale(${(endScale * 1.12).toFixed(2)}) rotate(6deg)`,
-        opacity: 1,
-        offset: 0.54,
-      },
-      {
-        transform: `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${endScale.toFixed(2)}) rotate(0deg)`,
-        opacity: 1,
-      },
-    ],
-    {
-      duration: flightMs,
-      easing: 'cubic-bezier(0.2, 0.86, 0.28, 1)',
-      fill: 'forwards',
-    }
-  );
-  anim.onfinish = finish;
   setTimeout(finish, flightMs + 140);
+  try {
+    const anim = fly.animate(
+      [
+        {
+          transform: 'translate3d(0px, 0px, 0) scale(0.96) rotate(-4deg)',
+          opacity: 0.96,
+        },
+        {
+          transform: `translate3d(${Math.round(midX)}px, ${Math.round(midY)}px, 0) scale(${(endScale * 1.12).toFixed(2)}) rotate(6deg)`,
+          opacity: 1,
+          offset: 0.54,
+        },
+        {
+          transform: `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${endScale.toFixed(2)}) rotate(0deg)`,
+          opacity: 1,
+        },
+      ],
+      {
+        duration: flightMs,
+        easing: 'cubic-bezier(0.2, 0.86, 0.28, 1)',
+        fill: 'forwards',
+      }
+    );
+    anim.addEventListener('finish', finish, { once: true });
+    anim.addEventListener('cancel', finish, { once: true });
+  } catch (_) {
+    finish();
+  }
 }
 
 function renderRoundStartBanner() {
