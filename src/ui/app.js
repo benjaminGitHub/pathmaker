@@ -8359,30 +8359,104 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
           : ''
       }
 
-      <!-- Physical Map Card Spaces anchored to painted landmarks -->
-      <div class="scenic-slots-layer">
-        ${gateAnchorsHtml}
-        ${mainAnchorsHtml}
-        ${shortAnchorsHtml}
+      <!-- Physical Map Card Spaces anchored to painted landmarks (desktop: display:contents; mobile: Option A Route Lanes) -->
+      ${(() => {
+        const renderLaneVoters = (voters, isDread) =>
+          voters.length > 0
+            ? `<span class="mobile-lane-voters">${voters
+                .map(
+                  p =>
+                    `<img class="mobile-lane-voter-avatar ${isDread ? 'is-dread' : ''}" src="${artUrl(p.portrait)}" alt="${esc(p.name)}" title="${esc(p.name)}" />`
+                )
+                .join('')}</span>`
+            : '';
 
-        <div class="mobile-converge-pill" aria-hidden="true">Converges ➔</div>
+        const mainLaneHeaderHtml = isVoting
+          ? canClickSignpost
+            ? `<button type="button" class="mobile-lane-vote-btn is-main ${myVote === 'main' ? 'is-my-vote' : ''}" data-action="vote" data-path="main" title="Tap to vote King's Road (${mainVoteCount} encounter${mainVoteCount === 1 ? '' : 's'})">
+                 <span class="mobile-lane-vote-label">${uiIcon('crown')} ${myVote === 'main' ? "Voted King's Rd" : "Vote King's Rd"} · ${mainVoteCount}</span>
+                 ${renderLaneVoters(votersMain, false)}
+               </button>`
+            : `<div class="mobile-lane-vote-btn is-main is-static ${myVote === 'main' ? 'is-my-vote' : ''}">
+                 <span class="mobile-lane-vote-label">${uiIcon('crown')} King's Road · ${mainVoteCount}</span>
+                 ${renderLaneVoters(votersMain, false)}
+               </div>`
+          : `<div class="mobile-lane-head is-main">
+               <span class="mobile-lane-title">${uiIcon('crown')} King's Road</span>
+               <span class="mobile-lane-meta">${mainLen} ${mainLen === 1 ? 'stop' : 'stops'} →</span>
+             </div>`;
 
-        <div class="scenic-slot-anchor anchor-dest ${!destSlot ? 'is-dimmed' : ''}" style="--slot-rot:-0.7deg">
-          ${renderSingleMapSlot({
-            slot: destSlot,
-            pathKey: isTravel && !isGateTravel ? 'active' : 'dest',
-            slotIdx: Math.max(0, destIdx),
-            slotTitle: !destSlot && s.pathDeck.length === 0 ? 'Deck Empty' : 'Destination',
-            numeral: !destSlot && s.pathDeck.length === 0 ? '—' : '✦',
-            isFaceUpRule: Boolean(destSlot),
-            canDropHere: false,
-            isCurrentStep: isTravel && !isGateTravel && destActiveIdx >= 0 && s.pathProgress === destActiveIdx,
-            isDestinationSlot: true,
-            flipKeyPrefix: isTravel && !isGateTravel ? 'active' : 'dest',
-          })}
-          <span class="scenic-dest-ribbon">${!destSlot && s.pathDeck.length === 0 ? 'No Dest' : 'Destination'}</span>
-        </div>
-      </div>
+        const shortLaneHeaderHtml = isVoting
+          ? canClickSignpost
+            ? `<button type="button" class="mobile-lane-vote-btn is-dread ${myVote === 'shortcut' ? 'is-my-vote' : ''}" data-action="vote" data-path="shortcut" title="Tap to vote Dreadwood (${shortVoteCount} encounter${shortVoteCount === 1 ? '' : 's'})">
+                 <span class="mobile-lane-vote-label">${uiIcon('dreadwood')} ${myVote === 'shortcut' ? 'Voted Dreadwood' : 'Vote Dreadwood'} · ${shortVoteCount}</span>
+                 ${renderLaneVoters(votersShort, true)}
+               </button>`
+            : `<div class="mobile-lane-vote-btn is-dread is-static ${myVote === 'shortcut' ? 'is-my-vote' : ''}">
+                 <span class="mobile-lane-vote-label">${uiIcon('dreadwood')} Dreadwood · ${shortVoteCount}</span>
+                 ${renderLaneVoters(votersShort, true)}
+               </div>`
+          : `<div class="mobile-lane-head is-dread">
+               <span class="mobile-lane-title">${uiIcon('dreadwood')} Dreadwood</span>
+               <span class="mobile-lane-meta">${shortLen} ${shortLen === 1 ? 'stop' : 'stops'} →</span>
+             </div>`;
+
+        const gateLaneHtml =
+          gateLen > 0
+            ? `
+              <div class="mobile-route-lane lane-gate ${isTravel && !isGateTravel ? 'is-dimmed' : ''}">
+                <div class="mobile-lane-head is-gate">
+                  <span class="mobile-lane-title">⛩ Gatehouse · Always First</span>
+                  <span class="mobile-lane-meta">Forks below ▾</span>
+                </div>
+                <div class="mobile-lane-cards cols-gate">
+                  ${gateAnchorsHtml}
+                  <div class="mobile-gate-note">Resolved under King's Road rules <strong>before</strong> voting at the fork.</div>
+                </div>
+              </div>
+            `
+            : '';
+
+        return `
+          <div class="scenic-slots-layer">
+            ${gateLaneHtml}
+            <div class="mobile-lanes-converge">
+              <div class="mobile-lanes-stack">
+                <div class="mobile-route-lane lane-main ${isShortTravel ? 'is-dimmed' : ''}">
+                  ${mainLaneHeaderHtml}
+                  <div class="mobile-lane-cards cols-${mainLen}">
+                    ${mainAnchorsHtml}
+                  </div>
+                </div>
+                <div class="mobile-route-lane lane-dread ${isMainTravel ? 'is-dimmed' : ''}">
+                  ${shortLaneHeaderHtml}
+                  <div class="mobile-lane-cards cols-${shortLen}">
+                    ${shortAnchorsHtml}
+                  </div>
+                </div>
+              </div>
+              <div class="mobile-dest-col">
+                <div class="mobile-dest-converge-label" aria-hidden="true">Converges</div>
+                <div class="scenic-slot-anchor anchor-dest ${!destSlot ? 'is-dimmed' : ''}" style="--slot-rot:-0.7deg">
+                  ${renderSingleMapSlot({
+                    slot: destSlot,
+                    pathKey: isTravel && !isGateTravel ? 'active' : 'dest',
+                    slotIdx: Math.max(0, destIdx),
+                    slotTitle: !destSlot && s.pathDeck.length === 0 ? 'Deck Empty' : 'Destination',
+                    numeral: !destSlot && s.pathDeck.length === 0 ? '—' : '✦',
+                    isFaceUpRule: Boolean(destSlot),
+                    canDropHere: false,
+                    isCurrentStep: isTravel && !isGateTravel && destActiveIdx >= 0 && s.pathProgress === destActiveIdx,
+                    isDestinationSlot: true,
+                    flipKeyPrefix: isTravel && !isGateTravel ? 'active' : 'dest',
+                  })}
+                  <span class="scenic-dest-ribbon">${!destSlot && s.pathDeck.length === 0 ? 'No Dest' : 'Destination'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      })()}
 
       <!-- On-board Campfire Camp (bottom-left clearing) & Escaped Bosses (bottom-right chasm) -->
       ${renderScenicBoardZones()}
