@@ -7670,12 +7670,12 @@ function renderActionBanner() {
         bannerMsg = noDest
           ? `<strong>Final Stretch (Torchbearer${duoStepTag}):</strong> Path Deck is empty (no Destination, no redraws)! Place 1 FACE-UP card on any open road space.`
           : `<strong>Your Mapping Turn (Torchbearer${duoStepTag} · ${esc(mat.name)}):</strong> Destination is set! Place 1 FACE-UP card on any open road space (${slotChoicesText}).`;
-        mobileBannerMsg = `<strong>Your Turn (Torchbearer${duoStepTag}):</strong> Tap a card below → any road slot (face-up).`;
+        mobileBannerMsg = `<strong>Your Turn (Torchbearer${duoStepTag}):</strong> Drag a path card (below) to any road slot.`;
       } else {
         bannerMsg = deckEmpty
           ? `<strong>Final Stretch${duoStepTag ? ` (${duoStepTag.slice(3)})` : ''}:</strong> Path Deck is empty (no redraws)! Place 1 face-down Path card on any open road space.`
           : `<strong>Your Mapping Turn (${esc(mat.name)}${duoStepTag}):</strong> Place 1 face-down Path card on any open road space (${slotChoicesText}).`;
-        mobileBannerMsg = `<strong>Your Turn${duoStepTag}:</strong> Tap a card below → any open road slot (hidden).`;
+        mobileBannerMsg = `<strong>Your Turn${duoStepTag}:</strong> Drag a path card (below) to any road slot.`;
       }
       return `
         <div class="action-banner">
