@@ -8468,19 +8468,24 @@ function renderScenicBoardZones() {
   const s = ui.state;
   const camp = getDisplayedCamp(s);
   const outsideBattle = s.status === 'playing' && s.phase !== 'battle';
+  const pegsMarkup = '<span class="scenic-peg tl"></span><span class="scenic-peg tr"></span><span class="scenic-peg bl"></span><span class="scenic-peg br"></span>';
   return `
     <div class="scenic-board-zones">
+      <div class="scenic-ember-wash" aria-hidden="true"></div>
+      ${s.escapedBosses.length > 0 ? '<div class="scenic-rift-wash" aria-hidden="true"></div>' : ''}
       <div class="scenic-landmark-zone scenic-camp-zone camp-zone-box" ${outsideBattle ? 'data-drop-zone="camp"' : ''} title="Camp — Reveal at 4: 0 Witches = WIN · 2+ Witches = LOSE · 1 Witch = Discard all">
         <button type="button" class="scenic-zone-head" data-action="open-camp" title="Inspect Camp (${camp.length}/4 Maidens)">
-          <span class="scenic-zone-name">🔥 Camp</span>
-          <span class="scenic-zone-count">${camp.length}/4</span>
+          ${uiIcon('campfire', 'scenic-zone-ico')}
+          <span class="scenic-zone-name">Camp</span>
+          <span class="scenic-label-sep" aria-hidden="true"></span>
+          <span class="scenic-zone-count">${camp.length} / 4</span>
         </button>
         <div class="scenic-camp-slots">
           ${[0, 1, 2, 3]
             .map(i => {
               const m = camp[i];
               if (!m) {
-                return `<div class="camp-slot scenic-mini-slot" data-camp-slot="${i}"><span class="scenic-slot-num">${['I', 'II', 'III', 'IV'][i]}</span></div>`;
+                return `<div class="camp-slot scenic-mini-slot" data-camp-slot="${i}">${pegsMarkup}<span class="scenic-slot-num">${['I', 'II', 'III', 'IV'][i]}</span></div>`;
               }
               if ((m.faceUpInCamp || isGodmodeOn()) && !m.hidden) {
                 const borderCol = m.isWitch ? '#d95353' : m.faceUpInCamp ? '#6cc291' : 'var(--amber-god)';
@@ -8508,16 +8513,18 @@ function renderScenicBoardZones() {
 
       <div class="scenic-landmark-zone scenic-boss-zone boss-zone-box" title="The Convergence — If 3 Bosses are discarded unchecked, they converge and the party loses">
         <div class="scenic-zone-head is-boss">
+          ${uiIcon('dreadwood', 'scenic-zone-ico')}
           <span class="scenic-zone-name">Convergence</span>
-          <span class="scenic-zone-count is-boss">${s.escapedBosses.length}/3</span>
+          <span class="scenic-label-sep" aria-hidden="true"></span>
+          <span class="scenic-zone-count is-boss">${s.escapedBosses.length} / 3</span>
         </div>
         <div class="scenic-boss-slots">
           ${[0, 1, 2]
             .map(i => {
               const b = s.escapedBosses[i];
-              if (!b) return `<div class="boss-slot scenic-mini-slot" data-convergence-slot="${i}"><span class="wax-seal-empty">${['I', 'II', 'III'][i]}</span></div>`;
+              if (!b) return `<div class="boss-slot scenic-mini-slot" data-convergence-slot="${i}">${pegsMarkup}<span class="wax-seal-empty">${['I', 'II', 'III'][i]}</span></div>`;
               return `
-                <div class="boss-slot scenic-mini-slot is-escaped" data-convergence-slot="${i}" style="border-style:solid;border-color:#d95b5b">
+                <div class="boss-slot scenic-mini-slot has-card is-escaped" data-convergence-slot="${i}" style="border-style:solid;border-color:#d95b5b">
                   ${renderGameCard(b, 'enemy', {
                     mode: 'mini',
                     attrs: `data-action="inspect-boss" data-index="${i}" title="Inspect ${esc(b.name)}"`,
