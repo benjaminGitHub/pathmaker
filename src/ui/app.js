@@ -283,6 +283,19 @@ function canUseGodmode() {
   return false;
 }
 
+function isPreGameOverlayOpen() {
+  if (ui.activeModal === 'welcome' || ui.activeModal === 'setup' || ui.activeModal === 'primer') {
+    return true;
+  }
+  if (
+    ui.activeModal === 'feedback' &&
+    (ui.feedbackReturnTo === 'welcome' || ui.feedbackReturnTo === 'setup')
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function isGodmodeOn() {
   return ui.godmode && canUseGodmode();
 }
@@ -622,6 +635,25 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
   ui.storyScene = sc;
   syncMusicPhase();
 
+  const clampStoryTip = kwEl => {
+    const tip = kwEl?.querySelector('.story-kw-tip');
+    if (!tip) return;
+    tip.style.setProperty('--tip-shift-x', '0px');
+    tip.classList.remove('is-below');
+    const r = tip.getBoundingClientRect();
+    const pad = 12;
+    let shiftX = 0;
+    if (r.left < pad) shiftX = pad - r.left;
+    else if (r.right > window.innerWidth - pad) shiftX = window.innerWidth - pad - r.right;
+    if (shiftX !== 0) tip.style.setProperty('--tip-shift-x', `${Math.round(shiftX)}px`);
+    if (r.top < pad) tip.classList.add('is-below');
+  };
+
+  root.addEventListener('pointerover', e => {
+    const kw = e.target.closest('.story-kw');
+    if (kw) clampStoryTip(kw);
+  });
+
   root.addEventListener('click', e => {
     if (e.target.closest('[data-story-skip]')) {
       e.stopPropagation();
@@ -629,7 +661,21 @@ function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
       closeStoryScene();
       return;
     }
-    if (e.target.closest('.story-kw')) return;
+    const kw = e.target.closest('.story-kw');
+    if (kw) {
+      e.stopPropagation();
+      const wasOpen = kw.classList.contains('is-tip-open');
+      root.querySelectorAll('.story-kw.is-tip-open').forEach(el => el.classList.remove('is-tip-open'));
+      if (!wasOpen) {
+        kw.classList.add('is-tip-open');
+        clampStoryTip(kw);
+      }
+      return;
+    }
+    if (root.querySelector('.story-kw.is-tip-open')) {
+      root.querySelectorAll('.story-kw.is-tip-open').forEach(el => el.classList.remove('is-tip-open'));
+      return;
+    }
     advanceStoryScene();
   });
 
@@ -742,9 +788,7 @@ function syncStoryEventBeforeRender() {
   const s = ui.state;
   if (!s) return;
   if (
-    ui.activeModal === 'welcome' ||
-    ui.activeModal === 'setup' ||
-    ui.activeModal === 'primer' ||
+    isPreGameOverlayOpen() ||
     ui.storyScene ||
     ui.storyDelayTimer ||
     ui.paused
@@ -5139,9 +5183,7 @@ function syncCardFlipsBeforeRender() {
   const newlyFlippedPathCards = [];
   const canAnimate =
     ft.initialized &&
-    ui.activeModal !== 'setup' &&
-    ui.activeModal !== 'welcome' &&
-    ui.activeModal !== 'primer';
+    !isPreGameOverlayOpen();
 
   if (canAnimate) {
     for (const uid of curPath) {
@@ -5239,9 +5281,7 @@ function syncCardDrawsBeforeRender() {
 
   const canAnimate =
     dt.initialized &&
-    ui.activeModal !== 'setup' &&
-    ui.activeModal !== 'welcome' &&
-    ui.activeModal !== 'primer' &&
+    !isPreGameOverlayOpen() &&
     Boolean(dt.playerHands);
 
   if (canAnimate) {
@@ -5329,7 +5369,7 @@ function syncCardDrawsBeforeRender() {
   }
 
   const displayedCampNow = getDisplayedCamp(s);
-  dt.initialized = ui.activeModal !== 'setup' && ui.activeModal !== 'welcome' && ui.activeModal !== 'primer';
+  dt.initialized = !isPreGameOverlayOpen();
   dt.playerHands = curHands;
   dt.allKnownUids = curKnownUids;
   dt.campCount = displayedCampNow.length;
@@ -5573,9 +5613,7 @@ function syncMapPlacementsBeforeRender() {
   const canAnimate =
     pt.initialized &&
     sameRound &&
-    ui.activeModal !== 'setup' &&
-    ui.activeModal !== 'welcome' &&
-    ui.activeModal !== 'primer';
+    !isPreGameOverlayOpen();
 
   const queued = [];
   if (canAnimate) {
@@ -5803,8 +5841,7 @@ function syncTravelAnimBeforeRender() {
   const ta = ui.travelAnim;
   if (!s || !ta) return;
 
-  const isOverlayOpen =
-    ui.activeModal === 'setup' || ui.activeModal === 'welcome' || ui.activeModal === 'primer';
+  const isOverlayOpen = isPreGameOverlayOpen();
 
   if (s.status !== 'playing' || isOverlayOpen) {
     if (ta.timer) {
@@ -5951,11 +5988,7 @@ function syncConvergenceAnimBeforeRender() {
   if (!s || !ca) return;
   const escaped = Array.isArray(s.escapedBosses) ? s.escapedBosses : [];
 
-  if (
-    ui.activeModal === 'setup' ||
-    ui.activeModal === 'welcome' ||
-    ui.activeModal === 'primer'
-  ) {
+  if (isPreGameOverlayOpen()) {
     ca.initialized = false;
     ca.seenCount = escaped.length;
     ca.seenUids = new Set(escaped.map(b => b?.uid || b?.id).filter(Boolean));
@@ -6177,9 +6210,7 @@ function syncRoundStartBeforeRender() {
   }
   if (
     s.status !== 'playing' ||
-    ui.activeModal === 'welcome' ||
-    ui.activeModal === 'setup' ||
-    ui.activeModal === 'primer' ||
+    isPreGameOverlayOpen() ||
     ui.storyScene
   ) {
     return;
@@ -6988,7 +7019,7 @@ function renderTopBar() {
 
 function renderPauseRibbon() {
   if (!ui.paused || ui.state?.status !== 'playing') return '';
-  if (ui.activeModal === 'welcome' || ui.activeModal === 'setup' || ui.activeModal === 'primer') return '';
+  if (isPreGameOverlayOpen()) return '';
   return `
     <div id="pause-ribbon" class="pause-ribbon" role="status" aria-live="polite">
       <span class="pause-ribbon-dot" aria-hidden="true"></span>
@@ -11329,6 +11360,11 @@ function render() {
     .map(off => renderCharacterMat(s.players[(ui.mySeatIndex + off) % seatCount], true))
     .join('');
 
+  const prevModal = ui._lastRenderedModal;
+  const prevModalBodyScroll = appEl.querySelector('.modal-body')?.scrollTop || 0;
+  const prevVictoryScroll = appEl.querySelector('.victory-banner-scroll')?.scrollTop || 0;
+  ui._lastRenderedModal = ui.activeModal || null;
+
   appEl.innerHTML = `
     ${renderTopBar()}
     ${renderPauseRibbon()}
@@ -11351,6 +11387,17 @@ function render() {
     ${renderModals()}
     ${renderMobileSheets()}
   `;
+
+  if (prevModal === ui._lastRenderedModal) {
+    if (prevModalBodyScroll > 0) {
+      const nextBody = appEl.querySelector('.modal-body');
+      if (nextBody) nextBody.scrollTop = prevModalBodyScroll;
+    }
+    if (prevVictoryScroll > 0) {
+      const nextVictory = appEl.querySelector('.victory-banner-scroll');
+      if (nextVictory) nextVictory.scrollTop = prevVictoryScroll;
+    }
+  }
   appEl.querySelectorAll('[data-chatter-seq]').forEach(el => {
     const seq = Number(el.dataset.chatterSeq);
     if (Number.isFinite(seq) && seq > 0) ui.seenChatterSeqs.add(seq);
@@ -13091,7 +13138,7 @@ window.addEventListener('keydown', e => {
     }
   }
   if (e.key === 'p' || e.key === 'P') {
-    if (ui.state?.status === 'playing' && ui.activeModal !== 'welcome' && ui.activeModal !== 'setup' && ui.activeModal !== 'primer') {
+    if (ui.state?.status === 'playing' && !isPreGameOverlayOpen()) {
       e.preventDefault();
       setGamePaused(!ui.paused);
     }

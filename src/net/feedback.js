@@ -1,6 +1,6 @@
 // Shared Playtest Feedback transport for in-game modal & standalone feedback.html
 
-export const FEEDBACK_BUILD_VERSION = '20261221e';
+export const FEEDBACK_BUILD_VERSION = '20261221f';
 
 // Deployed Google Apps Script Web App URL for Treasures and Maidens — Playtest Feedback Sheet:
 export const FEEDBACK_ENDPOINT =

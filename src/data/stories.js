@@ -1385,7 +1385,7 @@ export const STORY_SCENES = {
             pos: 'right',
             borderColor: '#d95448',
             timbre: 'boss_shatter',
-            text: '“No—the Convergence! We were so close… the flame… is dying…”',
+            text: '“Wretched mortals—you cling to a dying world! Fear and rage will still outlive you all!”',
           },
         ],
       },

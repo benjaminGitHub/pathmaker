@@ -8807,9 +8807,9 @@ body {
 
 /* Debossed linen-and-brass empty card spaces */
 .scenic-slot-anchor .path-slot.scenic-deboss-slot {
-  background: rgba(24, 17, 10, 0.56);
-  border: 1.5px solid rgba(234, 202, 136, 0.56);
-  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.38);
+  background: rgba(34, 23, 10, 0.64);
+  border: 2px solid rgba(242, 198, 98, 0.78);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65), 0 0 8px rgba(242, 194, 92, 0.22), 0 2px 6px rgba(0, 0, 0, 0.38);
   backdrop-filter: blur(1px);
   display: flex;
   align-items: center;
@@ -8819,21 +8819,34 @@ body {
 }
 
 .scenic-slot-anchor .path-slot.scenic-deboss-slot.shortcut-slot {
-  background: rgba(14, 19, 20, 0.64);
-  border-color: rgba(182, 218, 206, 0.54);
+  background: rgba(38, 13, 22, 0.72);
+  border-color: rgba(226, 94, 118, 0.82);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.72), 0 0 9px rgba(214, 72, 102, 0.26), 0 2px 6px rgba(0, 0, 0, 0.42);
 }
 
 .scenic-slot-anchor .path-slot.scenic-deboss-slot.gate-slot {
-  background: rgba(24, 22, 20, 0.66);
-  border-color: rgba(236, 214, 168, 0.78);
-  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.7), 0 0 12px rgba(232, 196, 128, 0.28);
+  background: rgba(14, 30, 36, 0.72);
+  border-color: rgba(112, 206, 224, 0.84);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.7), 0 0 11px rgba(102, 198, 218, 0.3);
 }
 
 .scenic-slot-anchor .path-slot.scenic-deboss-slot.drop-ready {
-  border-color: rgba(250, 218, 136, 0.94);
-  background: rgba(34, 24, 12, 0.56);
-  box-shadow: inset 0 0 18px rgba(244, 198, 98, 0.32), 0 0 16px rgba(244, 198, 98, 0.45);
+  border-color: rgba(255, 220, 126, 0.96);
+  background: rgba(46, 30, 12, 0.66);
+  box-shadow: inset 0 0 18px rgba(248, 200, 96, 0.32), 0 0 16px rgba(248, 200, 96, 0.46);
   cursor: pointer;
+}
+
+.scenic-slot-anchor .path-slot.scenic-deboss-slot.shortcut-slot.drop-ready {
+  border-color: rgba(248, 114, 138, 0.96);
+  background: rgba(54, 16, 28, 0.72);
+  box-shadow: inset 0 0 18px rgba(232, 84, 114, 0.34), 0 0 16px rgba(232, 84, 114, 0.48);
+}
+
+.scenic-slot-anchor .path-slot.scenic-deboss-slot.gate-slot.drop-ready {
+  border-color: rgba(138, 228, 244, 0.96);
+  background: rgba(16, 40, 48, 0.72);
+  box-shadow: inset 0 0 18px rgba(110, 214, 232, 0.34), 0 0 16px rgba(110, 214, 232, 0.48);
 }
 
 .scenic-slot-anchor .path-slot.scenic-deboss-slot.drop-ready.drag-over,
@@ -8844,12 +8857,32 @@ body {
   box-shadow: inset 0 0 22px rgba(255, 224, 140, 0.36), 0 0 22px rgba(248, 206, 108, 0.68);
 }
 
+.scenic-slot-anchor .path-slot.scenic-deboss-slot.shortcut-slot.drop-ready.drag-over,
+.scenic-slot-anchor .path-slot.scenic-deboss-slot.shortcut-slot.drop-ready:hover {
+  background: rgba(214, 68, 98, 0.36);
+  border-color: #ffc8d4;
+  box-shadow: inset 0 0 22px rgba(244, 106, 134, 0.38), 0 0 22px rgba(232, 84, 114, 0.72);
+}
+
+.scenic-slot-anchor .path-slot.scenic-deboss-slot.gate-slot.drop-ready.drag-over,
+.scenic-slot-anchor .path-slot.scenic-deboss-slot.gate-slot.drop-ready:hover {
+  background: rgba(88, 194, 214, 0.34);
+  border-color: #d6f8ff;
+  box-shadow: inset 0 0 22px rgba(128, 228, 244, 0.38), 0 0 22px rgba(110, 214, 232, 0.72);
+}
+
 .deboss-corner {
   position: absolute;
   width: 10px;
   height: 10px;
-  border-color: rgba(244, 212, 146, 0.82);
+  border-color: rgba(248, 214, 132, 0.88);
   pointer-events: none;
+}
+.shortcut-slot .deboss-corner {
+  border-color: rgba(244, 126, 148, 0.9);
+}
+.gate-slot .deboss-corner {
+  border-color: rgba(134, 224, 240, 0.9);
 }
 .deboss-corner.dc-tl { top: 4px; left: 4px; border-top: 1.5px solid; border-left: 1.5px solid; }
 .deboss-corner.dc-tr { top: 4px; right: 4px; border-top: 1.5px solid; border-right: 1.5px solid; }
@@ -8870,20 +8903,32 @@ body {
   font-family: 'Cinzel', Georgia, serif;
   font-size: clamp(16px, 2.2vh, 22px);
   line-height: 1;
-  color: rgba(246, 216, 154, 0.88);
+  color: rgba(252, 222, 144, 0.94);
   text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
 }
 
 .shortcut-slot .deboss-numeral {
-  color: rgba(196, 238, 226, 0.9);
+  color: #ffb8c6;
+}
+
+.gate-slot .deboss-numeral {
+  color: #bceeff;
 }
 
 .scenic-deboss-inner strong {
   font-family: 'Cinzel', Georgia, serif;
   font-size: 9.5px;
   letter-spacing: 0.05em;
-  color: #f4e2bc;
+  color: #f8e4b4;
   text-shadow: 0 1px 3px #000;
+}
+
+.shortcut-slot .scenic-deboss-inner strong {
+  color: #ffd0da;
+}
+
+.gate-slot .scenic-deboss-inner strong {
+  color: #d0f4ff;
 }
 
 .scenic-deboss-inner span {
@@ -8891,6 +8936,14 @@ body {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: rgba(235, 214, 174, 0.78);
+}
+
+.shortcut-slot .scenic-deboss-inner span {
+  color: rgba(244, 186, 198, 0.84);
+}
+
+.gate-slot .scenic-deboss-inner span {
+  color: rgba(182, 232, 244, 0.84);
 }
 
 /* Placed Storybook Cards with natural hand-placed rotation */
@@ -12897,15 +12950,17 @@ button.scenic-zone-head:hover .scenic-zone-name {
   border-bottom: 1px dotted rgba(164, 50, 23, 0.55);
   cursor: help;
 }
-.story-kw:hover {
+.story-kw:hover,
+.story-kw.is-tip-open {
   z-index: 60;
 }
 .story-kw-tip {
   position: absolute;
   left: 50%;
   bottom: 100%;
-  transform: translate(-50%, 0);
-  width: 224px;
+  transform: translate(calc(-50% + var(--tip-shift-x, 0px)), 0);
+  width: min(224px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
   padding: 7px 10px;
   border-radius: 6px;
   background: #17120e;
@@ -12922,9 +12977,18 @@ button.scenic-zone-head:hover .scenic-zone-name {
   transition: opacity 0.18s ease, transform 0.18s ease;
   z-index: 80;
 }
-.story-kw:hover .story-kw-tip {
+.story-kw-tip.is-below {
+  bottom: auto;
+  top: 100%;
+}
+.story-kw:hover .story-kw-tip,
+.story-kw.is-tip-open .story-kw-tip {
   opacity: 1;
-  transform: translate(-50%, -8px);
+  transform: translate(calc(-50% + var(--tip-shift-x, 0px)), -8px);
+}
+.story-kw:hover .story-kw-tip.is-below,
+.story-kw.is-tip-open .story-kw-tip.is-below {
+  transform: translate(calc(-50% + var(--tip-shift-x, 0px)), 8px);
 }
 
 .story-seal-btn {
@@ -14025,6 +14089,8 @@ body.is-game-paused .round-start-banner {
 /* Bespoke Victory Dawn Centerpiece Art */
 .victory-dawn-hero {
   position: relative;
+  width: 100%;
+  flex-shrink: 0;
   border-radius: 12px;
   overflow: hidden;
   border: 1.5px solid rgba(242, 204, 114, 0.62);
