@@ -1202,7 +1202,7 @@ function handleBotVote(state, botIdx) {
   } else if ((evalMain.knownBosses > 0 || evalShort.knownBosses > 0) && !isPartyBossReady(state)) {
     const info = assessBossReadiness(state);
     if (info.wipeCausesConvergenceLoss) {
-      bossAvoidNote = ` [Avoiding Boss wipe risk — ${info.publicHandBosses} Boss card(s) held in hand would flood Convergence]`;
+      bossAvoidNote = ` [Avoiding Boss wipe risk — ${info.publicHandBosses} Boss ${info.publicHandBosses === 1 ? 'card' : 'cards'} held in hand would flood Convergence]`;
     }
   }
 

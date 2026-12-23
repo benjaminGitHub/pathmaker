@@ -7775,9 +7775,9 @@ function renderActionBanner() {
     const activeAttacker = s.players[activeAttackerIdx];
     let msg = '';
     if (b.substep === 'roll_danger') {
-      msg = `<strong>Combat Round ${b.round}:</strong> Torchbearer <strong>${esc(leader.name)}</strong> rolls ${b.danger} Red Danger dice.`;
+      msg = `<strong>Combat Round ${b.round}:</strong> Torchbearer <strong>${esc(leader.name)}</strong> rolls ${b.danger} Red Danger ${b.danger === 1 ? 'die' : 'dice'}.`;
     } else if (b.substep === 'attacker_prep') {
-      msg = `<strong>${esc(activeAttacker?.name)}'s Attack:</strong> Use combat abilities or roll attack dice!`;
+      msg = `<strong>${activeAttacker?.index === myIdx ? 'Your' : `${esc(activeAttacker?.name)}'s`} Attack:</strong> Use combat abilities or roll attack dice!`;
     } else if (b.substep === 'post_roll') {
       const forcedExtra = getForcedExtraRollInfo(s);
       msg = forcedExtra
@@ -8658,7 +8658,7 @@ function renderDeckPiles() {
                 <span class="deck-pile-lbl">${sp.label}</span>
               </div>
               <button type="button" class="discard-stack-wrap" data-action="open-discard" data-deck="${sp.key}"
-                      title="${sp.label} Discard (${sp.discard.length} cards) — click to browse">
+                      title="${sp.label} Discard (${sp.discard.length} ${sp.discard.length === 1 ? 'card' : 'cards'}) — click to browse">
                 <div class="physical-discard-slot">
                   ${
                     topDisc
@@ -8788,7 +8788,7 @@ function renderBattleArena() {
             : ''
         }
         <div class="enemy-rules-box">
-          <div><strong>Rewards:</strong> ${enemy.maidens} Maidens · ${enemy.treasures} Treasures</div>
+          <div><strong>Rewards:</strong> ${enemy.maidens} ${enemy.maidens === 1 ? 'Maiden' : 'Maidens'} · ${enemy.treasures} ${enemy.treasures === 1 ? 'Treasure' : 'Treasures'}</div>
           ${enemy.lightEffect && b.alignmentMode === 'light' ? `<div style="color:#f4d98a;margin-top:3px"><strong>Light Active:</strong> ${esc(enemy.lightEffect)}</div>` : ''}
           ${enemy.darkEffect && b.alignmentMode === 'dark' ? `<div style="color:#f09c9c;margin-top:3px"><strong>Dark Active:</strong> ${esc(enemy.darkEffect)}</div>` : ''}
           ${enemy.special ? `<div style="margin-top:3px">${esc(enemy.special)}</div>` : ''}
@@ -8859,7 +8859,7 @@ function renderBattleArena() {
           const redBlk = b.redDice.filter(d => d.face === 'blank').length;
           const activeAttacker = s.players[attackerIdx];
           const trayTitle = showDangerInTray
-            ? `Enemy Danger Roll (${b.danger} Red Dice)`
+            ? `Enemy Danger Roll (${b.danger} Red ${b.danger === 1 ? 'Die' : 'Dice'})`
             : b.substep === 'post_roll' && b.lastRoll
             ? `${b.lastRoll.playerIndex === myIdx ? 'Your' : `${esc(s.players[b.lastRoll.playerIndex]?.name || 'Party')}'s`} Attack Roll`
             : activeAttacker
@@ -9048,7 +9048,7 @@ function renderBattleArena() {
                         <div class="tray-pool-ready">
                           ${
                             activeAttacker
-                              ? `<span>${esc(activeAttacker.name)}'s dice pool:</span> ${renderDicePoolChips(getPlayerAttackDicePool(s, activeAttacker.index))}`
+                              ? `<span>${activeAttacker.index === myIdx ? 'Your' : `${esc(activeAttacker.name)}'s`} dice pool:</span> ${renderDicePoolChips(getPlayerAttackDicePool(s, activeAttacker.index))}`
                               : `<span class="tray-empty-hint">Waiting for party...</span>`
                           }
                         </div>
@@ -9096,7 +9096,7 @@ function renderBattleArena() {
                           <strong>Damage to ${esc(enemy.name)}:</strong> ${outcome.totalDamage}
                           (${outcome.hitDamage} from hits${outcome.classBonusDamage ? ` + ${outcome.classBonusDamage} class special` : ''})
                           &nbsp;|&nbsp;
-                          <strong>Defense:</strong> ${outcome.effectiveBlocks} Block vs ${outcome.pendingInj}✕${outcome.redInjuries > 0 ? ` <span style="color:#ff9494">(incl. +${outcome.redInjuries} Red ✕)</span>` : ''}
+                          <strong>Defense:</strong> ${outcome.effectiveBlocks} ${outcome.effectiveBlocks === 1 ? 'Block' : 'Blocks'} vs ${outcome.pendingInj}✕${outcome.redInjuries > 0 ? ` <span style="color:#ff9494">(incl. +${outcome.redInjuries} Red ✕)</span>` : ''}
                           → <strong style="color:${outcome.selfDamage > 0 ? '#ff9494' : '#8ee0b1'}">${outcome.selfDamage > 0 ? `Takes ${outcome.selfDamage} HP dmg` : '0 damage taken'}</strong>
                         </div>
                         ${outcome.triggers.map(t => `<div style="color:var(--brass-bright);font-size:11px">✦ ${esc(t.text)}</div>`).join('')}
@@ -10450,7 +10450,7 @@ function renderModals() {
     const { card, kind } = ui.inspectedCard;
     const blocks = [];
     if (kind === 'enemy') {
-      blocks.push(['Stats (Spreadsheet)', `HP: ${card.hp} · Danger: ${card.danger} Red Dice · Maidens: ${card.maidens} · Treasures: ${card.treasures}`]);
+      blocks.push(['Stats (Spreadsheet)', `HP: ${card.hp} · Danger: ${card.danger} Red ${card.danger === 1 ? 'Die' : 'Dice'} · Maidens: ${card.maidens} · Treasures: ${card.treasures}`]);
       if (card.lightEffect) blocks.push(["👑 King's Road", card.lightEffect]);
       if (card.darkEffect) blocks.push(['💀 Dreadwood', card.darkEffect]);
       if (card.special) blocks.push(['Special Rules', card.special]);

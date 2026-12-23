@@ -935,7 +935,7 @@ export const ENEMY_DEFS = [
     treasures: 0,
     img: 'assets/art/enemies/angel.webp',
     lightEffect: 'Skip encounter and Bless all players.',
-    darkEffect: 'When defeated, Curse all players. Gain 4 treasure.',
+    darkEffect: 'When defeated, Curse all players. Gain 4 Treasures.',
     special: '',
   },
   {

@@ -44,6 +44,10 @@ export function getClockwiseIndices(state, startIdx = state?.leaderIndex || 0) {
   return out;
 }
 
+function poss(name) {
+  return name === 'You' ? 'Your' : `${name}'s`;
+}
+
 export function scaleEnemyCardForDuo(card, scaling = DEFAULT_DUO_SCALING) {
   if (!card || card.cardType !== 'enemy') return card;
   const cfg = {
@@ -366,7 +370,7 @@ export function drawFromTreasureDeck(state) {
     if (state.treasureDiscard.length === 0) return null;
     state.treasureDeck = shuffle(state.treasureDiscard);
     state.treasureDiscard = [];
-    addLog(state, 'system', `Treasure Deck reshuffled (${state.treasureDeck.length} cards).`);
+    addLog(state, 'system', `Treasure Deck reshuffled (${state.treasureDeck.length} ${state.treasureDeck.length === 1 ? 'card' : 'cards'}).`);
   }
   return state.treasureDeck.pop() || null;
 }
@@ -408,7 +412,7 @@ export function setPlayerAlignment(state, playerIndex, newVal, reason = '') {
   if (clamped === p.alignment) return;
   const old = p.alignment;
   p.alignment = clamped;
-  addLog(state, 'system', `${p.name}'s Status changes ${statusLabel(old)} → ${statusLabel(clamped)}${reason ? ` (${reason})` : ''}.`);
+  addLog(state, 'system', `${poss(p.name)} Status changes ${statusLabel(old)} → ${statusLabel(clamped)}${reason ? ` (${reason})` : ''}.`);
   checkAlignmentTriggers(state, playerIndex);
 }
 
@@ -424,7 +428,7 @@ export function checkAlignmentTriggers(state, playerIndex) {
     const ring = p.equipment;
     p.equipment = null;
     state.treasureDiscard.push(ring);
-    addLog(state, 'event', `${p.name}'s Ring of Protection shatters to break the Curse — Blessed!`);
+    addLog(state, 'event', `${poss(p.name)} Ring of Protection shatters to break the Curse — Blessed!`);
     p.alignment = 3;
   }
 
@@ -453,7 +457,7 @@ export function flipPlayerClass(state, playerIndex, reason = '', checkTriggers =
   const next = CLASS_BY_ID[cls.flipTo];
   if (!next) return false;
   p.classId = next.id;
-  addLog(state, 'event', `${p.name}'s Class flips: ${cls.name} → ${next.name}${reason ? ` (${reason})` : ''}!`);
+  addLog(state, 'event', `${poss(p.name)} Class flips: ${cls.name} → ${next.name}${reason ? ` (${reason})` : ''}!`);
   if (checkTriggers) {
     checkAlignmentTriggers(state, playerIndex);
   }
@@ -1335,10 +1339,10 @@ export function playMaidenInstant(state, playerIndex, maidenUid, fromCompanion =
             flipped++;
           }
         }
-        addLog(state, 'combat', `Barmaid flips ${flipped} rolled dice to HIT!`);
+        addLog(state, 'combat', `Barmaid flips ${flipped} rolled ${flipped === 1 ? 'die' : 'dice'} to HIT!`);
       } else {
         p.nextAttackBonusDice.autoHits = (p.nextAttackBonusDice.autoHits || 0) + 2;
-        addLog(state, 'event', `Barmaid readies +2 auto-hits on ${p.name}'s next attack!`);
+        addLog(state, 'event', `Barmaid readies +2 auto-hits on ${poss(p.name)} next attack!`);
       }
       break;
     case 'fair_maiden':
@@ -1349,7 +1353,7 @@ export function playMaidenInstant(state, playerIndex, maidenUid, fromCompanion =
       healPlayer(state, playerIndex, 1, 'Noblewoman');
       p.background.used = false;
       deltaAlignment(state, playerIndex, 1, 'Noblewoman');
-      addLog(state, 'event', `${p.name}'s Background (${p.background.name}) is refreshed!`);
+      addLog(state, 'event', `${poss(p.name)} Background (${p.background.name}) is refreshed!`);
       break;
     case 'pretty_boy':
       healPlayer(state, playerIndex, 3, 'Pretty Boy');
@@ -1569,7 +1573,7 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     p.treasureHand.splice(idx, 1);
     state.treasureDiscard.push(item);
     state.lastConsumableFx = { seq: nextRollId(state), id: item.id, playerIndex };
-    healPlayer(state, targetIdx, 4, `${p.name}'s Potion`);
+    healPlayer(state, targetIdx, 4, `${poss(p.name)} Potion`);
     return true;
   }
 
@@ -1668,7 +1672,7 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
   if (id === 'wizard') {
     const targetIdx = typeof targetArg === 'number' ? targetArg : playerIndex;
     p.background.used = true;
-    healPlayer(state, targetIdx, 4, `${p.name}'s Wizard Background`);
+    healPlayer(state, targetIdx, 4, `${poss(p.name)} Wizard Background`);
     return true;
   }
   if (id === 'antihero') {
@@ -1854,7 +1858,7 @@ export function useRedMageHeal(state, playerIndex, targetIdx) {
   const target = state.players[targetIdx];
   if (!target || target.hp >= target.maxHp) return false;
   deltaAlignment(state, playerIndex, -1, 'Graceweaver Heal');
-  healPlayer(state, targetIdx, 2, `${p.name}'s Graceweaver`);
+  healPlayer(state, targetIdx, 2, `${poss(p.name)} Graceweaver`);
   return true;
 }
 
@@ -2577,7 +2581,7 @@ function resolveEventCard(state, card, mode) {
         playerIndex: leader.index,
         extra: { targetIdx: rec.index },
         title: `Gift — Give to ${rec.name}`,
-        subtitle: `Choose your Equipment or 1 held Treasure to place in ${rec.name}'s hand.`,
+        subtitle: `Choose your Equipment or 1 held Treasure to place in ${poss(rec.name)} hand.`,
         options: items.map(it => ({
           id: it.key,
           label: `Give ${it.name} (${it.kind}) → ${rec.name}`,
@@ -2714,8 +2718,8 @@ function promptNextTravelingMerchantShopper(state, card, peeked, queue) {
       card,
       playerIndex: idx,
       extra: { peeked, queue: remaining },
-      title: `Traveling Merchant (King's Road) — ${pl.name}'s Turn to Shop`,
-      subtitle: `Discard 1 Treasure from hand to obtain one of these ${peeked.length} revealed wares.${moreTeammates ? ' Remaining wares pass clockwise to teammates.' : ''}`,
+      title: `Traveling Merchant (King's Road) — ${poss(pl.name)} Turn to Shop`,
+      subtitle: `${peeked.length === 1 ? 'Discard 1 Treasure from hand to obtain this revealed ware.' : `Discard 1 Treasure from hand to obtain one of these ${peeked.length} revealed wares.`}${moreTeammates ? ' Remaining wares pass clockwise to teammates.' : ''}`,
       options: [
         ...peeked.map((t, tIdx) => ({
           id: `buy_${tIdx}`,
@@ -3081,7 +3085,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
     state.pendingPrompt = null;
     if (triggerKind === 'priest_align' && optionId.startsWith('target_')) {
       const tIdx = Number(optionId.split('_')[1]);
-      deltaAlignment(state, tIdx, 1, `${p.name}'s Priest Amber Blank`);
+      deltaAlignment(state, tIdx, 1, `${poss(p.name)} Priest Amber Blank`);
     }
     continueAttackTriggers(state, remainingTriggers, ctx);
     return true;
@@ -3182,7 +3186,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
             addLog(state, 'event', `Inn (Dreadwood): ${p.name} takes 1 damage and draws ${t.name}!`);
           } else {
             state.treasureDiscard.push(t);
-            addLog(state, 'event', `Inn (Dreadwood): ${p.name}'s Treasure hand is full — ${t.name} discarded.`);
+            addLog(state, 'event', `Inn (Dreadwood): ${poss(p.name)} Treasure hand is full — ${t.name} discarded.`);
           }
         } else {
           addLog(state, 'event', 'Inn (Dreadwood): Treasure Deck is empty.');
@@ -3427,7 +3431,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         const drawn = drawFromMaidenDeck(state);
         if (drawn) {
           recipient.maidenHand.push(drawn);
-          addLog(state, 'event', `Wingman: ${p.name} draws a Maiden blind and places it directly into ${recipient.name}'s hand!`);
+          addLog(state, 'event', `Wingman: ${p.name} draws a Maiden blind and places it directly into ${poss(recipient.name)} hand!`);
         } else {
           addLog(state, 'event', 'Wingman: Maiden Deck is empty.');
         }
@@ -3469,14 +3473,14 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
           const eq = p.equipment;
           p.equipment = null;
           recipient.treasureHand.push(eq);
-          addLog(state, 'event', `Gift: ${p.name} places ${eq.name} into ${recipient.name}'s hand!`);
+          addLog(state, 'event', `Gift: ${p.name} places ${eq.name} into ${poss(recipient.name)} hand!`);
         } else if (itemKey.startsWith('hand_')) {
           const uid = itemKey.replace('hand_', '');
           const idx = p.treasureHand.findIndex(t => t.uid === uid);
           if (idx >= 0) {
             const [t] = p.treasureHand.splice(idx, 1);
             recipient.treasureHand.push(t);
-            addLog(state, 'event', `Gift: ${p.name} places a Treasure into ${recipient.name}'s hand!`);
+            addLog(state, 'event', `Gift: ${p.name} places a Treasure into ${poss(recipient.name)} hand!`);
           }
         }
       }
@@ -3488,14 +3492,14 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
           const eq = p.equipment;
           p.equipment = null;
           recipient.treasureHand.push(eq);
-          addLog(state, 'event', `Gift: ${p.name} places ${eq.name} into ${recipient.name}'s hand!`);
+          addLog(state, 'event', `Gift: ${p.name} places ${eq.name} into ${poss(recipient.name)} hand!`);
         } else if (optionId.startsWith('hand_')) {
           const uid = optionId.replace('hand_', '');
           const idx = p.treasureHand.findIndex(t => t.uid === uid);
           if (idx >= 0) {
             const [t] = p.treasureHand.splice(idx, 1);
             recipient.treasureHand.push(t);
-            addLog(state, 'event', `Gift: ${p.name} places a Treasure into ${recipient.name}'s hand!`);
+            addLog(state, 'event', `Gift: ${p.name} places a Treasure into ${poss(recipient.name)} hand!`);
           }
         }
       }
@@ -3576,7 +3580,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
             addLog(state, 'event', `${card.name} (Dreadwood): ${target.name} Curses themselves and draws ${t.name}!`);
           } else {
             state.treasureDiscard.push(t);
-            addLog(state, 'event', `${card.name} (Dreadwood): ${target.name}'s Treasure hand is full — ${t.name} discarded.`);
+            addLog(state, 'event', `${card.name} (Dreadwood): ${poss(target.name)} Treasure hand is full — ${t.name} discarded.`);
           }
         }
       }
@@ -3884,7 +3888,11 @@ export function rollEnemyDangerDice(state) {
       return d;
     });
     if (purityRerolledIndices.length > 0) {
-      addLog(state, 'combat', `Infinite Purity rerolls ${purityRerolledIndices.length} Red Blank(s)!`);
+      addLog(
+        state,
+        'combat',
+        `Infinite Purity rerolls ${purityRerolledIndices.length} Red ${purityRerolledIndices.length === 1 ? 'Blank' : 'Blanks'}!`
+      );
     }
   }
 
@@ -3894,8 +3902,14 @@ export function rollEnemyDangerDice(state) {
   const singles = rolls.filter(d => d.face === 'injury').length;
   const injuries = doubles * 2 + singles;
   const blanks = rolls.filter(d => d.face === 'blank').length;
-  const clawDetail = doubles > 0 ? `${injuries} Claws (${doubles}× Double, ${singles}× Single)` : `${injuries} Claws`;
-  addLog(state, 'combat', `Round ${b.round}: ${enemy.name} rolls ${b.danger} Red dice → ${clawDetail}, ${blanks} Blanks.`);
+  const clawWord = injuries === 1 ? 'Claw' : 'Claws';
+  const blankWord = blanks === 1 ? 'Blank' : 'Blanks';
+  const clawDetail = doubles > 0 ? `${injuries} ${clawWord} (${doubles}× Double, ${singles}× Single)` : `${injuries} ${clawWord}`;
+  addLog(
+    state,
+    'combat',
+    `Round ${b.round}: ${enemy.name} rolls ${b.danger} Red ${b.danger === 1 ? 'die' : 'dice'} → ${clawDetail}, ${blanks} ${blankWord}.`
+  );
 
   if (enemy.id === 'infinite_purity' && purityRerolledIndices.length > 0) {
     state.lastEnemyDangerSpecial = {
@@ -3914,7 +3928,7 @@ export function rollEnemyDangerDice(state) {
   if (enemy.id === 'eternal_demon' && blanks >= fiendThr) {
     const favorBefore = state.players.map(pl => pl.alignment);
     const targets = getClockwiseIndices(state, state.leaderIndex);
-    addLog(state, 'warn', `Abyssal Fiend rolled ${blanks} Red Blanks! All players are Cursed!`);
+    addLog(state, 'warn', `Abyssal Fiend rolled ${blanks} Red ${blankWord}! All players are Cursed!`);
     for (let i = 0; i < n; i++) deltaAlignment(state, i, -1, 'Abyssal Fiend');
     state.lastEnemyDangerSpecial = {
       specialId: nextRollId(state),
@@ -3946,8 +3960,8 @@ export function rollEnemyDangerDice(state) {
       state,
       'warn',
       takenLog.length > 0
-        ? `Gilded Tyrant rolled ${blanks} Red Blanks! Each player discards 1 held Treasure: ${takenLog.join(', ')}.`
-        : `Gilded Tyrant rolled ${blanks} Red Blanks! No held Treasures to seize.`
+        ? `Gilded Tyrant rolled ${blanks} Red ${blankWord}! Each player discards 1 held Treasure: ${takenLog.join(', ')}.`
+        : `Gilded Tyrant rolled ${blanks} Red ${blankWord}! No held Treasures to seize.`
     );
     state.lastEnemyDangerSpecial = {
       specialId: nextRollId(state),
@@ -3962,7 +3976,7 @@ export function rollEnemyDangerDice(state) {
     const hpBefore = state.players.map(pl => pl.hp);
     const targets = getClockwiseIndices(state, state.leaderIndex)
       .filter(i => !state.players[i].knockedOut && state.players[i].hp > 0);
-    addLog(state, 'warn', `Red Dragon rolled ${blanks} Red Blanks! Fire breath hits everyone for 1 HP!`);
+    addLog(state, 'warn', `Red Dragon rolled ${blanks} Red ${blankWord}! Fire breath hits everyone for 1 HP!`);
     for (let i = 0; i < n; i++) damagePlayer(state, i, 1, 'Red Dragon breath');
     state.lastRedDragonBreath = {
       breathId: nextRollId(state),
@@ -3979,7 +3993,7 @@ export function rollEnemyDangerDice(state) {
       id: pl.classId,
       name: getClassDef(pl)?.name || null,
     }));
-    addLog(state, 'warn', `Smarmy Vizir rolled ${blanks} Red Blanks! All players flip their Class cards!`);
+    addLog(state, 'warn', `Smarmy Vizir rolled ${blanks} Red ${blankWord}! All players flip their Class cards!`);
     for (let i = 0; i < n; i++) flipPlayerClass(state, i, 'Smarmy Vizir');
     const order = getClockwiseIndices(state, state.leaderIndex);
     const flips = order
@@ -4376,7 +4390,7 @@ export function resolveActiveAttackRoll(state) {
         bonusBlue.face === 'hit'
           ? ' (+1 damage!)'
           : totalBlueBlanks >= 3
-          ? ` (${totalBlueBlanks} Blue Blanks → will flip to Soulflayer on resolve!)`
+          ? ` (${totalBlueBlanks} Blue ${totalBlueBlanks === 1 ? 'Blank' : 'Blanks'} → will flip to Soulflayer on resolve!)`
           : '';
       addLog(
         state,
@@ -4393,7 +4407,7 @@ export function resolveActiveAttackRoll(state) {
   addLog(
     state,
     'combat',
-    `${p.name} attacks [${rollDesc}] → ${out.totalDamage} dmg, ${out.effectiveBlocks} block vs ${out.pendingInj}✕.`
+    `${p.name} attacks [${rollDesc}] → ${out.totalDamage} dmg, ${out.effectiveBlocks} ${out.effectiveBlocks === 1 ? 'block' : 'blocks'} vs ${out.pendingInj}✕.`
   );
 
   continueAttackTriggers(state, [...out.triggers], { playerIndex, out, rolledClassId: p.classId });
@@ -4592,7 +4606,13 @@ function finalizeAttackRoll(state, ctx) {
   if (selfDmg > 0) {
     damagePlayer(state, playerIndex, selfDmg, `${b.enemy.name} attack`);
   } else if (remainingPending > 0) {
-    addLog(state, 'combat', `${p.name} blocked all ${remainingPending} Pending Injuries!`);
+    addLog(
+      state,
+      'combat',
+      remainingPending === 1
+        ? `${p.name} blocked the Pending Injury!`
+        : `${p.name} blocked all ${remainingPending} Pending Injuries!`
+    );
   }
 
   if (checkAllKnockedOut(state)) return;
@@ -4693,7 +4713,7 @@ function handleEnemyDefeated(state) {
   if (['bandit', 'bandit_gang'].includes(enemy.id) && mode === 'dark') {
     const extraT = enemy.id === 'bandit_gang' ? 2 : 1;
     treasureRewards += extraT;
-    addLog(state, 'event', `${enemy.name} (Dreadwood): +${extraT} bonus Treasure!`);
+    addLog(state, 'event', `${enemy.name} (Dreadwood): +${extraT} bonus ${extraT === 1 ? 'Treasure' : 'Treasures'}!`);
   }
   if (enemy.id === 'rabbit') {
     const hpBefore = state.players.map(pl => pl.hp);

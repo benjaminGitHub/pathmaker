@@ -213,7 +213,7 @@ function renderDicePoolCrests(diceMap) {
   return entries
     .map(
       ([col, count]) => `
-      <div class="pm-crest pm-crest-die die-${col}" title="+${count} ${col} die">
+      <div class="pm-crest pm-crest-die die-${col}" title="+${count} ${col} ${count === 1 ? 'die' : 'dice'}">
         ${renderDieSvg(col)}
         <span class="pm-crest-badge">${count > 1 ? `×${count}` : '+1'}</span>
       </div>
@@ -277,8 +277,9 @@ function getCompactFooterText(card, kind) {
     if (card.isWitch) return '⚠ WITCH · Hazard';
     const diceEntries = Object.entries(card.companionDice || {}).filter(([, n]) => n > 0);
     if (diceEntries.length) {
+      const totalDice = diceEntries.reduce((sum, [, n]) => sum + n, 0);
       const dTxt = diceEntries.map(([c, n]) => `+${n} ${c[0].toUpperCase() + c.slice(1)}`).join(', ');
-      return `Comp: ${dTxt} Die`;
+      return `Comp: ${dTxt} ${totalDice === 1 ? 'Die' : 'Dice'}`;
     }
     return 'Safe Maiden';
   }
@@ -286,8 +287,9 @@ function getCompactFooterText(card, kind) {
     if (card.cannotSpend) return '+1 Purple · +1 Red';
     const diceEntries = Object.entries(card.dice || {}).filter(([, n]) => n > 0);
     if (diceEntries.length) {
+      const totalDice = diceEntries.reduce((sum, [, n]) => sum + n, 0);
       const dTxt = diceEntries.map(([c, n]) => `+${n} ${c[0].toUpperCase() + c.slice(1)}`).join(', ');
-      return `${dTxt} Die`;
+      return `${dTxt} ${totalDice === 1 ? 'Die' : 'Dice'}`;
     }
     const shortLabels = {
       potion: 'Full Heal 1 Player',
@@ -546,7 +548,7 @@ export function renderGameCard(card, kind, opts = {}) {
           ${renderHeartSvg()}
           <span class="pm-crest-num">${hpVal}</span>
         </div>
-        <div class="pm-crest pm-crest-danger" title="Danger: ${dangerVal} Red Dice">
+        <div class="pm-crest pm-crest-danger" title="Danger: ${dangerVal} Red ${dangerVal === 1 ? 'Die' : 'Dice'}">
           ${renderDieSvg('red', { danger: true })}
           <span class="pm-crest-badge">×${dangerVal}</span>
         </div>
