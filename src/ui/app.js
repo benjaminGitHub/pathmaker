@@ -4979,20 +4979,35 @@ function renderWarriorPrincessFinishOverlay() {
   });
   return `
     <div class="wp-finish-backdrop" data-action="dismiss-wp-finish" role="presentation" title="Click to continue">
-      <div class="wp-cutin-strip">
-        <div class="wp-cutin-portrait-wrap">
-          <img class="wp-cutin-portrait" src="${esc(artUrl('assets/art/enemies/warrior_princess.webp'))}" alt="Warrior Princess" />
+      <div class="wp-finish-stage">
+        <div class="wp-hero-figure">
+          <img class="wp-hero-img" src="${esc(artUrl('assets/art/enemies/warrior_princess.webp'))}" alt="Warrior Princess" />
+          <div class="wp-blade-glint"></div>
         </div>
-        <div class="wp-cutin-copy">
-          <div class="wp-cutin-eyebrow">✦ Companion Finishing Blow ✦</div>
-          <div class="wp-cutin-title">WARRIOR PRINCESS</div>
-          <div class="wp-cutin-sub">${esc(fin.attackerName || 'Hero')} &amp; Warrior Princess cleave ${esc(fin.enemy.name)} in two!</div>
+        <div class="wp-card-stage">
+          <div class="wp-card-half is-top">${cardHtml}</div>
+          <div class="wp-card-half is-bottom">${cardHtml}</div>
+          <svg class="wp-slash-svg" viewBox="0 0 260 340" aria-hidden="true">
+            <defs>
+              <linearGradient id="wpArcGrad" x1="0%" y1="80%" x2="100%" y2="20%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+                <stop offset="28%" stop-color="#e8f3ff" stop-opacity="0.95" />
+                <stop offset="58%" stop-color="#ffffff" stop-opacity="1" />
+                <stop offset="85%" stop-color="#ffe7b3" stop-opacity="0.9" />
+                <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+              </linearGradient>
+              <filter id="wpArcGlow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <path class="wp-slash-arc" d="M -28 268 Q 124 148 288 74 Q 134 176 -28 268 Z" fill="url(#wpArcGrad)" filter="url(#wpArcGlow)" />
+            <line class="wp-cut-seam" x1="0" y1="252" x2="260" y2="88" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" filter="url(#wpArcGlow)" />
+          </svg>
         </div>
-      </div>
-      <div class="wp-card-stage">
-        <div class="wp-card-half is-top">${cardHtml}</div>
-        <div class="wp-card-half is-bottom">${cardHtml}</div>
-        <div class="wp-slash-beam"></div>
       </div>
       <div class="wp-slash-flash"></div>
     </div>
