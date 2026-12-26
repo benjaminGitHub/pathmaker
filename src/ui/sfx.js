@@ -1786,20 +1786,108 @@ class SoundEngine {
   warriorPrincessSlash() {
     const ctx = this._ready('wpSlash', 350);
     if (!ctx) return;
-    // 1. 0.00s: Crisp steel unsheathe ring + airy draw
-    this._playNoise(ctx, { when: 0.0, duration: 0.22, gain: 0.13, hpFreq: 2200, lpFreq: 7400 });
-    this._playTone(ctx, { when: 0.02, duration: 0.36, type: 'sine', freq: 1568, freqEnd: 2349, gain: 0.11, attack: 0.005, lpFreq: 6800 });
-    this._playTone(ctx, { when: 0.04, duration: 0.34, type: 'triangle', freq: 2093, freqEnd: 2637, gain: 0.075, attack: 0.006, lpFreq: 6800 });
+    const t0 = ctx.currentTime;
+    const noiseBuf = this._getNoiseBuffer(ctx);
 
-    // 2. 0.33s: Blazing diagonal razor slash across the card
-    this._playCrunchBurst(ctx, { when: 0.32, duration: 0.16, drive: 4.2, filterType: 'bandpass', freq: 4400, freqEnd: 680, q: 1.4, gain: 0.30 });
-    this._playTone(ctx, { when: 0.33, duration: 0.18, type: 'sawtooth', freq: 2200, freqEnd: 420, gain: 0.14, attack: 0.003, lpFreq: 5400 });
+    // Helper: steady-pitch inharmonic metallic partial (never glides -> never whistles)
+    const steelPartial = (when, freq, dur, peakGain, type = 'sine', detune = 0) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0 + when);
+      if (detune) osc.detune.setValueAtTime(detune, t0 + when);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0 + when);
+      env.gain.linearRampToValueAtTime(peakGain, t0 + when + 0.0025);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + when + dur);
+      osc.connect(env);
+      env.connect(this.master);
+      osc.start(t0 + when);
+      osc.stop(t0 + when + dur + 0.02);
+    };
 
-    // 3. 0.62s: Hit-stop release — heavy cleave impact + heroic steel-gold chord
-    this._playTone(ctx, { when: 0.62, duration: 0.34, type: 'sine', freq: 148, freqEnd: 42, gain: 0.26, attack: 0.004, lpFreq: 380 });
-    this._playCrunchBurst(ctx, { when: 0.62, duration: 0.14, drive: 3.6, filterType: 'lowpass', freq: 1800, freqEnd: 320, q: 1.1, gain: 0.22 });
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-      this._playTone(ctx, { when: 0.64 + idx * 0.025, duration: 0.45, type: 'triangle', freq: f, gain: 0.065, attack: 0.008, lpFreq: 4200 });
+    // 1. 0.16s-0.44s: Steel scabbard draw — noise exciting 4 fixed inharmonic resonant blade modes
+    //    (sounds like steel scraping steel, zero whistling sine sweep)
+    const drawDur = 0.28;
+    const drawSrc = ctx.createBufferSource();
+    drawSrc.buffer = noiseBuf;
+    const drawEnv = ctx.createGain();
+    drawEnv.gain.setValueAtTime(0.0001, t0 + 0.16);
+    drawEnv.gain.linearRampToValueAtTime(0.95, t0 + 0.25);
+    drawEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16 + drawDur);
+    drawSrc.connect(drawEnv);
+
+    const bladeModes = [
+      { freq: 2780, q: 26, gain: 0.16 },
+      { freq: 4190, q: 30, gain: 0.15 },
+      { freq: 5840, q: 32, gain: 0.12 },
+      { freq: 7920, q: 24, gain: 0.085 },
+    ];
+    bladeModes.forEach((m) => {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(m.freq * 0.97, t0 + 0.16);
+      bp.frequency.linearRampToValueAtTime(m.freq * 1.02, t0 + 0.16 + drawDur);
+      bp.Q.value = m.q;
+      const g = ctx.createGain();
+      g.gain.value = m.gain;
+      drawEnv.connect(bp);
+      bp.connect(g);
+      g.connect(this.master);
+    });
+    drawSrc.start(t0 + 0.16, Math.random() * 0.15, drawDur + 0.03);
+    drawSrc.stop(t0 + 0.16 + drawDur + 0.04);
+
+    // Crisp dry steel-on-scabbard hiss + metallic tsuba latch "tink" at 0.18s
+    this._playNoise(ctx, { when: 0.16, duration: 0.24, filterType: 'highpass', freq: 3800, freqEnd: 6800, q: 0.9, gain: 0.065 });
+    [1490, 2310, 3420, 4870, 6510].forEach((f, i) => {
+      steelPartial(0.18 + i * 0.003, f, 0.16 - i * 0.015, 0.038 - i * 0.005, i === 0 ? 'triangle' : 'sine');
+    });
+
+    // 2. 0.50s-0.70s: Fast steel whip-slash cutting air (low-Q sweeping bandpass, zero whistle)
+    this._playCrunchBurst(ctx, {
+      when: 0.50,
+      duration: 0.19,
+      drive: 3.4,
+      filterType: 'bandpass',
+      freq: 4600,
+      freqEnd: 520,
+      q: 1.15,
+      gain: 0.28,
+    });
+    this._playNoise(ctx, {
+      when: 0.51,
+      duration: 0.15,
+      filterType: 'highpass',
+      freq: 2800,
+      freqEnd: 950,
+      q: 0.85,
+      gain: 0.14,
+    });
+
+    // 3. 0.56s: Razor blade bite + crisp card-split shear + resonant cold-steel ring
+    this._playNoise(ctx, {
+      when: 0.56,
+      duration: 0.055,
+      filterType: 'bandpass',
+      freq: 2900,
+      freqEnd: 1350,
+      q: 1.5,
+      gain: 0.22,
+    });
+    // Weighty cleave impact thump
+    this._playTone(ctx, { when: 0.57, duration: 0.22, type: 'sine', freq: 138, freqEnd: 44, gain: 0.24, attack: 0.003, lpFreq: 340 });
+    this._playCrunchBurst(ctx, { when: 0.57, duration: 0.09, drive: 2.8, filterType: 'lowpass', freq: 1400, freqEnd: 280, q: 0.9, gain: 0.18 });
+
+    // Cold steel after-ring (fixed inharmonic partials with natural metallic beating)
+    [
+      { f: 1820, d: 0.26, g: 0.055, t: 'triangle' },
+      { f: 2690, d: 0.34, g: 0.05, t: 'sine' },
+      { f: 3890, d: 0.40, g: 0.044, t: 'sine' },
+      { f: 3918, d: 0.38, g: 0.032, t: 'sine' },
+      { f: 5240, d: 0.32, g: 0.034, t: 'sine' },
+      { f: 7180, d: 0.22, g: 0.022, t: 'sine' },
+    ].forEach((p, idx) => {
+      steelPartial(0.56 + idx * 0.002, p.f, p.d, p.g, p.t);
     });
   }
 }
