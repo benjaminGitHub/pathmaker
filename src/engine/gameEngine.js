@@ -1679,6 +1679,9 @@ export function playConsumableTreasure(state, playerIndex, treasureUid, targetAr
     const n = getPlayerCount(state);
     state.battle.pendingInjuries = Array(n).fill(0);
     state.battle.pendingDice = Array.from({ length: n }, () => []);
+    if (state.battle.substep === 'post_roll' && state.battle.lastRoll) {
+      state.battle.lastRoll.ignoredRedInjuries = getRawRollRedInjuries(state.battle, state.battle.lastRoll.playerIndex);
+    }
     addLog(state, 'combat', `${p.name} triggers Trick Room! All Pending Injuries are removed!`);
     return true;
   }
@@ -1768,10 +1771,17 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
   if (id === 'evasive') {
     p.background.used = true;
     let cleared = 0;
-    if (state.phase === 'battle' && state.battle && (state.battle.pendingInjuries[playerIndex] || 0) > 0) {
-      cleared = state.battle.pendingInjuries[playerIndex];
-      state.battle.pendingInjuries[playerIndex] = 0;
-      if (state.battle.pendingDice) state.battle.pendingDice[playerIndex] = [];
+    if (state.phase === 'battle' && state.battle) {
+      const enemyInj = state.battle.pendingInjuries[playerIndex] || 0;
+      const rollRedInj = getActiveRollRedInjuries(state.battle, playerIndex);
+      cleared = enemyInj + rollRedInj;
+      if (enemyInj > 0) {
+        state.battle.pendingInjuries[playerIndex] = 0;
+        if (state.battle.pendingDice) state.battle.pendingDice[playerIndex] = [];
+      }
+      if (rollRedInj > 0 && state.battle.lastRoll) {
+        state.battle.lastRoll.ignoredRedInjuries = getRawRollRedInjuries(state.battle, playerIndex);
+      }
     }
     let discardedNames = [];
     if (targetArg === 'all') {
@@ -1891,35 +1901,77 @@ export function useMahaginsStaff(state, playerIndex) {
   return true;
 }
 
+function getRawRollRedInjuries(battle, playerIndex) {
+  if (!battle || battle.substep !== 'post_roll' || !battle.lastRoll || battle.lastRoll.playerIndex !== playerIndex) {
+    return 0;
+  }
+  let total = 0;
+  for (const d of battle.lastRoll.dice || []) {
+    if (d.color === 'red' && (d.face === 'injury' || d.face === 'injury2')) {
+      total += d.face === 'injury2' ? 2 : 1;
+    }
+  }
+  return total;
+}
+
+function getActiveRollRedInjuries(battle, playerIndex) {
+  const raw = getRawRollRedInjuries(battle, playerIndex);
+  if (raw <= 0) return 0;
+  const ignored = Math.min(raw, battle.lastRoll.ignoredRedInjuries || 0);
+  return Math.max(0, raw - ignored);
+}
+
+export function getPlayerPendingInjuries(state, playerIndex) {
+  if (state?.phase !== 'battle' || !state.battle) return 0;
+  const b = state.battle;
+  return (b.pendingInjuries[playerIndex] || 0) + getActiveRollRedInjuries(b, playerIndex);
+}
+
 export function useIgnoreInjuryAbility(state, playerIndex) {
   const p = state.players[playerIndex];
   if (state.phase !== 'battle' || !state.battle) return false;
+  const b = state.battle;
   const isRogue = p.classId === 'rogue';
   const hasCloak = Boolean(p.equipment && p.equipment.id === 'invisibility_cloak');
-  if ((!isRogue && !hasCloak) || p.alignment <= 1 || state.battle.pendingInjuries[playerIndex] <= 0) return false;
-  const before = state.battle.pendingInjuries[playerIndex];
+  const enemyPending = b.pendingInjuries[playerIndex] || 0;
+  const rollRedPending = getActiveRollRedInjuries(b, playerIndex);
+  const totalPending = enemyPending + rollRedPending;
+  if ((!isRogue && !hasCloak) || p.alignment <= 1 || totalPending <= 0) return false;
+
   let removed = 0;
   let src = '';
   if (isRogue) {
-    removed = before;
-    state.battle.pendingInjuries[playerIndex] = 0;
-    if (state.battle.pendingDice) state.battle.pendingDice[playerIndex] = [];
+    removed = totalPending;
+    b.pendingInjuries[playerIndex] = 0;
+    if (b.pendingDice) b.pendingDice[playerIndex] = [];
+    if (rollRedPending > 0 && b.lastRoll) {
+      b.lastRoll.ignoredRedInjuries = getRawRollRedInjuries(b, playerIndex);
+    }
     src = 'Rogue';
   } else {
-    removed = Math.min(2, before);
-    state.battle.pendingInjuries[playerIndex] = Math.max(0, before - 2);
-    if (state.battle.pendingDice?.[playerIndex]?.length) {
-      let toDrop = removed;
-      const list = state.battle.pendingDice[playerIndex];
-      list.sort((a, c) => c - a);
-      while (toDrop > 0 && list.length > 0) {
-        if (list[0] <= toDrop) {
-          toDrop -= list.shift();
-        } else {
-          list[0] -= toDrop;
-          toDrop = 0;
+    let budget = Math.min(2, totalPending);
+    removed = budget;
+    const dropEnemy = Math.min(enemyPending, budget);
+    if (dropEnemy > 0) {
+      b.pendingInjuries[playerIndex] = Math.max(0, enemyPending - dropEnemy);
+      if (b.pendingDice?.[playerIndex]?.length) {
+        let toDrop = dropEnemy;
+        const list = b.pendingDice[playerIndex];
+        list.sort((a, c) => c - a);
+        while (toDrop > 0 && list.length > 0) {
+          if (list[0] <= toDrop) {
+            toDrop -= list.shift();
+          } else {
+            list[0] -= toDrop;
+            toDrop = 0;
+          }
         }
       }
+      budget -= dropEnemy;
+    }
+    if (budget > 0 && rollRedPending > 0 && b.lastRoll) {
+      const dropRed = Math.min(rollRedPending, budget);
+      b.lastRoll.ignoredRedInjuries = (b.lastRoll.ignoredRedInjuries || 0) + dropRed;
     }
     src = 'Invisibility Cloak';
   }
@@ -4421,9 +4473,11 @@ export function previewRollOutcome(state) {
     }
   }
 
-  // Shield blocking (all statuses can block; Red attack-die ✕ adds 1 Pending Injury to self)
+  // Shield blocking (all statuses can block; Red attack-die ✕ adds Pending Injury to self unless ignored by Rogue/Cloak/Trick Room/Evasive)
   const effectiveBlocks = counts.totalBlocks;
-  const pendingInj = (b.pendingInjuries[playerIndex] || 0) + counts.redInjuries;
+  const ignoredRedInjuries = Math.min(counts.redInjuries, b.lastRoll.ignoredRedInjuries || 0);
+  const effectiveRedInjuries = Math.max(0, counts.redInjuries - ignoredRedInjuries);
+  const pendingInj = (b.pendingInjuries[playerIndex] || 0) + effectiveRedInjuries;
   const selfDamage = Math.max(0, pendingInj - effectiveBlocks);
 
   return {
@@ -4432,7 +4486,8 @@ export function previewRollOutcome(state) {
     classBonusDamage,
     effectiveBlocks,
     pendingInj,
-    redInjuries: counts.redInjuries,
+    redInjuries: effectiveRedInjuries,
+    ignoredRedInjuries,
     selfDamage,
     triggers,
     blanksByColor: bb,

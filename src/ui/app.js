@@ -24,6 +24,7 @@ import {
   getForcedExtraRollInfo,
   getPayableTreasures,
   getPlayerAttackDicePool,
+  getPlayerPendingInjuries,
   getPlaymatLayout,
   getRouteLabel,
   previewRollOutcome,
@@ -8987,7 +8988,7 @@ function renderBattleArena() {
             return ['black', 'black'];
           })();
 
-          const myPendingNow = b.pendingInjuries[myIdx] || 0;
+          const myPendingNow = getPlayerPendingInjuries(s, myIdx);
           const canUseIgnoreInjury =
             !showDangerInTray &&
             (isMyAttackPrep || isMyPostRoll) &&
@@ -9333,7 +9334,7 @@ function renderPlayerDock() {
   const mobileCardsCount = me.maidenHand.length + me.treasureHand.length;
   const myShownHp = getDisplayedPlayerHp(me.index);
   const myPendingX = isBattle ? getDisplayedPendingInjury(me.index) : 0;
-  const myRealPendingX = isBattle ? s.battle.pendingInjuries[me.index] || 0 : 0;
+  const myRealPendingX = isBattle ? getPlayerPendingInjuries(s, me.index) : 0;
   const canUseIgnoreInjuryDock =
     isBattle &&
     s.battle.substep !== 'roll_danger' &&

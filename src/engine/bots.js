@@ -1541,6 +1541,20 @@ function handleBotBattlePostRoll(state, botIdx) {
     }
   }
 
+  // Rogue / Invisibility Cloak: spend 1 Grace in post_roll if Mimic/Red self-injury would KO or heavily chunk us (and attack won't kill the enemy)
+  const postOut = previewRollOutcome(state);
+  if (
+    postOut &&
+    postOut.totalDamage < b.enemyHp &&
+    postOut.selfDamage > 0 &&
+    (bot.classId === 'rogue' || (bot.equipment && bot.equipment.id === 'invisibility_cloak')) &&
+    bot.alignment > 1
+  ) {
+    if (postOut.selfDamage >= bot.hp || (postOut.selfDamage >= 2 && bot.alignment === 3)) {
+      useIgnoreInjuryAbility(state, botIdx);
+    }
+  }
+
   const finalOut = previewRollOutcome(state);
   const rollDedupe = b.lastRoll?.rollId ? `battle_roll_${b.lastRoll.rollId}` : null;
   const battleKey = b.enemy?.uid || b.enemy?.id || 'battle';
