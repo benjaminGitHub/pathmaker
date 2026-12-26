@@ -121,6 +121,8 @@ const ui = {
   revealedCardNotice: null,
   seenCampWipeId: null,
   campWipeNotice: null,
+  campWipeFlipKey: null,
+  campEndFlipKey: null,
   campEndDismissed: false,
   victoryBannerDismissed: false,
   defeatSceneTriggered: false,
@@ -1429,6 +1431,8 @@ function resetDiceAnim() {
   ui.revealedCardNotice = null;
   ui.seenCampWipeId = null;
   ui.campWipeNotice = null;
+  ui.campWipeFlipKey = null;
+  ui.campEndFlipKey = null;
   ui.campEndDismissed = false;
   ui.victoryBannerDismissed = false;
   ui.defeatSceneTriggered = false;
@@ -7639,15 +7643,29 @@ function renderActionBanner() {
     `;
   }
 
-  if (s.pendingPrompt && s.pendingPrompt.playerIndex !== myIdx && !s.players[s.pendingPrompt.playerIndex]?.isBot) {
+  if (s.pendingPrompt) {
     const waiter = s.players[s.pendingPrompt.playerIndex];
-    return `
-      <div class="action-banner">
-        <div class="action-banner-text">
-          <strong>Waiting for ${esc(waiter.name)}</strong> to choose (${esc(s.pendingPrompt.title)})...
+    if (waiter?.isBot) {
+      return `
+        <div class="action-banner">
+          <div class="action-banner-text">
+            <strong>${esc(waiter.name)}</strong> is choosing: <strong>${esc(s.pendingPrompt.title)}</strong>...
+          </div>
+          <div class="action-banner-actions">
+            ${ui.botSpeed === 'step' && botActor ? `<button class="btn btn-primary btn-sm" data-action="step-bot">Step ${esc(waiter.name)} ▶</button>` : ''}
+          </div>
         </div>
-      </div>
-    `;
+      `;
+    }
+    if (s.pendingPrompt.playerIndex !== myIdx && waiter) {
+      return `
+        <div class="action-banner">
+          <div class="action-banner-text">
+            <strong>Waiting for ${esc(waiter.name)}</strong> to choose (${esc(s.pendingPrompt.title)})...
+          </div>
+        </div>
+      `;
+    }
   }
 
   if (s.phase === 'placement') {
@@ -7775,7 +7793,7 @@ function renderActionBanner() {
     const activeAttacker = s.players[activeAttackerIdx];
     let msg = '';
     if (b.substep === 'roll_danger') {
-      msg = `<strong>Combat Round ${b.round}:</strong> Torchbearer <strong>${esc(leader.name)}</strong> rolls ${b.danger} Red Danger ${b.danger === 1 ? 'die' : 'dice'}.`;
+      msg = `<strong>Combat Round ${b.round}:</strong> Torchbearer <strong>${esc(leader.name)}</strong> ${leader.name === 'You' ? 'roll' : 'rolls'} ${b.danger} Red Danger ${b.danger === 1 ? 'die' : 'dice'}.`;
     } else if (b.substep === 'attacker_prep') {
       msg = `<strong>${activeAttacker?.index === myIdx ? 'Your' : `${esc(activeAttacker?.name)}'s`} Attack:</strong> Use combat abilities or roll attack dice!`;
     } else if (b.substep === 'post_roll') {
@@ -9247,10 +9265,31 @@ function renderPlayerDock() {
 
   const activeHandTab = ui.mobileHandTab || 'path';
   const showMobileHandTabs = !isBattle;
+  const mobileStepBotActor =
+    mp.mode !== 'guest' && ui.botSpeed === 'step' ? getNextBotActor(s) : null;
+  const mobileStepBotPlayer = mobileStepBotActor ? s.players[mobileStepBotActor.playerIndex] : null;
+  const mobileStepBotLabel = mobileStepBotPlayer
+    ? s.phase === 'voting'
+      ? `Next Bot Vote: ${mobileStepBotPlayer.name}`
+      : s.pendingPrompt
+        ? `Step ${mobileStepBotPlayer.name} (Choice)`
+        : `Step Bot: ${mobileStepBotPlayer.name}`
+    : '';
 
   return `
     <section class="player-dock ${isCouncilTurn ? 'is-council-picking' : ''} ${isBattle ? `is-battle-dock mobile-btab-${ui.mobileBattleTab}` : `mobile-htab-${activeHandTab}`} ${s.phase === 'voting' ? 'is-voting-dock' : ''}">
       ${renderMobilePlacePopover(s, me, isMyPlacement)}
+
+      ${
+        mobileStepBotPlayer
+          ? `<div class="mobile-step-bot-bar">
+              <button type="button" class="btn btn-primary mobile-step-bot-btn" data-action="step-bot">
+                <span>${esc(mobileStepBotLabel)}</span>
+                ${uiIcon('play')}
+              </button>
+            </div>`
+          : ''
+      }
 
       <!-- Compact Mobile Hero Strip (shown <= 900px; desktop uses full renderCharacterMat below) -->
       <div class="mobile-self-bar" data-mobile-seat="${me.index}">
@@ -10092,9 +10131,11 @@ function renderModals() {
     const rev = ui.campWipeNotice;
     const witchCard = rev.cards.find(m => m?.isWitch);
     const witchName = witchCard?.name || 'A Witch';
+    const wipeFlipKey = rev.id ? String(rev.id) : rev.cards.map(c => c?.uid || c?.id || '').join('|');
+    const shouldFlipWipe = ui.campWipeFlipKey !== wipeFlipKey;
     return `
       <div class="modal-backdrop" data-action="dismiss-camp-wipe">
-        <div class="modal-card modal-camp-wipe" style="max-width:780px">
+        <div class="modal-card modal-camp-wipe" style="max-width:780px" data-camp-wipe-flip="${esc(wipeFlipKey)}">
           <div class="modal-header modal-header-wipe">
             <h2>🔥 Camp Revealed (4/4) — 1 Witch Found!</h2>
             <button type="button" class="btn btn-sm" data-action="dismiss-camp-wipe" aria-label="Close">✕</button>
@@ -10104,7 +10145,7 @@ function renderModals() {
               ${rev.cards
                 .map(
                   (m, idx) => `
-                  <div class="camp-end-card ${m.isWitch ? 'is-witch' : 'is-safe'} card-just-flipped" style="animation-delay:${idx * 95}ms">
+                  <div class="camp-end-card ${m.isWitch ? 'is-witch' : 'is-safe'} ${shouldFlipWipe ? 'card-just-flipped' : ''}"${shouldFlipWipe ? ` style="animation-delay:${idx * 95}ms"` : ''}>
                     <div class="camp-end-card-inner">
                       ${renderGameCard(m, 'maiden', { mode: 'full' })}
                     </div>
@@ -10178,14 +10219,21 @@ function renderModals() {
       </div>
     `;
 
+    const winEndFlipKey = isCampWin
+      ? `won:camp:${s.lastCampReveal.cards.map(c => c?.uid || c?.id || '').join('|')}`
+      : boss
+        ? `won:boss:${boss.uid || boss.id}`
+        : '';
+    const shouldFlipWinEnd = Boolean(winEndFlipKey && ui.campEndFlipKey !== winEndFlipKey);
+
     const centerpieceHtml = isCampWin
       ? `
         ${victoryDawnHeroHtml}
-        <div class="camp-end-grid">
+        <div class="camp-end-grid" data-camp-end-flip="${esc(winEndFlipKey)}">
           ${s.lastCampReveal.cards
             .map(
               (m, idx) => `
-              <div class="camp-end-card is-safe card-just-flipped" style="animation-delay:${idx * 90}ms">
+              <div class="camp-end-card is-safe ${shouldFlipWinEnd ? 'card-just-flipped' : ''}"${shouldFlipWinEnd ? ` style="animation-delay:${idx * 90}ms"` : ''}>
                 <div class="camp-end-card-inner">
                   ${renderGameCard(m, 'maiden', { mode: 'full' })}
                 </div>
@@ -10200,8 +10248,8 @@ function renderModals() {
       : boss
         ? `
           ${victoryDawnHeroHtml}
-          <div class="victory-boss-showcase">
-            <div class="victory-slain-card-wrap card-just-flipped">
+          <div class="victory-boss-showcase" data-camp-end-flip="${esc(winEndFlipKey)}">
+            <div class="victory-slain-card-wrap ${shouldFlipWinEnd ? 'card-just-flipped' : ''}">
               ${renderGameCard(boss, 'enemy', { mode: 'full', liveHp: 0, maxHp: boss.hp })}
               <span class="victory-slain-seal">✦ Boss Slain ✦</span>
             </div>
@@ -10329,13 +10377,18 @@ function renderModals() {
       </div>
     `;
 
+    const lossEndFlipKey = isCampLoss
+      ? `lost:camp:${rev.cards.map(c => c?.uid || c?.id || '').join('|')}`
+      : '';
+    const shouldFlipLossEnd = Boolean(lossEndFlipKey && ui.campEndFlipKey !== lossEndFlipKey);
+
     const centerpieceHtml = isCampLoss
       ? `
-        <div class="camp-end-grid">
+        <div class="camp-end-grid" data-camp-end-flip="${esc(lossEndFlipKey)}">
           ${rev.cards
             .map(
               (m, idx) => `
-                <div class="camp-end-card ${m.isWitch ? 'is-witch' : 'is-safe'} card-just-flipped" style="animation-delay:${idx * 90}ms">
+                <div class="camp-end-card ${m.isWitch ? 'is-witch' : 'is-safe'} ${shouldFlipLossEnd ? 'card-just-flipped' : ''}"${shouldFlipLossEnd ? ` style="animation-delay:${idx * 90}ms"` : ''}>
                   <div class="camp-end-card-inner">
                     ${renderGameCard(m, 'maiden', { mode: 'full' })}
                   </div>
@@ -10555,11 +10608,23 @@ function renderModals() {
           else if (pr.eventId === 'dark_shrine') {
             badge = suffix === 'comp' ? 'Sacrifice Comp · Curse ×2' : 'Sacrifice Maiden · Curse ×2';
           }
+          const myClsDef = me.classId ? CLASS_BY_ID[me.classId] : null;
+          const currentClassKind =
+            me.classId === cid
+              ? 'exact'
+              : myClsDef && clsCard.pairKey && myClsDef.pairKey === clsCard.pairKey
+                ? 'flip'
+                : null;
+          if (currentClassKind === 'exact') {
+            badge = 'Already Equipped';
+          } else if (currentClassKind === 'flip') {
+            badge = `Flip to ${clsCard.name}`;
+          }
           const stealInfo = findClassStealVictim(s, myIdx, opt.id);
           const stealWarn = stealInfo
             ? `⚠ Steals from ${stealInfo.victimName} (${stealInfo.victimClass?.name || clsCard.name})`
             : null;
-          return { card: clsCard, kind: 'class', badge, stealWarn };
+          return { card: clsCard, kind: 'class', badge, stealWarn, currentClassKind };
         }
       }
       // Chapel purge held Maiden or revealed Camp Maiden
@@ -10696,7 +10761,7 @@ function renderModals() {
                   hasCardChoices
                     ? `<div class="prompt-card-grid">
                         ${cardChoices
-                          .map(({ opt, card, kind, badge, stealWarn }) => {
+                          .map(({ opt, card, kind, badge, stealWarn, currentClassKind }) => {
                             const isPayDrop = Boolean(opt.requiresTreasurePay && hasShopPayOptions);
                             const dropBannerText =
                               kind === 'class'
@@ -10705,13 +10770,22 @@ function renderModals() {
                                   ? 'Drop to Purge!'
                                   : 'Drop to Buy!';
                             const tagLabel =
-                              isPayDrop && activePayment && payableTreasures.length > 1
-                                ? `Pay ${activePayment.name}`
-                                : badge;
+                              currentClassKind === 'exact'
+                                ? '✓ Already Equipped'
+                                : isPayDrop && activePayment && payableTreasures.length > 1
+                                  ? `Pay ${activePayment.name}`
+                                  : badge;
+                            const currentClassRibbon =
+                              currentClassKind === 'exact'
+                                ? '<span class="current-class-ribbon">✓ Current Class</span>'
+                                : currentClassKind === 'flip'
+                                  ? '<span class="current-class-ribbon is-flip-side">↻ Flip Side of Your Class</span>'
+                                  : '';
                             return `
-                              <div class="prompt-card-choice is-split-choice ${stealWarn ? 'is-steal-warning' : ''}"
+                              <div class="prompt-card-choice is-split-choice ${stealWarn ? 'is-steal-warning' : ''} ${currentClassKind ? 'is-current-class' : ''}"
                                    ${isPayDrop ? `data-shop-drop-option="${esc(opt.id)}"` : ''}>
                                 ${stealWarn ? `<span class="steal-warn-ribbon">${esc(stealWarn)}</span>` : ''}
+                                ${currentClassRibbon}
                                 ${isPayDrop ? `<div class="shop-drop-banner">${esc(dropBannerText)}</div>` : ''}
                                 <button type="button" class="prompt-card-inspect-btn" data-action="inspect-prompt-card" data-option="${esc(opt.id)}" title="Click to inspect ${esc(card.name)}">
                                   <div class="prompt-card-choice-inner">
@@ -10719,7 +10793,7 @@ function renderModals() {
                                   </div>
                                   <span class="prompt-card-inspect-hint">🔍 Inspect</span>
                                 </button>
-                                <button type="button" class="prompt-card-action-tag ${stealWarn ? 'is-warn' : ''}" data-action="resolve-prompt" data-option="${esc(opt.id)}" title="${esc(stealWarn ? `${stealWarn} — ${opt.desc}` : `${opt.label} — ${opt.desc}`)}">${esc(tagLabel)}</button>
+                                <button type="button" class="prompt-card-action-tag ${stealWarn ? 'is-warn' : ''} ${currentClassKind === 'exact' ? 'is-current' : ''}" data-action="resolve-prompt" data-option="${esc(opt.id)}" title="${esc(stealWarn ? `${stealWarn} — ${opt.desc}` : currentClassKind === 'exact' ? `You already have ${card.name} equipped — ${opt.desc}` : `${opt.label} — ${opt.desc}`)}">${esc(tagLabel)}</button>
                               </div>
                             `;
                           })
@@ -11183,17 +11257,21 @@ function renderModals() {
                 <label for="fb-modal-tester">Your Name (optional)</label>
                 <input id="fb-modal-tester" class="fb-modal-input" type="text" maxlength="60" placeholder="e.g. Alex" value="${esc(fd.tester || '')}" />
               </div>
-              <div class="fb-modal-field">
-                <label>Rating (optional)</label>
-                <div class="fb-modal-stars" role="group" aria-label="Rating out of 5">
-                  ${[1, 2, 3, 4, 5]
-                    .map(
-                      n =>
-                        `<button type="button" class="fb-modal-star ${n <= (fd.rating || 0) ? 'is-lit' : ''}" data-action="fb-select-star" data-star="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`
-                    )
-                    .join('')}
-                </div>
-              </div>
+              ${
+                fd.category === 'Bug'
+                  ? ''
+                  : `<div class="fb-modal-field">
+                      <label>Rating (optional)</label>
+                      <div class="fb-modal-stars" role="group" aria-label="Rating out of 5">
+                        ${[1, 2, 3, 4, 5]
+                          .map(
+                            n =>
+                              `<button type="button" class="fb-modal-star ${n <= (fd.rating || 0) ? 'is-lit' : ''}" data-action="fb-select-star" data-star="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`
+                          )
+                          .join('')}
+                      </div>
+                    </div>`
+              }
             </div>
 
             <div class="fb-modal-field">
@@ -11483,6 +11561,14 @@ function render() {
     const seq = Number(el.dataset.chatterSeq);
     if (Number.isFinite(seq) && seq > 0) ui.seenChatterSeqs.add(seq);
   });
+  const campWipeFlipEl = appEl.querySelector('[data-camp-wipe-flip]');
+  if (campWipeFlipEl?.dataset?.campWipeFlip) {
+    ui.campWipeFlipKey = campWipeFlipEl.dataset.campWipeFlip;
+  }
+  const campEndFlipEl = appEl.querySelector('[data-camp-end-flip]');
+  if (campEndFlipEl?.dataset?.campEndFlip) {
+    ui.campEndFlipKey = campEndFlipEl.dataset.campEndFlip;
+  }
   if (ui.seenChatterSeqs.size > 120) {
     const trimmed = Array.from(ui.seenChatterSeqs).slice(-60);
     ui.seenChatterSeqs = new Set(trimmed);
@@ -12408,6 +12494,9 @@ appEl.addEventListener('click', e => {
 
     case 'fb-select-cat':
       ui.feedbackDraft.category = target.dataset.cat || 'General';
+      if (ui.feedbackDraft.category === 'Bug') {
+        ui.feedbackDraft.rating = 0;
+      }
       render();
       break;
 

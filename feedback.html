@@ -324,7 +324,7 @@
               <label for="fb-tester">Your Name (optional)</label>
               <input id="fb-tester" class="fb-input" type="text" maxlength="60" placeholder="e.g. Alex" autocomplete="name" />
             </div>
-            <div class="fb-field">
+            <div id="fb-rating-field" class="fb-field">
               <label>Session Rating (optional)</label>
               <div id="fb-stars" class="fb-stars" role="group" aria-label="Rating out of 5">
                 <button type="button" class="fb-star" data-star="1" aria-label="1 star">★</button>
@@ -403,11 +403,22 @@
 
       testerInput.value = getSavedTesterName();
 
+      const ratingField = document.getElementById('fb-rating-field');
+      function syncRatingVisibility() {
+        const isBug = selectedCategory === 'Bug';
+        if (ratingField) ratingField.style.display = isBug ? 'none' : '';
+        if (isBug && selectedRating !== 0) {
+          selectedRating = 0;
+          if (typeof renderStars === 'function') renderStars();
+        }
+      }
+
       function renderCats() {
         catWrap.innerHTML = FEEDBACK_CATEGORIES.map(
           c =>
             `<button type="button" class="fb-chip ${c.id === selectedCategory ? 'is-active' : ''}" data-cat="${c.id}" role="radio" aria-checked="${c.id === selectedCategory}">${c.label}</button>`
         ).join('');
+        syncRatingVisibility();
       }
       renderCats();
 

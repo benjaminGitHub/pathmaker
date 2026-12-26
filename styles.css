@@ -5169,6 +5169,40 @@ button.prompt-card-action-tag:active {
   border-color: #ffb996;
 }
 
+.prompt-card-choice.is-current-class {
+  border-color: rgba(114, 210, 152, 0.72);
+  background: linear-gradient(180deg, rgba(24, 58, 40, 0.78) 0%, rgba(14, 34, 24, 0.9) 100%);
+}
+
+.current-class-ribbon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 3px 6px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  color: #e8fff1;
+  background: linear-gradient(180deg, #2d7a4f 0%, #1d5336 100%);
+  border: 1px solid rgba(132, 232, 174, 0.68);
+  box-shadow: inset 0 1px 0 rgba(212, 255, 228, 0.28);
+}
+
+.current-class-ribbon.is-flip-side {
+  color: #fff4d6;
+  background: linear-gradient(180deg, #6e5220 0%, #483311 100%);
+  border-color: rgba(244, 206, 120, 0.68);
+}
+
+.prompt-card-action-tag.is-current {
+  color: #e8fff1;
+  background: linear-gradient(180deg, #2f7d52 0%, #1f5939 100%);
+  border-color: #84e4ae;
+}
+
 .modal-card.modal-steal-warn {
   border-color: #e47b54;
   box-shadow: 0 22px 58px rgba(0, 0, 0, 0.82), 0 0 28px rgba(212, 78, 48, 0.28);
@@ -10668,6 +10702,7 @@ button.scenic-zone-head:hover .scenic-zone-name {
 .mobile-slim-bar,
 .mobile-ally-strip,
 .mobile-converge-pill,
+.mobile-step-bot-bar,
 .mobile-self-bar,
 .mobile-place-popover,
 .mobile-only-inline,
@@ -11607,6 +11642,30 @@ button.scenic-zone-head:hover .scenic-zone-name {
 
   .desktop-self-mat-wrap {
     display: none !important;
+  }
+
+  .action-banner-actions [data-action="step-bot"] {
+    display: none !important;
+  }
+
+  .mobile-step-bot-bar {
+    display: flex;
+    width: 100%;
+    padding-bottom: 2px;
+  }
+
+  .mobile-step-bot-btn {
+    width: 100%;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    border-radius: 9px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 240, 200, 0.32);
   }
 
   .mobile-self-bar {

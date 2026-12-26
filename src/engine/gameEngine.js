@@ -48,6 +48,83 @@ function poss(name) {
   return name === 'You' ? 'Your' : `${name}'s`;
 }
 
+const YOU_VERB_MAP = {
+  is: 'are',
+  has: 'have',
+  was: 'were',
+  parleys: 'parley',
+  searches: 'search',
+  sacrifices: 'sacrifice',
+  refreshes: 'refresh',
+  passes: 'pass',
+  curses: 'curse',
+  Curses: 'Curse',
+  equips: 'equip',
+  recruits: 'recruit',
+  draws: 'draw',
+  takes: 'take',
+  restores: 'restore',
+  discards: 'discard',
+  attacks: 'attack',
+  uses: 'use',
+  points: 'point',
+  recovers: 'recover',
+  places: 'place',
+  turns: 'turn',
+  leaves: 'leave',
+  swaps: 'swap',
+  steals: 'steal',
+  claims: 'claim',
+  rolls: 'roll',
+  spends: 'spend',
+  receives: 'receive',
+  gains: 'gain',
+  binds: 'bind',
+  flips: 'flip',
+  plays: 'play',
+  skips: 'skip',
+  buys: 'buy',
+  chooses: 'choose',
+  peeks: 'peek',
+  purges: 'purge',
+  pays: 'pay',
+  gives: 'give',
+  trades: 'trade',
+  triggers: 'trigger',
+  slips: 'slip',
+  shines: 'shine',
+  activates: 'activate',
+  feeds: 'feed',
+  overcharges: 'overcharge',
+  reveals: 'reveal',
+  prepares: 'prepare',
+  gets: 'get',
+  rescues: 'rescue',
+  heals: 'heal',
+  blesses: 'bless',
+  loses: 'lose',
+  keeps: 'keep',
+  sets: 'set',
+  deals: 'deal',
+  survives: 'survive',
+  retreats: 'retreat',
+};
+
+const YOU_VERB_RE = new RegExp(`\\bYou\\s+(${Object.keys(YOU_VERB_MAP).join('|')})\\b`, 'g');
+
+export function fixYouGrammar(text) {
+  if (typeof text !== 'string' || !text.includes('You')) return text;
+  let out = text.replace(YOU_VERB_RE, (_, v) => `You ${YOU_VERB_MAP[v] || v}`);
+  // Fix compound clauses whose subject is "You" (e.g. "You take 1 damage and draws...", "You Curse themselves and claims...")
+  if (/\bYou\b/.test(out)) {
+    out = out
+      .replace(/\b(You\s+[A-Za-z]+(?:\s+[^.!?:;]+?)?\s+and\s+)(is|has|draws|claims|places|binds|takes|gets)\b/g, (_, pre, v) => `${pre}${YOU_VERB_MAP[v] || v}`)
+      .replace(/\b(You\s+[A-Za-z]+\s+)themselves\b/g, '$1yourself')
+      .replace(/\bYou Curse Self\b/g, 'You Curse Yourself');
+  }
+  return out;
+}
+
 export function scaleEnemyCardForDuo(card, scaling = DEFAULT_DUO_SCALING) {
   if (!card || card.cardType !== 'enemy') return card;
   const cfg = {
@@ -256,8 +333,8 @@ export function addLog(state, kind, text, aiReason = null) {
   state.log.unshift({
     id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     kind, // 'system' | 'phase' | 'combat' | 'event' | 'bot' | 'win' | 'lose' | 'warn'
-    text,
-    aiReason,
+    text: fixYouGrammar(text),
+    aiReason: aiReason ? fixYouGrammar(aiReason) : aiReason,
     turn: state.turnNumber,
   });
   if (state.log.length > 160) state.log.length = 160;
@@ -2247,7 +2324,7 @@ function resolveEventCard(state, card, mode) {
       options: [
         ...eligible.map(pl => ({
           id: `pick_${pl.index}`,
-          label: `${pl.name} Curses Self → Take ${topCard.name}`,
+          label: fixYouGrammar(`${pl.name} Curses Self → Take ${topCard.name}`),
           desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
         })),
         { id: 'skip', label: 'Skip', desc: `Leave ${topCard.name} in the Treasure Discard pile.` },
@@ -2267,8 +2344,13 @@ function resolveEventCard(state, card, mode) {
         subtitle: 'One player becomes a Soldier (+1 Amber die, Tanks 1 Double Claw die; flips to Veteran after Danger 4+).',
         options: state.players.map(pl => ({
           id: `pick_${pl.index}`,
-          label: `${pl.name} (${pl.classId ? CLASS_BY_ID[pl.classId]?.name : 'No Class'})`,
-          desc: pl.classId ? `Replaces ${CLASS_BY_ID[pl.classId]?.name} with Soldier.` : 'Equips Soldier class!',
+          label: `${pl.name} (${pl.classId ? CLASS_BY_ID[pl.classId]?.name : 'No Class'}${pl.classId === 'soldier' ? ' · Current Class' : ''})`,
+          desc:
+            pl.classId === 'soldier'
+              ? 'Already equipped as Soldier (no change).'
+              : pl.classId
+                ? `Replaces ${CLASS_BY_ID[pl.classId]?.name} with Soldier.`
+                : 'Equips Soldier class!',
         })),
       };
       return;
@@ -2516,7 +2598,7 @@ function resolveEventCard(state, card, mode) {
         options: [
           ...eligible.map(pl => ({
             id: `pick_${pl.index}`,
-            label: `${pl.name} Curses Self → Draw 1 Treasure`,
+            label: fixYouGrammar(`${pl.name} Curses Self → Draw 1 Treasure`),
             desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
           })),
           { id: 'skip', label: 'Skip', desc: 'Nobody takes a Curse.' },
@@ -2624,7 +2706,7 @@ function resolveEventCard(state, card, mode) {
         options: [
           ...eligible.map(pl => ({
             id: `pick_${pl.index}`,
-            label: `${pl.name} Curses Self → Draw 1 Treasure`,
+            label: fixYouGrammar(`${pl.name} Curses Self → Draw 1 Treasure`),
             desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
           })),
           { id: 'skip', label: 'Skip', desc: 'Nobody takes a Curse.' },
@@ -4782,7 +4864,7 @@ function handleEnemyDefeated(state) {
       options: [
         ...state.players.map(pl => ({
           id: `equip_${pl.index}`,
-          label: `${pl.name} equips Living Weapon`,
+          label: fixYouGrammar(`${pl.name} equips Living Weapon`),
           desc: pl.equipment ? `Replaces ${pl.equipment.name}` : 'Empty Equipment slot',
         })),
         { id: 'skip', label: 'No One', desc: 'Leave Living Weapon behind.' },
@@ -4804,7 +4886,7 @@ function handleEnemyDefeated(state) {
         options: [
           ...eligible.map(pl => ({
             id: `comp_${pl.index}`,
-            label: `${pl.name} recruits Warrior Princess`,
+            label: fixYouGrammar(`${pl.name} recruits Warrior Princess`),
             desc: '+1 Black die and +1 Blue die to attack rolls.',
           })),
           { id: 'skip', label: 'No One', desc: 'Leave her behind.' },

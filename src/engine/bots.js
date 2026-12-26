@@ -1214,10 +1214,6 @@ function handleBotVote(state, botIdx) {
 
   if (bossUrgency) {
     setBotChatter(state, botIdx, 'voteUrgentBoss', { tone: 'boss', stickyPhase: 'voting', urgent: true });
-  } else if (choice === 'main') {
-    setBotChatter(state, botIdx, 'voteMain', { tone: 'main', stickyPhase: 'voting', chance: 0.22 });
-  } else {
-    setBotChatter(state, botIdx, 'voteShortcut', { tone: 'danger', stickyPhase: 'voting', chance: 0.22 });
   }
 
   return castPathVote(state, botIdx, choice, reason);
