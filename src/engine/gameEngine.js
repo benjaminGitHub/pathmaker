@@ -77,6 +77,7 @@ const YOU_VERB_MAP = {
   claims: 'claim',
   rolls: 'roll',
   spends: 'spend',
+  Spends: 'Spend',
   receives: 'receive',
   gains: 'gain',
   binds: 'bind',
@@ -118,7 +119,7 @@ export function fixYouGrammar(text) {
   // Fix compound clauses whose subject is "You" (e.g. "You take 1 damage and draws...", "You Curse themselves and claims...")
   if (/\bYou\b/.test(out)) {
     out = out
-      .replace(/\b(You\s+[A-Za-z]+(?:\s+[^.!?:;]+?)?\s+and\s+)(is|has|draws|claims|places|binds|takes|gets)\b/g, (_, pre, v) => `${pre}${YOU_VERB_MAP[v] || v}`)
+      .replace(/\b(You\s+[A-Za-z]+(?:\s+[^.!?:;]+?)?\s+and\s+)(is|has|draws|claims|places|binds|takes|gets|gains|loses|spends)\b/g, (_, pre, v) => `${pre}${YOU_VERB_MAP[v] || v}`)
       .replace(/\b(You\s+[A-Za-z]+\s+)themselves\b/g, '$1yourself')
       .replace(/\bYou Curse Self\b/g, 'You Curse Yourself');
   }
@@ -155,7 +156,7 @@ export function scaleEnemyCardForDuo(card, scaling = DEFAULT_DUO_SCALING) {
     const thr = cfg.blankThresholds[card.id];
     scaled.duoBlankThreshold = thr;
     if (card.id === 'eternal_demon') {
-      scaled.special = `If ${thr} or more Red Blanks are rolled during a battle round, Curse all players.`;
+      scaled.special = `If ${thr} or more Red Blanks are rolled during a battle round, all players lose 1 Grace.`;
     } else if (card.id === 'unjust_despot') {
       scaled.special = `If ${thr} or more Red Blanks are rolled, each player discards 1 Treasure from their hand.`;
     } else if (card.id === 'red_dragon') {
@@ -479,8 +480,14 @@ export function getClassDef(player) {
   return player.classId ? CLASS_BY_ID[player.classId] : null;
 }
 
+export function getGrace(playerOrVal) {
+  const raw = typeof playerOrVal === 'object' && playerOrVal !== null ? playerOrVal.alignment : playerOrVal;
+  return Math.max(0, Math.min(2, (raw ?? 2) - 1));
+}
+
 export function statusLabel(val) {
-  return val === 3 ? 'Blessed' : val === 1 ? 'Cursed' : 'Neutral';
+  const g = getGrace(val);
+  return `${g} Grace`;
 }
 
 export function setPlayerAlignment(state, playerIndex, newVal, reason = '') {
@@ -489,7 +496,7 @@ export function setPlayerAlignment(state, playerIndex, newVal, reason = '') {
   if (clamped === p.alignment) return;
   const old = p.alignment;
   p.alignment = clamped;
-  addLog(state, 'system', `${poss(p.name)} Status changes ${statusLabel(old)} → ${statusLabel(clamped)}${reason ? ` (${reason})` : ''}.`);
+  addLog(state, 'system', `${poss(p.name)} Grace changes ${statusLabel(old)} → ${statusLabel(clamped)}${reason ? ` (${reason})` : ''}.`);
   checkAlignmentTriggers(state, playerIndex);
 }
 
@@ -500,16 +507,16 @@ export function deltaAlignment(state, playerIndex, delta, reason = '') {
 
 export function checkAlignmentTriggers(state, playerIndex) {
   const p = state.players[playerIndex];
-  // Ring of Protection: When Cursed, discard this card and Bless yourself twice
+  // Ring of Protection: When at 0 Grace, discard this card and gain 2 Grace
   if (p.alignment === 1 && p.equipment && p.equipment.id === 'ring_of_protection') {
     const ring = p.equipment;
     p.equipment = null;
     state.treasureDiscard.push(ring);
-    addLog(state, 'event', `${poss(p.name)} Ring of Protection shatters to break the Curse — Blessed!`);
+    addLog(state, 'event', `${poss(p.name)} Ring of Protection shatters at 0 Grace — restored to 2 Grace!`);
     p.alignment = 3;
   }
 
-  // Class status / state flip checks
+  // Class Grace flip checks
   const cls = getClassDef(p);
   if (!cls) return;
   if (
@@ -603,7 +610,7 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
         favorBefore,
         favorAfter: p.alignment,
         theme: 'necrotic',
-        label: '☾ Cursed!',
+        label: '☾ -1 Grace!',
       });
     }
     if (enemy.id === 'spore_spewer') {
@@ -618,7 +625,7 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
           favorBefore,
           favorAfter: p.alignment,
           theme: 'spore_dark',
-          label: '🍄 Cursed!',
+          label: '🍄 -1 Grace!',
         });
       }
       if (mode === 'dark') {
@@ -632,7 +639,7 @@ export function damagePlayer(state, playerIndex, amount, reason = '') {
           favorBefore,
           favorAfter: p.alignment,
           theme: 'spore_light',
-          label: '🍄 Blessed!',
+          label: '🍄 +1 Grace!',
         });
       }
     }
@@ -712,7 +719,7 @@ export function discardMaidenCard(state, playerIndex, maiden, ignorePenalty = fa
     addLog(state, 'warn', `Old Witch discard penalty! All players lose 1 HP.`);
     for (let i = 0; i < getPlayerCount(state); i++) damagePlayer(state, i, 1, 'Old Witch discarded');
   } else if (maiden.id === 'swamp_witch') {
-    addLog(state, 'warn', `Swamp Witch discard penalty! ${p.name} is Cursed twice.`);
+    addLog(state, 'warn', `Swamp Witch discard penalty! ${p.name} loses all Grace.`);
     deltaAlignment(state, playerIndex, -2, 'Swamp Witch discarded');
   } else if (maiden.id === 'young_witch' || maiden.id === 'unfair_maiden') {
     flipPlayerClass(state, playerIndex, `${maiden.name} discarded`);
@@ -1130,9 +1137,6 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
   const p = state.players[playerIndex];
   const cardIdx = p.pathHand.findIndex(c => c.uid === cardUid);
   if (cardIdx < 0) return false;
-  if (p.pathHand[cardIdx].id === 'dark_shrine' && pathKey !== 'shortcut' && p.pathHand.length > 1) {
-    return false;
-  }
 
   const n = getPlayerCount(state);
   const placementsPerPlayer = n === 2 ? 2 : 1;
@@ -1205,9 +1209,7 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
     `${p.name} placed ${faceUp ? card.name + (forcedFaceUp && !isLeader ? ' (ALWAYS FACE-UP)' : ' (FACE-UP)') : 'a face-down card'} on ${slotLabel}.`
   );
 
-  // Immediately redraw back up to 3 Path cards (only if Path Deck still has cards)
-  drawPathToHandLimit(state, playerIndex);
-
+  // Path cards are NOT redrawn immediately on placement; all players refill back up to 3 at the start of the next Mapping phase.
   const allRoadSlotsFilled =
     (state.gateRoad || []).every(s => s !== null) &&
     (state.mainRoad || []).every(s => s !== null) &&
@@ -1218,9 +1220,6 @@ export function placePathCard(state, playerIndex, cardUid, pathKey, slotIndex = 
     for (let off = 1; off <= n; off++) {
       const cand = (playerIndex + off) % n;
       if ((state.placedCountThisRound[cand] || 0) >= placementsPerPlayer) continue;
-      if (state.pathDeck.length > 0 && state.players[cand].pathHand.length < 3) {
-        drawPathToHandLimit(state, cand);
-      }
       if (state.players[cand].pathHand.length > 0) {
         nextPlacer = cand;
         break;
@@ -1877,7 +1876,7 @@ export function useLighteater(state, playerIndex) {
   deltaAlignment(state, playerIndex, -1, 'Lighteater');
   p.nextAttackBonusDice.purple = (p.nextAttackBonusDice.purple || 0) + 3;
   p.nextAttackBonusDice.lighteaterUsed = true;
-  addLog(state, 'combat', `${p.name} feeds Lighteater (Curse) → +3 Purple dice!`);
+  addLog(state, 'combat', `${p.name} feeds Lighteater (1 Grace) → +3 Purple dice!`);
   return true;
 }
 
@@ -1888,7 +1887,7 @@ export function useMahaginsStaff(state, playerIndex) {
   deltaAlignment(state, playerIndex, -1, "Mahagin's Staff");
   p.nextAttackBonusDice.blue = (p.nextAttackBonusDice.blue || 0) + 2;
   p.nextAttackBonusDice.mahaginsStaffUsed = true;
-  addLog(state, 'combat', `${p.name} overcharges Mahagin's Staff (Curse) → +2 Blue dice!`);
+  addLog(state, 'combat', `${p.name} overcharges Mahagin's Staff (1 Grace) → +2 Blue dice!`);
   return true;
 }
 
@@ -1924,7 +1923,7 @@ export function useIgnoreInjuryAbility(state, playerIndex) {
     }
     src = 'Invisibility Cloak';
   }
-  addLog(state, 'combat', `${p.name} uses ${src} (Curse) to ignore ${removed} Pending Injur${removed === 1 ? 'y' : 'ies'}!`);
+  addLog(state, 'combat', `${p.name} uses ${src} (1 Grace) to ignore ${removed} Pending Injur${removed === 1 ? 'y' : 'ies'}!`);
   deltaAlignment(state, playerIndex, -1, src);
   return true;
 }
@@ -2258,7 +2257,7 @@ function resolveEventCard(state, card, mode) {
     const wasCursed = leader.alignment === 1;
     deltaAlignment(state, leader.index, -1, "Siren's Song");
     if (wasCursed) {
-      addLog(state, 'warn', `Siren's Song: ${leader.name} is already Cursed.`);
+      addLog(state, 'warn', `Siren's Song: ${leader.name} is already at 0 Grace.`);
     }
     return done();
   }
@@ -2295,11 +2294,11 @@ function resolveEventCard(state, card, mode) {
         card,
         playerIndex: leader.index,
         title: "Quiet Graveyard (King's Road): Choose a Player",
-        subtitle: 'One player restores 1 hit point and Blesses themselves.',
+        subtitle: 'One player restores 1 hit point and gains 1 Grace.',
         options: state.players.map(pl => ({
           id: `pick_${pl.index}`,
           label: `${pl.name} (${pl.hp}/${pl.maxHp} HP · ${statusLabel(pl.alignment)})`,
-          desc: `Restore to ${Math.min(pl.maxHp, pl.hp + 1)}/${pl.maxHp} HP and Bless (${statusLabel(pl.alignment)} → ${statusLabel(Math.min(3, pl.alignment + 1))}).`,
+          desc: `Restore to ${Math.min(pl.maxHp, pl.hp + 1)}/${pl.maxHp} HP and gain 1 Grace (${statusLabel(pl.alignment)} → ${statusLabel(Math.min(3, pl.alignment + 1))}).`,
         })),
       };
       return;
@@ -2311,7 +2310,7 @@ function resolveEventCard(state, card, mode) {
     const topCard = state.treasureDiscard[state.treasureDiscard.length - 1];
     const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
     if (eligible.length === 0) {
-      addLog(state, 'event', `Quiet Graveyard (Dreadwood): No eligible player (non-Cursed with <2 Treasures) to claim ${topCard.name}.`);
+      addLog(state, 'event', `Quiet Graveyard (Dreadwood): No eligible player (≥1 Grace with <2 Treasures) to claim ${topCard.name}.`);
       return done();
     }
     state.pendingPrompt = {
@@ -2320,11 +2319,11 @@ function resolveEventCard(state, card, mode) {
       card,
       playerIndex: leader.index,
       title: `Quiet Graveyard (Dreadwood): Claim ${topCard.name}?`,
-      subtitle: `One player may Curse themselves to take ${topCard.name} (${topCard.effect}) from the top of the Treasure Discard pile.`,
+      subtitle: `One player may spend 1 Grace to take ${topCard.name} (${topCard.effect}) from the top of the Treasure Discard pile.`,
       options: [
         ...eligible.map(pl => ({
           id: `pick_${pl.index}`,
-          label: fixYouGrammar(`${pl.name} Curses Self → Take ${topCard.name}`),
+          label: fixYouGrammar(`${pl.name} Spends 1 Grace → Take ${topCard.name}`),
           desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
         })),
         { id: 'skip', label: 'Skip', desc: `Leave ${topCard.name} in the Treasure Discard pile.` },
@@ -2546,10 +2545,10 @@ function resolveEventCard(state, card, mode) {
     const removed = state.camp.pop();
     state.maidenDiscard.push(removed);
     if (removed.isWitch) {
-      addLog(state, 'event', `Inquisition purged ${removed.name} (WITCH!) from Camp! ${leader.name} is Blessed!`);
+      addLog(state, 'event', `Inquisition purged ${removed.name} (WITCH!) from Camp! ${leader.name} gains 1 Grace!`);
       deltaAlignment(state, leader.index, 1, 'Inquisition purged Witch');
     } else {
-      addLog(state, 'warn', `Inquisition removed ${removed.name} (innocent!) from Camp! ${leader.name} is Cursed.`);
+      addLog(state, 'warn', `Inquisition removed ${removed.name} (innocent!) from Camp! ${leader.name} loses 1 Grace.`);
       deltaAlignment(state, leader.index, -1, 'Inquisition wrong target');
     }
     return done();
@@ -2585,7 +2584,7 @@ function resolveEventCard(state, card, mode) {
     if (mode === 'dark') {
       const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
       if (eligible.length === 0) {
-        addLog(state, 'event', 'Gift (Dreadwood): No eligible player (non-Cursed with <2 Treasures).');
+        addLog(state, 'event', 'Gift (Dreadwood): No eligible player (≥1 Grace with <2 Treasures).');
         return done();
       }
       state.pendingPrompt = {
@@ -2593,15 +2592,15 @@ function resolveEventCard(state, card, mode) {
         eventId: 'choose_player_curse_treasure',
         card,
         playerIndex: leader.index,
-        title: 'Gift (Dreadwood): Curse for 1 Treasure?',
-        subtitle: 'One player may Curse themselves to draw 1 Treasure.',
+        title: 'Gift (Dreadwood): Spend 1 Grace for 1 Treasure?',
+        subtitle: 'One player may spend 1 Grace to draw 1 Treasure.',
         options: [
           ...eligible.map(pl => ({
             id: `pick_${pl.index}`,
-            label: fixYouGrammar(`${pl.name} Curses Self → Draw 1 Treasure`),
+            label: fixYouGrammar(`${pl.name} Spends 1 Grace → Draw 1 Treasure`),
             desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
           })),
-          { id: 'skip', label: 'Skip', desc: 'Nobody takes a Curse.' },
+          { id: 'skip', label: 'Skip', desc: 'Nobody spends Grace.' },
         ],
       };
       return;
@@ -2693,7 +2692,7 @@ function resolveEventCard(state, card, mode) {
     if (mode === 'dark') {
       const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
       if (eligible.length === 0) {
-        addLog(state, 'event', 'Traveling Merchant (Dreadwood): No eligible player (non-Cursed with <2 Treasures).');
+        addLog(state, 'event', 'Traveling Merchant (Dreadwood): No eligible player (≥1 Grace with <2 Treasures).');
         return done();
       }
       state.pendingPrompt = {
@@ -2701,15 +2700,15 @@ function resolveEventCard(state, card, mode) {
         eventId: 'choose_player_curse_treasure',
         card,
         playerIndex: leader.index,
-        title: 'Traveling Merchant (Dreadwood): Curse for 1 Treasure?',
-        subtitle: 'One player may Curse themselves to draw 1 Treasure.',
+        title: 'Traveling Merchant (Dreadwood): Spend 1 Grace for 1 Treasure?',
+        subtitle: 'One player may spend 1 Grace to draw 1 Treasure.',
         options: [
           ...eligible.map(pl => ({
             id: `pick_${pl.index}`,
-            label: fixYouGrammar(`${pl.name} Curses Self → Draw 1 Treasure`),
+            label: fixYouGrammar(`${pl.name} Spends 1 Grace → Draw 1 Treasure`),
             desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
           })),
-          { id: 'skip', label: 'Skip', desc: 'Nobody takes a Curse.' },
+          { id: 'skip', label: 'Skip', desc: 'Nobody spends Grace.' },
         ],
       };
       return;
@@ -2753,10 +2752,10 @@ function resolveEventCard(state, card, mode) {
     return done();
   }
 
-  // Group ("Each player may...") Events: Inn, Barracks, Dark Shrine, Chapel, Magic Tower, Back Alley
+  // Group ("Each player may...") Events: Inn, Training Grounds, Shrine, Chapel, Magic Tower, Back Alley
   if (['inn', 'barracks', 'dark_shrine', 'chapel', 'magic_tower', 'back_alley'].includes(id)) {
     if (id === 'barracks') {
-      for (let i = 0; i < getPlayerCount(state); i++) healPlayer(state, i, 1, 'Barracks');
+      for (let i = 0; i < getPlayerCount(state); i++) healPlayer(state, i, 1, 'Training Grounds');
       if (mode === 'dark') {
         const t = drawFromTreasureDeck(state);
         if (t) {
@@ -2766,13 +2765,13 @@ function resolveEventCard(state, card, mode) {
             eligible.sort((a, b) => a.treasureHand.length - b.treasureHand.length);
             const recipient = eligible[0];
             recipient.treasureHand.push(t);
-            addLog(state, 'event', `Barracks (Dreadwood): Restored 1 HP to all and rewarded ${t.name} to ${recipient.name}!`);
+            addLog(state, 'event', `Training Grounds (Dreadwood): Restored 1 HP to all and rewarded ${t.name} to ${recipient.name}!`);
           } else {
             state.treasureDiscard.push(t);
-            addLog(state, 'event', `Barracks (Dreadwood): Restored 1 HP to all — all Treasure hands full (2/2); ${t.name} discarded.`);
+            addLog(state, 'event', `Training Grounds (Dreadwood): Restored 1 HP to all — all Treasure hands full (2/2); ${t.name} discarded.`);
           }
         } else {
-          addLog(state, 'event', 'Barracks (Dreadwood): Restored 1 HP to all — Treasure Deck is empty.');
+          addLog(state, 'event', 'Training Grounds (Dreadwood): Restored 1 HP to all — Treasure Deck is empty.');
         }
         return done();
       }
@@ -2831,9 +2830,9 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
 
   if (queue.length === 0) {
     state.pendingPrompt = null;
-    if (card.id === 'dark_shrine' && !meta.anyAccepted) {
-      addLog(state, 'warn', `Dark Shrine demands an offering — nobody paid a Maiden! Torchbearer ${state.players[state.leaderIndex]?.name || 'Torchbearer'} loses 1 hit point.`);
-      damagePlayer(state, state.leaderIndex, 1, 'Dark Shrine (no offering made)');
+    if (card.id === 'dark_shrine' && meta.mode === 'dark' && !meta.anyAccepted) {
+      addLog(state, 'warn', `Shrine (Dreadwood) demands an offering — nobody sacrificed a Maiden! Torchbearer ${state.players[state.leaderIndex]?.name || 'Torchbearer'} loses 1 hit point.`);
+      damagePlayer(state, state.leaderIndex, 1, 'Shrine (no offering made)');
     }
     state.pathDiscard.push(card);
     if (state.status === 'playing') finishCurrentPathCard(state);
@@ -2870,7 +2869,7 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
     }
     options.push({ id: 'skip', label: 'Skip', desc: 'Leave the Inn.' });
   } else if (card.id === 'barracks') {
-    const classIds = ['knight', 'archer'];
+    const classIds = ['archer'];
     for (const cid of classIds) {
       const c = CLASS_BY_ID[cid];
       options.push({ id: `class_${cid}`, label: `Become ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
@@ -2881,8 +2880,8 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
       if (roadMode === 'light') {
         options.push({
           id: 'align',
-          label: 'Pay → Bless Yourself',
-          desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(Math.min(3, p.alignment + 1))}`,
+          label: 'Pay → Gain 1 Grace',
+          desc: `Grace ${statusLabel(p.alignment)} → ${statusLabel(Math.min(3, p.alignment + 1))}`,
           requiresTreasurePay: true,
         });
         for (const cid of ['white_mage', 'priest']) {
@@ -2916,21 +2915,33 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
     }
     options.push({ id: 'skip', label: 'Leave Chapel', desc: 'Pay nothing.' });
   } else if (card.id === 'dark_shrine') {
-    const sources = [];
-    if (p.maidenHand.length > 0) sources.push({ key: 'hand', label: `Hand Maiden (${p.maidenHand[0].name})` });
-    if (p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
-      sources.push({ key: 'comp', label: `Companion (${p.companion.name})` });
+    if (roadMode === 'light') {
+      if (p.alignment >= 3) {
+        const c = CLASS_BY_ID.knight;
+        options.push({ id: 'class_knight', label: `Become ${c.name} (2 Grace)`, desc: `${c.effect1} ${c.effect2}` });
+      }
+      options.push({
+        id: 'skip',
+        label: 'Leave Shrine',
+        desc: p.alignment >= 3 ? (p.classId ? `Keep ${CLASS_BY_ID[p.classId].name}` : 'Stay classless') : 'Requires 2 Grace to become a Knight.',
+      });
+    } else {
+      const sources = [];
+      if (p.maidenHand.length > 0) sources.push({ key: 'hand', label: `Hand Maiden (${p.maidenHand[0].name})` });
+      if (p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
+        sources.push({ key: 'comp', label: `Companion (${p.companion.name})` });
+      }
+      for (const src of sources) {
+        options.push({ id: `heal__${src.key}`, label: `Sacrifice ${src.label} & Lose All Grace → Full HP`, desc: 'Restore to 4/4 HP (drops to 0 Grace).' });
+        const c = CLASS_BY_ID.dark_acolyte;
+        options.push({ id: `class_dark_acolyte__${src.key}`, label: `Sacrifice ${src.label} & Lose All Grace → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
+      }
+      options.push({
+        id: 'skip',
+        label: 'Decline Shrine',
+        desc: meta.anyAccepted ? 'Keep your Maiden and Grace.' : 'If nobody sacrifices a Maiden, the Torchbearer loses 1 hit point.',
+      });
     }
-    for (const src of sources) {
-      options.push({ id: `heal__${src.key}`, label: `Sacrifice ${src.label} & Curse Twice → Full HP`, desc: 'Restore to 4/4 HP (becomes Cursed).' });
-      const c = CLASS_BY_ID.dark_acolyte;
-      options.push({ id: `class_dark_acolyte__${src.key}`, label: `Sacrifice ${src.label} & Curse Twice → ${c.name}`, desc: `${c.effect1} ${c.effect2}` });
-    }
-    options.push({
-      id: 'skip',
-      label: 'Decline Dark Shrine',
-      desc: meta.anyAccepted ? 'Keep your Maiden and Status.' : 'If nobody sacrifices a Maiden, the Torchbearer loses 1 hit point.',
-    });
   } else if (card.id === 'magic_tower') {
     if (payable.length > 0) {
       if (roadMode === 'light') {
@@ -3028,11 +3039,11 @@ function openTrailblazeFavorPrompt(state, card, playerIndex) {
     eventId: 'trailblaze_favor',
     card,
     playerIndex,
-    title: 'Trailblaze: Bless or Curse Yourself',
-    subtitle: 'Move your Status 1 step toward Blessed or Cursed.',
+    title: 'Trailblaze: Gain or Lose 1 Grace',
+    subtitle: 'Adjust your Grace by 1 step.',
     options: [
-      { id: 'up', label: '☀ Bless Yourself', desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(Math.min(3, p.alignment + 1))}` },
-      { id: 'down', label: '💀 Curse Yourself', desc: `Status ${statusLabel(p.alignment)} → ${statusLabel(Math.max(1, p.alignment - 1))}` },
+      { id: 'up', label: '☀ Gain 1 Grace', desc: `Grace ${statusLabel(p.alignment)} → ${statusLabel(Math.min(3, p.alignment + 1))}` },
+      { id: 'down', label: '💀 Lose 1 Grace', desc: `Grace ${statusLabel(p.alignment)} → ${statusLabel(Math.max(1, p.alignment - 1))}` },
     ],
   };
 }
@@ -3143,7 +3154,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
     if (optionId === 'skip') {
       const favorBefore = p.alignment;
       deltaAlignment(state, p.index, 1, 'Warrior Princess (King\'s Road)');
-      addLog(state, 'event', `${p.name} parleys with Warrior Princess and skips combat (Blessed → ${statusLabel(p.alignment)})!`);
+      addLog(state, 'event', `${p.name} parleys with Warrior Princess and skips combat (+1 Grace → ${statusLabel(p.alignment)})!`);
       recordEnemyFx(state, {
         kind: 'light_blessing',
         enemyId: 'warrior_princess',
@@ -3151,7 +3162,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         playerIndex: p.index,
         favorBefore,
         favorAfter: p.alignment,
-        label: '☀ PARLEY · BLESSED!',
+        label: '☀ PARLEY · +1 GRACE!',
       });
       enqueueStoryEvent(state, 'warrior_princess', 'bless');
       state.pathDiscard.push(prompt.card);
@@ -3300,18 +3311,23 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         }
       }
     } else if (card.id === 'dark_shrine' && optionId !== 'skip') {
-      groupMeta.anyAccepted = true;
-      const [effectPart, srcKey] = optionId.split('__');
-      if (srcKey === 'hand' && p.maidenHand.length > 0) {
-        discardMaidenCard(state, p.index, p.maidenHand.pop(), false);
-      } else if (srcKey === 'comp' && p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
-        const comp = p.companion;
-        p.companion = null;
-        discardCompanionCard(state, p.index, comp, false);
+      if (groupMeta.mode === 'light' && optionId === 'class_knight') {
+        groupMeta.anyAccepted = true;
+        grantPlayerClass(state, p.index, 'knight');
+      } else {
+        groupMeta.anyAccepted = true;
+        const [effectPart, srcKey] = optionId.split('__');
+        if (srcKey === 'hand' && p.maidenHand.length > 0) {
+          discardMaidenCard(state, p.index, p.maidenHand.pop(), false);
+        } else if (srcKey === 'comp' && p.companion && !p.companion.permanentCompanion && !p.companionLocked) {
+          const comp = p.companion;
+          p.companion = null;
+          discardCompanionCard(state, p.index, comp, false);
+        }
+        deltaAlignment(state, p.index, -2, 'Shrine (Dreadwood)');
+        if (effectPart === 'heal') healPlayer(state, p.index, 4, 'Shrine (Dreadwood)');
+        else if (effectPart.startsWith('class_')) grantPlayerClass(state, p.index, effectPart.replace('class_', ''));
       }
-      deltaAlignment(state, p.index, -2, 'Dark Shrine');
-      if (effectPart === 'heal') healPlayer(state, p.index, 4, 'Dark Shrine');
-      else if (effectPart.startsWith('class_')) grantPlayerClass(state, p.index, effectPart.replace('class_', ''));
     } else if (card.id === 'magic_tower' && optionId !== 'skip') {
       const spent = spendOneTreasure(state, p.index, paymentUid);
       const spentLabel = spent ? spent.name : '1 Treasure';
@@ -3500,9 +3516,9 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         addLog(state, 'event', `Abandoned Cart: Purple HIT! ${p.name} gains up to 2 Treasures!`);
         recordDiceEvent(state, 'Abandoned Cart', p.name, [r], 'Purple HIT → +2 Treasures!');
       } else {
-        addLog(state, 'warn', `Abandoned Cart: Purple BLANK! ${p.name} is Cursed.`);
+        addLog(state, 'warn', `Abandoned Cart: Purple BLANK! ${p.name} loses 1 Grace.`);
         deltaAlignment(state, p.index, -1, 'Abandoned Cart');
-        recordDiceEvent(state, 'Abandoned Cart', p.name, [r], 'Purple BLANK → Cursed!');
+        recordDiceEvent(state, 'Abandoned Cart', p.name, [r], 'Purple BLANK → -1 Grace!');
       }
     } else if (eventId === 'trailblaze' || eventId === 'trailblaze_favor') {
       deltaAlignment(state, p.index, optionId === 'up' ? 1 : -1, 'Trailblaze');
@@ -3612,7 +3628,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
       if (target) {
         healPlayer(state, tIdx, 1, "Quiet Graveyard (King's Road)");
         deltaAlignment(state, tIdx, 1, "Quiet Graveyard (King's Road)");
-        addLog(state, 'event', `Quiet Graveyard (King's Road): ${target.name} restores 1 HP and is Blessed.`);
+        addLog(state, 'event', `Quiet Graveyard (King's Road): ${target.name} restores 1 HP and gains 1 Grace.`);
       }
     } else if (eventId === 'quiet_graveyard_dark' && optionId.startsWith('pick_')) {
       const tIdx = Number(optionId.split('_')[1]);
@@ -3621,7 +3637,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         const topCard = state.treasureDiscard.pop();
         deltaAlignment(state, tIdx, -1, 'Quiet Graveyard (Dreadwood)');
         target.treasureHand.push(topCard);
-        addLog(state, 'event', `Quiet Graveyard (Dreadwood): ${target.name} Curses themselves and claims ${topCard.name} from Treasure Discard!`);
+        addLog(state, 'event', `Quiet Graveyard (Dreadwood): ${target.name} spends 1 Grace and claims ${topCard.name} from Treasure Discard!`);
       }
     } else if (eventId === 'conscription_light' && optionId.startsWith('pick_')) {
       const tIdx = Number(optionId.split('_')[1]);
@@ -3659,7 +3675,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         if (t) {
           if (target.treasureHand.length < 2) {
             target.treasureHand.push(t);
-            addLog(state, 'event', `${card.name} (Dreadwood): ${target.name} Curses themselves and draws ${t.name}!`);
+            addLog(state, 'event', `${card.name} (Dreadwood): ${target.name} spends 1 Grace and draws ${t.name}!`);
           } else {
             state.treasureDiscard.push(t);
             addLog(state, 'event', `${card.name} (Dreadwood): ${poss(target.name)} Treasure hand is full — ${t.name} discarded.`);
@@ -3853,7 +3869,7 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
     for (let i = 0; i < getPlayerCount(state); i++) {
       deltaAlignment(state, i, 1, 'Angel (King\'s Road)');
     }
-    addLog(state, 'event', `Angel (King's Road): ${revealer.name} skips the battle and all players are Blessed!`);
+    addLog(state, 'event', `Angel (King's Road): ${revealer.name} skips the battle and all players gain 1 Grace!`);
     recordEnemyFx(state, {
       kind: 'light_blessing',
       enemyId: 'angel',
@@ -3861,7 +3877,7 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
       playerIndex: revealer.index,
       favorBefore,
       favorAfter: revealer.alignment,
-      label: '☀ ANGEL BLESSING · ALL BLESSED!',
+      label: '☀ ANGEL · ALL +1 GRACE!',
     });
     state.pathDiscard.push(enemy);
     finishCurrentPathCard(state);
@@ -3875,7 +3891,7 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
     addLog(
       state,
       'event',
-      `Warrior Princess (King's Road): ${revealer.name} skips the encounter and is Blessed (${statusLabel(favorBefore)} → ${statusLabel(revealer.alignment)})!`
+      `Warrior Princess (King's Road): ${revealer.name} skips the encounter and gains 1 Grace (${statusLabel(favorBefore)} → ${statusLabel(revealer.alignment)})!`
     );
     recordEnemyFx(state, {
       kind: 'light_blessing',
@@ -3884,7 +3900,7 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
       playerIndex: revealer.index,
       favorBefore,
       favorAfter: revealer.alignment,
-      label: '☀ WARRIOR PRINCESS · BLESSED!',
+      label: '☀ WARRIOR PRINCESS · +1 GRACE!',
     });
     enqueueStoryEvent(state, 'warrior_princess', 'bless');
     state.pathDiscard.push(enemy);
@@ -4010,7 +4026,7 @@ export function rollEnemyDangerDice(state) {
   if (enemy.id === 'eternal_demon' && blanks >= fiendThr) {
     const favorBefore = state.players.map(pl => pl.alignment);
     const targets = getClockwiseIndices(state, state.leaderIndex);
-    addLog(state, 'warn', `Abyssal Fiend rolled ${blanks} Red ${blankWord}! All players are Cursed!`);
+    addLog(state, 'warn', `Abyssal Fiend rolled ${blanks} Red ${blankWord}! All players lose 1 Grace!`);
     for (let i = 0; i < n; i++) deltaAlignment(state, i, -1, 'Abyssal Fiend');
     state.lastEnemyDangerSpecial = {
       specialId: nextRollId(state),
@@ -4370,7 +4386,7 @@ export function previewRollOutcome(state) {
       triggers.push({ kind: 'dmg', text: 'Duskweaver: Purple+Red blank → +8 damage!' });
     }
     if (cls.id === 'priest' && bb.amber >= 1) {
-      triggers.push({ kind: 'priest_align', text: 'Priest: Amber blank → Bless another player!' });
+      triggers.push({ kind: 'priest_align', text: 'Priest: Amber blank → Another player gains 1 Grace!' });
     }
     if (cls.id === 'veteran' && counts.totalHits >= 1 && counts.totalBlocks >= 1) {
       classBonusDamage += 1;
@@ -4378,10 +4394,10 @@ export function previewRollOutcome(state) {
     }
     if (cls.id === 'oathbreaker' && bb.amber >= 1 && bb.red >= 1) {
       classBonusDamage += 4;
-      triggers.push({ kind: 'oathbreaker_align', amount: 1, text: 'Oathbreaker: Amber+Red blank → +4 damage & Bless yourself!' });
+      triggers.push({ kind: 'oathbreaker_align', amount: 1, text: 'Oathbreaker: Amber+Red blank → +4 damage & gain 1 Grace!' });
     }
     if (cls.id === 'mage' && bb.blue >= 2) {
-      triggers.push({ kind: 'mage_align', amount: 1, text: 'Mage: 2+ Blue blanks → Bless yourself!' });
+      triggers.push({ kind: 'mage_align', amount: 1, text: 'Mage: 2+ Blue blanks → Gain 1 Grace!' });
     }
     if (cls.id === 'blue_mage' && (bb.blue >= 2 || b.lastRoll?.blueMageBonusRolled)) {
       classBonusDamage += 3;
@@ -4519,12 +4535,12 @@ function continueAttackTriggers(state, triggers, ctx) {
         card: getClassDef(p),
         remainingTriggers: triggers,
         ctx,
-        title: 'Priest (Amber Blank): Bless Another Player',
-        subtitle: 'Choose another player to Bless (move 1 step toward Blessed).',
+        title: 'Priest (Amber Blank): Grant 1 Grace',
+        subtitle: 'Choose another player to gain 1 Grace.',
         options: others.map(pl => ({
           id: `target_${pl.index}`,
           label: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.min(3, pl.alignment + 1))})`,
-          desc: `Current Status: ${statusLabel(pl.alignment)}`,
+          desc: `Current Grace: ${statusLabel(pl.alignment)}`,
         })),
       };
       return;
@@ -4674,6 +4690,15 @@ function finalizeAttackRoll(state, ctx) {
   // Apply damage to Enemy FIRST (Rulebook: if Enemy HP reaches 0, combat is over immediately!)
   b.enemyHp = enemyHpAfter;
   if (b.enemyHp <= 0) {
+    if (p.companion?.id === 'warrior_princess_comp' || p.companion?.id === 'warrior_princess') {
+      state.lastWarriorPrincessFinish = {
+        id: nextRollId(state),
+        attackerIndex: playerIndex,
+        attackerName: p.name,
+        enemy: { ...b.enemy },
+        enemyMaxHp: b.enemyMaxHp,
+      };
+    }
     handleEnemyDefeated(state);
     return;
   }
@@ -4789,7 +4814,7 @@ function handleEnemyDefeated(state) {
       playerIndex: revealerIdx,
       favorBefore,
       favorAfter: rev.alignment,
-      label: `☀ ${rev.name.toUpperCase()} BLESSED!`,
+      label: `☀ ${rev.name.toUpperCase()} +1 GRACE!`,
     });
   }
   if (['bandit', 'bandit_gang'].includes(enemy.id) && mode === 'dark') {

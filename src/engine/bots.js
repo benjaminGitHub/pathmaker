@@ -293,10 +293,16 @@ function evaluateCardForParty(state, card, routeKey = null) {
       }
       return baseRisk;
     }
+    if (card.id === 'dark_shrine') {
+      const hasKnightEligible = state.players.some(p => p.alignment >= 3 && !p.classId);
+      const hasWitchToDump = state.players.some(p => p.maidenHand.some(m => m.isWitch));
+      if (isKing) return hasKnightEligible ? 3.2 : 0.2;
+      if (isDanger) return hasWitchToDump ? 2.4 : -0.8;
+      return hasKnightEligible ? 2.2 : -0.4;
+    }
     const goodEvents = {
       brief_respite: hpTotal < 13 ? 4.2 : 2.8,
       romantic_vista: 3.5,
-      dark_shrine: -0.6,
       inquisition: state.camp.length > 0 ? 1.5 : 0.2,
       wingman: 3.0,
       betrothal: 0.5,
@@ -623,7 +629,7 @@ function handleBotPlacement(state, botIdx) {
     const destCard = state.destination?.card || null;
     const destDangerous = isDangerousDestination(state);
     const { hpTotal } = partyPowerScore(state);
-    const legalNonDark = nonBossMain.filter(s => s.card.id !== 'dark_shrine');
+    const legalNonDark = nonBossMain;
     const bestMain = legalNonDark[0] || nonBossMain[0] || null;
     const worstMain = legalNonDark.length > 1 ? legalNonDark[legalNonDark.length - 1] : null;
     const bestShort = nonBossShort[0] || null;
@@ -774,7 +780,7 @@ function handleBotPlacement(state, botIdx) {
         slotNote = 'party is Boss-ready — placing Boss on Dreadwood';
       }
     } else if (nonBossScored.length > 0) {
-      const legalGate = nonBossMain.filter(s => s.card.id !== 'dark_shrine');
+      const legalGate = nonBossMain;
       const bestGate = legalGate[0] || null;
       const bestMain = nonBossMain[0];
       const worstMain = nonBossMain[nonBossMain.length - 1];
@@ -924,22 +930,6 @@ function handleBotPlacement(state, botIdx) {
         targetPath = 'gate';
         chosenSlot = openGate[0];
         slotNote = 'forced Boss placement on Gatehouse (only slot left)';
-      }
-    }
-  }
-
-  // Enforce Dark Shrine's placement rule: only playable on Dreadwood (Shortcut) when holding another card
-  if (chosen.card.id === 'dark_shrine' && targetPath !== 'shortcut' && bot.pathHand.length > 1) {
-    const openShortNow = (state.shortcut || []).map((s, i) => (s === null ? i : -1)).filter(i => i >= 0);
-    if (openShortNow.length > 0) {
-      targetPath = 'shortcut';
-      chosenSlot = openShortNow[0];
-      slotNote = `${persona.label}: Dark Shrine must be placed on Dreadwood`;
-    } else {
-      const legalAlt = nonBossMain.find(s => s.card.id !== 'dark_shrine') || scored.find(s => s.card.id !== 'dark_shrine');
-      if (legalAlt) {
-        chosen = legalAlt;
-        slotNote = `${persona.label}: holding Dark Shrine (cannot be placed off Dreadwood); placing ${legalAlt.card.name} instead`;
       }
     }
   }
@@ -1775,13 +1765,13 @@ function handleBotPrompt(state, botIdx) {
     }
     if (id === 'barracks') {
       if (!bot.classId) {
-        const pick = ['knight', 'archer'].find(
+        const pick = ['archer'].find(
           cid => !isClassPairTaken(state, cid, botIdx) && opts.some(o => o.id === `class_${cid}`)
         );
         if (pick) {
-          return resolvePendingPrompt(state, `class_${pick}`, `No current class — becoming unclaimed ${pick} at Barracks.`);
+          return resolvePendingPrompt(state, `class_${pick}`, `No current class — becoming unclaimed ${pick} at Training Grounds.`);
         }
-        return resolvePendingPrompt(state, 'skip', 'Available Barracks classes are already held by teammates — refusing to steal.');
+        return resolvePendingPrompt(state, 'skip', 'Archer is already held by a teammate — refusing to steal.');
       }
       return resolvePendingPrompt(state, 'skip', `Keeping current class (${getClassDef(bot).name}).`);
     }
@@ -1805,12 +1795,19 @@ function handleBotPrompt(state, botIdx) {
         if (opt) return resolvePendingPrompt(state, opt.id, `No class yet — becoming unclaimed ${chapelCls} at Chapel.`);
       }
       if (bot.alignment === 1 && opts.some(o => o.id === 'align')) {
-        return resolvePendingPrompt(state, 'align', 'Cursed — paying 1 Treasure at Chapel to Bless back to Neutral.');
+        return resolvePendingPrompt(state, 'align', 'At 0 Grace — paying 1 Treasure at Chapel to gain 1 Grace.');
       }
       return resolvePendingPrompt(state, 'skip', 'Saving Treasure at Chapel.');
     }
     if (id === 'dark_shrine') {
-      // If holding a Witch in hand (or force-bound to a 0-die Witch companion), sacrifice it for Dark Acolyte or full heal!
+      // King's Road: any player with 2 Grace may become a Knight!
+      if (opts.some(o => o.id === 'class_knight')) {
+        if (!bot.classId && !isClassPairTaken(state, 'knight', botIdx)) {
+          return resolvePendingPrompt(state, 'class_knight', 'At 2 Grace with no class — taking the Knight oath at the Shrine!');
+        }
+        return resolvePendingPrompt(state, 'skip', bot.classId ? `Keeping current class (${getClassDef(bot).name}).` : 'Knight is already held by a teammate.');
+      }
+      // Dreadwood: if holding a Witch in hand (or force-bound to a 0-die Witch companion), sacrifice it for Dark Acolyte or full heal!
       const witchSrc = bot.maidenHand.some(m => m.isWitch)
         ? 'hand'
         : bot.companion && !bot.companion.canCompanion && bot.companion.id !== 'old_witch'
@@ -1823,9 +1820,9 @@ function handleBotPrompt(state, botIdx) {
             : null;
         const pick = freeAcolyte || opts.find(o => o.id === `heal__${witchSrc}`);
         const witchName = witchSrc === 'hand' ? bot.maidenHand[0].name : bot.companion.name;
-        if (pick) return resolvePendingPrompt(state, pick.id, `Sacrificing ${witchSrc === 'hand' ? 'held' : 'force-bound'} Witch (${witchName}) at Dark Shrine!`);
+        if (pick) return resolvePendingPrompt(state, pick.id, `Sacrificing ${witchSrc === 'hand' ? 'held' : 'force-bound'} Witch (${witchName}) at the Shrine!`);
       }
-      return resolvePendingPrompt(state, 'skip', 'Preserving non-Witch Maiden & Status.');
+      return resolvePendingPrompt(state, 'skip', 'Preserving non-Witch Maiden & Grace.');
     }
     if (id === 'magic_tower') {
       if (!bot.classId) {

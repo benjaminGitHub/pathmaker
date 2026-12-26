@@ -123,6 +123,9 @@ const ui = {
   campWipeNotice: null,
   campWipeFlipKey: null,
   campEndFlipKey: null,
+  seenWpFinishId: null,
+  wpFinishAnim: null,
+  wpFinishTimer: null,
   campEndDismissed: false,
   victoryBannerDismissed: false,
   defeatSceneTriggered: false,
@@ -793,6 +796,7 @@ function syncStoryEventBeforeRender() {
     isPreGameOverlayOpen() ||
     ui.storyScene ||
     ui.storyDelayTimer ||
+    ui.wpFinishAnim ||
     ui.paused
   ) {
     return;
@@ -1313,7 +1317,7 @@ function startEnemyFxAnim(fx) {
       kind: 'favor_wisp',
       playerIndex: fx.playerIndex,
       theme: fx.theme || 'necrotic',
-      label: fx.label || (fx.delta > 0 ? '☀ Blessed!' : '💀 Cursed!'),
+      label: fx.label || (fx.delta > 0 ? '☀ +1 Grace!' : '💀 -1 Grace!'),
       delta: fx.delta || -1,
       launchAtMs: startMs,
       landAtMs: startMs + flightMs,
@@ -1350,7 +1354,7 @@ function startEnemyFxAnim(fx) {
     steps.push({
       kind: 'blessing_pulse',
       playerIndex: fx.playerIndex,
-      label: fx.label || '☀ BLESSED!',
+      label: fx.label || '☀ +1 GRACE!',
       favorAfter: fx.favorAfter,
       launchAtMs: startMs,
       landAtMs: startMs + (reduced ? 160 : 420),
@@ -1433,6 +1437,12 @@ function resetDiceAnim() {
   ui.campWipeNotice = null;
   ui.campWipeFlipKey = null;
   ui.campEndFlipKey = null;
+  ui.seenWpFinishId = null;
+  ui.wpFinishAnim = null;
+  if (ui.wpFinishTimer) {
+    clearTimeout(ui.wpFinishTimer);
+    ui.wpFinishTimer = null;
+  }
   ui.campEndDismissed = false;
   ui.victoryBannerDismissed = false;
   ui.defeatSceneTriggered = false;
@@ -3862,7 +3872,7 @@ function ensureDiceAnimLoop() {
             cardCls: 'enemy-demon-corrupt',
             vigCls: 'is-demon',
             banCls: 'is-demon',
-            banTxt: `☾ ABYSSAL FIEND · CURSE ALL!`,
+            banTxt: `☾ ABYSSAL FIEND · ALL -1 GRACE!`,
             blankCls: 'die-demon-blank-flare',
           },
           unjust_despot: {
@@ -4034,7 +4044,7 @@ function ensureDiceAnimLoop() {
               const slider = appEl.querySelector(`.favor-slider[data-favor-slider="${st.playerIndex}"]`);
               if (slider) pulseElementClass(slider, 'favor-corrupt-hit', 520);
               if (st.tx || st.ty) {
-                spawnTransientVfx('enemy-fx-float is-demon', st.tx, st.ty - 14, '💀 Cursed!', 960, ds.popups);
+                spawnTransientVfx('enemy-fx-float is-demon', st.tx, st.ty - 14, '💀 -1 Grace!', 960, ds.popups);
               }
             }
           } else {
@@ -4544,7 +4554,7 @@ function ensureDiceAnimLoop() {
             setTimeout(() => {
               if (vig.parentNode) vig.parentNode.removeChild(vig);
             }, 960);
-            spawnTransientVfx('enemy-special-banner is-blessing', cx, cy - 20, fx.label || '☀ BLESSED!', 1320, fx.popups);
+            spawnTransientVfx('enemy-special-banner is-blessing', cx, cy - 20, fx.label || '☀ +1 GRACE!', 1320, fx.popups);
           } else if (fx.kind === 'enemy_recruit') {
             sfx.enemyRecruit(fx.slot || 'equipment');
             spawnTransientVfx('enemy-special-banner is-recruit', cx, cy - 20, fx.label || '⚔ RECRUITED!', 1260, fx.popups);
@@ -4919,10 +4929,74 @@ function isBotPausedByUI() {
       PAUSE_BOT_MODALS.has(ui.activeModal) ||
       ui.revealedCardNotice ||
       ui.campWipeNotice ||
+      ui.wpFinishAnim ||
       ui.pendingClassStealConfirm ||
       ui.storyScene ||
       ui.storyDelayTimer
   );
+}
+
+function dismissWarriorPrincessFinishAnim(skipRender = false) {
+  if (ui.wpFinishTimer) {
+    clearTimeout(ui.wpFinishTimer);
+    ui.wpFinishTimer = null;
+  }
+  if (!ui.wpFinishAnim) return;
+  ui.wpFinishAnim = null;
+  if (!skipRender) {
+    render();
+    scheduleBotIfNeeded();
+  }
+}
+
+function syncWarriorPrincessFinishAnim(s) {
+  const fin = s?.lastWarriorPrincessFinish;
+  if (!fin || !fin.id || fin.id === ui.seenWpFinishId) return;
+  ui.seenWpFinishId = fin.id;
+  if (ui.wpFinishTimer) {
+    clearTimeout(ui.wpFinishTimer);
+    ui.wpFinishTimer = null;
+  }
+  ui.wpFinishAnim = fin;
+  try {
+    sfx.warriorPrincessSlash();
+  } catch (_) {}
+  ui.wpFinishTimer = setTimeout(() => {
+    ui.wpFinishTimer = null;
+    ui.wpFinishAnim = null;
+    render();
+    scheduleBotIfNeeded();
+  }, 1580);
+}
+
+function renderWarriorPrincessFinishOverlay() {
+  const fin = ui.wpFinishAnim;
+  if (!fin || !fin.enemy) return '';
+  const cardHtml = renderGameCard(fin.enemy, 'enemy', {
+    mode: 'full',
+    liveHp: 0,
+    maxHp: fin.enemyMaxHp || fin.enemy.hp || 1,
+  });
+  return `
+    <div class="wp-finish-backdrop" data-action="dismiss-wp-finish" role="presentation" title="Click to continue">
+      <div class="wp-cutin-strip">
+        <div class="wp-cutin-portrait-wrap">
+          <img class="wp-cutin-portrait" src="${esc(artUrl('assets/art/enemies/warrior_princess.webp'))}" alt="Warrior Princess" />
+        </div>
+        <div class="wp-cutin-copy">
+          <div class="wp-cutin-eyebrow">✦ Companion Finishing Blow ✦</div>
+          <div class="wp-cutin-title">WARRIOR PRINCESS</div>
+          <div class="wp-cutin-sub">${esc(fin.attackerName || 'Hero')} &amp; Warrior Princess cleave ${esc(fin.enemy.name)} in two!</div>
+        </div>
+      </div>
+      <div class="wp-card-stage">
+        <div class="wp-card-half is-top">${cardHtml}</div>
+        <div class="wp-card-half is-bottom">${cardHtml}</div>
+        <div class="wp-slash-beam"></div>
+      </div>
+      <div class="wp-slash-flash"></div>
+    </div>
+  `;
 }
 
 function findClassStealVictim(state, myIdx, optionId) {
@@ -6470,8 +6544,8 @@ function buildEventDeltaPills(d) {
   const pills = [];
   if (d.hpDelta > 0) pills.push({ text: `+${d.hpDelta} ♥ HP`, tone: 'good' });
   if (d.hpDelta < 0) pills.push({ text: `${d.hpDelta} ♥ HP`, tone: 'bad' });
-  if (d.favorDelta > 0) pills.push({ text: d.favorDelta >= 2 ? '☀ Blessed ×2' : '☀ Blessed', tone: 'gold' });
-  if (d.favorDelta < 0) pills.push({ text: d.favorDelta <= -2 ? '💀 Cursed ×2' : '💀 Cursed', tone: 'arcane' });
+  if (d.favorDelta > 0) pills.push({ text: d.favorDelta >= 2 ? '☀ +2 Grace' : '☀ +1 Grace', tone: 'gold' });
+  if (d.favorDelta < 0) pills.push({ text: d.favorDelta <= -2 ? '💀 Lose All Grace' : '💀 -1 Grace', tone: 'arcane' });
   if (d.newClassName) pills.push({ text: `⚔ ${d.newClassName}`, tone: 'gold' });
   if (d.newEqName) pills.push({ text: `⚔ ${d.newEqName}`, tone: 'good' });
   if (d.newCompName) pills.push({ text: `♥ ${d.newCompName}`, tone: 'good' });
@@ -6785,14 +6859,7 @@ function positionDragGhost(ghostEl, clientX, clientY, offsetX, offsetY) {
 
 function getValidDropTargets(dragKind, card) {
   if (dragKind === 'path') {
-    const slots = Array.from(appEl.querySelectorAll('.path-slot.drop-ready[data-drop-path][data-drop-slot]'));
-    if (card?.id === 'dark_shrine') {
-      const me = ui.state.players[ui.mySeatIndex];
-      if ((me?.pathHand?.length || 0) > 1) {
-        return slots.filter(el => el.dataset.dropPath === 'shortcut');
-      }
-    }
-    return slots;
+    return Array.from(appEl.querySelectorAll('.path-slot.drop-ready[data-drop-path][data-drop-slot]'));
   }
   const s = ui.state;
   const me = s.players[ui.mySeatIndex];
@@ -7379,7 +7446,7 @@ function renderCharacterMat(p, isTopRow) {
   const alignModeCls = shownFavor <= 1 ? 'is-dark' : shownFavor >= 3 ? 'is-light' : 'is-neutral';
   const dieTag = shownFavor >= 3 ? '<span class="status-badge-die">+1Y</span>' : shownFavor <= 1 ? '<span class="status-badge-die">+1R</span>' : '';
   const alignPips = `
-    <span class="favor-slider status-badge ${alignModeCls}" data-favor-slider="${p.index}" title="${esc(statusRule.desc)}">
+    <span class="favor-slider status-badge grace-card-slot ${alignModeCls}" data-favor-slider="${p.index}" title="${esc(statusRule.desc)}">
       <span class="status-badge-icon">${statusRule.icon}</span>
       <span class="status-badge-label">${statusRule.label}</span>
       ${dieTag}
@@ -7522,7 +7589,7 @@ function renderCharacterMat(p, isTopRow) {
           </div>
           <div class="seat-stats-row">
             <span class="hp-stat-wrap" title="Hit Points (${shownHp}/${p.maxHp})${pendingX > 0 ? ` · ${pendingX} Pending ${pendingX === 1 ? 'Injury' : 'Injuries'}${isLethalThreat ? ' (LETHAL!)' : ''}` : ''}"><span class="hp-pips ${pendingX > 0 ? 'has-claws' : ''}" data-hp-pips="${p.index}">${hpPips}</span></span>
-            <span class="favor-stat-wrap" title="Status (Cursed / Neutral / Blessed)">${alignPips}</span>
+            <span class="favor-stat-wrap" title="Grace Slot: 0 Grace (empty +1 Red die) · 1 Grace (Grace card) · 2 Grace (flipped +1 Amber die)">${alignPips}</span>
           </div>
         </div>
       </div>
@@ -8913,8 +8980,8 @@ function renderBattleArena() {
             myPendingNow > 0;
           const ignoreInjuryLabel =
             me.classId === 'rogue'
-              ? `🗡 Rogue (Curse → Ignore ALL ${myPendingNow}✕)`
-              : `🧥 Invisibility Cloak (Curse → Ignore ${Math.min(2, myPendingNow)}✕)`;
+              ? `🗡 Rogue (Spend 1 Grace → Ignore ALL ${myPendingNow}✕)`
+              : `🧥 Invisibility Cloak (Spend 1 Grace → Ignore ${Math.min(2, myPendingNow)}✕)`;
 
           return `
             <div class="battle-section unified-dice-tray-section ${showDangerInTray ? 'is-danger-mode' : 'is-attack-mode'}">
@@ -8927,19 +8994,19 @@ function renderBattleArena() {
                   ${
                     isMyAttackPrep
                       ? `
-                        ${me.equipment?.id === 'lighteater' && me.alignment > 1 && !me.nextAttackBonusDice?.lighteaterUsed ? `<button class="btn btn-xs" data-action="use-lighteater" title="Unless Cursed: Curse yourself to add 3 Purple dice to this attack">Lighteater (Curse → +3 Purple)</button>` : ''}
-                        ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="Unless Cursed: Curse yourself to add 2 Blue dice to this attack">Mahagin's Staff (Curse → +2 Blue)</button>` : ''}
+                        ${me.equipment?.id === 'lighteater' && me.alignment > 1 && !me.nextAttackBonusDice?.lighteaterUsed ? `<button class="btn btn-xs" data-action="use-lighteater" title="Requires ≥1 Grace: Spend 1 Grace to add 3 Purple dice to this attack">Lighteater (Spend 1 Grace → +3 Purple)</button>` : ''}
+                        ${me.equipment?.id === 'mahagins_staff' && me.alignment > 1 && !me.nextAttackBonusDice?.mahaginsStaffUsed ? `<button class="btn btn-xs btn-arcane" data-action="use-mahagins-staff" title="Requires ≥1 Grace: Spend 1 Grace to add 2 Blue dice to this attack">Mahagin's Staff (Spend 1 Grace → +2 Blue)</button>` : ''}
                       `
                       : ''
                   }
                   ${
                     canUseIgnoreInjury
-                      ? `<button class="btn btn-sm btn-rogue-dodge" data-action="use-ignore-injury" title="Curse yourself to ignore pending injuries before resolving">${ignoreInjuryLabel}</button>`
+                      ? `<button class="btn btn-sm btn-rogue-dodge" data-action="use-ignore-injury" title="Spend 1 Grace to ignore pending injuries before resolving">${ignoreInjuryLabel}</button>`
                       : ''
                   }
                   ${
                     !showDangerInTray && (isMyAttackPrep || isMyPostRoll) && me.classId === 'red_mage' && me.alignment > 1
-                      ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver Heal (Curse → +2 HP)</button>`
+                      ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver Heal (Spend 1 Grace → +2 HP)</button>`
                       : ''
                   }
                   ${
@@ -9210,10 +9277,7 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
     }
   });
 
-  const restrictedSlots =
-    selCard.id === 'dark_shrine' && me.pathHand.length > 1
-      ? slots.filter(sl => sl.pathKey === 'shortcut')
-      : slots;
+  const restrictedSlots = slots;
 
   return `
     <div class="mobile-place-popover" role="dialog" aria-label="Place ${esc(selCard.name)}">
@@ -9300,7 +9364,7 @@ function renderPlayerDock() {
               <strong>YOU</strong>
               ${s.leaderIndex === me.index ? `<span class="mobile-self-leader">${renderTorchbearerIcon('is-sm')}</span>` : ''}
               <span class="mobile-self-hp" data-mobile-hp="${me.index}">${'♥'.repeat(Math.max(0, myShownHp))}</span>
-              <span class="mobile-self-status">${me.alignment === 3 ? '☀' : me.alignment === 1 ? '☾' : '○'}</span>
+              <span class="mobile-self-status" title="Grace (${Math.max(0, me.alignment - 1)}/2)">${me.alignment === 3 ? '☀2' : me.alignment === 1 ? '💀0' : '✦1'}</span>
             </div>
             <div class="mobile-self-sub">
               ${esc(myCls ? myCls.name : me.background.name)}${me.equipment ? ` · ${esc(me.equipment.name)}` : ''} · <span>${Object.values(myPool).reduce((a, c) => a + c, 0)}d</span>
@@ -9349,17 +9413,17 @@ function renderPlayerDock() {
           }
           ${
             canUseIgnoreInjuryDock
-              ? `<button class="btn btn-xs btn-rogue-dodge" data-action="use-ignore-injury">${me.classId === 'rogue' ? `🗡 Rogue: Curse → Ignore ALL ${myRealPendingX}✕` : `🧥 Invisibility Cloak: Curse → Ignore ${Math.min(2, myRealPendingX)}✕`}</button>`
+              ? `<button class="btn btn-xs btn-rogue-dodge" data-action="use-ignore-injury">${me.classId === 'rogue' ? `🗡 Rogue: Spend 1 Grace → Ignore ALL ${myRealPendingX}✕` : `🧥 Invisibility Cloak: Spend 1 Grace → Ignore ${Math.min(2, myRealPendingX)}✕`}</button>`
               : ''
           }
           ${
             me.classId === 'dark_acolyte' && me.maidenHand.length > 0
-              ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend">Dark Acolyte: Sacrifice Maiden → Curse Twice &amp; Dark Knight</button>`
+              ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend">Dark Acolyte: Sacrifice Maiden → Lose All Grace &amp; Dark Knight</button>`
               : ''
           }
           ${
             me.classId === 'red_mage' && me.alignment > 1
-              ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver: Curse → Heal 2 HP</button>`
+              ? `<button class="btn btn-xs" data-action="open-red-mage-heal">Graceweaver: Spend 1 Grace → Heal 2 HP</button>`
               : ''
           }
         </div>
@@ -9435,7 +9499,7 @@ function renderPlayerDock() {
                               : '',
                             canInstantPlay ? `<button class="btn btn-xs btn-primary" data-action="maiden-play" data-uid="${esc(m.uid)}">Play</button>` : '',
                             s.status === 'playing' && me.classId === 'dark_acolyte'
-                              ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend" data-uid="${esc(m.uid)}" title="Dark Acolyte: Discard this Maiden to Curse yourself twice and flip into Dark Knight">Sacrifice</button>`
+                              ? `<button class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend" data-uid="${esc(m.uid)}" title="Dark Acolyte: Discard this Maiden to lose all Grace and flip into Dark Knight">Sacrifice</button>`
                               : '',
                           ]
                             .filter(Boolean)
@@ -9618,6 +9682,10 @@ function renderModals() {
   const s = ui.state;
   const myIdx = ui.mySeatIndex;
 
+  if (ui.wpFinishAnim) {
+    return renderWarriorPrincessFinishOverlay();
+  }
+
   // 0a. Pre-Lobby Storybook Gate (First-Time Welcome Landing)
   if (ui.activeModal === 'welcome') {
     return `
@@ -9692,9 +9760,9 @@ function renderModals() {
     const stepLabels = ['1. Goal', '2. Map & Vote', '3. Dice & Battle', '4. Status & Camp'];
 
     const statusCopy = {
-      blessed: `<strong>${uiIcon('blessed')} Blessed:</strong> Rolls <strong>+1 Amber die</strong> on attacks (2 Hits, 2 Shields, 2 Blanks).`,
-      neutral: '<strong>○ Neutral (Start):</strong> No bonus die. You may pay <strong>Curse</strong> costs on classes &amp; gear.',
-      cursed: `<strong>${uiIcon('cursed')} Cursed:</strong> Rolls <strong>+1 Red die</strong> on attacks (any Claws rolled hit yourself, blockable by Shields). Cannot pay Curse costs.`,
+      blessed: `<strong>${uiIcon('blessed')} 2 Grace (Flipped Card):</strong> Rolls <strong>+1 Amber die</strong> on attacks (2 Hits, 2 Shields, 2 Blanks).`,
+      neutral: '<strong>✦ 1 Grace (Start):</strong> Grace card covers the empty slot (no bonus die; may pay <strong>Spend 1 Grace</strong> costs).',
+      cursed: `<strong>${uiIcon('cursed')} 0 Grace (Empty Slot):</strong> Exposes <strong>+1 Red die</strong> on attacks (any Claws rolled hit yourself, blockable by Shields). Cannot pay Spend 1 Grace costs.`,
     };
 
     let slideBody = '';
@@ -9844,9 +9912,9 @@ function renderModals() {
           <div class="primer-status-bar">
             <div class="primer-panel-head">3-State Status — Click a State to Preview</div>
             <div class="primer-status-pills">
-              <button type="button" class="primer-status-btn ${stPrev === 'blessed' ? 'is-active-blessed' : ''}" data-action="primer-status-preview" data-status="blessed">☀ Blessed</button>
-              <button type="button" class="primer-status-btn ${stPrev === 'neutral' ? 'is-active-neutral' : ''}" data-action="primer-status-preview" data-status="neutral">○ Neutral</button>
-              <button type="button" class="primer-status-btn ${stPrev === 'cursed' ? 'is-active-cursed' : ''}" data-action="primer-status-preview" data-status="cursed">💀 Cursed</button>
+              <button type="button" class="primer-status-btn ${stPrev === 'blessed' ? 'is-active-blessed' : ''}" data-action="primer-status-preview" data-status="blessed">☀ 2 Grace</button>
+              <button type="button" class="primer-status-btn ${stPrev === 'neutral' ? 'is-active-neutral' : ''}" data-action="primer-status-preview" data-status="neutral">✦ 1 Grace</button>
+              <button type="button" class="primer-status-btn ${stPrev === 'cursed' ? 'is-active-cursed' : ''}" data-action="primer-status-preview" data-status="cursed">💀 0 Grace</button>
             </div>
           </div>
           <div class="primer-status-box">${statusCopy[stPrev] || statusCopy.neutral}</div>
@@ -10191,7 +10259,7 @@ function renderModals() {
         : s.endReason || `Peace returns to the Realm in Round ${s.turnNumber}!`;
 
     const statusBadge = al =>
-      al >= 3 ? `${uiIcon('blessed')} Blessed` : al <= 1 ? `${uiIcon('cursed')} Cursed` : '○ Neutral';
+      al >= 3 ? `${uiIcon('blessed')} 2 Grace` : al <= 1 ? `${uiIcon('cursed')} 0 Grace` : '✦ 1 Grace';
 
     const statsGridHtml = `
       <div class="victory-stats-row">
@@ -10349,7 +10417,7 @@ function renderModals() {
         : `Every Path card in the deck and in all four hands was spent without felling a Boss or securing 4 safe Maidens in Camp. With no road left to stop them, the Bosses completed The Convergence.`;
 
     const statusBadge = al =>
-      al >= 3 ? `${uiIcon('blessed')} Blessed` : al <= 1 ? `${uiIcon('cursed')} Cursed` : '○ Neutral';
+      al >= 3 ? `${uiIcon('blessed')} 2 Grace` : al <= 1 ? `${uiIcon('cursed')} 0 Grace` : '✦ 1 Grace';
 
     const statsGridHtml = `
       <div class="victory-stats-row">
@@ -10606,7 +10674,7 @@ function renderModals() {
           if (pr.eventId === 'barracks' || pr.eventId === 'back_alley') badge = 'Equip · Free';
           else if (pr.eventId === 'chapel' || pr.eventId === 'magic_tower') badge = '1 Treasure';
           else if (pr.eventId === 'dark_shrine') {
-            badge = suffix === 'comp' ? 'Sacrifice Comp · Curse ×2' : 'Sacrifice Maiden · Curse ×2';
+            badge = cid === 'knight' ? '2 Grace · Free' : suffix === 'comp' ? 'Sacrifice Comp · Lose All Grace' : 'Sacrifice Maiden · Lose All Grace';
           }
           const myClsDef = me.classId ? CLASS_BY_ID[me.classId] : null;
           const currentClassKind =
@@ -10842,7 +10910,7 @@ function renderModals() {
                 .map(pl => {
                   const sub =
                     source === 'red_mage'
-                      ? 'Curse yourself → Restore 2 HP'
+                      ? 'Spend 1 Grace → Restore 2 HP'
                       : 'Restore HP';
                   return `
                   <button class="prompt-option-btn" data-action="confirm-heal-target" data-target="${pl.index}" data-source="${esc(source)}" data-uid="${esc(uid || '')}">
@@ -11324,25 +11392,25 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Setup, Hand Limits &amp; Recovery</div>
-              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>Neutral</strong> Status, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card. Camp starts empty — as soon as the first Mapping phase finishes, <strong>1 Maiden</strong> is drawn face down into Camp. Hand limits are strictly <strong>3 Path</strong>, <strong>2 Treasure</strong>, and <strong>1 Maiden</strong>. Neither the <strong>Path Deck</strong> nor the <strong>Maiden Deck</strong> reshuffles when empty (only the <strong>Treasure Deck</strong> cycles). If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
+              <div>Each Adventurer starts with <strong>4 HP</strong>, <strong>1 Grace</strong>, 1 Background, <strong>3 Path cards</strong>, and <strong>1 Treasure</strong> card. Camp starts empty — as soon as the first Mapping phase finishes, <strong>1 Maiden</strong> is drawn face down into Camp. Hand limits are strictly <strong>3 Path</strong>, <strong>2 Treasure</strong>, and <strong>1 Maiden</strong>. Neither the <strong>Path Deck</strong> nor the <strong>Maiden Deck</strong> reshuffles when empty (only the <strong>Treasure Deck</strong> cycles). If Knocked Out (0 HP), you discard your hand &amp; Companion and recover to <strong>2 HP</strong> once out of Battle.</div>
             </div>
             <div class="rule-block">
-              <div class="rule-block-label">Status (Blessed · Neutral · Cursed)</div>
-              <div><strong>☀ Blessed:</strong> Rolls <strong>+1 Amber die</strong> on attacks.</div>
-              <div style="margin-top:4px"><strong>○ Neutral:</strong> Starting status. No bonus die; may pay <strong>Curse</strong> costs.</div>
-              <div style="margin-top:4px"><strong>💀 Cursed:</strong> Rolls <strong>+1 Red die</strong> on attacks. Each Claw rolled on your Red attack die adds Pending Injuries to yourself (<strong>1</strong> for Single Claw, <strong>2</strong> for Double Claw; blockable by Shields; does <em>not</em> count toward enemy red-blank triggers). You cannot pay a <strong>Curse</strong> cost while already Cursed.</div>
+              <div class="rule-block-label">Grace Track (0 · 1 · 2 Grace)</div>
+              <div><strong>☀ 2 Grace (Flipped Grace Card):</strong> Rolls <strong>+1 Amber die</strong> on attacks. May pay <strong>Spend 1 Grace</strong> costs.</div>
+              <div style="margin-top:4px"><strong>✦ 1 Grace (Grace Card):</strong> Starting state — covers the empty slot (no bonus die; may pay <strong>Spend 1 Grace</strong> costs).</div>
+              <div style="margin-top:4px"><strong>💀 0 Grace (Empty Slot):</strong> Exposes <strong>+1 Red die</strong> on attacks. Each Claw rolled on your Red attack die adds Pending Injuries to yourself (<strong>1</strong> for Single Claw, <strong>2</strong> for Double Claw; blockable by Shields; does <em>not</em> count toward enemy red-blank triggers). You cannot pay a <strong>Spend 1 Grace</strong> cost at 0 Grace.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Keywords (Index)</div>
-              <div><strong>Bless:</strong> Move 1 step toward Blessed (Cursed → Neutral → Blessed).</div>
-              <div style="margin-top:4px"><strong>Curse:</strong> Move 1 step toward Cursed (Blessed → Neutral → Cursed). You cannot pay a Curse cost while already Cursed.</div>
+              <div><strong>Gain / Lose Grace:</strong> Adjust your Grace between 0, 1, and 2. <strong>Lose all Grace</strong> drops you to 0 Grace from any state (usable even at 0 Grace).</div>
+              <div style="margin-top:4px"><strong>Spend 1 Grace:</strong> Optional cost requiring at least 1 Grace (cannot be paid at 0 Grace).</div>
               <div style="margin-top:4px"><strong>Peek:</strong> Turn a face-down card on the current Path or in Camp face up so all players can see it.</div>
               <div style="margin-top:4px"><strong>Purge:</strong> Discard a card (from hand or Camp), ignoring any discard penalty it has.</div>
               <div style="margin-top:4px"><strong>Pay:</strong> Discard 1 Treasure card from your hand.</div>
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
-              <div><strong>1. Mapping:</strong> At the start of each round, flip the top card of the Path Deck face up onto <strong>Destination</strong>. Then each player takes 1 turn going clockwise starting with the Torchbearer (drawing up to 3 Path cards first if below 3, and immediately redrawing back up to 3 when their turn ends). On the Torchbearer's turn, place <strong>1 Path card face up</strong> onto <strong>any open road space</strong> (<strong>King's Road 1–3</strong> or <strong>Dreadwood</strong>). Each remaining player places <strong>1 Path card face down</strong> into any remaining open road space. <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
+              <div><strong>1. Mapping:</strong> At the start of each round, flip the top card of the Path Deck face up onto <strong>Destination</strong>. Then each player takes 1 turn going clockwise starting with the Torchbearer (all players draw back up to 3 Path cards at the start of Mapping — cards are not redrawn immediately upon placement). On the Torchbearer's turn, place <strong>1 Path card face up</strong> onto <strong>any open road space</strong> (<strong>King's Road 1–3</strong> or <strong>Dreadwood</strong>). Each remaining player places <strong>1 Path card face down</strong> into any remaining open road space. <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
               <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Dreadwood</strong> (2 encounters); the Torchbearer breaks ties. The unchosen route is discarded immediately (Bosses join The Convergence), while the <strong>Destination</strong> is always kept and resolved last. The Torchbearer flips and resolves each encounter in order, using the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Dreadwood). When the Destination is resolved, pass the Torch clockwise for the next Round!</div>
               <div style="margin-top:4px"><strong>3. Battle:</strong> The Torchbearer rolls Red Danger dice equal to Danger Value. Assign rolled Claw <strong>dice</strong> clockwise (Double Claws first, then Single Claws): Tanks (Soldier, Knight, Paladin, Shield) each claim 1 Double Claw die first (clockwise from the Torchbearer, max 1 per player, skipping their first normal pass). Then remaining Claw dice go clockwise from the Torchbearer. Attacks resolve clockwise; Hits reduce Enemy HP (0 = victory!) and Shields block Pending Injuries (including Claws from your own Red attack dice).</div>
             </div>
@@ -11477,6 +11545,7 @@ function render() {
   syncRoundStartBeforeRender();
   syncTravelAnimBeforeRender();
   syncConvergenceAnimBeforeRender();
+  syncWarriorPrincessFinishAnim(ui.state);
   syncStoryEventBeforeRender();
   syncAudioFromState();
   syncMusicPhase();
@@ -12426,6 +12495,10 @@ appEl.addEventListener('click', e => {
       ui.revealedCardNotice = null;
       render();
       scheduleBotIfNeeded();
+      break;
+
+    case 'dismiss-wp-finish':
+      dismissWarriorPrincessFinishAnim();
       break;
 
     case 'dismiss-camp-wipe':

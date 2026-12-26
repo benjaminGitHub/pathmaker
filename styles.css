@@ -14761,4 +14761,285 @@ body.is-game-paused .round-start-banner {
   }
 }
 
+/* =====================================================================
+   0-2 GRACE CARD SLOT (Empty +1R Mat Slot -> 1 Grace Card -> Flipped 2 Grace +1Y)
+   ===================================================================== */
+.status-badge.grace-card-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease, background 200ms ease;
+}
+
+.status-badge.grace-card-slot.is-dark {
+  background: rgba(34, 14, 18, 0.85);
+  border: 1.5px dashed rgba(226, 92, 92, 0.72);
+  color: #ffb8b8;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+.status-badge.grace-card-slot.is-neutral {
+  background: linear-gradient(180deg, rgba(64, 58, 48, 0.94), rgba(40, 36, 30, 0.96));
+  border: 1px solid rgba(214, 198, 165, 0.56);
+  color: #efe4cc;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 250, 235, 0.2);
+}
+
+.status-badge.grace-card-slot.is-light {
+  background: linear-gradient(180deg, rgba(164, 122, 36, 0.95), rgba(108, 74, 16, 0.96));
+  border: 1px solid rgba(255, 224, 130, 0.88);
+  color: #fff5d6;
+  box-shadow: 0 0 10px rgba(242, 194, 78, 0.34), inset 0 1px 0 rgba(255, 248, 214, 0.42);
+}
+
+.status-badge.grace-card-slot .status-badge-die {
+  font-size: 9.5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-weight: 900;
+}
+
+.status-badge.grace-card-slot.is-dark .status-badge-die {
+  background: rgba(196, 48, 48, 0.42);
+  color: #ffd3d3;
+  border: 1px solid rgba(242, 110, 110, 0.55);
+}
+
+.status-badge.grace-card-slot.is-light .status-badge-die {
+  background: rgba(255, 232, 148, 0.25);
+  color: #fff6cf;
+  border: 1px solid rgba(255, 236, 160, 0.65);
+}
+
+/* =====================================================================
+   WARRIOR PRINCESS FINISHING-BLOW CUT-IN & DIAGONAL CARD BISECTION
+   ===================================================================== */
+.wp-finish-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(24, 12, 16, 0.62) 0%, rgba(8, 5, 10, 0.86) 100%);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  cursor: pointer;
+  animation: wpBackdropFade 1580ms ease-out forwards;
+}
+
+@keyframes wpBackdropFade {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* JRPG Portrait Cut-In Banner */
+.wp-cutin-strip {
+  position: absolute;
+  top: 14%;
+  left: -6%;
+  width: 112%;
+  height: 116px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 0 24px;
+  transform: rotate(-4deg) translateX(-110%);
+  background: linear-gradient(90deg, rgba(28, 10, 16, 0.96) 0%, rgba(142, 26, 44, 0.95) 38%, rgba(212, 152, 54, 0.94) 68%, rgba(28, 10, 16, 0.96) 100%);
+  border-top: 2.5px solid #ffe49c;
+  border-bottom: 2.5px solid #ffe49c;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.72), 0 0 28px rgba(242, 186, 78, 0.35);
+  z-index: 3;
+  animation: wpCutinSweep 1480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes wpCutinSweep {
+  0% { transform: rotate(-4deg) translateX(-108%); opacity: 0; }
+  14% { transform: rotate(-4deg) translateX(0%); opacity: 1; }
+  66% { transform: rotate(-4deg) translateX(2%); opacity: 1; }
+  88% { transform: rotate(-4deg) translateX(108%); opacity: 0; }
+  100% { transform: rotate(-4deg) translateX(115%); opacity: 0; }
+}
+
+.wp-cutin-portrait-wrap {
+  width: 96px;
+  height: 96px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #ffe49c;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  flex-shrink: 0;
+  background: #1b1014;
+}
+
+.wp-cutin-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  transform: scale(1.22);
+}
+
+.wp-cutin-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+
+.wp-cutin-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #fff0c2;
+}
+
+.wp-cutin-title {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  line-height: 1.08;
+}
+
+.wp-cutin-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe5a8;
+  opacity: 0.95;
+}
+
+/* Defeated Enemy Card Stage + True Diagonal Bisection */
+.wp-card-stage {
+  position: relative;
+  width: 224px;
+  height: 314px;
+  margin-top: 74px;
+  z-index: 2;
+  filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.75));
+}
+
+.wp-card-half {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.wp-card-half .game-card {
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+}
+
+/* Upper-left half above the diagonal seam (0%,74%) -> (100%,26%) */
+.wp-card-half.is-top {
+  clip-path: polygon(0 0, 100% 0, 100% 26%, 0 74%);
+  animation: wpSplitTop 1520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Lower-right half below the diagonal seam (0%,74%) -> (100%,26%) */
+.wp-card-half.is-bottom {
+  clip-path: polygon(0 74%, 100% 26%, 100% 100%, 0 100%);
+  animation: wpSplitBottom 1520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes wpSplitTop {
+  0%   { transform: translate3d(0, 0, 0) scale(0.92); opacity: 0; }
+  12%  { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  26%  { transform: translate3d(-2px, -1px, 0) scale(1.02); opacity: 1; }
+  32%  { transform: translate3d(2px, 1px, 0) scale(1.02); opacity: 1; }
+  40%  { transform: translate3d(-2px, -2px, 0) scale(1.02); opacity: 1; filter: brightness(1.35); }
+  58%  { transform: translate3d(-26px, -24px, 0) rotate(-5.5deg) scale(1); opacity: 0.96; filter: brightness(1.05); }
+  100% { transform: translate3d(-52px, -44px, 0) rotate(-10deg) scale(0.94); opacity: 0; }
+}
+
+@keyframes wpSplitBottom {
+  0%   { transform: translate3d(0, 0, 0) scale(0.92); opacity: 0; }
+  12%  { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  26%  { transform: translate3d(2px, 1px, 0) scale(1.02); opacity: 1; }
+  32%  { transform: translate3d(-2px, -1px, 0) scale(1.02); opacity: 1; }
+  40%  { transform: translate3d(2px, 2px, 0) scale(1.02); opacity: 1; filter: brightness(1.35); }
+  58%  { transform: translate3d(28px, 26px, 0) rotate(6deg) scale(1); opacity: 0.96; filter: brightness(1.05); }
+  100% { transform: translate3d(56px, 54px, 0) rotate(12deg) scale(0.92); opacity: 0; }
+}
+
+/* Blazing diagonal steel-gold razor flash across the seam */
+.wp-slash-beam {
+  position: absolute;
+  left: -48%;
+  top: 49%;
+  width: 196%;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, #fff4c4 22%, #ffffff 50%, #ffcf6e 76%, rgba(255, 110, 90, 0) 100%);
+  box-shadow: 0 0 22px 6px rgba(255, 232, 150, 0.92), 0 0 42px 12px rgba(220, 62, 62, 0.65);
+  transform: rotate(-34deg) scaleX(0);
+  transform-origin: right center;
+  opacity: 0;
+  z-index: 4;
+  animation: wpSlashStreak 1520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes wpSlashStreak {
+  0%, 19% { transform: rotate(-34deg) scaleX(0); opacity: 0; }
+  24% { transform: rotate(-34deg) scaleX(1.06); opacity: 1; }
+  39% { transform: rotate(-34deg) scaleX(1.02); opacity: 0.95; }
+  54% { transform: rotate(-34deg) scaleX(0.95); opacity: 0; }
+  100% { transform: rotate(-34deg) scaleX(0.95); opacity: 0; }
+}
+
+.wp-slash-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(255, 244, 200, 0.52), rgba(255, 190, 90, 0) 68%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 5;
+  animation: wpScreenFlash 1520ms ease-out forwards;
+}
+
+@keyframes wpScreenFlash {
+  0%, 21% { opacity: 0; }
+  25% { opacity: 0.85; }
+  38% { opacity: 0.12; }
+  43% { opacity: 0.55; }
+  62% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@media (max-width: 600px) {
+  .wp-cutin-strip {
+    top: 11%;
+    height: 92px;
+    gap: 12px;
+    padding: 0 14px;
+  }
+  .wp-cutin-portrait-wrap {
+    width: 72px;
+    height: 72px;
+  }
+  .wp-cutin-title {
+    font-size: 19px;
+  }
+  .wp-card-stage {
+    width: 184px;
+    height: 258px;
+    margin-top: 60px;
+  }
+}
+
+
 

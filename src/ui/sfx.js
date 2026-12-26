@@ -1782,6 +1782,26 @@ class SoundEngine {
     this._playTone(ctx, { duration: 0.28, type: 'sine', freq: 130, freqEnd: 46, gain: 0.22, attack: 0.004, lpFreq: 420 });
     this._playTone(ctx, { when: 0.015, duration: 0.22, type: 'triangle', freq: 210, freqEnd: 92, gain: 0.12, attack: 0.005, lpFreq: 750 });
   }
+
+  warriorPrincessSlash() {
+    const ctx = this._ready('wpSlash', 350);
+    if (!ctx) return;
+    // 1. 0.00s: Crisp steel unsheathe ring + airy draw
+    this._playNoise(ctx, { when: 0.0, duration: 0.22, gain: 0.13, hpFreq: 2200, lpFreq: 7400 });
+    this._playTone(ctx, { when: 0.02, duration: 0.36, type: 'sine', freq: 1568, freqEnd: 2349, gain: 0.11, attack: 0.005, lpFreq: 6800 });
+    this._playTone(ctx, { when: 0.04, duration: 0.34, type: 'triangle', freq: 2093, freqEnd: 2637, gain: 0.075, attack: 0.006, lpFreq: 6800 });
+
+    // 2. 0.33s: Blazing diagonal razor slash across the card
+    this._playCrunchBurst(ctx, { when: 0.32, duration: 0.16, drive: 4.2, filterType: 'bandpass', freq: 4400, freqEnd: 680, q: 1.4, gain: 0.30 });
+    this._playTone(ctx, { when: 0.33, duration: 0.18, type: 'sawtooth', freq: 2200, freqEnd: 420, gain: 0.14, attack: 0.003, lpFreq: 5400 });
+
+    // 3. 0.62s: Hit-stop release — heavy cleave impact + heroic steel-gold chord
+    this._playTone(ctx, { when: 0.62, duration: 0.34, type: 'sine', freq: 148, freqEnd: 42, gain: 0.26, attack: 0.004, lpFreq: 380 });
+    this._playCrunchBurst(ctx, { when: 0.62, duration: 0.14, drive: 3.6, filterType: 'lowpass', freq: 1800, freqEnd: 320, q: 1.1, gain: 0.22 });
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+      this._playTone(ctx, { when: 0.64 + idx * 0.025, duration: 0.45, type: 'triangle', freq: f, gain: 0.065, attack: 0.008, lpFreq: 4200 });
+    });
+  }
 }
 
 export const sfx = new SoundEngine();

@@ -193,6 +193,7 @@ export function formatCardRulesHtml(rawText) {
     'Convergence',
     'Companion',
     'Equipment',
+    'Grace',
     'Camp',
     'K\\.O\\.d',
     'Once per game',
@@ -230,8 +231,8 @@ function getCompactFooterText(card, kind) {
     if (card.isBoss) return 'BOSS · Defeat to Win';
     const enemyShortLabels = {
       living_weapon: 'Loot: +1 Black, +1 Blue',
-      warrior_princess: 'Skip & Bless · Loot: Comp',
-      angel: 'Bless All · +4 Tr',
+      warrior_princess: 'Skip & +1 Grace · Comp',
+      angel: 'All +1 Grace · +4 Tr',
     };
     if (enemyShortLabels[card.id]) return enemyShortLabels[card.id];
     const parts = [];
@@ -244,24 +245,24 @@ function getCompactFooterText(card, kind) {
   if (kind === 'event') {
     const eventShortLabels = {
       romantic_vista: 'Reward 1 Maiden',
-      traveling_merchant: 'Shop 4 · +1 Tr',
+      traveling_merchant: 'Shop 4 · Spend Grace +1 Tr',
       inn: 'Pay 1 Heal · Brawl / Brawler',
-      barracks: 'Heal 1 · Knight/Archer / +1 Tr',
-      sirens_song: 'Face-Up · Lures Path · Curse',
-      dark_shrine: 'Dreadwood Only · Sacrifice → Acolyte',
+      barracks: 'Heal 1 · Archer / +1 Tr',
+      sirens_song: 'Face-Up · Lures Path · -1 Grace',
+      dark_shrine: '2 Grace→Knight · Sacrifice→Acolyte',
       wingman: 'Deal Maiden to Ally',
-      chapel: 'Pay 1: Bless/Class · Purge',
+      chapel: 'Pay 1: +1 Grace/Class · Purge',
       betrothal: 'Swap Companion',
       premonition: 'Peek 1 Camp Card',
-      quiet_graveyard: 'Heal+Bless · Discard Loot',
-      dark_forest: 'Red Die → Find Event',
+      quiet_graveyard: 'Heal +1 Grace · Discard Loot',
+      dark_forest: 'Add Camp Maiden · Shuffle',
       brief_respite: 'All Heal 1 HP',
       magic_tower: 'Mage · Mystic / Camp Peek',
       abandoned_cart: '+1 Tr · -1 HP',
-      conscription: 'Soldier · Curse',
+      conscription: 'Soldier · -1 Grace',
       back_alley: 'Rogue+Peek · Gambler+Maiden',
       separation: 'Discard Companion',
-      gift: 'Give Treasure · +1 Tr & Curse',
+      gift: 'Give Treasure · Spend Grace +1 Tr',
       trailblaze: 'Replace Destination',
       council: 'Refresh All Backgrounds',
       inquisition: 'Purge Camp Maiden',
@@ -295,13 +296,13 @@ function getCompactFooterText(card, kind) {
       potion: 'Full Heal 1 Player',
       smoke_bomb: 'Escape + 1 Reward',
       loaded_die: 'Set Any Rolled Die',
-      bottled_favor: 'Bless Twice',
+      bottled_favor: 'Gain 2 Grace',
       rage_potion: '+1 Black (Battle)',
       trick_room: 'Clear All Injuries',
       wedding_ring: 'Lock Companion',
       twin_blades: '+1 Dmg / Color',
       gun: 'Black Hits = 2 Dmg',
-      lighteater: '☀ Curse → +3 Purple',
+      lighteater: 'Spend 1 Grace → +3 Purple',
       phantom_kings_crooked_steel: 'Purple Hits = 3 Dmg',
     };
     return shortLabels[card.id] || card.type || 'Treasure';
