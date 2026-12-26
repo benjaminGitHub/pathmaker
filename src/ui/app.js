@@ -4874,7 +4874,8 @@ function computeMusicPhase() {
   if (s.status === 'lost') return 'defeat';
   if (s.status !== 'playing') return 'silent';
   if (s.phase === 'battle') {
-    return s.battle?.enemy?.isBoss ? 'boss_battle' : 'battle';
+    if (s.battle?.enemy?.isBoss) return 'boss_battle';
+    return s.battle?.alignmentMode === 'dark' ? 'battle_dreadwood' : 'battle_kings';
   }
   if (s.phase === 'placement' || s.phase === 'voting' || s.phase === 'pathing') {
     return s.phase;
