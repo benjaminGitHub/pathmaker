@@ -231,7 +231,7 @@ function getCompactFooterText(card, kind) {
     if (card.isBoss) return 'BOSS · Defeat to Win';
     const enemyShortLabels = {
       living_weapon: 'Loot: +1 Black, +1 Blue',
-      warrior_princess: 'Skip & +1 Grace · Comp',
+      warrior_princess: 'Skip & +1 Grace · Companion',
       angel: 'All +1 Grace · +4 Tr',
     };
     if (enemyShortLabels[card.id]) return enemyShortLabels[card.id];
@@ -280,7 +280,7 @@ function getCompactFooterText(card, kind) {
     if (diceEntries.length) {
       const totalDice = diceEntries.reduce((sum, [, n]) => sum + n, 0);
       const dTxt = diceEntries.map(([c, n]) => `+${n} ${c[0].toUpperCase() + c.slice(1)}`).join(', ');
-      return `Comp: ${dTxt} ${totalDice === 1 ? 'Die' : 'Dice'}`;
+      return `Companion: ${dTxt} ${totalDice === 1 ? 'Die' : 'Dice'}`;
     }
     return 'Safe Maiden';
   }

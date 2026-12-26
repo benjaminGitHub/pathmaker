@@ -9509,10 +9509,10 @@ function renderPlayerDock() {
                            <button class="btn btn-xs ${isCouncilPicked ? 'btn-primary' : 'btn-emerald'}" data-action="council-select-card" data-kind="maiden" data-uid="${esc(m.uid)}">${isCouncilPicked ? '✓ Picked' : '⚖️ Pick'}</button>`
                         : [
                             outsideBattle
-                              ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (or drag to Camp)">Camp</button>`
+                              ? `<button class="btn btn-xs btn-emerald" data-action="maiden-rescue" data-uid="${esc(m.uid)}" title="Place face-down in Camp (or drag to Camp)">To Camp</button>`
                               : '',
                             outsideBattle && m.canCompanion && !me.companion
-                              ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (or drag to Companion socket)">Comp</button>`
+                              ? `<button class="btn btn-xs" data-action="maiden-comp" data-uid="${esc(m.uid)}" title="Set as Companion (or drag to Companion socket)">Set Companion</button>`
                               : '',
                             canInstantPlay ? `<button class="btn btn-xs btn-primary" data-action="maiden-play" data-uid="${esc(m.uid)}">Play</button>` : '',
                             s.status === 'playing' && me.classId === 'dark_acolyte'
@@ -10691,7 +10691,7 @@ function renderModals() {
           if (pr.eventId === 'barracks' || pr.eventId === 'back_alley') badge = 'Equip · Free';
           else if (pr.eventId === 'chapel' || pr.eventId === 'magic_tower') badge = '1 Treasure';
           else if (pr.eventId === 'dark_shrine') {
-            badge = cid === 'knight' ? '2 Grace · Free' : suffix === 'comp' ? 'Sacrifice Comp · Lose All Grace' : 'Sacrifice Maiden · Lose All Grace';
+            badge = cid === 'knight' ? '2 Grace · Free' : suffix === 'comp' ? 'Sacrifice Companion · Lose All Grace' : 'Sacrifice Maiden · Lose All Grace';
           }
           const myClsDef = me.classId ? CLASS_BY_ID[me.classId] : null;
           const currentClassKind =

@@ -2626,7 +2626,7 @@ function resolveEventCard(state, card, mode) {
       options: eligible.map(o => ({
         id: `give_${o.index}`,
         label: `Deal 1 Maiden to ${o.name}`,
-        desc: `${o.name} currently holds ${o.maidenHand.length}/1 Maiden${o.companion ? ` · Comp: ${o.companion.name}` : ' · No Companion'}.`,
+        desc: `${o.name} currently holds ${o.maidenHand.length}/1 Maiden${o.companion ? ` · Companion: ${o.companion.name}` : ' · No Companion'}.`,
       })),
     };
     return;
