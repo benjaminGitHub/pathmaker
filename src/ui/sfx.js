@@ -1843,51 +1843,99 @@ class SoundEngine {
       steelPartial(0.18 + i * 0.003, f, 0.16 - i * 0.015, 0.038 - i * 0.005, i === 0 ? 'triangle' : 'sine');
     });
 
-    // 2. 0.50s-0.70s: Fast steel whip-slash cutting air (low-Q sweeping bandpass, zero whistle)
+    // 2. 0.50s: Anime razor blade-tear whip ("ZASHHK!") — hard-clipped high-drive rip + crisp edge hiss
     this._playCrunchBurst(ctx, {
       when: 0.50,
-      duration: 0.19,
-      drive: 3.4,
+      duration: 0.14,
+      drive: 8.5,
       filterType: 'bandpass',
-      freq: 4600,
+      freq: 7600,
       freqEnd: 520,
-      q: 1.15,
-      gain: 0.28,
+      q: 1.05,
+      gain: 0.36,
     });
-    this._playNoise(ctx, {
-      when: 0.51,
-      duration: 0.15,
+    this._playCrunchBurst(ctx, {
+      when: 0.515,
+      duration: 0.16,
+      drive: 7.2,
       filterType: 'highpass',
-      freq: 2800,
-      freqEnd: 950,
-      q: 0.85,
-      gain: 0.14,
+      freq: 3600,
+      freqEnd: 1100,
+      q: 0.9,
+      gain: 0.24,
     });
 
-    // 3. 0.56s: Razor blade bite + crisp card-split shear + resonant cold-steel ring
-    this._playNoise(ctx, {
-      when: 0.56,
-      duration: 0.055,
+    // Hard-clipped FM metallic tear burst (classic anime steel-ripping-through-air crunch)
+    const fmStart = t0 + 0.515;
+    const fmDur = 0.135;
+    const fmCar = ctx.createOscillator();
+    const fmMod = ctx.createOscillator();
+    const fmDepth = ctx.createGain();
+    fmCar.type = 'sawtooth';
+    fmMod.type = 'square';
+    fmCar.frequency.setValueAtTime(920, fmStart);
+    fmCar.frequency.exponentialRampToValueAtTime(210, fmStart + fmDur);
+    fmMod.frequency.setValueAtTime(1430, fmStart);
+    fmMod.frequency.exponentialRampToValueAtTime(410, fmStart + fmDur);
+    fmDepth.gain.setValueAtTime(2600, fmStart);
+    fmDepth.gain.exponentialRampToValueAtTime(140, fmStart + fmDur);
+    const fmDrive = ctx.createWaveShaper();
+    fmDrive.curve = this._getCrunchCurve(7.5);
+    fmDrive.oversample = '2x';
+    const fmHp = ctx.createBiquadFilter();
+    fmHp.type = 'highpass';
+    fmHp.frequency.value = 680;
+    const fmEnv = ctx.createGain();
+    fmEnv.gain.setValueAtTime(0.0001, fmStart);
+    fmEnv.gain.linearRampToValueAtTime(0.24, fmStart + 0.004);
+    fmEnv.gain.exponentialRampToValueAtTime(0.0001, fmStart + fmDur);
+    fmMod.connect(fmDepth);
+    fmDepth.connect(fmCar.frequency);
+    fmCar.connect(fmDrive);
+    fmDrive.connect(fmHp);
+    fmHp.connect(fmEnv);
+    fmEnv.connect(this.master);
+    fmCar.start(fmStart);
+    fmMod.start(fmStart);
+    fmCar.stop(fmStart + fmDur + 0.02);
+    fmMod.stop(fmStart + fmDur + 0.02);
+
+    // 3. 0.555s: Heavy anime cleave snap (micro-double bite + saturated shockwave bass drop + razor steel tail)
+    this._playCrunchBurst(ctx, {
+      when: 0.552,
+      duration: 0.11,
+      drive: 9.0,
       filterType: 'bandpass',
-      freq: 2900,
-      freqEnd: 1350,
-      q: 1.5,
-      gain: 0.22,
+      freq: 3400,
+      freqEnd: 780,
+      q: 1.25,
+      gain: 0.34,
     });
-    // Weighty cleave impact thump
-    this._playTone(ctx, { when: 0.57, duration: 0.22, type: 'sine', freq: 138, freqEnd: 44, gain: 0.24, attack: 0.003, lpFreq: 340 });
-    this._playCrunchBurst(ctx, { when: 0.57, duration: 0.09, drive: 2.8, filterType: 'lowpass', freq: 1400, freqEnd: 280, q: 0.9, gain: 0.18 });
+    this._playNoise(ctx, {
+      when: 0.555,
+      duration: 0.24,
+      filterType: 'highpass',
+      freq: 4800,
+      freqEnd: 2400,
+      q: 0.75,
+      gain: 0.15,
+    });
+    // Punchy anime crit-slash sub shockwave
+    this._playTone(ctx, { when: 0.545, duration: 0.25, type: 'triangle', freq: 250, freqEnd: 38, gain: 0.32, attack: 0.0025, lpFreq: 520 });
+    this._playTone(ctx, { when: 0.55, duration: 0.28, type: 'sine', freq: 142, freqEnd: 34, gain: 0.28, attack: 0.003, lpFreq: 260 });
+    this._playCrunchBurst(ctx, { when: 0.555, duration: 0.12, drive: 5.8, filterType: 'lowpass', freq: 1650, freqEnd: 220, q: 0.95, gain: 0.25 });
 
-    // Cold steel after-ring (fixed inharmonic partials with natural metallic beating)
+    // Razor cold-steel anime after-ring (bright beating inharmonic partials)
     [
-      { f: 1820, d: 0.26, g: 0.055, t: 'triangle' },
-      { f: 2690, d: 0.34, g: 0.05, t: 'sine' },
-      { f: 3890, d: 0.40, g: 0.044, t: 'sine' },
-      { f: 3918, d: 0.38, g: 0.032, t: 'sine' },
-      { f: 5240, d: 0.32, g: 0.034, t: 'sine' },
-      { f: 7180, d: 0.22, g: 0.022, t: 'sine' },
+      { f: 1820, d: 0.28, g: 0.06, t: 'triangle' },
+      { f: 2690, d: 0.36, g: 0.058, t: 'sine' },
+      { f: 3890, d: 0.44, g: 0.056, t: 'sine' },
+      { f: 3926, d: 0.42, g: 0.044, t: 'sine' },
+      { f: 5240, d: 0.36, g: 0.046, t: 'sine' },
+      { f: 7180, d: 0.28, g: 0.034, t: 'sine' },
+      { f: 9240, d: 0.20, g: 0.022, t: 'sine' },
     ].forEach((p, idx) => {
-      steelPartial(0.56 + idx * 0.002, p.f, p.d, p.g, p.t);
+      steelPartial(0.548 + idx * 0.002, p.f, p.d, p.g, p.t);
     });
   }
 }
