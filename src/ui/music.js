@@ -172,38 +172,41 @@ function makeKingsRoadBattle() {
   };
 }
 
-// Dreadwood Battle: "Iron & Mire" (138 BPM, D Phrygian/Locrian, Hollow Oboe + Crunchy Dark Organ Stabs)
+// Dreadwood Battle: "Iron & Mire" (138 BPM, D Phrygian/Locrian, Dark Lute + Low Cello & Acoustic War Kit)
 function makeDreadwoodBattle() {
   const introBass = buildBattleEvents([
-    [0, [[0,'D2',2,1],[3,'Eb2',1,0.95],[4,'D2',2,0.96],[6,'Ab1',2,0.98],[8,'D2',2,1],[11,'Eb2',1,0.95],[12,'F2',2,0.98],[14,'Eb2',2,0.96]]],
+    [0, [[0,'D2',2,1],[3,'Eb2',1,0.94],[4,'D2',2,0.96],[6,'Ab1',2,0.96],[8,'D2',2,1],[11,'Eb2',1,0.94],[12,'F2',2,0.96],[14,'Eb2',2,0.94]]],
   ]);
   const introLead = buildBattleEvents([
-    [0, [[0,'D4',2,1],[3,'Eb4',1,0.94],[4,'D4',2,0.96],[6,'Ab3',2,0.96],[8,'D4',2,1],[11,'Eb4',1,0.96],[12,'F4',2,1],[14,'Ab4',2,1]]],
+    [0, [[0,'D4',2,0.92],[3,'Eb4',1,0.88],[4,'D4',2,0.9],[6,'Ab3',2,0.9],[8,'D4',2,0.94],[11,'Eb4',1,0.9],[12,'F4',2,0.94],[14,'Ab4',2,0.96]]],
+  ]);
+  const introHarm = buildBattleEvents([
+    [0, [[0,'D3',2,0.58,'dark_lute'],[0,'A3',2,0.52,'dark_lute'],[6,'Ab2',2,0.54,'dark_lute'],[6,'D3',2,0.5,'dark_lute'],[12,'F3',2,0.56,'dark_lute'],[12,'C4',2,0.5,'dark_lute']]],
   ]);
   const introDrums = buildBattleEvents([
-    [0, [[0,'kick',1,1],[0,'timp',3,0.96,'D2'],[0,'crash',5,0.72],[4,'snare',1,0.96],[6,'kick',1,0.86],[8,'kick',1,1],[10,'timp',2,0.92,'Eb2'],[12,'snare',1,0.98],[14,'tom',1,0.9,'F2'],[15,'tom',1,0.96,'D2']]],
+    [0, [[0,'kick',1,0.95],[0,'timp',3,0.92,'D2'],[4,'snare',1,0.9],[6,'kick',1,0.84],[8,'kick',1,0.95],[10,'timp',2,0.88,'Eb2'],[12,'snare',1,0.92],[14,'tom',1,0.86,'F2'],[15,'tom',1,0.92,'D2']]],
   ]);
 
   const lead = buildBattleEvents([
-    [0, [[0,'D4',2,1],[3,'Eb4',1,0.92],[4,'D4',2,0.94],[6,'Ab3',2,0.92],[8,'A3',3,0.94],[11,'Bb3',1,0.9],[12,'Eb4',4,0.98]]],
-    [1, [[0,'D4',2,0.98],[3,'C4',1,0.9],[4,'Bb3',2,0.92],[6,'Ab3',2,0.92],[8,'G3',4,0.94],[12,'Bb3',2,0.92],[14,'D4',2,0.96]]],
-    [2, [[0,'Eb4',2,0.98],[3,'F4',1,0.92],[4,'Eb4',2,0.94],[6,'C4',2,0.9],[8,'G4',4,0.98],[12,'F4',2,0.94],[14,'Eb4',2,0.94]]],
-    [3, [[0,'Cs4',4,0.98],[4,'E4',2,0.96],[6,'G4',2,0.98],[8,'Eb4',4,0.98],[12,'Cs4',4,1.0]]],
+    [0, [[0,'D4',2,0.98],[3,'Eb4',1,0.9],[4,'D4',2,0.92],[6,'Ab3',2,0.9],[8,'A3',3,0.92],[11,'Bb3',1,0.88],[12,'Eb4',4,0.96]]],
+    [1, [[0,'D4',2,0.96],[3,'C4',1,0.88],[4,'Bb3',2,0.9],[6,'Ab3',2,0.9],[8,'G3',4,0.92],[12,'Bb3',2,0.9],[14,'D4',2,0.94]]],
+    [2, [[0,'Eb4',2,0.96],[3,'F4',1,0.9],[4,'Eb4',2,0.92],[6,'C4',2,0.88],[8,'G4',4,0.96],[12,'F4',2,0.92],[14,'Eb4',2,0.92]]],
+    [3, [[0,'Cs4',4,0.96],[4,'E4',2,0.94],[6,'G4',2,0.96],[8,'Eb4',4,0.96],[12,'Cs4',4,0.98]]],
 
-    [4, [[0,'D4',2,1],[3,'Eb4',1,0.94],[4,'F4',2,0.98],[6,'Ab4',2,1],[8,'G4',3,0.98],[11,'F4',1,0.92],[12,'Eb4',4,0.96]]],
-    [5, [[0,'G4',2,1],[3,'F4',1,0.92],[4,'Eb4',2,0.96],[6,'D4',2,0.94],[8,'C4',4,0.96],[12,'Eb4',2,0.94],[14,'G4',2,0.98]]],
-    [6, [[0,'Ab4',2,1],[3,'G4',1,0.94],[4,'F4',2,0.96],[6,'D4',2,0.94],[8,'F4',4,0.98],[12,'Eb4',2,0.96],[14,'D4',2,0.94]]],
-    [7, [[0,'E4',4,1],[4,'G4',2,0.98],[6,'Bb4',2,1],[8,'A4',4,1],[12,'Cs4',4,1]]],
+    [4, [[0,'D4',2,0.98],[3,'Eb4',1,0.92],[4,'F4',2,0.96],[6,'Ab4',2,0.98],[8,'G4',3,0.96],[11,'F4',1,0.9],[12,'Eb4',4,0.94]]],
+    [5, [[0,'G4',2,0.98],[3,'F4',1,0.9],[4,'Eb4',2,0.94],[6,'D4',2,0.92],[8,'C4',4,0.94],[12,'Eb4',2,0.92],[14,'G4',2,0.96]]],
+    [6, [[0,'Ab4',2,0.98],[3,'G4',1,0.92],[4,'F4',2,0.94],[6,'D4',2,0.92],[8,'F4',4,0.96],[12,'Eb4',2,0.94],[14,'D4',2,0.92]]],
+    [7, [[0,'E4',4,0.98],[4,'G4',2,0.96],[6,'Bb4',2,0.98],[8,'A4',4,0.98],[12,'Cs4',4,0.98]]],
 
-    [8, [[0,'G4',6,1],[6,'F4',2,0.94],[8,'Eb4',2,0.96],[10,'D4',2,0.94],[12,'Bb3',4,0.94]]],
-    [9, [[0,'Eb4',6,1],[6,'Db4',2,0.94],[8,'Bb3',4,0.94],[12,'Gb4',4,1]]],
-    [10, [[0,'F4',4,0.98],[4,'D4',2,0.94],[6,'B3',2,0.94],[8,'Ab4',4,1],[12,'F4',4,0.98]]],
-    [11, [[0,'E4',4,0.98],[4,'D4',2,0.94],[6,'Cs4',2,0.96],[8,'A3',4,0.94],[12,'E4',4,0.98]]],
+    [8, [[0,'G4',6,0.98],[6,'F4',2,0.92],[8,'Eb4',2,0.94],[10,'D4',2,0.92],[12,'Bb3',4,0.92]]],
+    [9, [[0,'Eb4',6,0.98],[6,'Db4',2,0.92],[8,'Bb3',4,0.92],[12,'Gb4',4,0.98]]],
+    [10, [[0,'F4',4,0.96],[4,'D4',2,0.92],[6,'B3',2,0.92],[8,'Ab4',4,0.98],[12,'F4',4,0.96]]],
+    [11, [[0,'E4',4,0.96],[4,'D4',2,0.92],[6,'Cs4',2,0.94],[8,'A3',4,0.92],[12,'E4',4,0.96]]],
 
-    [12, [[0,'Bb4',4,1],[4,'Ab4',2,0.96],[6,'F4',2,0.94],[8,'Db4',4,0.96],[12,'F4',2,0.96],[14,'Ab4',2,0.98]]],
-    [13, [[0,'A4',4,1],[4,'Gb4',2,0.96],[6,'Eb4',2,0.96],[8,'C4',4,0.96],[12,'Eb4',2,0.96],[14,'Gb4',2,0.98]]],
-    [14, [[0,'G4',2,1],[2,'F4',2,0.96],[4,'Eb4',2,0.96],[6,'D4',2,0.96],[8,'Eb4',2,0.98],[10,'F4',2,0.98],[12,'G4',2,1],[14,'Ab4',2,1]]],
-    [15, [[0,'A4',6,1],[6,'G4',2,0.96],[8,'E4',4,0.98],[12,'Eb4',2,0.98],[14,'Cs4',2,1]]],
+    [12, [[0,'Bb4',4,0.98],[4,'Ab4',2,0.94],[6,'F4',2,0.92],[8,'Db4',4,0.94],[12,'F4',2,0.94],[14,'Ab4',2,0.96]]],
+    [13, [[0,'A4',4,0.98],[4,'Gb4',2,0.94],[6,'Eb4',2,0.94],[8,'C4',4,0.94],[12,'Eb4',2,0.94],[14,'Gb4',2,0.96]]],
+    [14, [[0,'G4',2,0.98],[2,'F4',2,0.94],[4,'Eb4',2,0.94],[6,'D4',2,0.94],[8,'Eb4',2,0.96],[10,'F4',2,0.96],[12,'G4',2,0.98],[14,'Ab4',2,0.98]]],
+    [15, [[0,'A4',6,0.98],[6,'G4',2,0.94],[8,'E4',4,0.96],[12,'Eb4',2,0.96],[14,'Cs4',2,0.98]]],
   ]);
 
   const stabs = [
@@ -215,11 +218,11 @@ function makeDreadwoodBattle() {
   const harmony = buildBattleEvents(stabs.map(([n1, n2], b) => [
     b,
     [
-      [0,n1,2,0.62,'organ'],[0,n2,2,0.58,'organ'],
-      [3,n1,1.5,0.55,'organ'],[3,n2,1.5,0.52,'organ'],
-      [6,n1,2,0.58,'organ'],[6,n2,2,0.54,'organ'],
-      [10,n1,2,0.6,'organ'],[10,n2,2,0.56,'organ'],
-      [14,n1,2,0.62,'organ'],[14,n2,2,0.58,'organ'],
+      [0,n1,2,0.62,'dark_lute'],[0,n2,2,0.58,'dark_lute'],
+      [3,n1,1.5,0.54,'dark_lute'],[3,n2,1.5,0.50,'dark_lute'],
+      [6,n1,2,0.58,'dark_lute'],[6,n2,2,0.54,'dark_lute'],
+      [10,n1,2,0.6,'dark_lute'],[10,n2,2,0.56,'dark_lute'],
+      [14,n1,2,0.62,'dark_lute'],[14,n2,2,0.58,'dark_lute'],
     ],
   ]));
 
@@ -239,23 +242,24 @@ function makeDreadwoodBattle() {
 
   const drums = buildBattleEvents(bProg.map(([r], b) => {
     const ev = [
-      [0,'kick',1,1],[0,'timp',3,0.94,r],[2,'hat',1,0.48],[3,'kick',1,0.88],
-      [4,'snare',1,0.98],[6,'kick',1,0.86],[8,'kick',1,1],[10,'hat',1,0.50],
-      [11,'kick',1,0.84],[12,'snare',1,1],[14,'kick',1,0.84],[15,'snare',1,0.64],
+      [0,'kick',1,0.96],[0,'timp',3,0.9,r],[2,'hat',1,0.44],[3,'kick',1,0.84],
+      [4,'snare',1,0.92],[6,'kick',1,0.82],[8,'kick',1,0.96],[10,'hat',1,0.46],
+      [11,'kick',1,0.82],[12,'snare',1,0.94],[14,'kick',1,0.82],[15,'snare',1,0.6],
     ];
-    if (b === 0 || b === 8) ev.push([0,'crash',5,0.72]);
-    if (b === 3 || b === 11) ev.push([12,'snare',1,0.98],[14,'tom',1,0.92,'F2'],[15,'tom',1,0.96,'D2']);
-    if (b === 7 || b === 15) ev.push([12,'timp',2,0.96,'A1'],[13,'snare',1,0.88],[14,'timp',2,1,'A1'],[15,'snare',1,1]);
+    if (b === 3 || b === 11) ev.push([12,'snare',1,0.92],[14,'tom',1,0.88,'F2'],[15,'tom',1,0.92,'D2']);
+    if (b === 7 || b === 15) ev.push([12,'timp',2,0.92,'A1'],[13,'snare',1,0.84],[14,'timp',2,0.96,'A1'],[15,'snare',1,0.94]);
     return [b, ev];
   }));
 
   return {
     kind: 'jrpg_battle',
     bpm: 138,
-    leadVoice: 'oboe',
+    leadVoice: 'dark_lute_cello',
+    acousticBacking: 'dreadwood',
+    busGain: 0.72,
     introSteps: 16,
     loopSteps: 256,
-    intro: { lead: introLead, bass: introBass, drums: introDrums },
+    intro: { lead: introLead, harmony: introHarm, bass: introBass, drums: introDrums },
     loop: { lead, harmony, bass, drums },
   };
 }
@@ -1130,7 +1134,7 @@ class MusicEngine {
     osc.stop(t + dur + 0.04);
   }
 
-  _playHarpNote(freq, t, dur, gain, bus) {
+  _playHarpNote(freq, t, dur, gain, bus, bright = 2200) {
     const osc = this.ctx.createOscillator();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, t);
@@ -1144,8 +1148,8 @@ class MusicEngine {
 
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(2200, t);
-    lp.frequency.exponentialRampToValueAtTime(620, t + dur);
+    lp.frequency.setValueAtTime(bright, t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(380, bright * 0.2818), t + dur);
 
     const env = this.ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
@@ -1287,7 +1291,7 @@ class MusicEngine {
     const inIntro = globalStep < introLen;
     const bank = inIntro ? track.intro : track.loop;
     const idx = inIntro ? globalStep : (globalStep - introLen) % track.loopSteps;
-    const acoustic = Boolean(track.acousticBacking);
+    const acoustic = track.acousticBacking || false;
 
     const leadEvs = bank?.lead?.get(idx);
     if (leadEvs) {
@@ -1298,6 +1302,7 @@ class MusicEngine {
         if (track.leadVoice === 'oboe') this._playHollowOboe(f, t, dur, e.vel, bus);
         else if (track.leadVoice === 'boss_brass') this._playBossBrass(f, t, dur, e.vel, bus);
         else if (track.leadVoice === 'lute_flute') this._playLuteFluteLead(f, t, dur, e.vel, bus);
+        else if (track.leadVoice === 'dark_lute_cello') this._playDarkLuteCelloLead(f, t, dur, e.vel, bus);
         else this._playBowedStrings(f, t, dur, e.vel, bus, 0.20);
       }
     }
@@ -1335,6 +1340,8 @@ class MusicEngine {
         if (!f) continue;
         if (acoustic && e.extra === 'lute') {
           this._playHarpNote(f, t, Math.max(0.14, e.dur * stepDur * 1.25), 0.15 * e.vel, bus);
+        } else if (acoustic && e.extra === 'dark_lute') {
+          this._playHarpNote(f, t, Math.max(0.15, e.dur * stepDur * 1.25), 0.14 * e.vel, bus, 1420);
         } else {
           this._playBattleHarm(f, t, e.dur * stepDur, e.vel, e.extra, bus);
         }
@@ -1368,6 +1375,42 @@ class MusicEngine {
     if (dur >= 0.18) {
       this._playFluteNote(freq, t, dur, 0.13 * vel, bus);
     }
+  }
+
+  _playDarkLuteCelloLead(freq, t, dur, vel, bus) {
+    // Dark baroque lute pluck + low octave + brooding velvety cello sustain (Dreadwood mirror to King's Road)
+    this._playHarpNote(freq, t, Math.max(0.20, dur * 1.15), 0.26 * vel, bus, 1750);
+    this._playHarpNote(freq * 0.5, t, Math.min(0.18, dur * 0.9), 0.14 * vel, bus, 980);
+
+    const ctx = this.ctx;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1150;
+
+    const o1 = ctx.createOscillator();
+    o1.type = 'triangle';
+    o1.frequency.setValueAtTime(freq * 0.5, t);
+    const o2 = ctx.createOscillator();
+    o2.type = 'sawtooth';
+    o2.frequency.setValueAtTime(freq * 0.5015, t);
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.28;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.22 * vel, t + 0.036);
+    g.gain.setValueAtTime(0.18 * vel, t + Math.max(0.048, dur - 0.03));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.10);
+
+    o1.connect(lp);
+    o2.connect(g2);
+    g2.connect(lp);
+    lp.connect(g);
+    g.connect(bus);
+    o1.start(t);
+    o2.start(t);
+    o1.stop(t + dur + 0.12);
+    o2.stop(t + dur + 0.12);
   }
 
   _playBowedStrings(freq, t, dur, vel, bus, peak = 0.20) {
@@ -1655,9 +1698,10 @@ class MusicEngine {
     lp.type = 'lowpass';
 
     if (acoustic) {
-      // Warm plucked acoustic bass (zero resonant synth buzz)
-      lp.frequency.setValueAtTime(520, t);
-      lp.frequency.exponentialRampToValueAtTime(210, t + Math.max(0.09, dur));
+      const isDread = acoustic === 'dreadwood';
+      // Warm plucked acoustic bass / deeper Dreadwood upright cello-bass (zero resonant synth buzz)
+      lp.frequency.setValueAtTime(isDread ? 460 : 520, t);
+      lp.frequency.exponentialRampToValueAtTime(isDread ? 185 : 210, t + Math.max(isDread ? 0.10 : 0.09, dur));
 
       const o1 = ctx.createOscillator();
       o1.type = 'triangle';
@@ -1666,11 +1710,11 @@ class MusicEngine {
       o2.type = 'sine';
       o2.frequency.setValueAtTime(freq * 0.5, t);
       const o2g = ctx.createGain();
-      o2g.gain.value = 0.55;
+      o2g.gain.value = isDread ? 0.60 : 0.55;
 
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.28 * vel, t + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.11, dur * 1.05));
+      g.gain.linearRampToValueAtTime((isDread ? 0.30 : 0.28) * vel, t + (isDread ? 0.007 : 0.006));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(isDread ? 0.12 : 0.11, dur * (isDread ? 1.08 : 1.05)));
 
       o1.connect(lp);
       o2.connect(o2g);
@@ -1679,8 +1723,8 @@ class MusicEngine {
       g.connect(bus);
       o1.start(t);
       o2.start(t);
-      o1.stop(t + dur + 0.08);
-      o2.stop(t + dur + 0.08);
+      o1.stop(t + dur + (isDread ? 0.09 : 0.08));
+      o2.stop(t + dur + (isDread ? 0.09 : 0.08));
       return;
     }
 
@@ -1714,30 +1758,31 @@ class MusicEngine {
 
   _playBattleDrum(kind, t, vel, extra, bus, acoustic = false) {
     const ctx = this.ctx;
+    const isDread = acoustic === 'dreadwood';
     if (kind === 'kick') {
       const o = ctx.createOscillator();
       o.type = 'sine';
-      o.frequency.setValueAtTime(acoustic ? 124 : 134, t);
-      o.frequency.exponentialRampToValueAtTime(acoustic ? 42 : 36, t + 0.11);
+      o.frequency.setValueAtTime(isDread ? 116 : acoustic ? 124 : 134, t);
+      o.frequency.exponentialRampToValueAtTime(isDread ? 38 : acoustic ? 42 : 36, t + (isDread ? 0.12 : 0.11));
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime((acoustic ? 0.26 : 0.36) * vel, t + (acoustic ? 0.004 : 0.003));
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+      g.gain.linearRampToValueAtTime((isDread ? 0.27 : acoustic ? 0.26 : 0.36) * vel, t + (acoustic ? 0.004 : 0.003));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (isDread ? 0.16 : 0.15));
       o.connect(g);
       g.connect(bus);
       o.start(t);
-      o.stop(t + 0.17);
+      o.stop(t + (isDread ? 0.18 : 0.17));
     } else if (kind === 'snare') {
       const src = ctx.createBufferSource();
       src.buffer = this._getNoiseBuffer();
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.value = acoustic ? 1420 : 1640;
-      bp.Q.value = acoustic ? 1.8 : 1.05;
+      bp.frequency.value = isDread ? 1240 : acoustic ? 1420 : 1640;
+      bp.Q.value = isDread ? 1.9 : acoustic ? 1.8 : 1.05;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime((acoustic ? 0.16 : 0.24) * vel, t + (acoustic ? 0.003 : 0.002));
-      g.gain.exponentialRampToValueAtTime(0.0001, t + (acoustic ? 0.09 : 0.11));
+      g.gain.linearRampToValueAtTime((isDread ? 0.15 : acoustic ? 0.16 : 0.24) * vel, t + (acoustic ? 0.003 : 0.002));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (isDread ? 0.095 : acoustic ? 0.09 : 0.11));
       src.connect(bp);
       bp.connect(g);
       g.connect(bus);
@@ -1745,31 +1790,31 @@ class MusicEngine {
 
       const body = ctx.createOscillator();
       body.type = 'triangle';
-      body.frequency.setValueAtTime(acoustic ? 185 : 195, t);
-      body.frequency.exponentialRampToValueAtTime(acoustic ? 112 : 108, t + (acoustic ? 0.055 : 0.06));
+      body.frequency.setValueAtTime(isDread ? 172 : acoustic ? 185 : 195, t);
+      body.frequency.exponentialRampToValueAtTime(isDread ? 98 : acoustic ? 112 : 108, t + (isDread ? 0.06 : acoustic ? 0.055 : 0.06));
       const bg = ctx.createGain();
-      bg.gain.setValueAtTime((acoustic ? 0.12 : 0.17) * vel, t);
-      bg.gain.exponentialRampToValueAtTime(0.0001, t + (acoustic ? 0.065 : 0.07));
+      bg.gain.setValueAtTime((isDread ? 0.13 : acoustic ? 0.12 : 0.17) * vel, t);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + (isDread ? 0.07 : acoustic ? 0.065 : 0.07));
       body.connect(bg);
       bg.connect(bus);
       body.start(t);
-      body.stop(t + 0.08);
+      body.stop(t + (isDread ? 0.085 : 0.08));
     } else if (kind === 'hat') {
       const src = ctx.createBufferSource();
       src.buffer = this._getNoiseBuffer();
       const flt = ctx.createBiquadFilter();
       if (acoustic) {
         flt.type = 'bandpass';
-        flt.frequency.value = 3200;
-        flt.Q.value = 3.2;
+        flt.frequency.value = isDread ? 2850 : 3200;
+        flt.Q.value = isDread ? 3.4 : 3.2;
       } else {
         flt.type = 'highpass';
         flt.frequency.value = 6800;
       }
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime((acoustic ? 0.065 : 0.10) * vel, t + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + (acoustic ? 0.035 : 0.045));
+      g.gain.linearRampToValueAtTime((isDread ? 0.058 : acoustic ? 0.065 : 0.10) * vel, t + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (isDread ? 0.036 : acoustic ? 0.035 : 0.045));
       src.connect(flt);
       flt.connect(g);
       g.connect(bus);
@@ -1792,20 +1837,20 @@ class MusicEngine {
       const f = noteHz(extra || 'D2') || 73.42;
       const o = ctx.createOscillator();
       o.type = 'triangle';
-      o.frequency.setValueAtTime(f * (acoustic ? 1.2 : 1.24), t);
-      o.frequency.exponentialRampToValueAtTime(f, t + (acoustic ? 0.06 : 0.065));
+      o.frequency.setValueAtTime(f * (isDread ? 1.22 : acoustic ? 1.2 : 1.24), t);
+      o.frequency.exponentialRampToValueAtTime(f, t + (isDread ? 0.065 : acoustic ? 0.06 : 0.065));
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = acoustic ? 360 : 400;
+      lp.frequency.value = isDread ? 340 : acoustic ? 360 : 400;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime((acoustic ? 0.30 : 0.36) * vel, t + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'timp' ? (acoustic ? 0.34 : 0.36) : 0.16));
+      g.gain.linearRampToValueAtTime((isDread ? 0.31 : acoustic ? 0.30 : 0.36) * vel, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'timp' ? (isDread ? 0.36 : acoustic ? 0.34 : 0.36) : (isDread ? 0.17 : 0.16)));
       o.connect(lp);
       lp.connect(g);
       g.connect(bus);
       o.start(t);
-      o.stop(t + (acoustic ? 0.38 : 0.42));
+      o.stop(t + (isDread ? 0.40 : acoustic ? 0.38 : 0.42));
     } else if (kind === 'anvil') {
       [1340, 2190, 3410, 4980].forEach((f, i) => {
         const o = ctx.createOscillator();
