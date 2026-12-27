@@ -11419,7 +11419,7 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">Keywords (Index)</div>
-              <div><strong>Gain / Lose Grace:</strong> Adjust your Grace between 0, 1, and 2. <strong>Lose all Grace</strong> drops you to 0 Grace from any state (usable even at 0 Grace).</div>
+              <div><strong>Gain / Lose Grace:</strong> Adjust your Grace between 0, 1, and 2. <strong>Lose 1 Grace</strong> and <strong>Lose all Grace</strong> work from any Grace state (usable even at 0 Grace).</div>
               <div style="margin-top:4px"><strong>Spend 1 Grace:</strong> Optional cost requiring at least 1 Grace (cannot be paid at 0 Grace).</div>
               <div style="margin-top:4px"><strong>Peek:</strong> Turn a face-down card on the current Path or in Camp face up so all players can see it.</div>
               <div style="margin-top:4px"><strong>Purge:</strong> Discard a card (from hand or Camp), ignoring any discard penalty it has.</div>

@@ -1154,7 +1154,7 @@ export const EVENT_DEFS = [
     copies: 1,
     img: 'assets/art/events/spooky_graveyard.webp',
     lightEffect: 'One player restores 1 hit point and gains 1 Grace.',
-    darkEffect: 'One player may spend 1 Grace to take the top card of the Treasure Discard pile.',
+    darkEffect: 'One player may lose 1 Grace to take the top card of the Treasure Discard pile.',
     effect: '',
   },
   {
@@ -1234,7 +1234,7 @@ export const EVENT_DEFS = [
     copies: 1,
     img: 'assets/art/events/gift.webp',
     lightEffect: "Torchbearer places their Equipment or 1 held Treasure in another player's hand.",
-    darkEffect: 'One player may spend 1 Grace to draw 1 Treasure.',
+    darkEffect: 'One player may lose 1 Grace to draw 1 Treasure.',
     effect: '',
   },
   {

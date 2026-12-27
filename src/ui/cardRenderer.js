@@ -262,7 +262,7 @@ function getCompactFooterText(card, kind) {
       conscription: 'Soldier · -1 Grace',
       back_alley: 'Rogue+Peek · Gambler+Maiden',
       separation: 'Discard Companion',
-      gift: 'Give Treasure · Spend Grace +1 Tr',
+      gift: 'Give Treasure · -1 Grace +1 Tr',
       trailblaze: 'Replace Destination',
       council: 'Refresh All Backgrounds',
       inquisition: 'Purge Camp Maiden',

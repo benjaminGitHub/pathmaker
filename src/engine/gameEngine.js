@@ -104,6 +104,7 @@ const YOU_VERB_MAP = {
   heals: 'heal',
   blesses: 'bless',
   loses: 'lose',
+  Loses: 'Lose',
   keeps: 'keep',
   sets: 'set',
   deals: 'deal',
@@ -2360,9 +2361,9 @@ function resolveEventCard(state, card, mode) {
       return done();
     }
     const topCard = state.treasureDiscard[state.treasureDiscard.length - 1];
-    const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
+    const eligible = state.players.filter(pl => pl.treasureHand.length < 2);
     if (eligible.length === 0) {
-      addLog(state, 'event', `Quiet Graveyard (Dreadwood): No eligible player (≥1 Grace with <2 Treasures) to claim ${topCard.name}.`);
+      addLog(state, 'event', `Quiet Graveyard (Dreadwood): All players are already at their 2-Treasure hand limit to claim ${topCard.name}.`);
       return done();
     }
     state.pendingPrompt = {
@@ -2371,12 +2372,12 @@ function resolveEventCard(state, card, mode) {
       card,
       playerIndex: leader.index,
       title: `Quiet Graveyard (Dreadwood): Claim ${topCard.name}?`,
-      subtitle: `One player may spend 1 Grace to take ${topCard.name} (${topCard.effect}) from the top of the Treasure Discard pile.`,
+      subtitle: `One player may lose 1 Grace to take ${topCard.name} (${topCard.effect}) from the top of the Treasure Discard pile.`,
       options: [
         ...eligible.map(pl => ({
           id: `pick_${pl.index}`,
-          label: fixYouGrammar(`${pl.name} Spends 1 Grace → Take ${topCard.name}`),
-          desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
+          label: fixYouGrammar(`${pl.name} Loses 1 Grace → Take ${topCard.name}`),
+          desc: `${pl.name} (${pl.alignment > 1 ? `${statusLabel(pl.alignment)} → ${statusLabel(pl.alignment - 1)}` : 'already 0 Grace'}, ${pl.treasureHand.length}/2 Treasures).`,
         })),
         { id: 'skip', label: 'Skip', desc: `Leave ${topCard.name} in the Treasure Discard pile.` },
       ],
@@ -2634,9 +2635,9 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'gift') {
     if (mode === 'dark') {
-      const eligible = state.players.filter(pl => pl.alignment > 1 && pl.treasureHand.length < 2);
+      const eligible = state.players.filter(pl => pl.treasureHand.length < 2);
       if (eligible.length === 0) {
-        addLog(state, 'event', 'Gift (Dreadwood): No eligible player (≥1 Grace with <2 Treasures).');
+        addLog(state, 'event', 'Gift (Dreadwood): All players are already at their 2-Treasure hand limit.');
         return done();
       }
       state.pendingPrompt = {
@@ -2644,15 +2645,16 @@ function resolveEventCard(state, card, mode) {
         eventId: 'choose_player_curse_treasure',
         card,
         playerIndex: leader.index,
-        title: 'Gift (Dreadwood): Spend 1 Grace for 1 Treasure?',
-        subtitle: 'One player may spend 1 Grace to draw 1 Treasure.',
+        extra: { loseGrace: true },
+        title: 'Gift (Dreadwood): Lose 1 Grace for 1 Treasure?',
+        subtitle: 'One player may lose 1 Grace to draw 1 Treasure.',
         options: [
           ...eligible.map(pl => ({
             id: `pick_${pl.index}`,
-            label: fixYouGrammar(`${pl.name} Spends 1 Grace → Draw 1 Treasure`),
-            desc: `${pl.name} (${statusLabel(pl.alignment)} → ${statusLabel(Math.max(1, pl.alignment - 1))}, ${pl.treasureHand.length}/2 Treasures).`,
+            label: fixYouGrammar(`${pl.name} Loses 1 Grace → Draw 1 Treasure`),
+            desc: `${pl.name} (${pl.alignment > 1 ? `${statusLabel(pl.alignment)} → ${statusLabel(pl.alignment - 1)}` : 'already 0 Grace'}, ${pl.treasureHand.length}/2 Treasures).`,
           })),
-          { id: 'skip', label: 'Skip', desc: 'Nobody spends Grace.' },
+          { id: 'skip', label: 'Skip', desc: 'Nobody takes the Gift.' },
         ],
       };
       return;
@@ -3685,11 +3687,11 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
     } else if (eventId === 'quiet_graveyard_dark' && optionId.startsWith('pick_')) {
       const tIdx = Number(optionId.split('_')[1]);
       const target = state.players[tIdx];
-      if (target && target.alignment > 1 && state.treasureDiscard.length > 0 && target.treasureHand.length < 2) {
+      if (target && state.treasureDiscard.length > 0 && target.treasureHand.length < 2) {
         const topCard = state.treasureDiscard.pop();
         deltaAlignment(state, tIdx, -1, 'Quiet Graveyard (Dreadwood)');
         target.treasureHand.push(topCard);
-        addLog(state, 'event', `Quiet Graveyard (Dreadwood): ${target.name} spends 1 Grace and claims ${topCard.name} from Treasure Discard!`);
+        addLog(state, 'event', `Quiet Graveyard (Dreadwood): ${target.name} loses 1 Grace and claims ${topCard.name} from Treasure Discard!`);
       }
     } else if (eventId === 'conscription_light' && optionId.startsWith('pick_')) {
       const tIdx = Number(optionId.split('_')[1]);
@@ -3721,13 +3723,15 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
     } else if (eventId === 'choose_player_curse_treasure' && optionId.startsWith('pick_')) {
       const tIdx = Number(optionId.split('_')[1]);
       const target = state.players[tIdx];
-      if (target && target.alignment > 1) {
+      const isLoseGrace = Boolean(extra?.loseGrace);
+      if (target && (isLoseGrace || target.alignment > 1)) {
         deltaAlignment(state, tIdx, -1, `${card.name} (Dreadwood)`);
         const t = drawFromTreasureDeck(state);
         if (t) {
           if (target.treasureHand.length < 2) {
             target.treasureHand.push(t);
-            addLog(state, 'event', `${card.name} (Dreadwood): ${target.name} spends 1 Grace and draws ${t.name}!`);
+            const verb = isLoseGrace ? 'loses' : 'spends';
+            addLog(state, 'event', `${card.name} (Dreadwood): ${target.name} ${verb} 1 Grace and draws ${t.name}!`);
           } else {
             state.treasureDiscard.push(t);
             addLog(state, 'event', `${card.name} (Dreadwood): ${poss(target.name)} Treasure hand is full — ${t.name} discarded.`);

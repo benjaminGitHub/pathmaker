@@ -2071,13 +2071,14 @@ function handleBotPrompt(state, botIdx) {
           if (pl.classId === 'dark_knight' || pl.classId === 'black_mage') sc += 4;
           if (pl.classId === 'white_mage' || pl.classId === 'knight') sc -= 4;
           if (pl.alignment === 3) sc += 1.5;
+          if (pl.alignment === 1) sc += 3; // Already at 0 Grace: free reclaim!
           return { o, pl, sc };
         })
         .sort((a, b) => b.sc - a.sc);
       if (scored[0] && scored[0].sc >= 3) {
-        return resolvePendingPrompt(state, scored[0].o.id, `Quiet Graveyard (Dreadwood): ${scored[0].pl.name} claims ${topCard?.name || 'discarded Treasure'}.`);
+        return resolvePendingPrompt(state, scored[0].o.id, `Quiet Graveyard (Dreadwood): ${scored[0].pl.name} loses 1 Grace and claims ${topCard?.name || 'discarded Treasure'}.`);
       }
-      return resolvePendingPrompt(state, 'skip', 'Quiet Graveyard (Dreadwood): Skipping Curse for discarded Treasure.');
+      return resolvePendingPrompt(state, 'skip', 'Quiet Graveyard (Dreadwood): Skipping discarded Treasure.');
     }
     if (id === 'conscription_light') {
       const classless = opts.find(o => {
@@ -2111,6 +2112,7 @@ function handleBotPrompt(state, botIdx) {
       return resolvePendingPrompt(state, best.o.id, `Betrothal: Picking ${best.pl?.name || 'teammate'} for blind Companion.`);
     }
     if (id === 'choose_player_curse_treasure') {
+      const isLoseGrace = Boolean(prompt.extra?.loseGrace);
       const scored = opts
         .filter(o => o.id.startsWith('pick_'))
         .map(o => {
@@ -2120,13 +2122,15 @@ function handleBotPrompt(state, botIdx) {
           if (pl.classId === 'dark_knight' || pl.classId === 'black_mage') sc += 4;
           if (pl.classId === 'white_mage' || pl.classId === 'knight') sc -= 3;
           if (pl.alignment === 3) sc += 2;
+          if (isLoseGrace && pl.alignment === 1) sc += 3; // Already at 0 Grace: free Treasure!
           return { o, pl, sc };
         })
         .sort((a, b) => b.sc - a.sc);
       if (scored[0] && scored[0].sc >= 2.5) {
-        return resolvePendingPrompt(state, scored[0].o.id, `${prompt.card?.name || 'Event'} (Dreadwood): ${scored[0].pl.name} volunteers to Curse self for 1 Treasure.`);
+        const verb = isLoseGrace ? 'loses 1 Grace' : 'spends 1 Grace';
+        return resolvePendingPrompt(state, scored[0].o.id, `${prompt.card?.name || 'Event'} (Dreadwood): ${scored[0].pl.name} ${verb} for 1 Treasure.`);
       }
-      return resolvePendingPrompt(state, 'skip', 'Skipping Curse-for-Treasure trade.');
+      return resolvePendingPrompt(state, 'skip', 'Skipping Grace-for-Treasure trade.');
     }
   }
 
