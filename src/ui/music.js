@@ -70,7 +70,7 @@ function buildBattleEvents(barSpecs) {
   return map;
 }
 
-// King's Road Battle: "Sunlit Steel" (142 BPM, D Minor / F Major, Bowed Strings + Plucked Lute)
+// King's Road Battle: "Sunlit Steel" (142 BPM, D Minor / F Major, Heroic Lute + Flute & Acoustic Marching Kit)
 function makeKingsRoadBattle() {
   const riffBar = (b, alt = false) => [
     b,
@@ -80,16 +80,16 @@ function makeKingsRoadBattle() {
   ];
   const introBass = buildBattleEvents([riffBar(0, false), riffBar(1, true)]);
   const introLead = buildBattleEvents([
-    [0, [[0,'D4',2,0.8],[4,'A4',2,0.88],[8,'D5',2,0.92],[12,'E5',2,0.95],[14,'F5',2,0.98]]],
-    [1, [[0,'E5',4,0.95],[4,'D5',2,0.88],[6,'C5',2,0.88],[8,'A4',4,0.95],[12,'A4',1,0.85],[13,'B4',1,0.88],[14,'Cs5',2,0.96]]],
+    [0, [[0,'D4',2,0.84],[4,'F4',2,0.88],[8,'A4',2,0.92],[12,'C5',2,0.94],[14,'D5',2,0.96]]],
+    [1, [[0,'C5',4,0.94],[4,'Bb4',2,0.88],[6,'A4',2,0.88],[8,'G4',4,0.92],[12,'E4',2,0.88],[14,'A4',2,0.94]]],
   ]);
   const introHarm = buildBattleEvents([
     [0, [[0,'D4',2,0.62,'lute'],[4,'F4',2,0.65,'lute'],[8,'A4',2,0.68,'lute'],[12,'C5',2,0.72,'lute']]],
     [1, [[0,'A3',4,0.68,'lute'],[8,'Cs4',4,0.74,'lute'],[12,'E4',4,0.78,'lute']]],
   ]);
   const introDrums = buildBattleEvents([
-    [0, [[0,'kick',1,1],[0,'crash',6,0.72],[2,'hat',1,0.55],[4,'snare',1,0.88],[6,'hat',1,0.55],[8,'kick',1,0.95],[10,'hat',1,0.55],[12,'snare',1,0.92],[14,'kick',1,0.8]]],
-    [1, [[0,'kick',1,1],[2,'hat',1,0.55],[4,'snare',1,0.88],[6,'kick',1,0.75],[8,'snare',1,0.85],[10,'snare',1,0.85],[12,'snare',1,0.94],[13,'snare',1,0.8],[14,'snare',1,0.94],[15,'snare',1,1]]],
+    [0, [[0,'kick',1,0.95],[2,'hat',1,0.5],[4,'snare',1,0.86],[6,'hat',1,0.5],[8,'kick',1,0.92],[10,'hat',1,0.5],[12,'snare',1,0.88],[14,'kick',1,0.76]]],
+    [1, [[0,'kick',1,0.95],[2,'hat',1,0.5],[4,'snare',1,0.86],[6,'kick',1,0.72],[8,'snare',1,0.82],[10,'snare',1,0.84],[12,'snare',1,0.90],[13,'snare',1,0.78],[14,'snare',1,0.90],[15,'snare',1,0.95]]],
   ]);
 
   const lead = buildBattleEvents([
@@ -147,14 +147,14 @@ function makeKingsRoadBattle() {
 
   const drums = buildBattleEvents(bProg.map(([r], b) => {
     const ev = [
-      [0,'kick',1,0.96], [2,'hat',1,0.5], [3,'hat',1,0.34],
-      [4,'snare',1,0.9], [6,'hat',1,0.5], [7,'kick',1,0.7],
-      [8,'hat',1,0.46], [10,'kick',1,0.88], [11,'hat',1,0.38],
-      [12,'snare',1,0.94], [14,'hat',1,0.52], [15,'kick',1,0.74],
+      [0,'kick',1,0.96], [2,'hat',1,0.48], [3,'hat',1,0.32],
+      [4,'snare',1,0.9], [6,'hat',1,0.48], [7,'kick',1,0.7],
+      [8,'hat',1,0.44], [10,'kick',1,0.88], [11,'hat',1,0.36],
+      [12,'snare',1,0.92], [14,'hat',1,0.5], [15,'kick',1,0.74],
     ];
-    if (b === 0 || b === 8) ev.push([0,'crash',6,0.68], [0,'timp',3,0.85,r]);
+    if (b === 0 || b === 8) ev.push([0,'timp',3,0.85,r]);
     if (b === 7 || b === 15) {
-      ev.push([12,'snare',1,0.96],[13,'snare',1,0.78],[14,'snare',1,0.92],[15,'snare',1,1]);
+      ev.push([12,'snare',1,0.92],[13,'snare',1,0.76],[14,'snare',1,0.88],[15,'snare',1,0.96]);
     }
     return [b, ev];
   }));
@@ -162,7 +162,9 @@ function makeKingsRoadBattle() {
   return {
     kind: 'jrpg_battle',
     bpm: 142,
-    leadVoice: 'strings',
+    leadVoice: 'lute_flute',
+    acousticBacking: true,
+    busGain: 0.72,
     introSteps: 32,
     loopSteps: 256,
     intro: { lead: introLead, harmony: introHarm, bass: introBass, drums: introDrums },
@@ -863,8 +865,8 @@ class MusicEngine {
     const bus = this.ctx.createGain();
     const t0 = this.ctx.currentTime;
     const startAt = t0 + entryDelay;
-    // Match perceived loudness of sawtooth-rich 16th-note JRPG battle tracks to acoustic pathing/lobby tracks
-    const targetGain = isBattleScore ? (isBossTrack ? 0.50 : 0.56) : 1.0;
+    // Match perceived loudness of JRPG battle tracks to acoustic pathing/lobby tracks
+    const targetGain = isBattleScore ? (track.busGain ?? (isBossTrack ? 0.50 : 0.56)) : 1.0;
     const fadeIn = isBattleScore ? 0.28 : prevWasBattle ? 0.85 : 0.55;
 
     bus.gain.setValueAtTime(0.0001, t0);
@@ -1285,6 +1287,7 @@ class MusicEngine {
     const inIntro = globalStep < introLen;
     const bank = inIntro ? track.intro : track.loop;
     const idx = inIntro ? globalStep : (globalStep - introLen) % track.loopSteps;
+    const acoustic = Boolean(track.acousticBacking);
 
     const leadEvs = bank?.lead?.get(idx);
     if (leadEvs) {
@@ -1294,6 +1297,7 @@ class MusicEngine {
         const dur = e.dur * stepDur;
         if (track.leadVoice === 'oboe') this._playHollowOboe(f, t, dur, e.vel, bus);
         else if (track.leadVoice === 'boss_brass') this._playBossBrass(f, t, dur, e.vel, bus);
+        else if (track.leadVoice === 'lute_flute') this._playLuteFluteLead(f, t, dur, e.vel, bus);
         else this._playBowedStrings(f, t, dur, e.vel, bus, 0.20);
       }
     }
@@ -1328,7 +1332,12 @@ class MusicEngine {
     if (harmEvs) {
       for (const e of harmEvs) {
         const f = noteHz(e.note);
-        if (f) this._playBattleHarm(f, t, e.dur * stepDur, e.vel, e.extra, bus);
+        if (!f) continue;
+        if (acoustic && e.extra === 'lute') {
+          this._playHarpNote(f, t, Math.max(0.14, e.dur * stepDur * 1.25), 0.15 * e.vel, bus);
+        } else {
+          this._playBattleHarm(f, t, e.dur * stepDur, e.vel, e.extra, bus);
+        }
       }
     }
 
@@ -1336,19 +1345,28 @@ class MusicEngine {
     if (bassEvs) {
       for (const e of bassEvs) {
         const f = noteHz(e.note);
-        if (f) this._playBattleBass(f, t, e.dur * stepDur, e.vel, bus);
+        if (f) this._playBattleBass(f, t, e.dur * stepDur, e.vel, bus, acoustic);
       }
     }
 
     const drumEvs = bank?.drums?.get(idx);
     if (drumEvs) {
       for (const e of drumEvs) {
-        this._playBattleDrum(e.note, t, e.vel, e.extra, bus);
+        this._playBattleDrum(e.note, t, e.vel, e.extra, bus, acoustic);
       }
     }
 
     if (track.doubleKick && !inIntro && idx % 4 === 2) {
-      this._playBattleDrum('kick', t, 0.62, null, bus);
+      this._playBattleDrum('kick', t, 0.62, null, bus, acoustic);
+    }
+  }
+
+  _playLuteFluteLead(freq, t, dur, vel, bus) {
+    // Crisp plucked lute/mandolin lead with octave shimmer & soft flute sustain (matches Pathing family)
+    this._playHarpNote(freq, t, Math.max(0.22, dur * 1.25), 0.30 * vel, bus);
+    this._playHarpNote(freq * 2, t, Math.min(0.16, dur * 0.8), 0.08 * vel, bus);
+    if (dur >= 0.18) {
+      this._playFluteNote(freq, t, dur, 0.13 * vel, bus);
     }
   }
 
@@ -1630,11 +1648,42 @@ class MusicEngine {
     }
   }
 
-  _playBattleBass(freq, t, dur, vel, bus) {
+  _playBattleBass(freq, t, dur, vel, bus, acoustic = false) {
     const ctx = this.ctx;
     const g = ctx.createGain();
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
+
+    if (acoustic) {
+      // Warm plucked acoustic bass (zero resonant synth buzz)
+      lp.frequency.setValueAtTime(520, t);
+      lp.frequency.exponentialRampToValueAtTime(210, t + Math.max(0.09, dur));
+
+      const o1 = ctx.createOscillator();
+      o1.type = 'triangle';
+      o1.frequency.setValueAtTime(freq, t);
+      const o2 = ctx.createOscillator();
+      o2.type = 'sine';
+      o2.frequency.setValueAtTime(freq * 0.5, t);
+      const o2g = ctx.createGain();
+      o2g.gain.value = 0.55;
+
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.28 * vel, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.11, dur * 1.05));
+
+      o1.connect(lp);
+      o2.connect(o2g);
+      o2g.connect(lp);
+      lp.connect(g);
+      g.connect(bus);
+      o1.start(t);
+      o2.start(t);
+      o1.stop(t + dur + 0.08);
+      o2.stop(t + dur + 0.08);
+      return;
+    }
+
     lp.Q.value = 2.2;
     lp.frequency.setValueAtTime(1180, t);
     lp.frequency.exponentialRampToValueAtTime(215, t + Math.max(0.08, dur * 0.88));
@@ -1663,16 +1712,16 @@ class MusicEngine {
     o2.stop(t + dur + 0.06);
   }
 
-  _playBattleDrum(kind, t, vel, extra, bus) {
+  _playBattleDrum(kind, t, vel, extra, bus, acoustic = false) {
     const ctx = this.ctx;
     if (kind === 'kick') {
       const o = ctx.createOscillator();
       o.type = 'sine';
-      o.frequency.setValueAtTime(134, t);
-      o.frequency.exponentialRampToValueAtTime(36, t + 0.11);
+      o.frequency.setValueAtTime(acoustic ? 124 : 134, t);
+      o.frequency.exponentialRampToValueAtTime(acoustic ? 42 : 36, t + 0.11);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.36 * vel, t + 0.003);
+      g.gain.linearRampToValueAtTime((acoustic ? 0.26 : 0.36) * vel, t + (acoustic ? 0.004 : 0.003));
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
       o.connect(g);
       g.connect(bus);
@@ -1683,24 +1732,24 @@ class MusicEngine {
       src.buffer = this._getNoiseBuffer();
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.value = 1640;
-      bp.Q.value = 1.05;
+      bp.frequency.value = acoustic ? 1420 : 1640;
+      bp.Q.value = acoustic ? 1.8 : 1.05;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.24 * vel, t + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+      g.gain.linearRampToValueAtTime((acoustic ? 0.16 : 0.24) * vel, t + (acoustic ? 0.003 : 0.002));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (acoustic ? 0.09 : 0.11));
       src.connect(bp);
       bp.connect(g);
       g.connect(bus);
-      src.start(t, Math.random() * 0.3, 0.14);
+      src.start(t, Math.random() * 0.3, acoustic ? 0.12 : 0.14);
 
       const body = ctx.createOscillator();
       body.type = 'triangle';
-      body.frequency.setValueAtTime(195, t);
-      body.frequency.exponentialRampToValueAtTime(108, t + 0.06);
+      body.frequency.setValueAtTime(acoustic ? 185 : 195, t);
+      body.frequency.exponentialRampToValueAtTime(acoustic ? 112 : 108, t + (acoustic ? 0.055 : 0.06));
       const bg = ctx.createGain();
-      bg.gain.setValueAtTime(0.17 * vel, t);
-      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      bg.gain.setValueAtTime((acoustic ? 0.12 : 0.17) * vel, t);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + (acoustic ? 0.065 : 0.07));
       body.connect(bg);
       bg.connect(bus);
       body.start(t);
@@ -1708,17 +1757,23 @@ class MusicEngine {
     } else if (kind === 'hat') {
       const src = ctx.createBufferSource();
       src.buffer = this._getNoiseBuffer();
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.value = 6800;
+      const flt = ctx.createBiquadFilter();
+      if (acoustic) {
+        flt.type = 'bandpass';
+        flt.frequency.value = 3200;
+        flt.Q.value = 3.2;
+      } else {
+        flt.type = 'highpass';
+        flt.frequency.value = 6800;
+      }
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.10 * vel, t + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
-      src.connect(hp);
-      hp.connect(g);
+      g.gain.linearRampToValueAtTime((acoustic ? 0.065 : 0.10) * vel, t + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (acoustic ? 0.035 : 0.045));
+      src.connect(flt);
+      flt.connect(g);
       g.connect(bus);
-      src.start(t, Math.random() * 0.4, 0.06);
+      src.start(t, Math.random() * 0.4, acoustic ? 0.05 : 0.06);
     } else if (kind === 'crash') {
       const src = ctx.createBufferSource();
       src.buffer = this._getNoiseBuffer();
@@ -1737,20 +1792,20 @@ class MusicEngine {
       const f = noteHz(extra || 'D2') || 73.42;
       const o = ctx.createOscillator();
       o.type = 'triangle';
-      o.frequency.setValueAtTime(f * 1.24, t);
-      o.frequency.exponentialRampToValueAtTime(f, t + 0.065);
+      o.frequency.setValueAtTime(f * (acoustic ? 1.2 : 1.24), t);
+      o.frequency.exponentialRampToValueAtTime(f, t + (acoustic ? 0.06 : 0.065));
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 400;
+      lp.frequency.value = acoustic ? 360 : 400;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.36 * vel, t + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'timp' ? 0.36 : 0.16));
+      g.gain.linearRampToValueAtTime((acoustic ? 0.30 : 0.36) * vel, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'timp' ? (acoustic ? 0.34 : 0.36) : 0.16));
       o.connect(lp);
       lp.connect(g);
       g.connect(bus);
       o.start(t);
-      o.stop(t + 0.42);
+      o.stop(t + (acoustic ? 0.38 : 0.42));
     } else if (kind === 'anvil') {
       [1340, 2190, 3410, 4980].forEach((f, i) => {
         const o = ctx.createOscillator();
