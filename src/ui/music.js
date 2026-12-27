@@ -837,16 +837,41 @@ class MusicEngine {
     const track = TRACKS[phaseName];
     if (!track || !this.ctx || this.ctx.state !== 'running') return;
 
+    const prevPhase = this.activePhase;
+    const hadActiveTrack = Boolean(prevPhase && this.activeBus);
+    const prevWasBattle = Boolean(prevPhase && TRACKS[prevPhase]?.kind === 'jrpg_battle');
     const isBattleScore = track.kind === 'jrpg_battle';
-    // Crossfade out previous track bus (snappier entry into battle intros)
-    this._fadeOutActive(isBattleScore ? 0.35 : 0.55);
+    const isBossTrack = phaseName === 'boss_battle';
+
+    // Smooth crossfade out of previous track before new tempo starts (prevents jarring tempo collision)
+    const fadeOut = isBattleScore
+      ? (isBossTrack ? 0.45 : 0.38)
+      : prevWasBattle
+        ? 0.65
+        : 0.55;
+    this._fadeOutActive(fadeOut);
+
+    // Give battleStart / bossBattleStart / enemyDefeated stings a clean musical breath to bridge the transition
+    const entryDelay = !hadActiveTrack
+      ? 0.06
+      : isBattleScore
+        ? (isBossTrack ? 0.58 : 0.34)
+        : prevWasBattle
+          ? 0.30
+          : 0.06;
 
     const bus = this.ctx.createGain();
     const t0 = this.ctx.currentTime;
-    const targetGain = isBattleScore ? 1.12 : 1.0;
-    const fadeIn = isBattleScore ? 0.16 : 0.55;
+    const startAt = t0 + entryDelay;
+    // Match perceived loudness of sawtooth-rich 16th-note JRPG battle tracks to acoustic pathing/lobby tracks
+    const targetGain = isBattleScore ? (isBossTrack ? 0.50 : 0.56) : 1.0;
+    const fadeIn = isBattleScore ? 0.28 : prevWasBattle ? 0.85 : 0.55;
+
     bus.gain.setValueAtTime(0.0001, t0);
-    bus.gain.linearRampToValueAtTime(targetGain, t0 + fadeIn);
+    if (entryDelay > 0.08) {
+      bus.gain.setValueAtTime(0.0001, startAt);
+    }
+    bus.gain.linearRampToValueAtTime(targetGain, startAt + fadeIn);
     bus.connect(this.master);
     if (isBattleScore) {
       if (this.battleReverbSend) bus.connect(this.battleReverbSend);
@@ -857,7 +882,7 @@ class MusicEngine {
     this.activeBus = bus;
     this.activePhase = phaseName;
     this.stepIndex = 0;
-    this.nextStepTime = t0 + 0.05;
+    this.nextStepTime = startAt;
 
     if (isBattleScore) {
       const scheduleBattleAhead = () => {
@@ -1702,7 +1727,7 @@ class MusicEngine {
       hp.frequency.value = 4150;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.16 * vel, t + 0.005);
+      g.gain.linearRampToValueAtTime(0.11 * vel, t + 0.005);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.58);
       src.connect(hp);
       hp.connect(g);
