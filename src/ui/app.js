@@ -19,6 +19,7 @@ import {
 import { getNextBotActor, stepBotAI } from '../engine/bots.js';
 import {
   createInitialGame,
+  createWarriorPrincessTestGame,
   getActivePathSlotLabel,
   getClassDef,
   getForcedExtraRollInfo,
@@ -52,9 +53,15 @@ import { STORY_LORE, STORY_SCENES, resolveStoryScene } from '../data/stories.js'
 
 const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const initialJoinCode = (urlParams.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const initialTestScenario = (urlParams.get('test') || '').toLowerCase();
+const initialTestEnemy = (urlParams.get('enemy') || 'red_dragon').toLowerCase();
+const initialTestRoad = (urlParams.get('road') || 'light').toLowerCase();
 
 const ui = {
-  state: createInitialGame({ humanBackgroundId: BACKGROUNDS[0].id }),
+  state:
+    initialTestScenario === 'wp_kill'
+      ? createWarriorPrincessTestGame({ enemyId: initialTestEnemy, road: initialTestRoad })
+      : createInitialGame({ humanBackgroundId: BACKGROUNDS[0].id }),
   mySeatIndex: 0,
   godmode: false,
   botSpeed: 'normal', // 'step' | 'normal' | 'fast'
@@ -69,7 +76,7 @@ const ui = {
   loadedDieSelectedIndex: null,
   inspectedCard: null, // { card, kind }
   promptCardInspectMap: {}, // optionId -> { card, kind } for active event prompt previews
-  activeModal: 'welcome', // 'welcome' | 'primer' | 'setup' | 'codex' | 'rules' | 'feedback' | 'heal_target' | 'lantern_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
+  activeModal: initialTestScenario === 'wp_kill' ? null : 'welcome', // 'welcome' | 'primer' | 'setup' | 'codex' | 'rules' | 'feedback' | 'heal_target' | 'lantern_target' | 'astrologist' | 'evasive' | 'smoke_bomb' | 'camp_viewer' | 'discard_viewer' | null
   codexTab: 'classes', // 'classes' | 'enemies' | 'events' | 'treasures' | 'maidens'
   feedbackReturnTo: null,
   feedbackDraft: {
@@ -7019,6 +7026,11 @@ function renderTopBar() {
               : ''
           }
           ${
+            initialTestScenario === 'wp_kill'
+              ? `<button type="button" class="mobile-hdr-pill is-step" data-action="reset-wp-test" title="Reset Warrior Princess kill test">↻ WP</button>`
+              : ''
+          }
+          ${
             ui.botSpeed === 'step' && botActor
               ? `<button type="button" class="mobile-hdr-pill is-step" data-action="step-bot" title="Step ${esc(s.players[botActor.playerIndex].name)}">${uiIcon('play')}</button>`
               : ''
@@ -7067,6 +7079,11 @@ function renderTopBar() {
       </div>
 
       <div class="hud-controls">
+        ${
+          initialTestScenario === 'wp_kill'
+            ? `<button id="btn-reset-wp-test" class="btn btn-primary btn-sm" data-action="reset-wp-test" title="Reset Warrior Princess finishing-blow test">↻ Replay WP Test</button>`
+            : ''
+        }
         ${
           s.status === 'playing'
             ? `<button id="btn-pause-toggle" class="btn btn-sm btn-pause ${ui.paused ? 'is-paused' : ''}" data-action="toggle-pause" title="${ui.paused ? 'Resume game & popup timers [P]' : 'Pause game & freeze popup timers [P]'}">${ui.paused ? `${uiIcon('play')} Resume` : `${uiIcon('pause')} Pause`}</button>`
@@ -12322,6 +12339,21 @@ appEl.addEventListener('click', e => {
     case 'toggle-godmode':
       if (!canUseGodmode()) break;
       ui.godmode = !ui.godmode;
+      render();
+      break;
+
+    case 'reset-wp-test':
+      if (ui.wpFinishTimer) {
+        clearTimeout(ui.wpFinishTimer);
+        ui.wpFinishTimer = null;
+      }
+      ui.wpFinishAnim = null;
+      ui.seenWpFinishId = null;
+      ui.activeModal = null;
+      ui.inspectedCard = null;
+      ui.storyScene = null;
+      ui.state = createWarriorPrincessTestGame({ enemyId: initialTestEnemy, road: initialTestRoad });
+      ensureDefaultSelection();
       render();
       break;
 

@@ -7,10 +7,12 @@ import {
   CLASS_PAIRS,
   CLASS_PAIR_BY_FACE,
   DICE_DEFS,
+  ENEMY_DEFS,
   PLAYMAT_BY_ID,
   PLAYMAT_LAYOUTS,
   SPECIAL_LIVING_WEAPON_EQUIP,
   SPECIAL_WARRIOR_PRINCESS_COMP,
+  TREASURE_DEFS,
   buildMaidenDeck,
   buildPathDeck,
   buildTreasureDeck,
@@ -5008,3 +5010,55 @@ function handleEnemyDefeated(state) {
 
   finishCurrentPathCard(state);
 }
+
+/**
+ * Creates a ready-to-roll battle gamestate where Seat 0 ("You") has the Warrior Princess
+ * as Companion and faces a 1-HP enemy so a single attack roll triggers the finishing-blow screen.
+ */
+export function createWarriorPrincessTestGame({ enemyId = 'red_dragon', road = 'light' } = {}) {
+  const state = createInitialGame({ humanBackgroundId: 'heroic' });
+  const enemyDef = ENEMY_DEFS.find(e => e.id === enemyId) || ENEMY_DEFS.find(e => e.id === 'red_dragon') || ENEMY_DEFS[0];
+  const nextDef = ENEMY_DEFS.find(e => e.id === 'orc') || ENEMY_DEFS[0];
+  const twinBlades = TREASURE_DEFS.find(t => t.id === 'twin_blades');
+  const loadedDie = TREASURE_DEFS.find(t => t.id === 'loaded_die');
+
+  const p0 = state.players[0];
+  p0.classId = 'knight';
+  p0.alignment = 3; // 2 Grace (+1 Amber die)
+  p0.companion = { ...SPECIAL_WARRIOR_PRINCESS_COMP, uid: 'wp_test_comp' };
+  p0.companionLocked = false;
+  if (twinBlades) p0.equipment = { ...twinBlades, uid: 'wp_test_equip' };
+  if (loadedDie) p0.treasureHand = [{ ...loadedDie, uid: 'wp_test_loaded' }];
+
+  const enemyCard = { ...enemyDef, uid: 'wp_test_enemy' };
+  const nextCard = { ...nextDef, uid: 'wp_test_next' };
+
+  state.turnNumber = 2;
+  state.leaderIndex = 0;
+  state.activePlayerIndex = 0;
+  state.chosenPath = road === 'dark' ? 'dark' : 'light';
+  state.activePath = [
+    { card: enemyCard, faceUp: true, resolved: false },
+    { card: nextCard, faceUp: true, resolved: false },
+  ];
+  state.pathProgress = 0;
+
+  beginBattleState(state, enemyCard, state.chosenPath);
+  state.storyQueue = [];
+  state.battle.enemyHp = 1;
+  state.battle.substep = 'attacker_prep';
+  state.battle.attackerOrder = state.players.map(pl => pl.index);
+  state.battle.attackerPos = 0;
+  state.battle.pendingInjuries = state.players.map(() => 0);
+  state.battle.initialInjuries = state.players.map(() => 0);
+  state.battle.resolvedThisRound = state.players.map(() => false);
+  state.battle.lastRoll = null;
+
+  addLog(
+    state,
+    'combat',
+    `Test Scenario: Warrior Princess Finishing Blow — ${enemyCard.name} has 1/${enemyCard.hp} HP left. Roll Attack to trigger the kill screen!`
+  );
+  return state;
+}
+
