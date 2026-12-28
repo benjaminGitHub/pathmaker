@@ -70,6 +70,7 @@ const ui = {
   mobileLogOpen: false,
   mobileSheet: null, // null | { kind: 'menu' | 'camp' | 'escaped' | 'ally', playerIndex?: number }
   mobileBattleTab: 'skills', // 'skills' | 'cards'
+  lastBattleKey: '',
   mobileHandTab: 'path', // 'path' | 'maiden' | 'treasure'
   suppressClickUntil: 0,
   loadedDieActiveUid: null,
@@ -127,6 +128,8 @@ const ui = {
   evasiveSelected: [],
   seenRevealId: null,
   revealedCardNotice: null,
+  receivedMaidenNotice: null,
+  receivedMaidenQueue: [],
   seenCampWipeId: null,
   campWipeNotice: null,
   campWipeFlipKey: null,
@@ -199,6 +202,7 @@ const ui = {
     initialized: false,
     playerHands: null,
     allKnownUids: new Set(),
+    prevMyMaidenUids: new Set(),
     campCount: 0,
     campHoldUntil: 0,
   },
@@ -1442,9 +1446,13 @@ function resetDiceAnim() {
   da.settledLayouts = {};
   da.eventToast = null;
   da.renderedEventToastRollId = null;
+  ui.mobileBattleTab = 'skills';
+  ui.lastBattleKey = '';
   ui.audioPrev = null;
   ui.seenRevealId = null;
   ui.revealedCardNotice = null;
+  ui.receivedMaidenNotice = null;
+  ui.receivedMaidenQueue = [];
   ui.seenCampWipeId = null;
   ui.campWipeNotice = null;
   ui.campWipeFlipKey = null;
@@ -1484,7 +1492,14 @@ function resetDiceAnim() {
     promptHoldTimer: null,
   };
   ui.recentFlips = { pathUids: new Map(), campSlots: new Map(), classes: new Map() };
-  ui.drawTracker = { initialized: false, playerHands: null, allKnownUids: new Set(), campCount: 0, campHoldUntil: 0 };
+  ui.drawTracker = {
+    initialized: false,
+    playerHands: null,
+    allKnownUids: new Set(),
+    prevMyMaidenUids: new Set(),
+    campCount: 0,
+    campHoldUntil: 0,
+  };
   ui.pendingDrawAnims = [];
   ui.placeTracker = { initialized: false, turnNumber: null, slots: {}, botHoldUntil: 0, inFlightBySeat: {} };
   ui.pendingMapPlaceAnims = [];
@@ -3167,6 +3182,12 @@ let diceBoxGL = null;
 function getDiceBoxGL() {
   if (!diceBoxGL && typeof document !== 'undefined') {
     diceBoxGL = new WebGLDiceBoxRenderer();
+    diceBoxGL.onContextRestored = () => {
+      syncWebGLDiceBoxFrame();
+      if (appEl.querySelector('.wooden-felt-tray .dice-tray.tray-roll-prompt')) {
+        ensureDiceAnimLoop();
+      }
+    };
   }
   return diceBoxGL;
 }
@@ -3189,7 +3210,7 @@ function syncWebGLRollPromptFrame(gl, tray, now) {
   const liveH = tray.clientHeight;
   if (liveW < 20 || liveH < 20) return false;
 
-  gl.attachToTray(tray);
+  if (!gl.attachToTray(tray)) return false;
 
   const promptMode = tray.dataset.rollPrompt || 'attack';
   const rawColors = (tray.dataset.promptColors || (promptMode === 'danger' ? 'red,red' : 'black,black'))
@@ -3289,12 +3310,20 @@ function syncWebGLRollPromptFrame(gl, tray, now) {
     });
   }
 
-  return gl.renderFrame(liveW, liveH, items);
+  const ok = gl.renderFrame(liveW, liveH, items);
+  if (!ok) gl.detachFromTray(tray);
+  return ok;
 }
 
 function syncWebGLDiceBoxFrame(now = performance.now()) {
   const gl = getDiceBoxGL();
-  if (!gl || !gl.supported) return false;
+  if (!gl || !gl.isReady()) {
+    appEl.querySelectorAll('.wooden-felt-tray .dice-tray.has-webgl-dice').forEach(el => {
+      el.classList.remove('has-webgl-dice');
+    });
+    if (gl) gl.detachFromTray(null, { keepMounted: Boolean(gl.contextLost) });
+    return false;
+  }
   const s = ui.state;
   const b = s?.battle;
   if (!b || s.phase !== 'battle') {
@@ -3324,7 +3353,7 @@ function syncWebGLDiceBoxFrame(now = performance.now()) {
   const liveH = tray.clientHeight;
   if (liveW < 20 || liveH < 20) return false;
 
-  gl.attachToTray(tray);
+  if (!gl.attachToTray(tray)) return false;
 
   const anim = ui.diceAnim.active[trayKey];
   const layoutKey = rollId != null ? `${trayKey}:${rollId}` : anim ? `${trayKey}:${anim.rollId}` : null;
@@ -3459,7 +3488,9 @@ function syncWebGLDiceBoxFrame(now = performance.now()) {
     });
   }
 
-  return gl.renderFrame(liveW, liveH, items);
+  const ok = gl.renderFrame(liveW, liveH, items);
+  if (!ok) gl.detachFromTray(tray);
+  return ok;
 }
 
 function ensureDiceAnimLoop() {
@@ -4938,6 +4969,7 @@ function isBotPausedByUI() {
       PAUSE_BOT_MODALS.has(ui.activeModal) ||
       ui.revealedCardNotice ||
       ui.campWipeNotice ||
+      ui.receivedMaidenNotice ||
       ui.wpFinishAnim ||
       ui.wpFinishPending ||
       ui.pendingClassStealConfirm ||
@@ -5455,8 +5487,17 @@ function syncCardDrawsBeforeRender() {
     !isPreGameOverlayOpen() &&
     Boolean(dt.playerHands);
 
+  const prevMyMaidenUids = dt.prevMyMaidenUids instanceof Set ? dt.prevMyMaidenUids : new Set();
+  const meNow = s.players[myIdx];
+  const curMyMaidenUids = new Set((meNow?.maidenHand || []).map(c => c?.uid).filter(Boolean));
+
+  if (s.status !== 'playing') {
+    ui.receivedMaidenNotice = null;
+    ui.receivedMaidenQueue = [];
+  }
+
   if (canAnimate) {
-    const me = s.players[myIdx];
+    const me = meNow;
     const handKinds = [
       { kind: 'path', prop: 'pathHand', countKey: 'pathCount' },
       { kind: 'maiden', prop: 'maidenHand', countKey: 'maidenCount' },
@@ -5475,6 +5516,25 @@ function syncCardDrawsBeforeRender() {
               isLocal: true,
               isBoss: Boolean(c.isBoss),
             });
+          }
+        }
+      }
+
+      // Queue private "Maiden Received" detail modal whenever a new Maiden enters the local player's hand
+      if (s.status === 'playing' && !me.isBot) {
+        for (const c of me.maidenHand) {
+          if (!c?.uid || c.hidden || prevMyMaidenUids.has(c.uid)) continue;
+          const alreadyQueued =
+            ui.receivedMaidenNotice?.uid === c.uid ||
+            ui.receivedMaidenQueue.some(item => item?.uid === c.uid);
+          if (!alreadyQueued) {
+            const entry = { card: c, uid: c.uid };
+            if (!ui.receivedMaidenNotice) {
+              ui.receivedMaidenNotice = entry;
+            } else {
+              ui.receivedMaidenQueue.push(entry);
+            }
+            pauseBotTimer();
           }
         }
       }
@@ -5543,6 +5603,7 @@ function syncCardDrawsBeforeRender() {
   dt.initialized = !isPreGameOverlayOpen();
   dt.playerHands = curHands;
   dt.allKnownUids = curKnownUids;
+  dt.prevMyMaidenUids = curMyMaidenUids;
   dt.campCount = displayedCampNow.length;
   dt.prevPathDeckLen = s.pathDeck.length;
   ui.pendingDrawAnims = anims.slice(0, 10);
@@ -6826,7 +6887,7 @@ function renderEventSpotlight() {
   const myIdx = ui.mySeatIndex;
   const spot = ui.eventFx?.spotlight;
   if (!spot || !spot.card) return '';
-  if (ui.activeModal === 'setup' || ui.revealedCardNotice || ui.campWipeNotice) return '';
+  if (ui.activeModal === 'setup' || ui.revealedCardNotice || ui.campWipeNotice || ui.receivedMaidenNotice) return '';
   // Never cover a human interactive prompt modal
   const hasHumanBlockingPrompt = Boolean(
     s.pendingPrompt &&
@@ -9147,7 +9208,17 @@ function renderBattleArena() {
                            role="button"
                            tabindex="0"
                            aria-label="Roll ${b.danger} Red Danger Dice">
-                        <div class="roll-prompt-stage" aria-hidden="true"></div>
+                        <div class="roll-prompt-stage" aria-hidden="true">
+                          ${['red', 'red']
+                            .map(
+                              (col, i) => `
+                            <div class="die-cube roll-prompt-fallback-die" style="--die-bg:${DICE_DEFS[col].color};--die-fg:${DICE_DEFS[col].textColor};--prompt-rot:${i === 0 ? '-11deg' : '12deg'}">
+                              <div class="die-3d-shadow"></div>
+                              <div class="die-3d-rotor">${render3dDieFacesHtml(col, i === 0 ? 'injury2' : 'injury')}</div>
+                            </div>`
+                            )
+                            .join('')}
+                        </div>
                         <div class="roll-prompt-cta">
                           <span class="roll-prompt-pill is-danger">Roll ${b.danger} Red ${b.danger === 1 ? 'Die' : 'Dice'}</span>
                           <span class="roll-prompt-sub">Click dice box to roll</span>
@@ -9224,7 +9295,19 @@ function renderBattleArena() {
                            role="button"
                            tabindex="0"
                            aria-label="Roll Your Attack Dice">
-                        <div class="roll-prompt-stage" aria-hidden="true"></div>
+                        <div class="roll-prompt-stage" aria-hidden="true">
+                          ${promptAttackColors
+                            .map((col, i) => {
+                              const def = DICE_DEFS[col] || DICE_DEFS.black;
+                              const f = getPromptShowcaseFace(col, i);
+                              return `
+                            <div class="die-cube roll-prompt-fallback-die" style="--die-bg:${def.color};--die-fg:${def.textColor};--prompt-rot:${i === 0 ? '-11deg' : '12deg'}">
+                              <div class="die-3d-shadow"></div>
+                              <div class="die-3d-rotor">${render3dDieFacesHtml(col, f)}</div>
+                            </div>`;
+                            })
+                            .join('')}
+                        </div>
                         <div class="roll-prompt-cta">
                           <span class="roll-prompt-pill is-attack">Roll Your Attack Dice</span>
                           <div class="tray-pool-ready tray-pool-compact">${renderDicePoolChips(myPool)}</div>
@@ -10335,6 +10418,68 @@ function renderModals() {
           </div>
           <div class="modal-footer" style="display:flex;justify-content:flex-end">
             <button type="button" class="btn btn-primary" data-action="dismiss-camp-wipe">Continue Expedition ✓</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 1b-iii. Local Maiden Received Detail Modal (private to the recipient — shows full card details on receipt!)
+  if (
+    ui.receivedMaidenNotice &&
+    ui.receivedMaidenNotice.card &&
+    s.status === 'playing' &&
+    !ui.activeModal &&
+    !ui.storyScene
+  ) {
+    const rec = ui.receivedMaidenNotice;
+    const me = s.players[myIdx];
+    const liveCard = me?.maidenHand?.find(m => m?.uid === rec.uid) || rec.card;
+    const c = liveCard;
+    const stillInHand = Boolean(me?.maidenHand?.some(m => m?.uid === c.uid));
+    const canSetCompNow =
+      stillInHand &&
+      s.phase !== 'battle' &&
+      !s.pendingPrompt &&
+      Boolean(c.canCompanion) &&
+      !me?.companion;
+    const statusBadge = c.isWitch
+      ? `<div class="rule-block" style="border-color:#d95353;background:rgba(180,45,45,0.22)"><strong style="color:#ff9c9c">⚠ WITCH CARD (Private to You)</strong><div style="margin-top:3px;font-size:12px">Do not send her into Camp by mistake — 1 Witch wipes Camp at 4/4, and 2+ Witches loses the game. Consider purging her at Chapel or Dark Shrine!</div></div>`
+      : `<div class="rule-block" style="border-color:#6cc291;background:rgba(50,145,95,0.18)"><strong style="color:#8ee0b1">♥ SAFE MAIDEN (Added to Your Hand)</strong><div style="margin-top:3px;font-size:12px">Rescue her face-down into Camp toward the 4-Maiden win, keep her in hand for her Play effect, or set her as your Companion outside battle.</div></div>`;
+    const companionRestrictionNote =
+      !c.canCompanion && !c.companionEffect
+        ? `<div class="rule-block"><div class="rule-block-label">Companion</div><div style="font-size:12px;color:var(--text-dim)">Cannot be set as a Companion.</div></div>`
+        : '';
+    const permanentNote = c.permanentCompanion
+      ? `<div style="margin-top:6px;font-size:11.5px;color:#f7c982">⚠ Permanent Companion — cannot be swapped or discarded once set.</div>`
+      : '';
+    return `
+      <div class="modal-backdrop" data-action="dismiss-received-maiden">
+        <div class="modal-card" style="max-width:680px">
+          <div class="modal-header">
+            <h2>${c.isWitch ? '⚠' : '♥'} Maiden Received</h2>
+            <button type="button" class="btn btn-sm" data-action="dismiss-received-maiden">Close ✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="prompt-layout">
+              <div class="prompt-card-live">
+                ${renderGameCard(c, 'maiden', { mode: 'full' })}
+              </div>
+              <div>
+                <h3 style="margin:0 0 8px;color:var(--brass-bright)">${esc(c.name)}</h3>
+                ${statusBadge}
+                ${c.playEffect ? `<div class="rule-block"><div class="rule-block-label">Play Effect</div><div>${formatCardRulesHtml(c.playEffect)}</div></div>` : ''}
+                ${c.companionEffect ? `<div class="rule-block"><div class="rule-block-label">Companion</div><div>${formatCardRulesHtml(c.companionEffect)}</div>${permanentNote}</div>` : companionRestrictionNote}
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+            ${
+              canSetCompNow
+                ? `<button type="button" class="btn btn-emerald" data-action="received-maiden-companion" data-uid="${esc(c.uid)}">Set as Companion</button>`
+                : ''
+            }
+            <button type="button" class="btn btn-primary" data-action="dismiss-received-maiden">Keep in Hand ✓</button>
           </div>
         </div>
       </div>
@@ -11665,6 +11810,16 @@ function render() {
   syncAudioFromState();
   syncMusicPhase();
   const s = ui.state;
+  if (s.phase !== 'battle' || !s.battle) {
+    ui.mobileBattleTab = 'skills';
+    ui.lastBattleKey = '';
+  } else {
+    const battleKey = `${s.turnNumber || 0}:${s.battle.enemy?.uid || s.battle.enemy?.id || ''}`;
+    if (battleKey !== ui.lastBattleKey) {
+      ui.lastBattleKey = battleKey;
+      ui.mobileBattleTab = 'skills';
+    }
+  }
   const promptKey = s.pendingPrompt
     ? `${s.pendingPrompt.type || ''}:${s.pendingPrompt.eventId || ''}:${s.pendingPrompt.playerIndex}:${s.pendingPrompt.title || ''}:${s.pendingPrompt.options?.length || 0}`
     : '';
@@ -12424,8 +12579,7 @@ appEl.addEventListener('click', e => {
       break;
 
     case 'reset-wp-test':
-      dismissWarriorPrincessFinishAnim(true);
-      ui.seenWpFinishId = null;
+      resetDiceAnim();
       ui.activeModal = null;
       ui.inspectedCard = null;
       ui.storyScene = null;
@@ -12633,6 +12787,25 @@ appEl.addEventListener('click', e => {
       render();
       scheduleBotIfNeeded();
       break;
+
+    case 'dismiss-received-maiden':
+      if (target.classList.contains('modal-backdrop') && e.target !== target) break;
+      ui.receivedMaidenNotice = ui.receivedMaidenQueue.shift() || null;
+      render();
+      scheduleBotIfNeeded();
+      break;
+
+    case 'received-maiden-companion': {
+      const uid = target.dataset.uid;
+      ui.receivedMaidenNotice = ui.receivedMaidenQueue.shift() || null;
+      if (uid) {
+        dispatchAction('set-companion', { uid });
+      } else {
+        render();
+        scheduleBotIfNeeded();
+      }
+      break;
+    }
 
     case 'dismiss-camp-end':
       if (target.classList.contains('modal-backdrop') && e.target !== target) break;
@@ -13540,6 +13713,10 @@ window.addEventListener('keydown', e => {
       scheduleBotIfNeeded();
     } else if (ui.campWipeNotice) {
       ui.campWipeNotice = null;
+      render();
+      scheduleBotIfNeeded();
+    } else if (ui.receivedMaidenNotice) {
+      ui.receivedMaidenNotice = ui.receivedMaidenQueue.shift() || null;
       render();
       scheduleBotIfNeeded();
     } else if (ui.mobileLogOpen) {

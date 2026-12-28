@@ -381,17 +381,34 @@ function drawVectorFaceSymbol(ctx, cx, cy, face, fgColor, isLightBody) {
   ctx.restore();
 }
 
-function buildFaceAtlasCanvas(color, faces, { rerolled = false, bonusFromBlueMage = false, modified = false } = {}) {
+function isCompactMobileViewport() {
+  if (typeof window === 'undefined') return false;
+  try {
+    const w = window.innerWidth || 0;
+    const coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    return w <= 768 || (coarse && w <= 1024);
+  } catch {
+    return false;
+  }
+}
+
+function buildFaceAtlasCanvas(
+  color,
+  faces,
+  { rerolled = false, bonusFromBlueMage = false, modified = false, compact = false } = {}
+) {
   const def = DICE_DEFS[color] || DICE_DEFS.black;
   const cell = 512;
+  const scale = compact ? 0.5 : 1;
   const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 1024;
+  canvas.width = Math.round(2048 * scale);
+  canvas.height = Math.round(1024 * scale);
   const ctx = canvas.getContext('2d');
+  if (scale !== 1) ctx.scale(scale, scale);
 
   // Solid matte-satin resin base across entire atlas (edges & corners match seamlessly)
   ctx.fillStyle = def.color;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, 2048, 1024);
 
   const ordered = [
     { face: faces.top, col: 0, row: 0, isTop: true },
@@ -563,23 +580,69 @@ export class WebGLDiceBoxRenderer {
     this.canvas.setAttribute('aria-hidden', 'true');
     this.gl = null;
     this.supported = false;
+    this.contextLost = false;
+    this.compactMode = isCompactMobileViewport();
+    this.maxTextures = this.compactMode ? 16 : 48;
     this.textures = new Map();
+    this.onContextRestored = null;
+
+    this._onContextLost = e => {
+      e.preventDefault();
+      this.contextLost = true;
+      this.textures.clear();
+      this.detachFromTray(null, { keepMounted: true });
+    };
+    this._onContextRestored = () => {
+      this.contextLost = false;
+      this.textures.clear();
+      this._init();
+      if (this.isReady()) {
+        this.canvas.style.display = '';
+      }
+      if (typeof this.onContextRestored === 'function') {
+        try {
+          this.onContextRestored();
+        } catch (_) {}
+      }
+    };
+    this.canvas.addEventListener('webglcontextlost', this._onContextLost, false);
+    this.canvas.addEventListener('webglcontextrestored', this._onContextRestored, false);
+
     this._init();
   }
 
+  isReady() {
+    return Boolean(this.supported && this.gl && !this.contextLost && !this.gl.isContextLost());
+  }
+
+  detachFromTray(trayEl = null, { keepMounted = false } = {}) {
+    const parent = trayEl || this.canvas.parentElement;
+    if (parent) parent.classList.remove('has-webgl-dice');
+    this.canvas.style.display = 'none';
+    if (!keepMounted && this.canvas.parentElement) {
+      this.canvas.parentElement.removeChild(this.canvas);
+    }
+  }
+
   _init() {
+    this.supported = false;
+    this.gl = null;
+    this.textures.clear();
+    this.compactMode = isCompactMobileViewport();
+    this.maxTextures = this.compactMode ? 16 : 48;
+
     let gl = null;
     try {
       gl = this.canvas.getContext('webgl', {
         alpha: true,
         antialias: true,
         premultipliedAlpha: false,
-        powerPreference: 'high-performance',
+        powerPreference: this.compactMode ? 'default' : 'high-performance',
       });
     } catch {
       gl = null;
     }
-    if (!gl) return;
+    if (!gl || gl.isContextLost()) return;
     this.gl = gl;
 
     try {
@@ -591,7 +654,7 @@ export class WebGLDiceBoxRenderer {
       return;
     }
 
-    const geom = buildRoundedCubeGeometry(0.25, 14);
+    const geom = buildRoundedCubeGeometry(0.25, this.compactMode ? 10 : 14);
     this.indexCount = geom.indices.length;
 
     this.posBuf = gl.createBuffer();
@@ -647,10 +710,16 @@ export class WebGLDiceBoxRenderer {
       gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
 
     this.supported = true;
+    this.contextLost = false;
   }
 
   attachToTray(trayEl) {
-    if (!this.supported || !trayEl) return false;
+    if (!trayEl) return false;
+    if (!this.isReady()) {
+      this.detachFromTray(trayEl, { keepMounted: this.contextLost });
+      return false;
+    }
+    this.canvas.style.display = '';
     if (this.canvas.parentElement !== trayEl) {
       trayEl.prepend(this.canvas);
     }
@@ -659,13 +728,15 @@ export class WebGLDiceBoxRenderer {
   }
 
   _getAtlasTexture(color, faces, flags) {
-    const key = `${color}|${faces.top},${faces.bottom},${faces.right},${faces.left},${faces.front},${faces.back}|${flags.rerolled ? 1 : 0}${flags.bonusFromBlueMage ? 1 : 0}${flags.modified ? 1 : 0}`;
+    const key = `${this.compactMode ? 'c' : 'f'}|${color}|${faces.top},${faces.bottom},${faces.right},${faces.left},${faces.front},${faces.back}|${flags.rerolled ? 1 : 0}${flags.bonusFromBlueMage ? 1 : 0}${flags.modified ? 1 : 0}`;
     const existing = this.textures.get(key);
     if (existing) return existing;
 
     const gl = this.gl;
-    const atlasCanvas = buildFaceAtlasCanvas(color, faces, flags);
+    if (!gl || gl.isContextLost()) return null;
+    const atlasCanvas = buildFaceAtlasCanvas(color, faces, { ...flags, compact: this.compactMode });
     const tex = gl.createTexture();
+    if (!tex) return null;
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
@@ -676,10 +747,10 @@ export class WebGLDiceBoxRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     if (this.anisoExt) {
       const maxAniso = gl.getParameter(this.anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
-      gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+      gl.texParameterf(gl.TEXTURE_2D, this.anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(this.compactMode ? 4 : 8, maxAniso));
     }
 
-    if (this.textures.size > 48) {
+    while (this.textures.size >= this.maxTextures) {
       const firstKey = this.textures.keys().next().value;
       const oldTex = this.textures.get(firstKey);
       if (oldTex) gl.deleteTexture(oldTex);
@@ -690,10 +761,15 @@ export class WebGLDiceBoxRenderer {
   }
 
   renderFrame(w, h, items) {
-    if (!this.supported || !this.gl || w < 20 || h < 20) return false;
+    if (!this.isReady()) {
+      this.detachFromTray();
+      return false;
+    }
+    if (w < 20 || h < 20) return false;
     const gl = this.gl;
-    // Supersample at least 2x for razor-sharp edges & icons even on 1x displays
-    const dpr = Math.max(2, Math.min(window.devicePixelRatio || 1, 3));
+    // Cap DPR at 2x on mobile to avoid excessive GPU backbuffer memory while keeping crisp edges
+    const rawDpr = window.devicePixelRatio || 1;
+    const dpr = this.compactMode ? Math.min(rawDpr, 2) : Math.max(2, Math.min(rawDpr, 3));
     const bw = Math.max(1, Math.round(w * dpr));
     const bh = Math.max(1, Math.round(h * dpr));
 
@@ -798,6 +874,10 @@ export class WebGLDiceBoxRenderer {
         bonusFromBlueMage: Boolean(item.bonusFromBlueMage),
         modified: Boolean(item.modified),
       });
+      if (!tex) {
+        this.detachFromTray();
+        return false;
+      }
 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -810,6 +890,11 @@ export class WebGLDiceBoxRenderer {
       gl.uniform1f(this.dieLoc.uGlowStrength, item.glowStrength || 0);
 
       gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
+    }
+
+    if (gl.isContextLost()) {
+      this.detachFromTray();
+      return false;
     }
 
     return true;

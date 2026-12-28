@@ -7727,7 +7727,26 @@ button.prompt-card-action-tag:active {
   flex: 1 1 auto;
   min-height: 58px;
   width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
   pointer-events: none;
+}
+
+.dice-tray.has-webgl-dice .roll-prompt-stage > * {
+  opacity: 0 !important;
+  visibility: hidden;
+}
+
+.roll-prompt-fallback-die {
+  position: relative !important;
+  transform: rotate(var(--prompt-rot, -10deg));
+  pointer-events: none;
+}
+
+.roll-prompt-fallback-die .die-3d-rotor {
+  transform: rotateX(-16deg) rotateY(14deg);
 }
 
 .roll-prompt-cta {
