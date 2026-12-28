@@ -4913,6 +4913,7 @@ function computeMusicPhase() {
   if (s.status === 'lost') return 'defeat';
   if (s.status !== 'playing') return 'silent';
   if (s.phase === 'battle') {
+    if (s.battle?.enemy?.id === 'warrior_princess') return 'battle_warrior_princess';
     if (s.battle?.enemy?.isBoss) return 'boss_battle';
     return s.battle?.alignmentMode === 'dark' ? 'battle_dreadwood' : 'battle_kings';
   }

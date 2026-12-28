@@ -45,8 +45,8 @@ const N = {
 
 // Semitone pitch helper & sparse 16th-note event-map builder for JRPG battle scores
 const SEMI = {
-  C: 0, Cs: 1, Db: 1, D: 2, Ds: 3, Eb: 3, E: 4,
-  F: 5, Fs: 6, Gb: 6, G: 7, Gs: 8, Ab: 8, A: 9, As: 10, Bb: 10, B: 11,
+  Cb: -1, C: 0, Cs: 1, Db: 1, D: 2, Ds: 3, Eb: 3, E: 4, Fb: 4,
+  Es: 5, F: 5, Fs: 6, Gb: 6, G: 7, Gs: 8, Ab: 8, A: 9, As: 10, Bb: 10, B: 11, Bs: 12,
 };
 
 function noteHz(note) {
@@ -391,8 +391,128 @@ function makeCathedralBossBattle() {
   };
 }
 
+// Warrior Princess Battle: "Valkyrie's Oath" (140 BPM, F# Minor, Solo Horn + Velvety Cello + Concert Harp + Soft Chamber Choir)
+function makeWarriorPrincessBattle() {
+  const introLead = buildBattleEvents([
+    [0, [[0,'Fs4',4,0.96],[4,'Cs5',4,1.0],[8,'B4',2,0.94],[10,'A4',2,0.92],[12,'Gs4',4,0.96]]],
+    [1, [[0,'A4',4,0.96],[4,'B4',4,0.98],[8,'Cs5',6,1.0],[14,'B4',2,0.92]]],
+  ]);
+  const introHarm = buildBattleEvents([
+    [0, [[0,'Fs3',2,0.62,'harp'],[2,'Cs4',2,0.6,'harp'],[4,'Fs4',2,0.64,'harp'],[6,'A4',2,0.66,'harp'],[8,'Gs4',2,0.64,'harp'],[10,'E4',2,0.6,'harp'],[12,'Cs4',2,0.62,'harp'],[14,'Gs4',2,0.64,'harp']]],
+    [1, [[0,'D3',2,0.62,'harp'],[2,'A3',2,0.6,'harp'],[4,'E3',2,0.64,'harp'],[6,'B3',2,0.64,'harp'],[8,'Cs3',2,0.66,'harp'],[10,'Gs3',2,0.64,'harp'],[12,'Cs4',2,0.68,'harp'],[14,'Es4',2,0.68,'harp']]],
+  ]);
+  const introBass = buildBattleEvents([
+    [0, [[0,'Fs2',4,1],[4,'Fs2',2,0.84],[6,'A2',2,0.9],[8,'E2',4,0.96],[12,'Cs2',4,0.94]]],
+    [1, [[0,'D2',4,0.98],[4,'E2',4,0.98],[8,'Cs2',4,1],[12,'Cs2',2,0.9],[14,'Es2',2,0.96]]],
+  ]);
+  const introDrums = buildBattleEvents([
+    [0, [[0,'timp',4,0.96,'Fs2'],[0,'kick',1,0.94],[4,'snare',1,0.88],[8,'timp',3,0.9,'E2'],[12,'snare',1,0.9]]],
+    [1, [[0,'timp',4,0.96,'D2'],[4,'timp',3,0.94,'E2'],[8,'timp',4,0.98,'Cs2'],[12,'snare',1,0.88],[13,'snare',1,0.78],[14,'snare',1,0.9],[15,'snare',1,0.98]]],
+  ]);
+
+  const lead = buildBattleEvents([
+    [0, [[0,'Fs4',4,0.98],[4,'A4',2,0.94],[6,'B4',2,0.96],[8,'Cs5',4,1.0],[12,'A4',4,0.94]]],
+    [1, [[0,'B4',4,0.98],[4,'A4',2,0.92],[6,'Fs4',2,0.92],[8,'D4',4,0.92],[12,'Fs4',2,0.92],[14,'A4',2,0.96]]],
+    [2, [[0,'B4',4,0.98],[4,'Cs5',2,0.96],[6,'D5',2,0.98],[8,'Cs5',4,0.98],[12,'B4',2,0.94],[14,'A4',2,0.92]]],
+    [3, [[0,'Gs4',6,0.98],[6,'Fs4',2,0.9],[8,'Es4',4,0.94],[12,'Gs4',4,0.96]]],
+
+    [4, [[0,'Fs4',3,0.98],[3,'Gs4',1,0.88],[4,'A4',2,0.96],[6,'B4',2,0.96],[8,'Cs5',4,1.0],[12,'E5',4,1.0]]],
+    [5, [[0,'D5',4,1.0],[4,'Cs5',2,0.96],[6,'B4',2,0.94],[8,'Gs4',4,0.96],[12,'B4',4,0.96]]],
+    [6, [[0,'A4',4,0.98],[4,'B4',2,0.94],[6,'Cs5',2,0.96],[8,'D5',4,1.0],[12,'Cs5',2,0.96],[14,'B4',2,0.94]]],
+    [7, [[0,'Cs5',6,1.0],[6,'B4',2,0.94],[8,'Gs4',4,0.96],[12,'Es4',4,0.96]]],
+
+    [8, [[0,'D5',6,1.0],[6,'Cs5',2,0.94],[8,'A4',4,0.96],[12,'D5',4,1.0]]],
+    [9, [[0,'E5',6,1.0],[6,'D5',2,0.94],[8,'B4',4,0.96],[12,'Gs4',4,0.94]]],
+    [10, [[0,'Cs5',6,1.0],[6,'B4',2,0.94],[8,'A4',4,0.96],[12,'E4',4,0.92]]],
+    [11, [[0,'Fs4',4,0.96],[4,'A4',4,0.98],[8,'Cs5',6,1.0],[14,'B4',2,0.94]]],
+
+    [12, [[0,'D5',4,1.0],[4,'Cs5',2,0.94],[6,'B4',2,0.94],[8,'Fs4',4,0.94],[12,'B4',4,0.98]]],
+    [13, [[0,'Cs5',4,1.0],[4,'B4',2,0.94],[6,'A4',2,0.94],[8,'Fs4',4,0.94],[12,'A4',4,0.96]]],
+    [14, [[0,'B4',4,0.98],[4,'A4',2,0.94],[6,'Gs4',2,0.94],[8,'Fs4',4,0.94],[12,'Gs4',2,0.94],[14,'A4',2,0.96]]],
+    [15, [[0,'Gs4',6,1.0],[6,'Fs4',2,0.92],[8,'Es4',4,0.96],[12,'Cs4',4,0.94]]],
+  ]);
+
+  const cello = buildBattleEvents([
+    [0, [[0,'A3',4,0.72],[8,'Fs3',4,0.74],[12,'Cs4',4,0.76]]],
+    [1, [[0,'Fs3',4,0.72],[8,'A3',4,0.74],[12,'D4',4,0.76]]],
+    [2, [[0,'D3',4,0.72],[8,'Fs3',4,0.74],[12,'D4',4,0.76]]],
+    [3, [[0,'Cs4',6,0.78],[8,'Gs3',4,0.74],[12,'Cs4',4,0.78]]],
+    [4, [[0,'A3',4,0.74],[8,'Fs3',4,0.76],[12,'Cs4',4,0.8]]],
+    [5, [[0,'Gs3',4,0.76],[8,'E3',4,0.74],[12,'Gs3',4,0.76]]],
+    [6, [[0,'Fs3',4,0.76],[8,'A3',4,0.78],[12,'Fs3',4,0.74]]],
+    [7, [[0,'Gs3',6,0.78],[8,'Cs4',4,0.78],[12,'Gs3',4,0.76]]],
+    [8, [[0,'Fs3',8,0.8],[8,'A3',8,0.82]]],
+    [9, [[0,'Gs3',8,0.82],[8,'B3',8,0.84]]],
+    [10, [[0,'E3',8,0.8],[8,'A3',8,0.82]]],
+    [11, [[0,'Cs4',8,0.82],[8,'A3',8,0.8]]],
+    [12, [[0,'Fs3',8,0.8],[8,'D3',8,0.78]]],
+    [13, [[0,'A3',8,0.8],[8,'Fs3',8,0.78]]],
+    [14, [[0,'Gs3',8,0.8],[8,'B3',8,0.82]]],
+    [15, [[0,'Cs4',8,0.84],[8,'Gs3',8,0.82]]],
+  ]);
+
+  const chords = [
+    ['Fs3','A3','Cs4'], ['D3','Fs3','A3'], ['B2','D3','Fs3'], ['Cs3','Es3','Gs3'],
+    ['Fs3','A3','Cs4'], ['E3','Gs3','B3'], ['D3','Fs3','A3'], ['Cs3','Es3','Gs3'],
+    ['D3','Fs3','A3'], ['E3','Gs3','B3'], ['A3','Cs4','E4'], ['Fs3','A3','Cs4'],
+    ['B2','D3','Fs3'], ['A2','Cs3','Fs3'], ['Gs2','B2','D3'], ['Cs3','Es3','Gs3'],
+  ];
+  const harmony = buildBattleEvents(chords.map(([n1, n2, n3], b) => [
+    b,
+    [
+      [0,n1,1.6,0.6,'harp'],[2,n2,1.6,0.58,'harp'],[4,n3,1.6,0.64,'harp'],[6,n2,1.6,0.56,'harp'],
+      [8,n1,1.6,0.6,'harp'],[10,n3,1.6,0.62,'harp'],[12,n2,1.6,0.58,'harp'],[14,n3,1.6,0.64,'harp'],
+    ],
+  ]));
+
+  const choir = buildBattleEvents(chords.slice(8).map((ns, idx) => [
+    idx + 8,
+    ns.map(n => [0, n.replace('2','3').replace('3','4'), 7, 0.44]),
+  ]));
+
+  const bProg = [
+    ['Fs2','Cs2','A2'], ['D2','A1','Fs2'], ['B1','Fs2','D2'], ['Cs2','Gs1','Es2'],
+    ['Fs2','Cs2','A2'], ['E2','B1','Gs2'], ['D2','A1','Fs2'], ['Cs2','Gs1','B1'],
+    ['D2','A1','Fs2'], ['E2','B1','Gs2'], ['A1','E2','Cs2'], ['Fs2','Cs2','A2'],
+    ['B1','Fs2','D2'], ['A1','E2','Cs2'], ['Gs1','D2','B1'], ['Cs2','Gs1','Cs2'],
+  ];
+  const bass = buildBattleEvents(bProg.map(([r, f, t], b) => [
+    b,
+    [
+      [0,r,2,1],[3,r,1,0.78],[4,f,2,0.92],[6,t,2,0.88],
+      [8,r,2,0.98],[11,f,1,0.82],[12,t,2,0.94],[14,f,2,0.9],
+    ],
+  ]));
+
+  const drums = buildBattleEvents(bProg.map(([r], b) => {
+    const ev = [
+      [0,'kick',1,0.96],[0,'timp',3,0.92,r],[2,'hat',1,0.44],[4,'snare',1,0.9],
+      [6,'kick',1,0.78],[8,'kick',1,0.94],[10,'hat',1,0.46],[12,'snare',1,0.92],
+      [14,'timp',2,0.84,r],[15,'snare',1,0.66],
+    ];
+    if (b === 7 || b === 15) {
+      ev.push([12,'snare',1,0.92],[13,'snare',1,0.8],[14,'timp',2,0.96,'Cs2'],[15,'snare',1,0.98]);
+    }
+    return [b, ev];
+  }));
+
+  return {
+    kind: 'jrpg_battle',
+    bpm: 140,
+    leadVoice: 'valkyrie_horn',
+    acousticBacking: true,
+    softChoir: true,
+    busGain: 0.72,
+    introSteps: 32,
+    loopSteps: 256,
+    intro: { lead: introLead, harmony: introHarm, bass: introBass, drums: introDrums },
+    loop: { lead, cello, harmony, choir, bass, drums },
+  };
+}
+
 const KINGS_ROAD_BATTLE = makeKingsRoadBattle();
 const DREADWOOD_BATTLE = makeDreadwoodBattle();
+const WARRIOR_PRINCESS_BATTLE = makeWarriorPrincessBattle();
 const CATHEDRAL_BOSS_BATTLE = makeCathedralBossBattle();
 
 // Phase track definitions (16-step or 32-step patterns, 8th-note grid)
@@ -554,8 +674,11 @@ const TRACKS = {
   battle: KINGS_ROAD_BATTLE,
   battle_kings: KINGS_ROAD_BATTLE,
 
-  // Battle (Dreadwood): Iron & Mire — 16-bar bleak grim brawl (138 BPM, Hollow Oboe + Dark Organ Stabs)
+  // Battle (Dreadwood): Iron & Mire — 16-bar bleak grim brawl (138 BPM, Dark Lute + Low Cello)
   battle_dreadwood: DREADWOOD_BATTLE,
+
+  // Battle (Warrior Princess): Valkyrie's Oath — 16-bar chivalric rival duel (140 BPM, F# Minor, Solo Horn + Cello + Harp + Choir)
+  battle_warrior_princess: WARRIOR_PRINCESS_BATTLE,
 
   // Boss Battle: Cathedral of Convergence — 16-bar expanded Final Reckoning (150 BPM, Brass, Strings, Organ, Choir, Anvil)
   boss_battle: CATHEDRAL_BOSS_BATTLE,
@@ -790,7 +913,7 @@ class MusicEngine {
   }
 
   setPhase(phaseName) {
-    // phaseName: 'lobby' | 'prologue' | 'placement' | 'voting' | 'pathing' | 'battle_kings' | 'battle_dreadwood' | 'boss_battle' | 'victory' | 'defeat' | 'silent'
+    // phaseName: 'lobby' | 'prologue' | 'placement' | 'voting' | 'pathing' | 'battle_kings' | 'battle_dreadwood' | 'battle_warrior_princess' | 'boss_battle' | 'victory' | 'defeat' | 'silent'
     const normalized = phaseName === 'silent' ? 'silent' : TRACKS[phaseName] ? phaseName : 'lobby';
     this.desiredPhase = normalized;
     if (this.muted || this.tabHidden) return;
@@ -1303,6 +1426,7 @@ class MusicEngine {
         else if (track.leadVoice === 'boss_brass') this._playBossBrass(f, t, dur, e.vel, bus);
         else if (track.leadVoice === 'lute_flute') this._playLuteFluteLead(f, t, dur, e.vel, bus);
         else if (track.leadVoice === 'dark_lute_cello') this._playDarkLuteCelloLead(f, t, dur, e.vel, bus);
+        else if (track.leadVoice === 'valkyrie_horn') this._playValkyrieHorn(f, t, dur, e.vel, bus);
         else this._playBowedStrings(f, t, dur, e.vel, bus, 0.20);
       }
     }
@@ -1313,6 +1437,14 @@ class MusicEngine {
         for (const e of strEvs) {
           const f = noteHz(e.note);
           if (f) this._playBowedStrings(f, t, e.dur * stepDur, e.vel, bus, 0.14);
+        }
+      }
+
+      const celEvs = bank?.cello?.get(idx);
+      if (celEvs) {
+        for (const e of celEvs) {
+          const f = noteHz(e.note);
+          if (f) this._playVelvetCello(f, t, e.dur * stepDur, e.vel, bus);
         }
       }
 
@@ -1328,7 +1460,10 @@ class MusicEngine {
       if (choirEvs) {
         for (const e of choirEvs) {
           const f = noteHz(e.note);
-          if (f) this._playChoirStab(f, t, e.dur * stepDur, e.vel, bus);
+          if (f) {
+            if (track.softChoir) this._playSoftChoir(f, t, e.dur * stepDur, e.vel, bus);
+            else this._playChoirStab(f, t, e.dur * stepDur, e.vel, bus);
+          }
         }
       }
     }
@@ -1342,6 +1477,8 @@ class MusicEngine {
           this._playHarpNote(f, t, Math.max(0.14, e.dur * stepDur * 1.25), 0.15 * e.vel, bus);
         } else if (acoustic && e.extra === 'dark_lute') {
           this._playHarpNote(f, t, Math.max(0.15, e.dur * stepDur * 1.25), 0.14 * e.vel, bus, 1420);
+        } else if (acoustic && e.extra === 'harp') {
+          this._playHarpNote(f, t, Math.max(0.18, e.dur * stepDur * 1.45), 0.145 * e.vel, bus, 2600);
         } else {
           this._playBattleHarm(f, t, e.dur * stepDur, e.vel, e.extra, bus);
         }
@@ -1411,6 +1548,111 @@ class MusicEngine {
     o2.start(t);
     o1.stop(t + dur + 0.12);
     o2.stop(t + dur + 0.12);
+  }
+
+  _playValkyrieHorn(freq, t, dur, vel, bus) {
+    // Noble commanding solo French horn with subtle airy flute highlight on sustained phrases
+    this._playWarmHorn(freq, t, dur, vel * 0.92, bus);
+    if (dur >= 0.24) {
+      this._playFluteNote(freq, t, dur, 0.08 * vel, bus);
+    }
+  }
+
+  _playWarmHorn(freq, t, dur, vel, bus) {
+    const ctx = this.ctx;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 1.1;
+    lp.frequency.setValueAtTime(Math.min(720, freq * 1.5), t);
+    lp.frequency.linearRampToValueAtTime(Math.min(1850, freq * 3.2), t + Math.min(0.07, dur * 0.28));
+    lp.frequency.exponentialRampToValueAtTime(Math.min(1150, freq * 2.1), t + Math.max(0.14, dur));
+
+    const o1 = ctx.createOscillator();
+    o1.type = 'sawtooth';
+    o1.frequency.setValueAtTime(freq, t);
+    const o2 = ctx.createOscillator();
+    o2.type = 'triangle';
+    o2.frequency.setValueAtTime(freq * 1.0025, t);
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.65;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.21 * vel, t + 0.032);
+    g.gain.setValueAtTime(0.18 * vel, t + Math.max(0.045, dur - 0.035));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.10);
+
+    o1.connect(lp);
+    o2.connect(g2);
+    g2.connect(lp);
+    lp.connect(g);
+    g.connect(bus);
+    o1.start(t);
+    o2.start(t);
+    o1.stop(t + dur + 0.12);
+    o2.stop(t + dur + 0.12);
+  }
+
+  _playVelvetCello(freq, t, dur, vel, bus) {
+    const ctx = this.ctx;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1100;
+
+    const o1 = ctx.createOscillator();
+    o1.type = 'triangle';
+    o1.frequency.setValueAtTime(freq, t);
+    const o2 = ctx.createOscillator();
+    o2.type = 'sawtooth';
+    o2.frequency.setValueAtTime(freq * 1.002, t);
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.28;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.17 * vel, t + 0.048);
+    g.gain.setValueAtTime(0.14 * vel, t + Math.max(0.06, dur - 0.04));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
+
+    o1.connect(lp);
+    o2.connect(g2);
+    g2.connect(lp);
+    lp.connect(g);
+    g.connect(bus);
+    o1.start(t);
+    o2.start(t);
+    o1.stop(t + dur + 0.14);
+    o2.stop(t + dur + 0.14);
+  }
+
+  _playSoftChoir(freq, t, dur, vel, bus) {
+    const ctx = this.ctx;
+    const o1 = ctx.createOscillator();
+    o1.type = 'sawtooth';
+    o1.frequency.setValueAtTime(freq, t);
+    const o2 = ctx.createOscillator();
+    o2.type = 'triangle';
+    o2.frequency.setValueAtTime(freq * 1.004, t);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 880;
+    bp.Q.value = 2.6;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.12 * vel, t + 0.08);
+    g.gain.setValueAtTime(0.10 * vel, t + Math.max(0.10, dur - 0.06));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.18);
+
+    o1.connect(bp);
+    o2.connect(bp);
+    bp.connect(g);
+    g.connect(bus);
+    o1.start(t);
+    o2.start(t);
+    o1.stop(t + dur + 0.20);
+    o2.stop(t + dur + 0.20);
   }
 
   _playBowedStrings(freq, t, dur, vel, bus, peak = 0.20) {
