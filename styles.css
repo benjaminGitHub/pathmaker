@@ -14831,13 +14831,13 @@ body.is-game-paused .round-start-banner {
   backdrop-filter: blur(2px);
   overflow: hidden;
   cursor: pointer;
-  animation: wpBackdropFade 1580ms ease-out forwards;
+  animation: wpBackdropFade 2200ms ease-out 0ms 1 both;
 }
 
 @keyframes wpBackdropFade {
-  0% { opacity: 0; }
-  8% { opacity: 1; }
-  84% { opacity: 1; }
+  0%   { opacity: 0; }
+  9%   { opacity: 1; }
+  90%  { opacity: 1; }
   100% { opacity: 0; }
 }
 
@@ -14848,9 +14848,15 @@ body.is-game-paused .round-start-banner {
   justify-content: center;
   width: min(620px, 96vw);
   height: 360px;
+  animation: wpStageEnter 220ms ease-out 0ms 1 both;
 }
 
-/* Large unmistakable Warrior Princess figure lunging across the card */
+@keyframes wpStageEnter {
+  0%   { opacity: 0; transform: scale(0.95); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* Large unmistakable Warrior Princess figure poised on the left, then lunging across after 0.5s beat */
 .wp-hero-figure {
   position: absolute;
   left: 6px;
@@ -14865,7 +14871,7 @@ body.is-game-paused .round-start-banner {
   -webkit-mask-image: radial-gradient(ellipse 84% 86% at 50% 48%, #000 56%, rgba(0, 0, 0, 0.55) 76%, transparent 100%);
   mask-image: radial-gradient(ellipse 84% 86% at 50% 48%, #000 56%, rgba(0, 0, 0, 0.55) 76%, transparent 100%);
   filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.72));
-  animation: wpHeroDash 1540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: wpHeroDash 1600ms cubic-bezier(0.16, 1, 0.3, 1) 500ms 1 both;
 }
 
 .wp-hero-img {
@@ -14877,16 +14883,15 @@ body.is-game-paused .round-start-banner {
 }
 
 @keyframes wpHeroDash {
-  0%   { transform: translate3d(-96px, 12px, 0) scale(0.92); opacity: 0; }
-  15%  { transform: translate3d(0px, 0px, 0) scale(1); opacity: 1; }
-  31%  { transform: translate3d(6px, 2px, 0) scale(1.03); opacity: 1; filter: drop-shadow(0 0 18px rgba(255, 224, 150, 0.45)); }
-  43%  { transform: translate3d(230px, -10px, 0) scale(1.06) skewX(-6deg); opacity: 0.96; filter: brightness(1.18) drop-shadow(0 0 24px rgba(255, 240, 195, 0.65)); }
-  56%  { transform: translate3d(356px, -4px, 0) scale(1.01) skewX(0deg); opacity: 0.98; filter: brightness(1.04); }
+  0%   { transform: translate3d(0px, 0px, 0) scale(1); opacity: 1; filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.72)); }
+  16%  { transform: translate3d(-6px, 3px, 0) scale(1.03); opacity: 1; filter: drop-shadow(0 0 18px rgba(255, 224, 150, 0.45)); }
+  31%  { transform: translate3d(230px, -10px, 0) scale(1.06) skewX(-6deg); opacity: 0.96; filter: brightness(1.18) drop-shadow(0 0 24px rgba(255, 240, 195, 0.65)); }
+  46%  { transform: translate3d(356px, -4px, 0) scale(1.01) skewX(0deg); opacity: 0.98; filter: brightness(1.04); }
   84%  { transform: translate3d(368px, -4px, 0) scale(1); opacity: 0.94; }
-  100% { transform: translate3d(404px, -4px, 0) scale(0.96); opacity: 0; }
+  100% { transform: translate3d(396px, -4px, 0) scale(0.96); opacity: 0; }
 }
 
-/* Crisp 4-point blade glint star right over her unsheathing sword hilt */
+/* Crisp 4-point blade glint star right over her unsheathing sword hilt (synced to 0.5s + 0.18s tink) */
 .wp-blade-glint {
   position: absolute;
   left: 44%;
@@ -14902,14 +14907,14 @@ body.is-game-paused .round-start-banner {
     linear-gradient(90deg, transparent 44%, #ffffff 50%, transparent 56%);
   opacity: 0;
   transform: scale(0.2) rotate(0deg);
-  animation: wpBladeGlint 1540ms ease-out forwards;
+  animation: wpBladeGlint 1600ms ease-out 500ms 1 both;
 }
 
 @keyframes wpBladeGlint {
-  0%, 13% { opacity: 0; transform: scale(0.2) rotate(-18deg); }
-  21%     { opacity: 1; transform: scale(1.25) rotate(12deg); }
-  31%     { opacity: 0.85; transform: scale(0.75) rotate(28deg); }
-  37%, 100% { opacity: 0; transform: scale(0.1) rotate(45deg); }
+  0%, 6%    { opacity: 0; transform: scale(0.2) rotate(-18deg); }
+  12%       { opacity: 1; transform: scale(1.3) rotate(12deg); }
+  23%       { opacity: 0.85; transform: scale(0.75) rotate(28deg); }
+  30%, 100% { opacity: 0; transform: scale(0.1) rotate(45deg); }
 }
 
 /* Defeated Enemy Card Stage + True Diagonal Bisection */
@@ -14937,33 +14942,31 @@ body.is-game-paused .round-start-banner {
 /* Upper-left half above diagonal seam (0%,74%) -> (100%,26%) */
 .wp-card-half.is-top {
   clip-path: polygon(0 0, 100% 0, 100% 26%, 0 74%);
-  animation: wpSplitTop 1540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: wpSplitTop 1600ms cubic-bezier(0.22, 1, 0.36, 1) 500ms 1 both;
 }
 
 /* Lower-right half below diagonal seam (0%,74%) -> (100%,26%) */
 .wp-card-half.is-bottom {
   clip-path: polygon(0 74%, 100% 26%, 100% 100%, 0 100%);
-  animation: wpSplitBottom 1540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: wpSplitBottom 1600ms cubic-bezier(0.22, 1, 0.36, 1) 500ms 1 both;
 }
 
 @keyframes wpSplitTop {
-  0%   { transform: translate3d(0, 0, 0) scale(0.95); opacity: 0; }
-  10%  { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
-  37%  { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
-  42%  { transform: translate3d(-2px, -2px, 0) scale(1.015); opacity: 1; filter: brightness(1.32); }
-  49%  { transform: translate3d(1px, 1px, 0) scale(1.01); opacity: 1; filter: brightness(1.12); }
-  66%  { transform: translate3d(-24px, -22px, 0) rotate(-5.5deg) scale(1); opacity: 0.96; filter: brightness(1); }
-  100% { transform: translate3d(-52px, -44px, 0) rotate(-10deg) scale(0.94); opacity: 0; }
+  0%, 30% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; filter: brightness(1); }
+  33%     { transform: translate3d(-2px, -2px, 0) scale(1.015); opacity: 1; filter: brightness(1.35); }
+  41%     { transform: translate3d(1px, 1px, 0) scale(1.01); opacity: 1; filter: brightness(1.12); }
+  64%     { transform: translate3d(-26px, -24px, 0) rotate(-5.5deg) scale(1); opacity: 0.96; filter: brightness(1); }
+  85%     { transform: translate3d(-42px, -36px, 0) rotate(-8.5deg) scale(0.98); opacity: 0.9; }
+  100%    { transform: translate3d(-52px, -44px, 0) rotate(-10deg) scale(0.94); opacity: 0; }
 }
 
 @keyframes wpSplitBottom {
-  0%   { transform: translate3d(0, 0, 0) scale(0.95); opacity: 0; }
-  10%  { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
-  37%  { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
-  42%  { transform: translate3d(2px, 2px, 0) scale(1.015); opacity: 1; filter: brightness(1.32); }
-  49%  { transform: translate3d(-1px, -1px, 0) scale(1.01); opacity: 1; filter: brightness(1.12); }
-  66%  { transform: translate3d(26px, 24px, 0) rotate(6deg) scale(1); opacity: 0.96; filter: brightness(1); }
-  100% { transform: translate3d(56px, 52px, 0) rotate(12deg) scale(0.92); opacity: 0; }
+  0%, 30% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; filter: brightness(1); }
+  33%     { transform: translate3d(2px, 2px, 0) scale(1.015); opacity: 1; filter: brightness(1.35); }
+  41%     { transform: translate3d(-1px, -1px, 0) scale(1.01); opacity: 1; filter: brightness(1.12); }
+  64%     { transform: translate3d(28px, 26px, 0) rotate(6deg) scale(1); opacity: 0.96; filter: brightness(1); }
+  85%     { transform: translate3d(46px, 42px, 0) rotate(10deg) scale(0.97); opacity: 0.9; }
+  100%    { transform: translate3d(56px, 52px, 0) rotate(12deg) scale(0.92); opacity: 0; }
 }
 
 /* Curved anime steel slash arc + razor-thin cut seam right along the bisection */
@@ -14980,28 +14983,28 @@ body.is-game-paused .round-start-banner {
 .wp-slash-arc {
   opacity: 0;
   transform-origin: center;
-  animation: wpArcWhip 1540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: wpArcWhip 1600ms cubic-bezier(0.16, 1, 0.3, 1) 500ms 1 both;
 }
 
 @keyframes wpArcWhip {
-  0%, 31% { opacity: 0; transform: translate3d(-34px, 22px, 0) scale(0.45); }
-  37%     { opacity: 1; transform: translate3d(0, 0, 0) scale(1.08); }
-  47%     { opacity: 0.72; transform: translate3d(18px, -10px, 0) scale(1.14); }
-  58%, 100% { opacity: 0; transform: translate3d(34px, -18px, 0) scale(1.18); }
+  0%, 26%   { opacity: 0; transform: translate3d(-34px, 22px, 0) scale(0.45); }
+  31%       { opacity: 1; transform: translate3d(0, 0, 0) scale(1.08); }
+  43%       { opacity: 0.72; transform: translate3d(18px, -10px, 0) scale(1.14); }
+  54%, 100% { opacity: 0; transform: translate3d(34px, -18px, 0) scale(1.18); }
 }
 
 .wp-cut-seam {
   opacity: 0;
   stroke-dasharray: 340;
   stroke-dashoffset: 340;
-  animation: wpSeamFlash 1540ms ease-out forwards;
+  animation: wpSeamFlash 1600ms ease-out 500ms 1 both;
 }
 
 @keyframes wpSeamFlash {
-  0%, 33% { opacity: 0; stroke-dashoffset: 340; }
-  39%     { opacity: 1; stroke-dashoffset: 0; }
-  53%     { opacity: 0.95; stroke-dashoffset: 0; }
-  65%, 100% { opacity: 0; stroke-dashoffset: 0; }
+  0%, 27%   { opacity: 0; stroke-dashoffset: 340; }
+  33%       { opacity: 1; stroke-dashoffset: 0; }
+  50%       { opacity: 0.95; stroke-dashoffset: 0; }
+  64%, 100% { opacity: 0; stroke-dashoffset: 0; }
 }
 
 .wp-slash-flash {
@@ -15011,13 +15014,13 @@ body.is-game-paused .round-start-banner {
   opacity: 0;
   pointer-events: none;
   z-index: 6;
-  animation: wpScreenFlash 1540ms ease-out forwards;
+  animation: wpScreenFlash 1600ms ease-out 500ms 1 both;
 }
 
 @keyframes wpScreenFlash {
-  0%, 34% { opacity: 0; }
-  39%     { opacity: 0.75; }
-  54%     { opacity: 0; }
+  0%, 28% { opacity: 0; }
+  33%     { opacity: 0.75; }
+  48%     { opacity: 0; }
   100%    { opacity: 0; }
 }
 
@@ -15033,13 +15036,12 @@ body.is-game-paused .round-start-banner {
     margin-top: -115px;
   }
   @keyframes wpHeroDash {
-    0%   { transform: translate3d(-66px, 10px, 0) scale(0.92); opacity: 0; }
-    15%  { transform: translate3d(0px, 0px, 0) scale(1); opacity: 1; }
-    31%  { transform: translate3d(4px, 2px, 0) scale(1.03); opacity: 1; }
-    43%  { transform: translate3d(145px, -8px, 0) scale(1.05) skewX(-5deg); opacity: 0.96; }
-    56%  { transform: translate3d(206px, -3px, 0) scale(1); opacity: 0.98; }
+    0%   { transform: translate3d(0px, 0px, 0) scale(1); opacity: 1; }
+    16%  { transform: translate3d(-4px, 2px, 0) scale(1.03); opacity: 1; }
+    31%  { transform: translate3d(145px, -8px, 0) scale(1.05) skewX(-5deg); opacity: 0.96; }
+    46%  { transform: translate3d(206px, -3px, 0) scale(1); opacity: 0.98; }
     84%  { transform: translate3d(214px, -3px, 0) scale(1); opacity: 0.94; }
-    100% { transform: translate3d(238px, -3px, 0) scale(0.96); opacity: 0; }
+    100% { transform: translate3d(234px, -3px, 0) scale(0.96); opacity: 0; }
   }
   .wp-card-stage {
     width: 170px;

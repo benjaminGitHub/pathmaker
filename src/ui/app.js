@@ -134,6 +134,7 @@ const ui = {
   seenWpFinishId: null,
   wpFinishAnim: null,
   wpFinishTimer: null,
+  wpFinishSfxTimer: null,
   campEndDismissed: false,
   victoryBannerDismissed: false,
   defeatSceneTriggered: false,
@@ -1446,11 +1447,7 @@ function resetDiceAnim() {
   ui.campWipeFlipKey = null;
   ui.campEndFlipKey = null;
   ui.seenWpFinishId = null;
-  ui.wpFinishAnim = null;
-  if (ui.wpFinishTimer) {
-    clearTimeout(ui.wpFinishTimer);
-    ui.wpFinishTimer = null;
-  }
+  dismissWarriorPrincessFinishAnim(true);
   ui.campEndDismissed = false;
   ui.victoryBannerDismissed = false;
   ui.defeatSceneTriggered = false;
@@ -4945,11 +4942,33 @@ function isBotPausedByUI() {
   );
 }
 
+function getWpFinishRoot() {
+  if (typeof document === 'undefined') return null;
+  let el = document.getElementById('wp-finish-root');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'wp-finish-root';
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-action="dismiss-wp-finish"]')) {
+        dismissWarriorPrincessFinishAnim();
+      }
+    });
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
 function dismissWarriorPrincessFinishAnim(skipRender = false) {
   if (ui.wpFinishTimer) {
     clearTimeout(ui.wpFinishTimer);
     ui.wpFinishTimer = null;
   }
+  if (ui.wpFinishSfxTimer) {
+    clearTimeout(ui.wpFinishSfxTimer);
+    ui.wpFinishSfxTimer = null;
+  }
+  const root = typeof document !== 'undefined' ? document.getElementById('wp-finish-root') : null;
+  if (root) root.innerHTML = '';
   if (!ui.wpFinishAnim) return;
   ui.wpFinishAnim = null;
   if (!skipRender) {
@@ -4966,16 +4985,27 @@ function syncWarriorPrincessFinishAnim(s) {
     clearTimeout(ui.wpFinishTimer);
     ui.wpFinishTimer = null;
   }
+  if (ui.wpFinishSfxTimer) {
+    clearTimeout(ui.wpFinishSfxTimer);
+    ui.wpFinishSfxTimer = null;
+  }
   ui.wpFinishAnim = fin;
-  try {
-    sfx.warriorPrincessSlash();
-  } catch (_) {}
+  const root = getWpFinishRoot();
+  if (root) {
+    // Mount outside #app so subsequent render() calls never wipe & restart the CSS animations
+    root.innerHTML = renderWarriorPrincessFinishOverlay();
+  }
+  // Wait 0.5s after the kill screen appears before playing the slash SFX & animation
+  ui.wpFinishSfxTimer = setTimeout(() => {
+    ui.wpFinishSfxTimer = null;
+    if (!ui.wpFinishAnim) return;
+    try {
+      sfx.warriorPrincessSlash();
+    } catch (_) {}
+  }, 500);
   ui.wpFinishTimer = setTimeout(() => {
-    ui.wpFinishTimer = null;
-    ui.wpFinishAnim = null;
-    render();
-    scheduleBotIfNeeded();
-  }, 1580);
+    dismissWarriorPrincessFinishAnim();
+  }, 2240);
 }
 
 function renderWarriorPrincessFinishOverlay() {
@@ -9717,7 +9747,8 @@ function renderModals() {
   const myIdx = ui.mySeatIndex;
 
   if (ui.wpFinishAnim) {
-    return renderWarriorPrincessFinishOverlay();
+    // Overlay is mounted persistently in #wp-finish-root outside #app so render() cannot restart/loop it
+    return '';
   }
 
   // 0a. Pre-Lobby Storybook Gate (First-Time Welcome Landing)
@@ -12343,11 +12374,7 @@ appEl.addEventListener('click', e => {
       break;
 
     case 'reset-wp-test':
-      if (ui.wpFinishTimer) {
-        clearTimeout(ui.wpFinishTimer);
-        ui.wpFinishTimer = null;
-      }
-      ui.wpFinishAnim = null;
+      dismissWarriorPrincessFinishAnim(true);
       ui.seenWpFinishId = null;
       ui.activeModal = null;
       ui.inspectedCard = null;
