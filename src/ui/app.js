@@ -133,6 +133,8 @@ const ui = {
   campEndFlipKey: null,
   seenWpFinishId: null,
   wpFinishAnim: null,
+  wpFinishPending: null,
+  wpFinishWaitTimer: null,
   wpFinishTimer: null,
   wpFinishSfxTimer: null,
   campEndDismissed: false,
@@ -806,6 +808,7 @@ function syncStoryEventBeforeRender() {
     ui.storyScene ||
     ui.storyDelayTimer ||
     ui.wpFinishAnim ||
+    ui.wpFinishPending ||
     ui.paused
   ) {
     return;
@@ -4936,6 +4939,7 @@ function isBotPausedByUI() {
       ui.revealedCardNotice ||
       ui.campWipeNotice ||
       ui.wpFinishAnim ||
+      ui.wpFinishPending ||
       ui.pendingClassStealConfirm ||
       ui.storyScene ||
       ui.storyDelayTimer
@@ -4958,7 +4962,25 @@ function getWpFinishRoot() {
   return el;
 }
 
+function getRemainingPreWpAnimMs() {
+  const diceRem = getRemainingBattleDiceAnimMs();
+  const fxRem = getRemainingEventFxMs();
+  const resolveBusy = Boolean(ui.diceAnim?.resolveAnim);
+  const enemyFxBusy = (ui.diceAnim?.enemyFxAnims?.length || 0) > 0;
+  const noticeBusy =
+    ui.paused ||
+    Boolean(ui.storyScene) ||
+    Boolean(ui.campWipeNotice) ||
+    Boolean(ui.revealedCardNotice) ||
+    Boolean(ui.diceAnim?.eventToast);
+  return Math.max(diceRem, fxRem, resolveBusy || enemyFxBusy ? 120 : 0, noticeBusy ? 200 : 0);
+}
+
 function dismissWarriorPrincessFinishAnim(skipRender = false) {
+  if (ui.wpFinishWaitTimer) {
+    clearTimeout(ui.wpFinishWaitTimer);
+    ui.wpFinishWaitTimer = null;
+  }
   if (ui.wpFinishTimer) {
     clearTimeout(ui.wpFinishTimer);
     ui.wpFinishTimer = null;
@@ -4969,26 +4991,34 @@ function dismissWarriorPrincessFinishAnim(skipRender = false) {
   }
   const root = typeof document !== 'undefined' ? document.getElementById('wp-finish-root') : null;
   if (root) root.innerHTML = '';
-  if (!ui.wpFinishAnim) return;
+  const hadAny = Boolean(ui.wpFinishAnim || ui.wpFinishPending);
   ui.wpFinishAnim = null;
+  ui.wpFinishPending = null;
+  if (!hadAny) return;
   if (!skipRender) {
     render();
     scheduleBotIfNeeded();
   }
 }
 
-function syncWarriorPrincessFinishAnim(s) {
-  const fin = s?.lastWarriorPrincessFinish;
-  if (!fin || !fin.id || fin.id === ui.seenWpFinishId) return;
-  ui.seenWpFinishId = fin.id;
-  if (ui.wpFinishTimer) {
-    clearTimeout(ui.wpFinishTimer);
-    ui.wpFinishTimer = null;
+function tryStartPendingWarriorPrincessFinish() {
+  if (ui.wpFinishWaitTimer) {
+    clearTimeout(ui.wpFinishWaitTimer);
+    ui.wpFinishWaitTimer = null;
   }
-  if (ui.wpFinishSfxTimer) {
-    clearTimeout(ui.wpFinishSfxTimer);
-    ui.wpFinishSfxTimer = null;
+  const fin = ui.wpFinishPending;
+  if (!fin || ui.wpFinishAnim) return;
+
+  const waitMs = getRemainingPreWpAnimMs();
+  if (waitMs > 0) {
+    ui.wpFinishWaitTimer = setTimeout(
+      tryStartPendingWarriorPrincessFinish,
+      Math.min(220, Math.max(70, Math.ceil(waitMs) + 30))
+    );
+    return;
   }
+
+  ui.wpFinishPending = null;
   ui.wpFinishAnim = fin;
   const root = getWpFinishRoot();
   if (root) {
@@ -5006,6 +5036,15 @@ function syncWarriorPrincessFinishAnim(s) {
   ui.wpFinishTimer = setTimeout(() => {
     dismissWarriorPrincessFinishAnim();
   }, 2240);
+}
+
+function syncWarriorPrincessFinishAnim(s) {
+  const fin = s?.lastWarriorPrincessFinish;
+  if (!fin || !fin.id || fin.id === ui.seenWpFinishId) return;
+  ui.seenWpFinishId = fin.id;
+  dismissWarriorPrincessFinishAnim(true);
+  ui.wpFinishPending = fin;
+  tryStartPendingWarriorPrincessFinish();
 }
 
 function renderWarriorPrincessFinishOverlay() {
@@ -9746,7 +9785,7 @@ function renderModals() {
   const s = ui.state;
   const myIdx = ui.mySeatIndex;
 
-  if (ui.wpFinishAnim) {
+  if (ui.wpFinishAnim || ui.wpFinishPending) {
     // Overlay is mounted persistently in #wp-finish-root outside #app so render() cannot restart/loop it
     return '';
   }
