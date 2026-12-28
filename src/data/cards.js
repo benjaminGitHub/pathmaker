@@ -403,7 +403,7 @@ export const CLASS_PAIRS = [
       img: 'assets/art/classes/assassin.webp',
       dice: { purple: 1 },
       effect1: 'Add 1 Purple die to attack rolls.',
-      effect2: 'When you roll a purple blank and a black blank, deal 5 damage.',
+      effect2: 'When you roll a purple blank and a black blank, deal 3 damage.',
       condition: '',
       flipTo: 'rogue',
     },

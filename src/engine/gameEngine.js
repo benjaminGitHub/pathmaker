@@ -4512,8 +4512,8 @@ export function previewRollOutcome(state) {
       triggers.push({ kind: 'dmg', text: 'Soulflayer: 3+ Blue blanks → +7 damage!' });
     }
     if (cls.id === 'assassin' && bb.purple >= 1 && bb.black >= 1) {
-      classBonusDamage += 5;
-      triggers.push({ kind: 'dmg', text: 'Assassin: Purple+Black blank → +5 damage!' });
+      classBonusDamage += 3;
+      triggers.push({ kind: 'dmg', text: 'Assassin: Purple+Black blank → +3 damage!' });
     }
     if (cls.id === 'dark_knight' && hitDamage + classBonusDamage > 0) {
       triggers.push({ kind: 'dark_knight_heal', amount: 1, text: 'Dark Knight: Dealt damage → Restore 1 HP!' });
