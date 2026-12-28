@@ -2597,16 +2597,28 @@ function resolveEventCard(state, card, mode) {
       addLog(state, 'event', 'Inquisition: Camp is empty.');
       return done();
     }
-    const removed = state.camp.pop();
-    state.maidenDiscard.push(removed);
-    if (removed.isWitch) {
-      addLog(state, 'event', `Inquisition purged ${removed.name} (WITCH!) from Camp! ${leader.name} gains 1 Grace!`);
-      deltaAlignment(state, leader.index, 1, 'Inquisition purged Witch');
-    } else {
-      addLog(state, 'warn', `Inquisition removed ${removed.name} (innocent!) from Camp! ${leader.name} loses 1 Grace.`);
-      deltaAlignment(state, leader.index, -1, 'Inquisition wrong target');
-    }
-    return done();
+    state.pendingPrompt = {
+      type: 'event_choice',
+      eventId: 'inquisition_purge',
+      card,
+      playerIndex: leader.index,
+      title: 'Inquisition: Purge 1 Maiden from Camp',
+      subtitle: "Choose a Camp card to purge. If it's a Witch, Torchbearer gains 1 Grace. Otherwise, Torchbearer loses 1 Grace.",
+      options: state.camp.map((m, idx) => {
+        const isUp = Boolean(m.faceUpInCamp);
+        const labelName = isUp ? `${m.name}${m.isWitch ? ' [WITCH!]' : ''}` : 'Face-Down';
+        return {
+          id: `camp_${idx}`,
+          label: `Purge Camp Slot ${idx + 1} (${labelName})`,
+          desc: isUp
+            ? m.isWitch
+              ? 'Known Witch — purging grants Torchbearer +1 Grace!'
+              : 'Known innocent Maiden — purging costs Torchbearer -1 Grace.'
+            : 'Face-down Camp card — purge & reveal (Witch: +1 Grace, Innocent: -1 Grace).',
+        };
+      }),
+    };
+    return;
   }
 
   if (id === 'wingman') {
@@ -3816,6 +3828,35 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
           m.isWitch ? 'warn' : 'event',
           `Premonition: Camp Slot ${campIdx + 1} turned face up → ${m.name}${m.isWitch ? ' [WITCH!]' : ' (Safe Maiden)'}!`
         );
+      }
+    } else if (eventId === 'inquisition_purge' && optionId.startsWith('camp_')) {
+      const campIdx = Number(optionId.split('_')[1]);
+      if (campIdx >= 0 && campIdx < state.camp.length) {
+        const [removed] = state.camp.splice(campIdx, 1);
+        state.maidenDiscard.push(removed);
+        if (removed.isWitch) {
+          deltaAlignment(state, p.index, 1, 'Inquisition purged Witch');
+          recordRevealedCard(
+            state,
+            'Inquisition',
+            `Camp Slot ${campIdx + 1} · WITCH Purged! (${p.name} +1 Grace)`,
+            removed,
+            'maiden',
+            p.index
+          );
+          addLog(state, 'event', `Inquisition purged ${removed.name} (WITCH!) from Camp Slot ${campIdx + 1}! ${p.name} gains 1 Grace!`);
+        } else {
+          deltaAlignment(state, p.index, -1, 'Inquisition wrong target');
+          recordRevealedCard(
+            state,
+            'Inquisition',
+            `Camp Slot ${campIdx + 1} · Innocent Purged! (${p.name} -1 Grace)`,
+            removed,
+            'maiden',
+            p.index
+          );
+          addLog(state, 'warn', `Inquisition removed ${removed.name} (innocent!) from Camp Slot ${campIdx + 1}! ${p.name} loses 1 Grace.`);
+        }
       }
     }
 

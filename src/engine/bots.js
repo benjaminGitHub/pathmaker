@@ -2111,6 +2111,25 @@ function handleBotPrompt(state, botIdx) {
       const best = scored[0];
       return resolvePendingPrompt(state, best.o.id, `Betrothal: Picking ${best.pl?.name || 'teammate'} for blind Companion.`);
     }
+    if (id === 'inquisition_purge') {
+      const witchIdx = state.camp.findIndex(m => m.faceUpInCamp && m.isWitch);
+      if (witchIdx >= 0 && opts.some(o => o.id === `camp_${witchIdx}`)) {
+        return resolvePendingPrompt(
+          state,
+          `camp_${witchIdx}`,
+          `Inquisition: Purging revealed Camp Witch (${state.camp[witchIdx].name}) for +1 Grace!`
+        );
+      }
+      const hiddenIdx = state.camp.findIndex(m => !m.faceUpInCamp);
+      if (hiddenIdx >= 0 && opts.some(o => o.id === `camp_${hiddenIdx}`)) {
+        return resolvePendingPrompt(
+          state,
+          `camp_${hiddenIdx}`,
+          `Inquisition: Purging face-down Camp Slot ${hiddenIdx + 1} instead of a known innocent Maiden.`
+        );
+      }
+      return resolvePendingPrompt(state, opts[0].id, `Inquisition: Purging ${opts[0].label}.`);
+    }
     if (id === 'choose_player_curse_treasure') {
       const isLoseGrace = Boolean(prompt.extra?.loseGrace);
       const scored = opts

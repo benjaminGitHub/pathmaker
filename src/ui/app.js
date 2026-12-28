@@ -10810,6 +10810,17 @@ function renderModals() {
           return { card: m, kind: 'maiden', badge: `Purge Camp #${idx + 1} · 1 Tr` };
         }
       }
+      if (pr.eventId === 'inquisition_purge' && opt.id.startsWith('camp_')) {
+        const idx = Number(opt.id.slice('camp_'.length));
+        const m = s.camp[idx];
+        if (m && m.faceUpInCamp && !m.hidden) {
+          return {
+            card: m,
+            kind: 'maiden',
+            badge: m.isWitch ? `Camp #${idx + 1} · ⚠ WITCH (+1 Grace)` : `Camp #${idx + 1} · Innocent (-1 Grace)`,
+          };
+        }
+      }
       // Gift item pick
       if (pr.eventId === 'gift_pick_item' || pr.eventId === 'gift_direct') {
         if (opt.id === 'equip' && me.equipment && !me.equipment.hidden) {
