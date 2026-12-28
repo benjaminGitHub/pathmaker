@@ -1356,6 +1356,7 @@ export function rescueMaidenToCamp(state, playerIndex, maidenUid) {
   const idx = p.maidenHand.findIndex(m => m.uid === maidenUid);
   if (idx < 0) return false;
   const [maiden] = p.maidenHand.splice(idx, 1);
+  maiden.placedBy = playerIndex;
   addMaidenToCamp(state, maiden, `rescued by ${p.name}`);
   return true;
 }
@@ -2567,8 +2568,23 @@ function resolveEventCard(state, card, mode) {
       return done();
     }
     const oldDest = destSlot.card;
-    state.pathDeck.push(oldDest);
-    state.pathDeck = shuffle(state.pathDeck);
+    // Preserve the setup rule that Bosses remain in the second half of the Path Deck until reached:
+    // drawFromPathDeck() pops from the end of pathDeck, so indices > highestBossIdx are the remaining top half.
+    let highestBossIdx = -1;
+    for (let i = state.pathDeck.length - 1; i >= 0; i--) {
+      if (state.pathDeck[i]?.isBoss) {
+        highestBossIdx = i;
+        break;
+      }
+    }
+    if (!oldDest.isBoss && highestBossIdx >= 0 && highestBossIdx < state.pathDeck.length - 1) {
+      const protectedBottom = state.pathDeck.slice(0, highestBossIdx + 1);
+      const topNonBosses = shuffle([...state.pathDeck.slice(highestBossIdx + 1), oldDest]);
+      state.pathDeck = [...protectedBottom, ...topNonBosses];
+    } else {
+      state.pathDeck.push(oldDest);
+      state.pathDeck = shuffle(state.pathDeck);
+    }
     const newDest = drawFromPathDeck(state);
     if (newDest) {
       destSlot.card = newDest;

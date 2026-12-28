@@ -189,12 +189,61 @@ function evaluateBossEncounter(state) {
   return -11.0; // 1 in Convergence, not strong enough yet
 }
 
+function getBotKnownCampWitchIndices(state, botIdx = -1) {
+  const indices = [];
+  const camp = state.camp || [];
+  for (let i = 0; i < camp.length; i++) {
+    const m = camp[i];
+    if (m?.isWitch && (m.faceUpInCamp || (botIdx >= 0 && m.placedBy === botIdx))) {
+      indices.push(i);
+    }
+  }
+  return indices;
+}
+
+function botKnowsCampHasWitch(state, botIdx = -1) {
+  return getBotKnownCampWitchIndices(state, botIdx).length > 0;
+}
+
+function botKnowsUnexposedCampWitch(state, botIdx = -1) {
+  if (botIdx < 0) return false;
+  return (state.camp || []).some(m => m?.isWitch && !m.faceUpInCamp && m.placedBy === botIdx);
+}
+
+function pickBestCampPeekOption(state, botIdx, opts, prefix) {
+  const campOpts = opts.filter(o => o.id.startsWith(prefix));
+  if (campOpts.length === 0) return null;
+  // If we personally slipped a Witch face-down into Camp, expose it face-up FIRST so teammates & humans can help purge it!
+  const ownWitchOpt = campOpts.find(o => {
+    const idx = Number(o.id.slice(prefix.length));
+    const m = state.camp?.[idx];
+    return m && !m.faceUpInCamp && m.placedBy === botIdx && m.isWitch;
+  });
+  if (ownWitchOpt) return ownWitchOpt;
+  // Otherwise prefer peeking truly unknown slots (skip our own known-safe placements)
+  const unknownOpt = campOpts.find(o => {
+    const idx = Number(o.id.slice(prefix.length));
+    const m = state.camp?.[idx];
+    return m && !m.faceUpInCamp && m.placedBy !== botIdx;
+  });
+  return unknownOpt || campOpts[0];
+}
+
+function isEarlyWipeMonster(card) {
+  return Boolean(card && card.cardType === 'enemy' && !card.isBoss && (card.danger >= 5 || card.hp >= 13));
+}
+
 // Heuristic value of walking onto a card for this party right now (routeKey: 'main' = King's Road, 'shortcut' = Dreadwood)
-function evaluateCardForParty(state, card, routeKey = null) {
+function evaluateCardForParty(state, card, routeKey = null, botIdx = -1) {
   if (!card) return 0;
-  const { diceTotal, hpTotal } = partyPowerScore(state);
+  const partyScale = (state.players?.length || 4) / 4;
+  const rawPower = partyPowerScore(state);
+  const diceTotal = rawPower.diceTotal / partyScale;
+  const hpTotal = rawPower.hpTotal / partyScale;
   const isKing = routeKey === 'main';
   const isDanger = routeKey === 'shortcut';
+  const knowsCampWitch = botKnowsCampHasWitch(state, botIdx);
+  const knowsUnexposedWitch = botKnowsUnexposedCampWitch(state, botIdx);
 
   if (card.cardType === 'event') {
     if (card.id === 'sirens_song') {
@@ -220,6 +269,7 @@ function evaluateCardForParty(state, card, routeKey = null) {
     }
     if (card.id === 'premonition') {
       const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
+      if (knowsUnexposedWitch) return 4.6;
       return hiddenCamp >= 2 ? 3.6 : hiddenCamp >= 1 ? 2.2 : 0.6;
     }
     if (card.id === 'abandoned_cart') {
@@ -239,14 +289,14 @@ function evaluateCardForParty(state, card, routeKey = null) {
       const classless = state.players.some(p => !p.classId);
       const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
       if (isKing) return hasTr && classless ? 3.4 : 0.8;
-      if (isDanger) return hasTr && (classless || hiddenCamp >= 2) ? 3.6 : 1.0;
+      if (isDanger) return hasTr && (classless || hiddenCamp >= 2 || knowsUnexposedWitch) ? (knowsUnexposedWitch ? 4.4 : 3.8) : 1.0;
       return 3.0;
     }
     if (card.id === 'back_alley') {
       const classless = state.players.some(p => !p.classId);
       const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
       const has2Tr = state.players.some(p => getPayableTreasures(p).length >= 2);
-      if (isKing) return (classless ? 3.0 : 1.0) + (hiddenCamp >= 2 ? 1.4 : 0.4);
+      if (isKing) return (classless ? 3.0 : 1.0) + (knowsUnexposedWitch ? 3.0 : hiddenCamp >= 2 ? 1.8 : 0.4);
       if (isDanger) return (classless ? 3.2 : 1.2) + (has2Tr ? 1.6 : 0.3);
       return 3.2;
     }
@@ -259,11 +309,16 @@ function evaluateCardForParty(state, card, routeKey = null) {
     }
     if (card.id === 'chapel') {
       const hasTr = state.players.some(p => getPayableTreasures(p).length > 0);
+      const botHasTr = botIdx >= 0 ? getPayableTreasures(state.players[botIdx]).length > 0 : hasTr;
       const classless = state.players.some(p => !p.classId);
-      const knownWitch = state.camp.some(m => m.faceUpInCamp && m.isWitch);
+      const botHoldsWitch = botIdx >= 0 && state.players[botIdx]?.maidenHand?.some(m => m.isWitch);
       if (isKing) return hasTr ? (classless ? 4.0 : 2.6) : 0.6;
-      if (isDanger) return hasTr && knownWitch ? 5.2 : hasTr && state.camp.length >= 2 ? 2.4 : 0.6;
-      return 3.4;
+      if (isDanger) {
+        if (knowsCampWitch && botHasTr) return state.camp.length >= 2 ? 7.8 : 6.8; // Top priority: purge known Camp Witch!
+        if (botHoldsWitch && botHasTr) return 4.8; // Purge held Witch safely!
+        return hasTr && knowsCampWitch ? 6.0 : hasTr && state.camp.length >= 2 ? 2.4 : 0.6;
+      }
+      return knowsCampWitch && hasTr ? 5.6 : 3.4;
     }
     if (card.id === 'inn') {
       const classless = state.players.some(p => !p.classId);
@@ -278,15 +333,16 @@ function evaluateCardForParty(state, card, routeKey = null) {
       return 1.8;
     }
     if (card.id === 'dark_forest') {
-      const knownWitchInCamp = state.camp.some(m => m.faceUpInCamp && m.isWitch);
       const revealedInCamp = state.camp.filter(m => m.faceUpInCamp).length;
       const baseRisk =
-        state.camp.length >= 3 && knownWitchInCamp
-          ? -4.2
+        state.camp.length >= 3 && knowsCampWitch
+          ? -6.5
+          : state.camp.length >= 2 && knowsCampWitch
+          ? -3.8
           : state.camp.length >= 3
           ? -1.8
-          : knownWitchInCamp
-          ? -1.6
+          : knowsCampWitch
+          ? -2.4
           : -0.6;
       if (isDanger) {
         return baseRisk - (revealedInCamp > 0 ? 1.8 : 0.6);
@@ -303,7 +359,7 @@ function evaluateCardForParty(state, card, routeKey = null) {
     const goodEvents = {
       brief_respite: hpTotal < 13 ? 4.2 : 2.8,
       romantic_vista: 3.5,
-      inquisition: state.camp.length > 0 ? 1.5 : 0.2,
+      inquisition: knowsCampWitch ? (state.camp.length >= 2 ? 6.6 : 5.6) : state.camp.length > 0 ? 1.5 : 0.2,
       wingman: 3.0,
       betrothal: 0.5,
       separation: -2.0,
@@ -600,9 +656,9 @@ function handleBotPlacement(state, botIdx) {
   const scored = bot.pathHand
     .map(c => ({
       card: c,
-      score: evaluateCardForParty(state, c),
-      mainScore: evaluateCardForParty(state, c, 'main'),
-      dangerScore: evaluateCardForParty(state, c, 'shortcut'),
+      score: evaluateCardForParty(state, c, null, botIdx),
+      mainScore: evaluateCardForParty(state, c, 'main', botIdx),
+      dangerScore: evaluateCardForParty(state, c, 'shortcut', botIdx),
     }))
     .sort((a, b) => b.score - a.score);
 
@@ -637,7 +693,7 @@ function handleBotPlacement(state, botIdx) {
     const destVeryScary =
       destCard &&
       ((destCard.isBoss && !readyToFightBoss) ||
-        (destDangerous && evaluateCardForParty(state, destCard, 'main') <= -2.0));
+        (destDangerous && evaluateCardForParty(state, destCard, 'main', botIdx) <= -2.0));
     const dangerSpecialist = shortcutOpen
       ? nonBossShort.find(item => item.dangerScore >= 2.6 && item.dangerScore >= item.mainScore + 1.0) || null
       : null;
@@ -748,11 +804,11 @@ function handleBotPlacement(state, botIdx) {
     const faceUpShortSlots = (state.shortcut || []).filter(s => s?.faceUp && s.card);
     const main1Score =
       faceUpMainSlots.length > 0
-        ? faceUpMainSlots.reduce((sum, s) => sum + evaluateCardForParty(state, s.card, 'main'), 0) / faceUpMainSlots.length
+        ? faceUpMainSlots.reduce((sum, s) => sum + evaluateCardForParty(state, s.card, 'main', botIdx), 0) / faceUpMainSlots.length
         : faceUpShortSlots.length > 0
-          ? -(faceUpShortSlots.reduce((sum, s) => sum + evaluateCardForParty(state, s.card, 'shortcut'), 0) / faceUpShortSlots.length) * 0.4
+          ? -(faceUpShortSlots.reduce((sum, s) => sum + evaluateCardForParty(state, s.card, 'shortcut', botIdx), 0) / faceUpShortSlots.length) * 0.4
           : 0;
-    const { hpTotal } = partyPowerScore(state);
+    const { diceTotal, hpTotal } = partyPowerScore(state);
     const sirenOnMain = (state.mainRoad || []).some(s => s?.card?.id === 'sirens_song');
     const sirenOnShortcut = (state.shortcut || []).some(s => s?.card?.id === 'sirens_song');
 
@@ -788,6 +844,13 @@ function handleBotPlacement(state, botIdx) {
       const worstShort = nonBossShort[nonBossShort.length - 1];
       const holdingNote = bossScored.length > 0 ? '; holding Boss safely in hand' : '';
       const destDangerous = isDangerousDestination(state);
+      const isEarlyWeakParty = state.turnNumber <= 2 && diceTotal < Math.round(10 * (state.players.length / 4));
+      // For face-down King's Road bait: keep moderate tricky cards (preserving Turn 1 "avoid" dialogue!),
+      // but avoid burying guaranteed-wipe Dragons/Vizirs face-down on King's Road in Rounds 1-2 when safer bait exists!
+      const nonWipeBadMain = [...nonBossMain]
+        .reverse()
+        .find(x => x.mainScore < 0 && x.card.id !== 'sirens_song' && !isEarlyWipeMonster(x.card));
+      const safeBaitMain = isEarlyWeakParty ? nonWipeBadMain || null : (worstMain.mainScore < 0 && worstMain.card.id !== 'sirens_song' ? worstMain : null);
 
       // If Gatehouse is open and we have a strong helpful card (or it's the only slot left), put good stuff on Gatehouse
       if (openGate.length > 0 && ((bestGate && bestGate.mainScore >= 1.8 && Math.random() < 0.65) || (openMain.length === 0 && !shortcutOpen))) {
@@ -863,16 +926,16 @@ function handleBotPlacement(state, botIdx) {
             chosenSlot = openMain[0];
             chosen = bestMain;
             slotNote = `${persona.label}: prepping King's Road with ${bestMain.card.name} before dangerous Destination (${state.destination.card.name})${holdingNote}`;
-          } else if (worstShort.dangerScore < 0 && worstShort.card.id !== 'sirens_song' && bestMain.mainScore >= 1.0 && persona.id === 'treasure_hunter') {
+          } else if (worstShort.dangerScore < 0 && worstShort.card.id !== 'sirens_song' && bestMain.mainScore >= 1.0 && (persona.id === 'treasure_hunter' || (isEarlyWeakParty && isEarlyWipeMonster(worstShort.card)))) {
             targetPath = 'shortcut';
             chosenSlot = nextShortSlot;
             chosen = worstShort;
-            slotNote = `${persona.label}: tucking weak card onto Dreadwood so King's Road stays clean${holdingNote}`;
-          } else if (worstMain.mainScore < 0 && worstMain.card.id !== 'sirens_song' && persona.baitBadMain1) {
+            slotNote = `${persona.label}: tucking ${worstShort.card.name} onto Dreadwood so King's Road stays clean${holdingNote}`;
+          } else if (safeBaitMain && persona.baitBadMain1) {
             targetPath = 'main';
             chosenSlot = openMain[0];
-            chosen = worstMain;
-            slotNote = `${persona.label}: burying risky card on King's Road to keep Dreadwood clean${holdingNote}`;
+            chosen = safeBaitMain;
+            slotNote = `${persona.label}: burying risky card (${safeBaitMain.card.name}) on King's Road to keep Dreadwood clean${holdingNote}`;
           } else {
             targetPath = 'main';
             chosenSlot = openMain[0];
@@ -898,7 +961,8 @@ function handleBotPlacement(state, botIdx) {
         } else if (openMain.length > 0) {
           targetPath = 'main';
           chosenSlot = openMain[0];
-          chosen = main1Score >= 0.8 ? bestMain : worstMain.card.id !== 'sirens_song' ? worstMain : bestMain;
+          const fallbackMain = isEarlyWeakParty && isEarlyWipeMonster(worstMain.card) ? bestMain : worstMain;
+          chosen = main1Score >= 0.8 ? bestMain : fallbackMain.card.id !== 'sirens_song' ? fallbackMain : bestMain;
           slotNote = `${persona.label}: filling open King's Road hidden slot${holdingNote}`;
         } else {
           targetPath = 'gate';
@@ -1069,7 +1133,8 @@ function evaluateHiddenBossBack(state) {
 
 function scoreRouteForBot(state, bot, routeKey) {
   const persona = getBotPersonality(bot.index);
-  const { hpTotal } = partyPowerScore(state);
+  const partyScale = (state.players?.length || 4) / 4;
+  const hpTotal = partyPowerScore(state).hpTotal / partyScale;
   const destCard = state.destination?.card || null;
   const destDangerous = isDangerousDestination(state);
   // Each personality views blind unknown encounters differently (Treasure Hunter = optimistic, Pathfinder/Caretaker = cautious)
@@ -1094,7 +1159,7 @@ function scoreRouteForBot(state, bot, routeKey) {
     const key = `${branchPrefix}:${i}`;
     const visibleCard = slot.faceUp ? slot.card : slot.placedBy === bot.index ? bot.knownPathCards[key] : null;
     if (visibleCard) {
-      score += evaluateCardForParty(state, visibleCard, routeKey) + prepBonusForCard(state, visibleCard, destDangerous);
+      score += evaluateCardForParty(state, visibleCard, routeKey, bot.index) + prepBonusForCard(state, visibleCard, destDangerous);
       knownNames.push(`${visibleCard.name}${slot.faceUp ? '' : ' (self-placed)'}`);
       if (visibleCard.isBoss) knownBosses++;
     } else if (slot.card?.isBoss) {
@@ -1114,14 +1179,14 @@ function scoreRouteForBot(state, bot, routeKey) {
     const gKey = `gate:${i}`;
     const gCard = gSlot.faceUp ? gSlot.card : gSlot.placedBy === bot.index ? bot.knownPathCards[gKey] : null;
     if (gCard && (gCard.lightEffect || gCard.darkEffect)) {
-      score += evaluateCardForParty(state, gCard, routeKey);
+      score += evaluateCardForParty(state, gCard, routeKey, bot.index);
     }
   }
 
   // Pace & prep valuation adapts dynamically to which branch is actually shorter or longer on this playmat!
   const visibleBranchScores = branchSlots
     .filter(s => s && (s.faceUp || s.placedBy === bot.index) && s.card)
-    .map(s => evaluateCardForParty(state, s.card, routeKey));
+    .map(s => evaluateCardForParty(state, s.card, routeKey, bot.index));
   const minVisibleBranch = visibleBranchScores.length > 0 ? Math.min(...visibleBranchScores) : 0.6;
   if (isLongerRoute && destDangerous && minVisibleBranch >= 0.5) {
     score += destCard?.isBoss ? 2.2 : 1.3;
@@ -1145,33 +1210,21 @@ function scoreRouteForBot(state, bot, routeKey) {
 
   // Destination inherits the voted road's King's Road vs Dreadwood effect!
   if (destCard && (destCard.lightEffect || destCard.darkEffect)) {
-    score += evaluateCardForParty(state, destCard, routeKey);
+    score += evaluateCardForParty(state, destCard, routeKey, bot.index);
   }
 
   return { score, knownNames, knownBosses };
 }
 
 function handleBotVote(state, botIdx) {
+  // Outside of Battle: equip upgrades, use Seeker's Lantern/Heroic/Fortuneteller, and clear Maiden hands before voting
+  if (runBotOutOfBattlePrep(state, botIdx, { quietHold: true })) {
+    return true;
+  }
+  if (state.status !== 'playing' || state.phase !== 'voting') return true;
+
   const bot = state.players[botIdx];
   const persona = getBotPersonality(botIdx);
-
-  // Outside of Battle: equip any upgrades or empty-slot Companions before evaluating routes & voting
-  for (const t of [...bot.treasureHand]) {
-    if (t.type === 'Equipment') {
-      if (!bot.equipment || scoreEquipment(t, bot) > scoreEquipment(bot.equipment, bot)) {
-        addLog(state, 'bot', `${bot.name} equips ${t.name} before voting.`, `Upgrade over ${bot.equipment ? bot.equipment.name : 'empty slot'}.`);
-        equipTreasureFromHand(state, botIdx, t.uid);
-      }
-    }
-  }
-  if (bot.maidenHand.length > 0 && !bot.companion) {
-    const m = bot.maidenHand[0];
-    const campHasKnownWitch = state.camp.some(c => c.faceUpInCamp && c.isWitch);
-    if (!m.isWitch && m.canCompanion && Object.keys(m.companionDice || {}).length > 0 && (state.camp.length < 3 || campHasKnownWitch)) {
-      addLog(state, 'bot', `${bot.name} sets ${m.name} as Companion before voting.`, 'Empty Companion slot — adding permanent attack die.');
-      setMaidenAsCompanion(state, botIdx, m.uid);
-    }
-  }
 
   const evalMain = scoreRouteForBot(state, bot, 'main');
   const evalShort = scoreRouteForBot(state, bot, 'shortcut');
@@ -1211,20 +1264,21 @@ function handleBotVote(state, botIdx) {
 
 // ---------- BOT START-OF-TURN PREP & REVEAL ----------
 
-function handleBotPathPrepAndReveal(state, botIdx) {
+function runBotOutOfBattlePrep(state, botIdx, { quietHold = false } = {}) {
   const bot = state.players[botIdx];
+  if (!bot || !bot.isBot || state.status !== 'playing' || state.phase === 'battle') return false;
 
   // 1. Equip any Equipment from hand if slot is empty (or stronger)
   for (const t of [...bot.treasureHand]) {
     if (t.type === 'Equipment') {
       if (!bot.equipment || scoreEquipment(t, bot) > scoreEquipment(bot.equipment, bot)) {
-        addLog(state, 'bot', `${bot.name} equips ${t.name} before revealing.`, `Upgrade over ${bot.equipment ? bot.equipment.name : 'empty slot'}.`);
+        addLog(state, 'bot', `${bot.name} equips ${t.name}.`, `Upgrade over ${bot.equipment ? bot.equipment.name : 'empty slot'}.`);
         equipTreasureFromHand(state, botIdx, t.uid);
       }
     }
   }
 
-  // 2. Use Potion / Bottled Favor / Wedding Ring if useful
+  // 2. Use Potion / Bottled Favor / Wedding Ring / Seeker's Lantern / Heroic if useful
   for (const t of [...bot.treasureHand]) {
     if (t.id === 'potion') {
       const injured = state.players.find(pl => pl.hp <= 2);
@@ -1238,31 +1292,52 @@ function handleBotPathPrepAndReveal(state, botIdx) {
     } else if (t.id === 'wedding_ring' && bot.companion && !bot.companionLocked && !bot.companion.isWitch) {
       playConsumableTreasure(state, botIdx, t.uid);
     } else if (t.id === 'seekers_lantern') {
-      const hiddenIdx = state.camp.findIndex(c => c && !c.faceUpInCamp);
-      if (hiddenIdx >= 0) {
-        addLog(state, 'bot', `${bot.name} shines Seeker's Lantern into Camp.`, `Peeks face-down Camp Slot #${hiddenIdx + 1}.`);
-        playConsumableTreasure(state, botIdx, t.uid, hiddenIdx);
+      // Expose self-placed Camp Witch FIRST so teammates & human players see it face-up and help purge it!
+      const unexposedOwnWitchIdx = state.camp.findIndex(c => c && !c.faceUpInCamp && c.placedBy === botIdx && c.isWitch);
+      const unknownIdx = state.camp.findIndex(c => c && !c.faceUpInCamp && c.placedBy !== botIdx);
+      const targetIdx = unexposedOwnWitchIdx >= 0 ? unexposedOwnWitchIdx : unknownIdx;
+      if (targetIdx >= 0) {
+        addLog(
+          state,
+          'bot',
+          `${bot.name} shines Seeker's Lantern into Camp.`,
+          targetIdx === unexposedOwnWitchIdx
+            ? `Exposes self-placed Witch in Camp Slot #${targetIdx + 1} so teammates can help purge it!`
+            : `Peeks face-down Camp Slot #${targetIdx + 1}.`
+        );
+        playConsumableTreasure(state, botIdx, t.uid, targetIdx);
       }
+    }
+  }
+
+  // 2a. Heroic Background outside battle: gain 2 Grace (+1 Amber die & Knight/Grace fuel)
+  if (!bot.background.used && bot.background.id === 'heroic') {
+    const isDarkCls = bot.classId === 'dark_knight' || bot.classId === 'black_mage';
+    if (!isDarkCls && bot.alignment <= 2) {
+      addLog(state, 'bot', `${bot.name} activates Heroic Background!`, 'Gains +2 Grace (+1 Amber die & unlocks Grace abilities).');
+      useBackgroundAbility(state, botIdx);
     }
   }
 
   // 2b. Astrologist Background: purge Mimic or trapped Witch penalty-free AND reveal 1 face-down Camp/Path card!
   if (!bot.background.used && bot.background.id === 'astrologist') {
     const mimic = bot.treasureHand.find(t => t.id === 'mimic');
-    const trappedWitch = bot.maidenHand.find(m => m.isWitch && state.camp.length >= 2);
+    const trappedWitch = bot.maidenHand.find(m => m.isWitch && (state.camp.length >= 2 || botKnowsCampHasWitch(state, botIdx)));
     const hasHiddenCamp = state.camp.some(m => !m.faceUpInCamp);
     if (trappedWitch) {
       useBackgroundAbility(state, botIdx, { handType: 'maiden', uid: trappedWitch.uid });
-      if (state.pendingPrompt) return true;
+      if (state.pendingPrompt || state.status !== 'playing') return true;
     } else if (mimic && hasHiddenCamp) {
       useBackgroundAbility(state, botIdx, { handType: 'treasure', uid: mimic.uid });
-      if (state.pendingPrompt) return true;
+      if (state.pendingPrompt || state.status !== 'playing') return true;
     }
   }
 
-  // 3. Maiden decision: willingly dump Witches into early Camp (0-1 cards) to free hand for new Maidens!
-  if (bot.maidenHand.length > 0) {
+  // 3. Maiden decision: bots may still slip a Witch into early Camp (0-1 cards) to free hand,
+  //    but NEVER stack onto a known Witch — and afterwards they remember & actively hunt Chapel/Inquisition to purge it!
+  if (bot.maidenHand.length > 0 && state.status === 'playing') {
     const maiden = bot.maidenHand[0];
+    const knowsCampWitch = botKnowsCampHasWitch(state, botIdx);
     if (maiden.isWitch) {
       if (bot.classId === 'dark_acolyte') {
         addLog(state, 'bot', `${bot.name} sacrifices ${maiden.name} to ascend Dark Acolyte → Dark Knight!`, 'Disposes of Witch safely while upgrading class.');
@@ -1270,27 +1345,26 @@ function handleBotPathPrepAndReveal(state, botIdx) {
       } else if (maiden.id === 'young_witch' && !bot.companion && !bot.classId) {
         addLog(state, 'bot', `${bot.name} sets Young Witch as Companion.`, 'Empty Companion slot and no Class to flip — free +1 Purple die!');
         setMaidenAsCompanion(state, botIdx, maiden.uid);
-      } else if (state.camp.length <= 1) {
+      } else if (state.camp.length <= 1 && !knowsCampWitch) {
         addLog(
           state,
           'bot',
           `${bot.name} rescues a Maiden into Camp.`,
-          `Secretly slipping ${maiden.name} (WITCH) into early Camp (${state.camp.length}/4) to clear hand for new Maidens.`
+          `Secretly slipping ${maiden.name} (WITCH) into early Camp (${state.camp.length}/4) to clear hand — will seek Chapel/Inquisition to purge it.`
         );
         setBotChatter(state, botIdx, 'campSus', { tone: 'warn', chance: 0.45 });
         rescueMaidenToCamp(state, botIdx, maiden.uid);
-      } else {
-        addLog(state, 'bot', `${bot.name} holds onto their Maiden card.`, `Secretly holding ${maiden.name} (WITCH) — Camp already has ${state.camp.length}/4 cards, too risky to dump.`);
+      } else if (!quietHold) {
+        addLog(state, 'bot', `${bot.name} holds onto their Maiden card.`, `Secretly holding ${maiden.name} (WITCH) — Camp is too risky (${state.camp.length}/4${knowsCampWitch ? ', already contains a known Witch' : ''}).`);
       }
     } else {
       // Non-Witch Maiden!
       const hasHiddenCamp = state.camp.some(m => !m.faceUpInCamp);
-      const hasKnownCampWitch = state.camp.some(m => m.faceUpInCamp && m.isWitch);
-      const hasHiddenPath = state.activePath.slice(state.pathProgress + 1).some(sl => sl && !sl.faceUp);
-      if (maiden.id === 'fortuneteller' && hasHiddenCamp && state.camp.length >= 2) {
-        addLog(state, 'bot', `${bot.name} plays Fortuneteller!`, `Camp has ${state.camp.length}/4 cards with face-down Maidens — scouting for Witches.`);
+      const hasHiddenPath = (state.activePath || []).slice(state.pathProgress + 1).some(sl => sl && !sl.faceUp);
+      if (maiden.id === 'fortuneteller' && hasHiddenCamp && (state.camp.length >= 2 || botKnowsUnexposedCampWitch(state, botIdx))) {
+        addLog(state, 'bot', `${bot.name} plays Fortuneteller!`, `Camp has ${state.camp.length}/4 cards — scouting/exposing Camp Witches.`);
         playMaidenInstant(state, botIdx, maiden.uid);
-        if (state.pendingPrompt) return true;
+        if (state.pendingPrompt || state.status !== 'playing') return true;
       } else if (maiden.id === 'mary_sue' && !bot.companion) {
         addLog(state, 'bot', `${bot.name} plays Mary Sue!`, 'Full heal + Blessed + permanent +1 Black die Companion.');
         playMaidenInstant(state, botIdx, maiden.uid);
@@ -1298,11 +1372,11 @@ function handleBotPathPrepAndReveal(state, botIdx) {
         !bot.companion &&
         maiden.canCompanion &&
         Object.keys(maiden.companionDice || {}).length > 0 &&
-        (state.camp.length < 3 || hasKnownCampWitch)
+        (state.camp.length < 3 || knowsCampWitch)
       ) {
         addLog(state, 'bot', `${bot.name} sets ${maiden.name} as Companion.`, 'Empty Companion slot — adds permanent attack die.');
         setMaidenAsCompanion(state, botIdx, maiden.uid);
-      } else if (state.camp.length >= 2 && !hasKnownCampWitch) {
+      } else if (state.camp.length >= 2 && !knowsCampWitch) {
         addLog(state, 'bot', `${bot.name} rescues a Maiden into Camp.`, `${maiden.name} is safe (non-Witch) and Camp is at ${state.camp.length}/4.`);
         setBotChatter(state, botIdx, 'campSafe', { tone: 'good', chance: 0.3 });
         rescueMaidenToCamp(state, botIdx, maiden.uid);
@@ -1312,15 +1386,45 @@ function handleBotPathPrepAndReveal(state, botIdx) {
       } else if (maiden.id === 'fortuneteller' && (hasHiddenCamp || hasHiddenPath) && bot.companion) {
         addLog(state, 'bot', `${bot.name} plays Fortuneteller!`, 'Revealing hidden Camp/Path cards.');
         playMaidenInstant(state, botIdx, maiden.uid);
-        if (state.pendingPrompt) return true;
+        if (state.pendingPrompt || state.status !== 'playing') return true;
       } else if (maiden.canPlay && bot.hp <= 2 && ['fair_maiden', 'pretty_boy', 'noblewoman'].includes(maiden.id)) {
         addLog(state, 'bot', `${bot.name} plays ${maiden.name} for healing.`, `Low HP (${bot.hp}/4).`);
         playMaidenInstant(state, botIdx, maiden.uid);
+      } else if (state.camp.length >= 3 && knowsCampWitch) {
+        // Hold safe Maiden instead of triggering a 4/4 reveal while we KNOW a Witch is sitting in Camp!
+        if (!quietHold) {
+          addLog(
+            state,
+            'bot',
+            `${bot.name} holds onto ${maiden.name} for now.`,
+            'Holding safe Maiden at 3/4 Camp because a known Witch must be purged first!'
+          );
+        }
+      } else if (maiden.id === 'selfless_heroine' && state.camp.length < 2) {
+        // Keep Selfless Heroine in hand early as emergency anti-wipe insurance!
+        if (!quietHold) {
+          addLog(state, 'bot', `${bot.name} keeps Selfless Heroine ready in hand.`, 'Holding anti-wipe escape insurance.');
+        }
       } else {
         addLog(state, 'bot', `${bot.name} rescues a Maiden into Camp.`, `${maiden.name} is safe (non-Witch) — building toward 4-Maiden win.`);
         rescueMaidenToCamp(state, botIdx, maiden.uid);
       }
     }
+  }
+
+  return state.status !== 'playing' || Boolean(state.pendingPrompt);
+}
+
+function handleBotPathPrepAndReveal(state, botIdx) {
+  // Let ALL bots equip newly looted gear, expose Camp Witches, and clear Maiden hands before the next reveal!
+  const n = state.players.length;
+  for (let off = 0; off < n; off++) {
+    const pIdx = (botIdx + off) % n;
+    if (!state.players[pIdx]?.isBot) continue;
+    if (runBotOutOfBattlePrep(state, pIdx, { quietHold: off > 0 })) {
+      return true;
+    }
+    if (state.status !== 'playing' || state.pendingPrompt) return true;
   }
 
   if (state.status !== 'playing') return true;
@@ -1413,68 +1517,216 @@ export function scoreEquipment(eq, bot = null) {
   return score;
 }
 
-// ---------- BOT BATTLE PREP & ROLL ----------
+// ---------- BOT ANTI-WIPE TEAMWORK & BATTLE PREP / ROLL ----------
+
+function isLethalWipeRisk(state) {
+  const b = state.battle;
+  if (!b || !b.enemy) return false;
+  const alive = state.players.filter(p => !p.knockedOut);
+  if (alive.length === 0) return false;
+  const koCount = state.players.length - alive.length;
+  const totalAliveHp = alive.reduce((s, p) => s + p.hp, 0);
+  const lethalPendingCount = alive.filter(p => (b.pendingInjuries[p.index] || 0) >= p.hp).length;
+  const survivingAfterPending = alive.length - lethalPendingCount;
+  const totalPending = b.pendingInjuries.reduce((x, y) => x + y, 0);
+  const partyScale = state.players.length / 4;
+  const eHp = b.enemyHp;
+
+  if (b.enemy.isBoss) {
+    // NEVER escape a Boss if it would push Convergence to 3/3 (instant loss)!
+    if ((state.escapedBosses?.length || 0) >= 2) return false;
+    // If Boss is nearly dead, push through to WIN the game!
+    if (eHp <= Math.max(4, Math.round(6 * partyScale)) && survivingAfterPending >= 1) return false;
+    if (isPartyBossReady(state) && koCount === 0 && survivingAfterPending >= Math.max(1, alive.length - 1)) {
+      return false;
+    }
+    if (survivingAfterPending <= 1 && eHp >= Math.round(8 * partyScale)) return true;
+    if (koCount >= Math.max(1, Math.floor(state.players.length / 2)) && eHp >= Math.round(12 * partyScale)) return true;
+    if (!isPartyBossReady(state) && totalAliveHp <= Math.round(7 * partyScale) && eHp >= Math.round(14 * partyScale)) return true;
+    if (!isPartyBossReady(state) && state.turnNumber <= 4 && eHp >= Math.round(18 * partyScale) && (totalPending >= 3 || koCount >= 1)) return true;
+    return false;
+  }
+
+  // Non-Boss wipe risk (e.g., R1-2 Red/Blue/Black Dragon, Smarmy Vizir, Wolves)
+  if (eHp <= 3 && survivingAfterPending >= 1) return false;
+  if (survivingAfterPending <= 0 && eHp >= 4) return true;
+  if (survivingAfterPending <= 1 && eHp >= Math.max(5, Math.round(7 * partyScale))) return true;
+  if (alive.length <= Math.max(1, Math.floor(state.players.length / 2)) && totalAliveHp <= Math.max(3, Math.round(5 * partyScale)) && eHp >= Math.max(6, Math.round(8 * partyScale))) return true;
+  if (state.turnNumber <= 2 && b.enemy.danger >= 5 && eHp >= Math.round(11 * partyScale) && (totalPending >= 3 || koCount >= 1 || totalAliveHp <= Math.round(10 * partyScale))) return true;
+  return false;
+}
+
+function runBotTeamEmergencySaves(state, activeBotIdx) {
+  const b = state.battle;
+  if (!b || state.status !== 'playing') return false;
+
+  // Order living bots starting with activeBotIdx so teammates actively save each other before KOs happen!
+  const n = state.players.length;
+  const botOrder = [];
+  for (let off = 0; off < n; off++) {
+    const pl = state.players[(activeBotIdx + off) % n];
+    if (pl && pl.isBot && !pl.knockedOut) botOrder.push(pl);
+  }
+
+  // 1. Trick Room: any living bot clears heavy/lethal party pending injuries immediately!
+  for (const pl of botOrder) {
+    const trick = pl.treasureHand.find(t => t.id === 'trick_room');
+    if (!trick) continue;
+    const totalPending = b.pendingInjuries.reduce((x, y) => x + y, 0);
+    const anyLethal = state.players.some(p => !p.knockedOut && (b.pendingInjuries[p.index] || 0) >= p.hp);
+    if (totalPending >= 3 || anyLethal) {
+      addLog(state, 'bot', `${pl.name} activates Trick Room!`, `Clears ${totalPending} total Pending Injuries to protect the party.`);
+      playConsumableTreasure(state, pl.index, trick.uid);
+      break;
+    }
+  }
+
+  // 2. Wizard Background & Potions: any living bot heals any endangered teammate (human or bot!)
+  for (const pl of botOrder) {
+    if (pl.background && !pl.background.used && pl.background.id === 'wizard') {
+      const crit = state.players
+        .filter(p => !p.knockedOut && (p.hp === 1 || (p.hp <= 2 && (b.pendingInjuries[p.index] || 0) >= p.hp)))
+        .sort((a, c) => a.hp - c.hp)[0];
+      if (crit) {
+        addLog(state, 'bot', `${pl.name} uses Wizard Background to heal ${crit.name}!`, `Preventing K.O. (${crit.hp}/4 HP) during ${b.enemy.name} battle.`);
+        useBackgroundAbility(state, pl.index, crit.index);
+      }
+    }
+    const pot = pl.treasureHand.find(t => t.id === 'potion');
+    if (pot) {
+      const endangered = state.players
+        .filter(p => !p.knockedOut && p.hp <= 2 && ((b.pendingInjuries[p.index] || 0) >= p.hp || p.hp === 1 || b.enemyHp >= 8))
+        .sort((a, c) => a.hp - c.hp)[0];
+      if (endangered) {
+        addLog(state, 'bot', `${pl.name} uses Potion on ${endangered.name}.`, `Prevents K.O. (${endangered.hp}/4 HP) during ${b.enemy.name} battle.`);
+        playConsumableTreasure(state, pl.index, pot.uid, endangered.index);
+      }
+    }
+  }
+
+  // 3. Emergency self-heal Maidens & Heroic Background on bots facing lethal/heavy combat
+  for (const pl of botOrder) {
+    const pPending = b.pendingInjuries[pl.index] || 0;
+    const inDanger = pPending >= pl.hp || (pl.hp <= 2 && (b.enemy.isBoss || b.enemyHp >= 9));
+
+    if (pl.background && !pl.background.used && pl.background.id === 'heroic') {
+      const isDarkCls = pl.classId === 'dark_knight' || pl.classId === 'black_mage';
+      const needsGraceFuel =
+        pl.classId === 'rogue' ||
+        pl.classId === 'red_mage' ||
+        pl.equipment?.id === 'invisibility_cloak' ||
+        pl.equipment?.id === 'lighteater' ||
+        pl.equipment?.id === 'mahagins_staff';
+      if (!isDarkCls && pl.alignment < 3 && (b.enemy.isBoss || b.enemyHp >= 10 || needsGraceFuel || inDanger)) {
+        addLog(state, 'bot', `${pl.name} activates Heroic Background!`, 'Gains +2 Grace (+1 Amber die & Grace fuel for battle).');
+        useBackgroundAbility(state, pl.index);
+      }
+    }
+
+    if (inDanger && pl.maidenHand.length > 0) {
+      const healMaiden = pl.maidenHand.find(m => m.canPlay && ['mary_sue', 'pretty_boy', 'fair_maiden', 'noblewoman'].includes(m.id));
+      if (healMaiden && (pPending >= pl.hp || pl.hp === 1)) {
+        addLog(state, 'bot', `${pl.name} plays ${healMaiden.name} in battle to survive!`, `Emergency heal at ${pl.hp}/4 HP vs ${b.enemy.name}.`);
+        playMaidenInstant(state, pl.index, healMaiden.uid);
+      }
+    }
+
+    // Graceweaver (Red Mage) teammate heal before someone drops
+    if (pl.classId === 'red_mage' && pl.alignment > 1) {
+      const hurt = state.players
+        .filter(p => !p.knockedOut && p.hp <= 2 && ((b.pendingInjuries[p.index] || 0) >= p.hp || p.hp === 1 || pl.alignment === 3))
+        .sort((a, c) => a.hp - c.hp)[0];
+      if (hurt) {
+        useRedMageHeal(state, pl.index, hurt.index);
+      }
+    }
+  }
+
+  // 4. Escape unwinnable wipe traps using Smoke Bomb (preferred: gives reward!) or Selfless Heroine!
+  if (state.phase === 'battle' && state.battle && isLethalWipeRisk(state)) {
+    for (const pl of botOrder) {
+      const bomb = pl.treasureHand.find(t => t.id === 'smoke_bomb');
+      if (bomb) {
+        const rewardChoice =
+          state.camp.length >= 3 || botKnowsCampHasWitch(state, pl.index) || state.players.every(p => p.maidenHand.length >= 1)
+            ? 'treasure'
+            : 'maiden';
+        addLog(
+          state,
+          'bot',
+          `${pl.name} throws Smoke Bomb to prevent a Party Wipe!`,
+          `Escaping lethal ${b.enemy.name} (${b.enemyHp} HP left) and claiming ${rewardChoice} reward.`
+        );
+        playConsumableTreasure(state, pl.index, bomb.uid, rewardChoice);
+        return true; // Battle ended cleanly!
+      }
+    }
+    for (const pl of botOrder) {
+      const heroine = pl.maidenHand.find(m => m.id === 'selfless_heroine' && m.canPlay);
+      if (heroine) {
+        addLog(
+          state,
+          'bot',
+          `${pl.name} plays Selfless Heroine to prevent a Party Wipe!`,
+          `Aborting lethal ${b.enemy.name} (${b.enemyHp} HP left) so nobody gets K.O.'d.`
+        );
+        playMaidenInstant(state, pl.index, heroine.uid);
+        return true; // Battle ended cleanly!
+      }
+    }
+  }
+
+  return false;
+}
 
 function handleBotBattlePrepAndRoll(state, botIdx) {
   const bot = state.players[botIdx];
   const b = state.battle;
-  const pending = b.pendingInjuries[botIdx] || 0;
-  const totalPending = b.pendingInjuries.reduce((x, y) => x + y, 0);
+  if (!b || !bot) return false;
 
-  // Trick Room if total pending injuries >= 3 or lethal to someone
-  const trick = bot.treasureHand.find(t => t.id === 'trick_room');
-  if (trick && (totalPending >= 3 || pending >= bot.hp)) {
-    addLog(state, 'bot', `${bot.name} activates Trick Room!`, `Clears ${totalPending} total Pending Injuries across the party.`);
-    playConsumableTreasure(state, botIdx, trick.uid);
+  // Run team-wide emergency saves first (may end battle cleanly via Smoke Bomb / Selfless Heroine)
+  if (runBotTeamEmergencySaves(state, botIdx)) {
+    return true;
   }
-
-  // Potion if someone is at 1-2 HP with pending injuries
-  const pot = bot.treasureHand.find(t => t.id === 'potion');
-  if (pot) {
-    const endangered = state.players.find(pl => !pl.knockedOut && pl.hp <= 2);
-    if (endangered) {
-      addLog(state, 'bot', `${bot.name} uses Potion on ${endangered.name}.`, `Prevents K.O. during ${b.enemy.name} battle.`);
-      playConsumableTreasure(state, botIdx, pot.uid, endangered.index);
-    }
-  }
+  if (state.phase !== 'battle' || !state.battle || state.status !== 'playing') return true;
 
   // Runaway Sorceress burst in battle against tough enemies / Bosses
   const sorc = bot.maidenHand.find(m => m.id === 'runaway_sorceress');
-  if (sorc && (b.enemy.isBoss || b.enemyHp >= 12)) {
+  if (sorc && (b.enemy.isBoss || b.enemyHp >= 11)) {
     addLog(state, 'bot', `${bot.name} plays Runaway Sorceress!`, `Adding +2 Purple dice against ${b.enemy.name} (${b.enemyHp} HP).`);
     playMaidenInstant(state, botIdx, sorc.uid);
   }
 
-  // Rage Potion against strong enemies (HP >= 10)
+  // Lady of the Night (+3 Blue dice, lose 1 Grace) against tough enemies / Bosses when safe
+  const lady = bot.maidenHand.find(m => m.id === 'lady_of_the_night');
+  if (lady && (b.enemy.isBoss || b.enemyHp >= 12) && bot.classId !== 'white_mage' && bot.classId !== 'knight') {
+    addLog(state, 'bot', `${bot.name} plays Lady of the Night!`, `Adding +3 Blue dice against ${b.enemy.name} (${b.enemyHp} HP).`);
+    playMaidenInstant(state, botIdx, lady.uid);
+  }
+
+  // Rage Potion against strong enemies (HP >= 9)
   const rage = bot.treasureHand.find(t => t.id === 'rage_potion');
-  if (rage && b.enemyHp >= 10) {
+  if (rage && (b.enemy.isBoss || b.enemyHp >= 9)) {
     addLog(state, 'bot', `${bot.name} drinks Rage Potion!`, `${b.enemy.name} has ${b.enemyHp} HP left.`);
     playConsumableTreasure(state, botIdx, rage.uid);
   }
 
-  // Rogue / Invisibility Cloak: Curse self to dodge lethal or heavy pending injury
+  // Rogue / Invisibility Cloak: spend 1 Grace to dodge lethal, heavy, or low-HP pending injury
   if ((bot.classId === 'rogue' || (bot.equipment && bot.equipment.id === 'invisibility_cloak')) && bot.alignment > 1) {
-    if ((b.pendingInjuries[botIdx] || 0) >= bot.hp || ((b.pendingInjuries[botIdx] || 0) >= 2 && bot.alignment === 3)) {
+    const curP = b.pendingInjuries[botIdx] || 0;
+    if (curP >= bot.hp || (curP >= 2 && (bot.alignment === 3 || bot.hp <= 3)) || (curP >= 1 && bot.hp <= 2 && (b.enemy.isBoss || b.enemy.danger >= 5))) {
       useIgnoreInjuryAbility(state, botIdx);
     }
   }
 
-  // Graceweaver: Curse self to heal injured teammate for 2 HP
-  if (bot.classId === 'red_mage' && bot.alignment > 1) {
-    const hurt = state.players.find(pl => !pl.knockedOut && pl.hp <= 2);
-    if (hurt && (bot.alignment === 3 || hurt.hp <= 1)) {
-      useRedMageHeal(state, botIdx, hurt.index);
-    }
-  }
-
-  // Lighteater (☀ Light, once per attack): Curse self → +3 Purple dice against tough enemies
+  // Lighteater (☀ Light, once per attack): spend 1 Grace → +3 Purple dice against tough enemies
   if (bot.equipment && bot.equipment.id === 'lighteater' && bot.alignment > 1 && !bot.nextAttackBonusDice?.lighteaterUsed && b.enemyHp >= 8) {
-    if (bot.alignment === 3 || b.enemy.isBoss || b.enemyHp >= 12) {
+    if (bot.alignment === 3 || b.enemy.isBoss || b.enemyHp >= 11) {
       useLighteater(state, botIdx);
     }
   }
 
-  // Mahagin's Staff (☀ Light): Curse self → +2 Blue dice for Blue-synergy classes or tough enemies when safe
+  // Mahagin's Staff (☀ Light): spend 1 Grace → +2 Blue dice for Blue-synergy classes or tough enemies when safe
   if (bot.equipment && bot.equipment.id === 'mahagins_staff' && !bot.nextAttackBonusDice?.mahaginsStaffUsed && bot.alignment > 1) {
     const wouldFlipDawnmender = bot.classId === 'white_mage' && bot.alignment === 2;
     const blueSynergy = ['blue_mage', 'soulflayer', 'white_mage', 'mage'].includes(bot.classId);
@@ -1485,7 +1737,7 @@ function handleBotBattlePrepAndRoll(state, botIdx) {
   }
 
   // Antihero / Firebrand once-per-game burst on Bosses or high-HP Dragons
-  if (!bot.background.used && (b.enemy.isBoss || b.enemyHp >= 14)) {
+  if (!bot.background.used && (b.enemy.isBoss || b.enemyHp >= 12)) {
     if (bot.background.id === 'antihero' || bot.background.id === 'firebrand') {
       useBackgroundAbility(state, botIdx);
     }
@@ -1494,18 +1746,12 @@ function handleBotBattlePrepAndRoll(state, botIdx) {
   // Evasive: dodge lethal or heavy (2+) pending injuries in Battle, and optionally drop any Mimic!
   if (!bot.background.used && bot.background.id === 'evasive') {
     const curPending = b.pendingInjuries[botIdx] || 0;
-    if (curPending >= bot.hp || curPending >= 2) {
+    if (curPending >= bot.hp || (curPending >= 2 && (b.enemy.isBoss || b.enemyHp >= 6))) {
       const discardList = bot.treasureHand
         .filter(t => t.id === 'mimic')
         .map(t => ({ handType: 'treasure', uid: t.uid }));
       useBackgroundAbility(state, botIdx, { discardList });
     }
-  }
-
-  // Wizard heal in battle if someone is at 1 HP
-  if (!bot.background.used && bot.background.id === 'wizard') {
-    const crit = state.players.find(pl => !pl.knockedOut && pl.hp === 1);
-    if (crit) useBackgroundAbility(state, botIdx, crit.index);
   }
 
   return rollActiveAttackerDice(state);
@@ -1518,40 +1764,80 @@ function handleBotBattlePostRoll(state, botIdx) {
   if (forcedExtra) {
     return resolveActiveAttackRoll(state);
   }
-  const out = previewRollOutcome(state);
+  let out = previewRollOutcome(state);
 
-  // Use Loaded Die if it finishes the enemy OR saves bot from KO!
+  // 1. Barmaid (+2 Hits in post-roll): secure lethal OR push heavy Boss/Dragon damage!
+  const barmaid = bot.maidenHand.find(m => m.id === 'barmaid' && m.canPlay);
+  if (barmaid && b.lastRoll && out && out.totalDamage < b.enemyHp) {
+    const flippable = b.lastRoll.dice.filter(d => d.color !== 'red' && d.face !== 'hit').length;
+    const securesKill = flippable > 0 && out.totalDamage + Math.min(2, flippable) >= b.enemyHp;
+    const bossBurst = flippable >= 2 && (b.enemy.isBoss || (b.enemyHp >= 11 && (bot.companion || bot.hp <= 2)));
+    if (securesKill || bossBurst) {
+      addLog(state, 'bot', `${bot.name} plays Barmaid (+2 Hits)!`, securesKill ? `Flips dice to finish ${b.enemy.name}!` : `Pushing heavy damage on ${b.enemy.name}.`);
+      playMaidenInstant(state, botIdx, barmaid.uid);
+      out = previewRollOutcome(state);
+    }
+  }
+
+  // 2. Loaded Die: finish enemy, prevent KO, prevent dropping to 1 HP vs Boss/Dragon, or push Boss damage!
   const loaded = bot.treasureHand.find(t => t.id === 'loaded_die');
-  if (loaded && b.lastRoll) {
+  if (loaded && b.lastRoll && out) {
     const nonRedBlankIdx = b.lastRoll.dice.findIndex(d => d.face === 'blank' && d.color !== 'red');
     const redInj2Idx = b.lastRoll.dice.findIndex(d => d.color === 'red' && d.face === 'injury2');
     const redInj1Idx = b.lastRoll.dice.findIndex(d => d.color === 'red' && d.face === 'injury');
     const redInjIdx = redInj2Idx >= 0 ? redInj2Idx : redInj1Idx;
+    const lethalOrNearLethalSelf =
+      out.totalDamage < b.enemyHp &&
+      (out.selfDamage >= bot.hp || (out.selfDamage > 0 && bot.hp - out.selfDamage <= 1 && (b.enemy.isBoss || b.enemy.danger >= 5)));
+
     if (nonRedBlankIdx >= 0 && out.totalDamage < b.enemyHp && out.totalDamage + 1 >= b.enemyHp) {
       addLog(state, 'bot', `${bot.name} uses Loaded Die for lethal blow!`, `Turns Blank → Hit to finish ${b.enemy.name}.`);
       playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: nonRedBlankIdx, newFace: 'hit' });
-    } else if (out.selfDamage >= bot.hp) {
+    } else if (lethalOrNearLethalSelf) {
       if (redInjIdx >= 0) {
-        addLog(state, 'bot', `${bot.name} uses Loaded Die to cancel self-injury!`, `Turns Red ${redInj2Idx >= 0 ? 'Double Claw' : 'Claw'} → Blank to prevent K.O.`);
+        addLog(state, 'bot', `${bot.name} uses Loaded Die to cancel self-injury!`, `Turns Red ${redInj2Idx >= 0 ? 'Double Claw' : 'Claw'} → Blank to survive.`);
         playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: redInjIdx, newFace: 'blank' });
       } else if (nonRedBlankIdx >= 0) {
         addLog(state, 'bot', `${bot.name} uses Loaded Die to survive!`, 'Turns Blank → Block to prevent K.O.');
         playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: nonRedBlankIdx, newFace: 'block' });
       }
+    } else if (b.enemy.isBoss && nonRedBlankIdx >= 0 && out.totalDamage < b.enemyHp) {
+      addLog(state, 'bot', `${bot.name} uses Loaded Die against Boss!`, `Turns Blank → Hit to pressure ${b.enemy.name}.`);
+      playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: nonRedBlankIdx, newFace: 'hit' });
     }
   }
 
-  // Rogue / Invisibility Cloak: spend 1 Grace in post_roll if Mimic/Red self-injury would KO or heavily chunk us (and attack won't kill the enemy)
-  const postOut = previewRollOutcome(state);
-  if (
-    postOut &&
-    postOut.totalDamage < b.enemyHp &&
-    postOut.selfDamage > 0 &&
-    (bot.classId === 'rogue' || (bot.equipment && bot.equipment.id === 'invisibility_cloak')) &&
-    bot.alignment > 1
-  ) {
-    if (postOut.selfDamage >= bot.hp || (postOut.selfDamage >= 2 && bot.alignment === 3)) {
-      useIgnoreInjuryAbility(state, botIdx);
+  // 3. Rogue / Invisibility Cloak in post_roll (including Mimic/Red self-injury survival; pop Heroic first if needed!)
+  let postOut = previewRollOutcome(state);
+  if (postOut && postOut.totalDamage < b.enemyHp && postOut.selfDamage > 0) {
+    const canRogueOrCloak = bot.classId === 'rogue' || (bot.equipment && bot.equipment.id === 'invisibility_cloak');
+    if (canRogueOrCloak && bot.alignment === 1 && postOut.selfDamage >= bot.hp && bot.background && !bot.background.used && bot.background.id === 'heroic') {
+      addLog(state, 'bot', `${bot.name} activates Heroic Background!`, 'Emergency +2 Grace to fuel injury dodge.');
+      useBackgroundAbility(state, botIdx);
+    }
+    if (canRogueOrCloak && bot.alignment > 1) {
+      if (postOut.selfDamage >= bot.hp || (postOut.selfDamage >= 2 && (bot.alignment === 3 || bot.hp <= 3))) {
+        useIgnoreInjuryAbility(state, botIdx);
+        postOut = previewRollOutcome(state);
+      }
+    }
+  }
+
+  // 4. Last-resort self-survival heal in post_roll if about to be K.O.'d by unresolved self-damage
+  if (postOut && postOut.totalDamage < b.enemyHp && postOut.selfDamage >= bot.hp) {
+    const pot = bot.treasureHand.find(t => t.id === 'potion');
+    if (pot) {
+      addLog(state, 'bot', `${bot.name} uses Potion before resolving!`, `Preventing post-roll K.O. (${bot.hp}/4 HP vs ${postOut.selfDamage} dmg).`);
+      playConsumableTreasure(state, botIdx, pot.uid, botIdx);
+    } else if (bot.background && !bot.background.used && bot.background.id === 'wizard') {
+      addLog(state, 'bot', `${bot.name} uses Wizard Background to survive!`, `Preventing post-roll K.O.`);
+      useBackgroundAbility(state, botIdx, botIdx);
+    } else {
+      const healMaiden = bot.maidenHand.find(m => m.canPlay && ['mary_sue', 'pretty_boy', 'fair_maiden', 'noblewoman'].includes(m.id));
+      if (healMaiden) {
+        addLog(state, 'bot', `${bot.name} plays ${healMaiden.name} to survive!`, `Preventing post-roll K.O.`);
+        playMaidenInstant(state, botIdx, healMaiden.uid);
+      }
     }
   }
 
@@ -1590,8 +1876,8 @@ function handleBotPrompt(state, botIdx) {
   const opts = prompt.options;
 
   if (prompt.type === 'maiden_instant_choice' && prompt.eventId === 'fortuneteller_pick') {
-    // Prioritize revealing hidden Camp cards first, then hidden Path cards
-    const campOpt = opts.find(o => o.id.startsWith('camp_'));
+    // Prioritize revealing unknown Camp cards first (or exposing our own placed Witch so teammates can purge it!)
+    const campOpt = pickBestCampPeekOption(state, botIdx, opts, 'camp_');
     if (campOpt) return resolvePendingPrompt(state, campOpt.id, 'Fortuneteller: Scouting face-down Camp card for Witches.');
     const pathOpt = opts.find(o => o.id.startsWith('path') || o.id.startsWith('gate_') || o.id.startsWith('main_') || o.id.startsWith('shortcut_'));
     if (pathOpt) return resolvePendingPrompt(state, pathOpt.id, 'Fortuneteller: Scouting face-down card on the map.');
@@ -1790,13 +2076,15 @@ function handleBotPrompt(state, botIdx) {
       return resolvePendingPrompt(state, 'skip', `Keeping current class (${getClassDef(bot).name}).`);
     }
     if (id === 'chapel') {
-      // Top priority #1: purge a revealed face-up Witch from Camp!
-      const campWitchIdx = state.camp.findIndex(m => m.faceUpInCamp && m.isWitch);
-      if (campWitchIdx >= 0 && opts.some(o => o.id === `purge_camp_${campWitchIdx}`)) {
+      // Top priority #1: purge any Camp Witch this bot knows about (face-up OR self-placed!)
+      const knownWitches = getBotKnownCampWitchIndices(state, botIdx);
+      const campWitchIdx = knownWitches.find(i => opts.some(o => o.id === `purge_camp_${i}`));
+      if (campWitchIdx != null) {
+        const m = state.camp[campWitchIdx];
         return resolvePendingPrompt(
           state,
           `purge_camp_${campWitchIdx}`,
-          `Purging face-up Camp Witch (${state.camp[campWitchIdx].name}) safely with zero penalty!`
+          `Purging ${m.faceUpInCamp ? 'face-up' : 'self-placed'} Camp Witch (${m.name}) safely with zero penalty!`
         );
       }
       // Top priority #2: purge a held Witch safely!
@@ -1848,8 +2136,8 @@ function handleBotPrompt(state, botIdx) {
         }
       }
       const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
-      const peekOpt = opts.find(o => o.id.startsWith('peek_camp_'));
-      if (peekOpt && hiddenCamp >= 2 && getPayableTreasures(bot).length >= 1) {
+      const peekOpt = pickBestCampPeekOption(state, botIdx, opts, 'peek_camp_');
+      if (peekOpt && (hiddenCamp >= 2 || botKnowsUnexposedCampWitch(state, botIdx)) && getPayableTreasures(bot).length >= 1) {
         return resolvePendingPrompt(state, peekOpt.id, `Magic Tower (Dreadwood): Paying 1 Treasure to Peek Camp (${hiddenCamp} hidden).`);
       }
       return resolvePendingPrompt(state, 'skip', 'Saving Treasure at Magic Tower.');
@@ -1864,8 +2152,8 @@ function handleBotPrompt(state, botIdx) {
         }
       }
       const hiddenCamp = state.camp.filter(m => !m.faceUpInCamp).length;
-      const peekOpt = opts.find(o => o.id.startsWith('peek_camp_'));
-      if (peekOpt && hiddenCamp >= 2 && getPayableTreasures(bot).length >= 1) {
+      const peekOpt = pickBestCampPeekOption(state, botIdx, opts, 'peek_camp_');
+      if (peekOpt && (hiddenCamp >= 2 || botKnowsUnexposedCampWitch(state, botIdx)) && getPayableTreasures(bot).length >= 1) {
         return resolvePendingPrompt(state, peekOpt.id, `Back Alley (King's Road): Spending 1 Treasure to Peek Camp.`);
       }
       const buyMaidenOpt = opts.find(o => o.id === 'buy_maiden');
@@ -2112,20 +2400,24 @@ function handleBotPrompt(state, botIdx) {
       return resolvePendingPrompt(state, best.o.id, `Betrothal: Picking ${best.pl?.name || 'teammate'} for blind Companion.`);
     }
     if (id === 'inquisition_purge') {
-      const witchIdx = state.camp.findIndex(m => m.faceUpInCamp && m.isWitch);
-      if (witchIdx >= 0 && opts.some(o => o.id === `camp_${witchIdx}`)) {
+      const knownWitches = getBotKnownCampWitchIndices(state, botIdx);
+      const witchIdx = knownWitches.find(i => opts.some(o => o.id === `camp_${i}`));
+      if (witchIdx != null) {
+        const m = state.camp[witchIdx];
         return resolvePendingPrompt(
           state,
           `camp_${witchIdx}`,
-          `Inquisition: Purging revealed Camp Witch (${state.camp[witchIdx].name}) for +1 Grace!`
+          `Inquisition: Purging ${m.faceUpInCamp ? 'revealed' : 'self-placed'} Camp Witch (${m.name}) for +1 Grace!`
         );
       }
-      const hiddenIdx = state.camp.findIndex(m => !m.faceUpInCamp);
-      if (hiddenIdx >= 0 && opts.some(o => o.id === `camp_${hiddenIdx}`)) {
+      const hiddenIdx = state.camp.findIndex(
+        (m, i) => !m.faceUpInCamp && !(m.placedBy === botIdx && !m.isWitch) && opts.some(o => o.id === `camp_${i}`)
+      );
+      if (hiddenIdx >= 0) {
         return resolvePendingPrompt(
           state,
           `camp_${hiddenIdx}`,
-          `Inquisition: Purging face-down Camp Slot ${hiddenIdx + 1} instead of a known innocent Maiden.`
+          `Inquisition: Purging unknown face-down Camp Slot ${hiddenIdx + 1} instead of a known innocent Maiden.`
         );
       }
       return resolvePendingPrompt(state, opts[0].id, `Inquisition: Purging ${opts[0].label}.`);
