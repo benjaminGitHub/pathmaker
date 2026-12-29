@@ -1512,6 +1512,8 @@ export function scoreEquipment(eq, bot = null) {
     score = base.purple >= 2 ? 12.0 : base.purple === 1 ? 8.5 : 1.0;
   } else if (eq.id === 'rapier') {
     score += Math.min(3, base.blue) * 1.8;
+  } else if (eq.id === 'ring_of_protection' && bot.alignment === 1 && (clsId === 'dark_knight' || clsId === 'black_mage')) {
+    score = 0.5;
   }
 
   return score;

@@ -1323,6 +1323,7 @@ export function equipTreasureFromHand(state, playerIndex, treasureUid) {
     addLog(state, 'event', `${p.name} equips ${eq.name}.`);
   }
   p.equipment = eq;
+  checkAlignmentTriggers(state, playerIndex);
   return true;
 }
 
