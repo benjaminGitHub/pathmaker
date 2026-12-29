@@ -33,6 +33,7 @@ export const DEFAULT_DUO_SCALING = {
     smarmy_vizir: 2,
   },
   blackDragonLightReduction: 2,
+  rabbitDarkDangerBonus: 2,
 };
 
 export function getPlayerCount(state) {
@@ -154,6 +155,11 @@ export function scaleEnemyCardForDuo(card, scaling = DEFAULT_DUO_SCALING) {
     const red = cfg.blackDragonLightReduction ?? 2;
     scaled.duoLightHpReduction = red;
     scaled.lightEffect = `Black Dragon starts combat with ${red} fewer hit points.`;
+  }
+  if (card.id === 'rabbit') {
+    const bonus = cfg.rabbitDarkDangerBonus ?? 2;
+    scaled.duoDarkDangerBonus = bonus;
+    scaled.darkEffect = `+${bonus} Danger. When defeated, gain 1 additional Treasure.`;
   }
   if (cfg.blankThresholds[card.id] != null) {
     const thr = cfg.blankThresholds[card.id];
@@ -4027,8 +4033,9 @@ function startEnemyEncounter(state, enemy, alignmentMode) {
   beginBattleState(state, enemy, alignmentMode);
 }
 
-function getEffectiveEnemyDanger(state, enemy) {
-  const base = Math.max(1, enemy?.danger || 1);
+function getEffectiveEnemyDanger(state, enemy, alignmentMode = state.battle?.alignmentMode) {
+  const rabbitBonus = enemy?.id === 'rabbit' && alignmentMode === 'dark' ? (enemy.duoDarkDangerBonus ?? 4) : 0;
+  const base = Math.max(1, (enemy?.danger || 1) + rabbitBonus);
   const hasLullaby = (state.players || []).some(
     pl => !pl.knockedOut && pl.hp > 0 && pl.equipment?.id === 'dracips_flute'
   );
@@ -4036,8 +4043,12 @@ function getEffectiveEnemyDanger(state, enemy) {
 }
 
 function beginBattleState(state, enemy, alignmentMode) {
-  const effectiveDanger = getEffectiveEnemyDanger(state, enemy);
-  const dangerModNote = effectiveDanger < enemy.danger ? " (Dracip's Flute: -1 Danger)" : '';
+  const rabbitBonus = enemy.id === 'rabbit' && alignmentMode === 'dark' ? (enemy.duoDarkDangerBonus ?? 4) : 0;
+  const effectiveDanger = getEffectiveEnemyDanger(state, enemy, alignmentMode);
+  const dangerNotes = [];
+  if (rabbitBonus > 0) dangerNotes.push(`Dreadwood: +${rabbitBonus} Danger`);
+  if (effectiveDanger < (enemy.danger || 1) + rabbitBonus) dangerNotes.push("Dracip's Flute: -1 Danger");
+  const dangerModNote = dangerNotes.length > 0 ? ` (${dangerNotes.join(', ')})` : '';
   let startHp = enemy.hp;
   let hpModNote = '';
   if (enemy.id === 'black_dragon' && alignmentMode === 'light') {
@@ -4084,7 +4095,7 @@ export function rollEnemyDangerDice(state) {
   if (state.phase !== 'battle' || !state.battle || state.battle.substep !== 'roll_danger') return false;
   const b = state.battle;
   const enemy = b.enemy;
-  b.danger = getEffectiveEnemyDanger(state, enemy);
+  b.danger = getEffectiveEnemyDanger(state, enemy, b.alignmentMode);
 
   let rolls = [];
   for (let i = 0; i < b.danger; i++) rolls.push(rollDie('red'));
@@ -4856,7 +4867,7 @@ function advanceBattleAttacker(state) {
   }
   if (b.attackerPos >= b.attackerOrder.length) {
     b.round++;
-    b.danger = getEffectiveEnemyDanger(state, b.enemy);
+    b.danger = getEffectiveEnemyDanger(state, b.enemy, b.alignmentMode);
     b.substep = 'roll_danger';
     b.redDice = [];
     b.dangerRollId = null;
@@ -4903,8 +4914,8 @@ function handleEnemyDefeated(state) {
     return;
   }
 
-  // Soldier -> Veteran upgrade on Dangerous enemy (base Danger >= 4)
-  if ((enemy.baseDanger ?? enemy.danger) >= 4) {
+  // Soldier -> Veteran upgrade on Dangerous enemy (base Danger >= 4, or Dreadwood Rabbit at 5 Danger)
+  if ((enemy.baseDanger ?? enemy.danger) >= 4 || (enemy.id === 'rabbit' && mode === 'dark')) {
     for (const pl of state.players) {
       if (pl.classId === 'soldier') {
         flipPlayerClass(state, pl.index, `Defeated dangerous enemy (${enemy.name})`);
@@ -4936,7 +4947,7 @@ function handleEnemyDefeated(state) {
       label: `☀ ${rev.name.toUpperCase()} +1 GRACE!`,
     });
   }
-  if (['bandit', 'bandit_gang'].includes(enemy.id) && mode === 'dark') {
+  if (['bandit', 'bandit_gang', 'rabbit'].includes(enemy.id) && mode === 'dark') {
     const extraT = enemy.id === 'bandit_gang' ? 2 : 1;
     treasureRewards += extraT;
     addLog(state, 'event', `${enemy.name} (Dreadwood): +${extraT} bonus ${extraT === 1 ? 'Treasure' : 'Treasures'}!`);

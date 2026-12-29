@@ -422,6 +422,11 @@ function evaluateCardForParty(state, card, routeKey = null, botIdx = -1) {
   }
   if (card.id === 'blue_dragon' && isDanger) baseScore -= 1.5; // Single Claws 2 at a time!
   if (card.id === 'voracious_wolves' && isDanger) baseScore -= 1.2; // Dreadwood: Single Claws 2 at a time!
+  if (card.id === 'rabbit' && isDanger) {
+    // Dreadwood Killer Rabbit (+4 Danger, +1 bonus Treasure): great gamble once party can reliably deal 2 hits, risky if weak/wounded
+    if (diceTotal >= 8 && hpTotal >= 11) baseScore += 0.9;
+    else baseScore -= 1.4;
+  }
 
   return baseScore;
 }

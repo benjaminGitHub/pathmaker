@@ -1040,7 +1040,7 @@ export const ENEMY_DEFS = [
     treasures: 1,
     img: 'assets/art/enemies/rabbit.webp',
     lightEffect: '',
-    darkEffect: '',
+    darkEffect: '+4 Danger. When defeated, gain 1 additional Treasure.',
     special: 'When defeated, restore 1 hit point to all players.',
   },
 ];
