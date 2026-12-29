@@ -5,7 +5,7 @@ export const FEEDBACK_BUILD_VERSION = (() => {
     const v = new URL(import.meta.url).searchParams.get('v');
     if (v && /^[a-zA-Z0-9._-]+$/.test(v)) return v;
   } catch (_) {}
-  return '20261229a';
+  return '20261229b';
 })();
 
 // Deployed Google Apps Script Web App URL for Treasures and Maidens — Playtest Feedback Sheet:

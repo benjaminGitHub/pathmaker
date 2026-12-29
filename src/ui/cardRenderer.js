@@ -461,19 +461,93 @@ function renderParchmentScrollBanner(card, kind, opts = {}) {
   }
 
   const densityCls = totalChars > 145 ? 'is-dense' : totalChars > 95 ? 'is-med' : '';
+  const bandCount = (innerHtml.match(/class="pm-band\b/g) || []).length;
+  const lineCount = (innerHtml.match(/class="pm-rule-line\b/g) || []).length;
+  const scrollTier =
+    bandCount >= 2 || totalChars > 115 || (bandCount >= 1 && lineCount >= 1 && totalChars > 72)
+      ? 'tall'
+      : totalChars > 60 || bandCount >= 1 || lineCount >= 2
+        ? 'med'
+        : 'sm';
   const compactSummary = getCompactFooterText(card, kind);
 
-  return `
-    <div class="pm-scroll-wrap ${densityCls}">
-      <div class="pm-scroll-cap pm-scroll-cap-top" aria-hidden="true"></div>
-      <div class="pm-scroll-body">
-        <div class="pm-scroll-rules">${innerHtml}</div>
-        <div class="pm-scroll-compact-line">${esc(compactSummary)}</div>
+  return {
+    tier: scrollTier,
+    html: `
+      <div class="pm-scroll-wrap ${densityCls}">
+        <div class="pm-scroll-cap pm-scroll-cap-top" aria-hidden="true"></div>
+        <div class="pm-scroll-body">
+          <div class="pm-scroll-rules">${innerHtml}</div>
+          <div class="pm-scroll-compact-line">${esc(compactSummary)}</div>
+        </div>
+        <div class="pm-scroll-cap pm-scroll-cap-bot" aria-hidden="true"></div>
       </div>
-      <div class="pm-scroll-cap pm-scroll-cap-bot" aria-hidden="true"></div>
-    </div>
-  `;
+    `,
+  };
 }
+
+// Per-card focal framing for full-mode board-game cards so foreground monsters, characters,
+// and objects sit cleanly above the bottom descriptive text scroll instead of behind it.
+const CARD_ART_FRAMING = {
+  // Enemies
+  rabbit: { pos: 'center 74%', h: '68%' },
+  bandit_gang: { pos: 'center 68%', h: '67%' },
+  voracious_wolves: { pos: 'center 88%', h: '76%' },
+  black_dragon: { pos: 'center 52%', h: '65%' },
+  living_weapon: { pos: 'center 54%', h: '66%' },
+  spore_spewer: { pos: 'center 58%', h: '68%' },
+  warrior_princess: { pos: 'center 34%', h: '63%' },
+  angel: { pos: 'center 34%', h: '64%' },
+  bandit: { pos: 'center 56%', h: '76%' },
+  golden_mushroom: { pos: 'center 68%', h: '80%' },
+  orc: { pos: 'center 42%', h: '74%' },
+  red_dragon: { pos: 'center 46%', h: '74%' },
+  blue_dragon: { pos: 'center 44%', h: '76%' },
+  smarmy_vizir: { pos: 'center 32%', h: '74%' },
+  eternal_demon: { pos: 'center 38%', h: '72%' },
+  unjust_despot: { pos: 'center 38%', h: '72%' },
+  infinite_purity: { pos: 'center 32%', h: '74%' },
+
+  // Events
+  brief_respite: { pos: 'center 90%', h: '84%' },
+  inquisition: { pos: 'center 82%', h: '74%' },
+  dark_shrine: { pos: 'center 74%', h: '63%' },
+  dark_forest: { pos: 'center 78%', h: '68%' },
+  separation: { pos: 'center 78%', h: '78%' },
+  abandoned_cart: { pos: 'center 76%', h: '67%' },
+  traveling_merchant: { pos: 'center 66%', h: '67%' },
+  quiet_graveyard: { pos: 'center 66%', h: '67%' },
+  shore: { pos: 'center 62%', h: '78%' },
+  council: { pos: 'center 52%', h: '78%' },
+  betrothal: { pos: 'center 46%', h: '78%' },
+  premonition: { pos: 'center 56%', h: '78%' },
+  trailblaze: { pos: 'center 54%', h: '78%' },
+
+  // Treasures
+  smoke_bomb: { pos: 'center 84%', h: '79%' },
+  dracips_flute: { pos: 'center 84%', h: '70%' },
+  ring_of_protection: { pos: 'center 84%', h: '68%' },
+  potion: { pos: 'center 76%', h: '72%' },
+  loaded_die: { pos: 'center 76%', h: '70%' },
+  trick_room: { pos: 'center 76%', h: '72%' },
+  wedding_ring: { pos: 'center 78%', h: '72%' },
+  shield: { pos: 'center 74%', h: '74%' },
+  rage_potion: { pos: 'center 66%', h: '72%' },
+  lighteater: { pos: 'center 64%', h: '72%' },
+  phantom_kings_crooked_steel: { pos: 'center 62%', h: '72%' },
+  rapier: { pos: 'center 60%', h: '74%' },
+  twin_blades: { pos: 'center 68%', h: '72%' },
+  forgiving_tablet: { pos: 'center 64%', h: '72%' },
+  mimic: { pos: 'center 60%', h: '70%' },
+  seekers_lantern: { pos: 'center 56%', h: '70%' },
+
+  // Maidens & Classes with lower subject placement
+  old_witch: { pos: 'center 68%', h: '70%' },
+  swamp_witch: { pos: 'center 54%', h: '70%' },
+  snake_eyes: { pos: 'center 56%', h: '70%' },
+  dark_acolyte: { pos: 'center 52%', h: '70%' },
+  sniper: { pos: 'center 50%', h: '70%' },
+};
 
 /**
  * Render the complete live Grimoire-Tarot HTML/CSS/SVG card!
@@ -584,19 +658,27 @@ export function renderGameCard(card, kind, opts = {}) {
     rightCrests = `<div class="pm-stat-stack">${renderDicePoolCrests({ black: 1 })}</div>`;
   }
 
-  const artFilterStyle = card.artFilter ? `style="filter:${esc(card.artFilter)}"` : '';
+  const artFilterCss = card.artFilter ? `filter:${esc(card.artFilter)};` : '';
+  const framing = mode === 'full' ? CARD_ART_FRAMING[card.id] : null;
+  const artPosCss = framing?.pos ? `--pm-art-pos:${esc(framing.pos)};` : '';
+  const artHeightCss = framing?.h ? `--pm-art-h:${esc(framing.h)};` : '';
+  const imgStyleStr = `${artFilterCss}${artPosCss}${artHeightCss}`;
+  const artImgStyle = imgStyleStr ? `style="${imgStyleStr}"` : '';
+  const ambientStyle = artFilterCss ? `style="${artFilterCss}"` : '';
   const ribbonHtml = opts.ribbonText
     ? `<div class="pm-status-ribbon tone-${opts.ribbonTone || 'god'}">${esc(opts.ribbonText)}</div>`
     : '';
 
   // Card previews (compact & mini) omit the summary strip so artwork and crests breathe; full mode renders the rules scroll
-  const bottomHtml = mode === 'full' ? renderParchmentScrollBanner(card, k, opts) : '';
+  const scrollBanner = mode === 'full' ? renderParchmentScrollBanner(card, k, opts) : null;
+  const bottomHtml = scrollBanner ? scrollBanner.html : '';
+  const tierCls = scrollBanner ? `pm-scroll-tier-${scrollBanner.tier}` : '';
 
   return `
-    <div class="pm-card ${deckClass} pm-mode-${mode} ${card.used ? 'is-used' : ''} ${extraClass}" ${attrs}>
+    <div class="pm-card ${deckClass} pm-mode-${mode} ${tierCls} ${card.used ? 'is-used' : ''} ${extraClass}" ${attrs}>
       <div class="pm-art-stage">
-        <img class="pm-art-ambient" src="${esc(artSrc)}" ${artFilterStyle} alt="" aria-hidden="true" draggable="false" />
-        <img class="pm-art-img" src="${esc(artSrc)}" ${artFilterStyle} alt="${esc(nameStr)}" draggable="false" />
+        <img class="pm-art-ambient" src="${esc(artSrc)}" ${ambientStyle} alt="" aria-hidden="true" draggable="false" />
+        <img class="pm-art-img" src="${esc(artSrc)}" ${artImgStyle} alt="${esc(nameStr)}" draggable="false" />
         <div class="pm-art-vignette" aria-hidden="true"></div>
       </div>
 
