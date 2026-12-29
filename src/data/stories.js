@@ -381,7 +381,7 @@ export const STORY_SCENES = {
       },
       join: {
         settingLabel: 'A Worthy Ally',
-        callout: '⚔️ Warrior Princess joins as Companion (+1 Black, +1 Blue)',
+        callout: '⚔️ Warrior Princess joins {target} as Companion (+1 Black, +1 Blue)',
         cast: [
           {
             id: 'warrior_princess',
@@ -1521,10 +1521,19 @@ export const STORY_SCENES = {
   },
 };
 
-export function resolveStoryScene(sceneId, variantId = null) {
+export function resolveStoryScene(sceneId, variantId = null, vars = null) {
   const base = STORY_SCENES[sceneId];
   if (!base) return null;
-  if (!base.variants) return base;
+  const applyVars = text => {
+    if (!text || typeof text !== 'string') return text || '';
+    return text
+      .replace(/\{([a-zA-Z0-9_]+)\}/g, (_, key) => (vars && vars[key] != null ? String(vars[key]) : ''))
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  };
+  if (!base.variants) {
+    return vars ? { ...base, callout: applyVars(base.callout) } : base;
+  }
   const keys = Object.keys(base.variants);
   const chosenKey = variantId && base.variants[variantId]
     ? variantId
@@ -1534,7 +1543,7 @@ export function resolveStoryScene(sceneId, variantId = null) {
     ...base,
     variantId: chosenKey,
     settingLabel: variant.settingLabel ?? base.settingLabel ?? '',
-    callout: variant.callout ?? base.callout ?? '',
+    callout: applyVars(variant.callout ?? base.callout ?? ''),
     cast: variant.cast,
     beats: variant.beats,
   };

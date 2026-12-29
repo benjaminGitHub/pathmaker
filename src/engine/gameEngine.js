@@ -1023,7 +1023,7 @@ export function pickNextWitchStoryVariant() {
   return next;
 }
 
-export function enqueueStoryEvent(state, sceneId, variantId = null, { beforeSceneId = null } = {}) {
+export function enqueueStoryEvent(state, sceneId, variantId = null, { beforeSceneId = null, vars = null } = {}) {
   if (!state) return null;
   if (!Array.isArray(state.storyEventQueue)) state.storyEventQueue = [];
   if (sceneId === 'companion_mapping_r1' && variantId) {
@@ -1040,6 +1040,7 @@ export function enqueueStoryEvent(state, sceneId, variantId = null, { beforeScen
     seq: nextRollId(state),
     sceneId,
     variantId,
+    ...(vars ? { vars } : {}),
   };
   if (beforeSceneId && state.storyEventQueue.length > 0) {
     const idx = state.storyEventQueue.findIndex(e => e && e.sceneId === beforeSceneId);
@@ -3319,9 +3320,11 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
             enemyName: 'Warrior Princess',
             slot: 'companion',
             playerIndex: idx,
-            label: '♥ WARRIOR PRINCESS JOINED!',
+            label: `♥ WARRIOR PRINCESS JOINS ${target.name.toUpperCase()}!`,
           });
-          enqueueStoryEvent(state, 'warrior_princess', 'join');
+          enqueueStoryEvent(state, 'warrior_princess', 'join', {
+            vars: { target: target.name === 'You' ? 'you' : target.name },
+          });
         } else if (prompt.card) {
           state.pathDiscard.push(prompt.card);
         }

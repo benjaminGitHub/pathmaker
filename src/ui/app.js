@@ -510,8 +510,8 @@ function showStoryBeat(sc, beatIdx) {
   stepType();
 }
 
-function openStoryScene(sceneId, { variantId = null, onComplete } = {}) {
-  const scene = resolveStoryScene(sceneId, variantId);
+function openStoryScene(sceneId, { variantId = null, vars = null, onComplete } = {}) {
+  const scene = resolveStoryScene(sceneId, variantId, vars);
   if (!scene) {
     if (typeof onComplete === 'function') onComplete();
     return;
@@ -956,7 +956,7 @@ function syncStoryEventBeforeRender() {
   }
 
   ui.seenStoryEventSeq = nextEv.seq;
-  openStoryScene(nextEv.sceneId, { variantId: nextEv.variantId });
+  openStoryScene(nextEv.sceneId, { variantId: nextEv.variantId, vars: nextEv.vars || null });
 }
 
 function getCardImage(card, kind) {
