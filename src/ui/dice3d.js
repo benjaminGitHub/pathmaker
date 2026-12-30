@@ -27,7 +27,11 @@ const VERT_DIE = `
 `;
 
 const FRAG_DIE = `
-  precision mediump float;
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+  #else
+    precision mediump float;
+  #endif
 
   uniform sampler2D uAtlas;
   uniform vec3 uCamPos;
@@ -52,10 +56,14 @@ const FRAG_DIE = `
     float diff2 = max(dot(N, L2), 0.0);
     float topLight = max(N.z, 0.0);
 
-    // Subtle satin sheen tightly focused on curved edges (low intensity, high exponent)
+    // Subtle satin sheen tightly focused on curved edges (strictly guard pow() bases > 0
+    // so mobile GLES/Vulkan drivers never produce NaN -> black flat faces when N == V)
     vec3 H1 = normalize(L1 + V);
-    float spec1 = pow(max(dot(N, H1), 0.0), 68.0);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
+    float ndh = clamp(dot(N, H1), 0.0, 1.0);
+    float spec1 = ndh > 0.001 ? pow(ndh, 68.0) : 0.0;
+    float ndv = clamp(dot(N, V), 0.0, 1.0);
+    float oneMinusNdv = clamp(1.0 - ndv, 0.0, 1.0);
+    float fresnel = oneMinusNdv > 0.001 ? pow(oneMinusNdv, 3.6) : 0.0;
 
     vec4 tex = texture2D(uAtlas, vUv);
     vec3 baseCol = tex.rgb;
