@@ -10741,6 +10741,8 @@ button.scenic-zone-head:hover .scenic-zone-name {
    ===================================================================== */
 .mobile-slim-bar,
 .mobile-ally-strip,
+.mobile-action-ticker,
+.mobile-companion-card,
 .mobile-converge-pill,
 .mobile-step-bot-bar,
 .mobile-self-bar,
@@ -10752,6 +10754,13 @@ button.scenic-zone-head:hover .scenic-zone-name {
 .mobile-gate-note,
 .mobile-dest-converge-label {
   display: none;
+}
+
+.btn-fullscreen.is-active {
+  border-color: #f8d882;
+  background: linear-gradient(180deg, rgba(96, 65, 24, 0.92), rgba(56, 37, 14, 0.95));
+  color: #fff3cf;
+  box-shadow: 0 0 10px rgba(248, 216, 130, 0.35);
 }
 
 .mobile-lanes-converge,
@@ -11112,13 +11121,13 @@ button.scenic-zone-head:hover .scenic-zone-name {
   .mobile-slim-right {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     flex-shrink: 0;
   }
 
   .mobile-hdr-pill {
-    height: 32px;
-    padding: 0 7px;
+    height: 30px;
+    padding: 0 6px;
     border-radius: 8px;
     background: #271b14;
     border: 1px solid rgba(206, 166, 98, 0.45);
@@ -11131,6 +11140,11 @@ button.scenic-zone-head:hover .scenic-zone-name {
     gap: 3px;
     cursor: pointer;
     white-space: nowrap;
+  }
+
+  .mobile-hdr-pill.is-icon {
+    width: 30px;
+    padding: 0;
   }
 
   .mobile-hdr-pill.is-camp {
@@ -11152,14 +11166,95 @@ button.scenic-zone-head:hover .scenic-zone-name {
   }
 
   .mobile-hdr-pill.is-menu {
-    width: 34px;
+    width: 32px;
     padding: 0;
-    font-size: 15px;
+    font-size: 14px;
+  }
+
+  .mobile-hdr-pill.is-fullscreen.is-active {
+    background: linear-gradient(180deg, #4b3316, #32210e);
+    border-color: #f8d882;
+    color: #fff3cf;
+    box-shadow: 0 0 8px rgba(248, 216, 130, 0.48);
   }
 
   .mobile-hdr-pill.is-active {
     border-color: #f8d882;
     box-shadow: 0 0 8px rgba(248, 216, 130, 0.45);
+  }
+
+  /* 1-Line Mobile Live Action Ticker (tap to open Chronicle drawer) */
+  .mobile-action-ticker {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: linear-gradient(90deg, rgba(35, 22, 16, 0.94), rgba(48, 30, 20, 0.94));
+    border: 1px solid rgba(206, 166, 98, 0.34);
+    color: #f0dfbe;
+    font-size: 11px;
+    line-height: 1.25;
+    text-align: left;
+    cursor: pointer;
+    flex-shrink: 0;
+    min-width: 0;
+  }
+
+  .mobile-action-ticker.kind-combat {
+    border-color: rgba(232, 114, 98, 0.48);
+  }
+
+  .mobile-action-ticker.kind-event {
+    border-color: rgba(226, 186, 108, 0.5);
+  }
+
+  .mobile-action-ticker.kind-warn,
+  .mobile-action-ticker.kind-lose {
+    border-color: rgba(240, 104, 90, 0.62);
+  }
+
+  .mobile-action-ticker.kind-win {
+    border-color: rgba(114, 218, 148, 0.58);
+  }
+
+  .mobile-action-ticker.is-fresh {
+    animation: mobileTickerPulse 0.65s ease-out;
+  }
+
+  @keyframes mobileTickerPulse {
+    0% {
+      border-color: #f8d882;
+      box-shadow: 0 0 10px rgba(248, 216, 130, 0.45);
+    }
+    100% {
+      box-shadow: none;
+    }
+  }
+
+  .mobile-ticker-turn {
+    font-size: 10px;
+    font-weight: 800;
+    color: #f5cf78;
+    flex-shrink: 0;
+    letter-spacing: 0.02em;
+  }
+
+  .mobile-ticker-text {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #f3e4c7;
+  }
+
+  .mobile-ticker-cta {
+    font-size: 10px;
+    font-weight: 700;
+    color: #cbb58f;
+    flex-shrink: 0;
   }
 
   /* 3. Compact 3-Column Teammate Strip (all 3 allies visible at once!) */
@@ -11975,6 +12070,31 @@ button.scenic-zone-head:hover .scenic-zone-name {
 
   .hand-group-path .hand-card.draggable-path-card.selected {
     box-shadow: 0 0 0 2px #ffe28a, 0 0 14px rgba(255, 220, 120, 0.65);
+  }
+
+  .mobile-companion-card {
+    display: flex !important;
+    border-color: rgba(242, 196, 108, 0.78) !important;
+    box-shadow: 0 0 10px rgba(242, 196, 108, 0.28);
+  }
+
+  .mobile-companion-pill {
+    display: block;
+    width: 100%;
+    text-align: center;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    padding: 3px 4px;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #533219, #361f0e);
+    border: 1px solid rgba(244, 198, 110, 0.72);
+    color: #ffe7a8;
+    cursor: pointer;
+  }
+
+  .mobile-hide-when-companion {
+    display: none !important;
   }
 
   /* During Battle, toggle Cards tray cleanly while keeping Enemy HP visible at top */

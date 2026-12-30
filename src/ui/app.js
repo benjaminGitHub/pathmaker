@@ -245,7 +245,37 @@ const ui = {
     pending: [],
     holdUntil: 0,
   },
+  lastTickerLogId: null,
 };
+
+function isFullscreenSupported() {
+  return Boolean(
+    document.fullscreenEnabled ||
+      document.webkitFullscreenEnabled ||
+      document.documentElement?.requestFullscreen ||
+      document.documentElement?.webkitRequestFullscreen
+  );
+}
+
+function isDocumentFullscreen() {
+  return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function toggleFullscreen() {
+  if (!isFullscreenSupported()) return;
+  try {
+    if (isDocumentFullscreen()) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      const p = exit?.call(document);
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } else {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      const p = req?.call(el);
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  } catch (_) {}
+}
 
 const mp = new MultiplayerManager({
   onLobbyUpdate: () => {
@@ -6736,7 +6766,7 @@ function syncEventFxBeforeRender() {
 
   for (const item of unseen) {
     if (item.kind === 'event_resolved') {
-      const durationMs = reduced ? 1200 : isFast ? 1550 : 3000;
+      const durationMs = reduced ? 1200 : isFast ? 1550 : 3400;
       const holdMs = durationMs + 80;
       ef.spotlight = {
         ...item,
@@ -6967,9 +6997,9 @@ function scheduleBotIfNeeded() {
   if (!actor) return;
   if (ui.botSpeed === 'step') return; // Wait for manual Step button / Spacebar
 
-  const baseDelay = ui.botSpeed === 'fast' ? 180 : 650;
+  const baseDelay = ui.botSpeed === 'fast' ? 180 : 1350;
   const battleAnimRem = getRemainingBattleDiceAnimMs();
-  const battlePad = battleAnimRem > 0 ? battleAnimRem + (ui.botSpeed === 'fast' ? 150 : 480) : 0;
+  const battlePad = battleAnimRem > 0 ? battleAnimRem + (ui.botSpeed === 'fast' ? 150 : 900) : 0;
   const eventRem = getRemainingEventFxMs();
   const delay = Math.max(baseDelay, Math.round(battlePad), Math.round(eventRem));
 
@@ -7143,6 +7173,9 @@ function renderTopBar() {
   }[s.phase] || phaseLabel;
   const topIsBossMobile = Boolean(s.pathDeck[s.pathDeck.length - 1]?.isBoss);
 
+  const canFullscreen = isFullscreenSupported();
+  const isFullscreen = canFullscreen && isDocumentFullscreen();
+
   return `
     <header class="top-bar" data-phase="${s.phase}">
       <div class="mobile-slim-bar">
@@ -7153,7 +7186,7 @@ function renderTopBar() {
         <div class="mobile-slim-right">
           ${
             s.status === 'playing'
-              ? `<button type="button" class="mobile-hdr-pill is-pause ${ui.paused ? 'is-active' : ''}" data-action="toggle-pause" title="${ui.paused ? 'Resume game & timers [P]' : 'Pause game & popup timers [P]'}">${ui.paused ? uiIcon('play') : uiIcon('pause')}</button>`
+              ? `<button type="button" class="mobile-hdr-pill is-icon is-pause ${ui.paused ? 'is-active' : ''}" data-action="toggle-pause" title="${ui.paused ? 'Resume game & timers [P]' : 'Pause game & popup timers [P]'}">${ui.paused ? uiIcon('play') : uiIcon('pause')}</button>`
               : ''
           }
           ${
@@ -7163,7 +7196,7 @@ function renderTopBar() {
           }
           ${
             ui.botSpeed === 'step' && botActor
-              ? `<button type="button" class="mobile-hdr-pill is-step" data-action="step-bot" title="Step ${esc(s.players[botActor.playerIndex].name)}">${uiIcon('play')}</button>`
+              ? `<button type="button" class="mobile-hdr-pill is-icon is-step" data-action="step-bot" title="Step ${esc(s.players[botActor.playerIndex].name)}">${uiIcon('play')}</button>`
               : ''
           }
           <button type="button" class="mobile-hdr-pill is-camp ${ui.mobileSheet?.kind === 'camp' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="camp" title="View Camp (${getDisplayedCamp(s).length}/4)">
@@ -7172,7 +7205,12 @@ function renderTopBar() {
           <button type="button" class="mobile-hdr-pill is-escaped ${s.escapedBosses.length > 0 ? 'has-escaped' : ''} ${ui.mobileSheet?.kind === 'escaped' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="escaped" title="View The Convergence (${s.escapedBosses.length}/3)">
             ${uiIcon('dreadwood')} <strong>${s.escapedBosses.length}/3</strong>
           </button>
-          <button type="button" class="mobile-hdr-pill ${ui.mobileLogOpen ? 'is-active' : ''}" data-action="toggle-mobile-log" title="Chronicle &amp; Chat">${uiIcon('book')}</button>
+          <button type="button" class="mobile-hdr-pill is-icon ${ui.mobileLogOpen ? 'is-active' : ''}" data-action="toggle-mobile-log" title="Chronicle &amp; Chat">${uiIcon('book')}</button>
+          ${
+            canFullscreen
+              ? `<button type="button" class="mobile-hdr-pill is-icon is-fullscreen ${isFullscreen ? 'is-active' : ''}" data-action="toggle-fullscreen" aria-label="${isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}" title="${isFullscreen ? 'Exit Fullscreen [F]' : 'Enter Fullscreen [F]'}">${isFullscreen ? uiIcon('fullscreenExit') : uiIcon('fullscreen')}</button>`
+              : ''
+          }
           <button type="button" class="mobile-hdr-pill is-menu ${ui.mobileSheet?.kind === 'menu' ? 'is-active' : ''}" data-action="open-mobile-sheet" data-sheet="menu" aria-label="Menu" title="Table Menu">☰</button>
         </div>
       </div>
@@ -7244,6 +7282,11 @@ function renderTopBar() {
         <button id="btn-mobile-log" class="btn btn-sm ${ui.mobileLogOpen ? 'btn-primary' : ''}" data-action="toggle-mobile-log" title="Toggle Leather Chronicle Journal & Table Chat">${uiIcon('book')} Log</button>
         <button id="btn-music-toggle" class="btn btn-sm ${music.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-music" title="Music: ${music.isMuted() ? 'OFF' : `ON (${computeMusicPhase().replace('_', ' ')})`} [N]">${music.isMuted() ? '🎵✕' : '🎵'}</button>
         <button id="btn-sfx-toggle" class="btn btn-sm ${sfx.isMuted() ? 'btn-audio-off' : ''}" data-action="toggle-sfx" title="Sound Effects: ${sfx.isMuted() ? 'OFF' : 'ON'} [M]">${sfx.isMuted() ? '🔇' : '🔊'}</button>
+        ${
+          canFullscreen
+            ? `<button id="btn-fullscreen-toggle" class="btn btn-sm btn-fullscreen ${isFullscreen ? 'is-active' : ''}" data-action="toggle-fullscreen" aria-label="${isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}" title="${isFullscreen ? 'Exit Fullscreen [F]' : 'Enter Fullscreen [F]'}">${isFullscreen ? uiIcon('fullscreenExit') : uiIcon('fullscreen')}</button>`
+            : ''
+        }
         <button id="btn-codex" class="btn btn-sm" data-action="open-codex">${uiIcon('book')} Codex</button>
         <button id="btn-rules" class="btn btn-sm" data-action="open-rules">Rules</button>
         <button id="btn-feedback" class="btn btn-sm" data-action="open-feedback" title="Send Playtest Feedback">${uiIcon('feedback')} Feedback</button>
@@ -7413,6 +7456,21 @@ function renderMobileAllyStrip() {
   return `<section class="mobile-ally-strip ${n === 2 ? 'is-duo' : ''}" aria-label="Teammates">${alliesHtml}${mobileBubbleHtml}</section>`;
 }
 
+function renderMobileActionTicker() {
+  const s = ui.state;
+  const latest = s.log?.[0];
+  if (!latest) return '';
+  const isFresh = Boolean(ui.lastTickerLogId && ui.lastTickerLogId !== latest.id);
+  ui.lastTickerLogId = latest.id;
+  return `
+    <button type="button" class="mobile-action-ticker kind-${esc(latest.kind || 'system')} ${isFresh ? 'is-fresh' : ''}" data-action="toggle-mobile-log" title="Tap to open full Chronicle">
+      <span class="mobile-ticker-turn">R${latest.turn}</span>
+      <span class="mobile-ticker-text">${esc(latest.text)}</span>
+      <span class="mobile-ticker-cta">Log ›</span>
+    </button>
+  `;
+}
+
 function renderMobileSheets() {
   const sh = ui.mobileSheet;
   if (!sh) return '';
@@ -7424,6 +7482,8 @@ function renderMobileSheets() {
   if (sh.kind === 'menu') {
     title = 'Table Menu';
     const speedLabel = ui.botSpeed === 'step' ? 'Step-by-Step' : ui.botSpeed === 'fast' ? 'Fast' : 'Normal';
+    const canFullscreen = isFullscreenSupported();
+    const isFullscreen = canFullscreen && isDocumentFullscreen();
     body = `
       <div class="mobile-sheet-grid">
         ${
@@ -7437,6 +7497,13 @@ function renderMobileSheets() {
           mp.mode !== 'guest' && hasAnyBots
             ? `<button type="button" class="mobile-sheet-tile" data-action="mobile-cycle-bot-speed">
                  <span>⚡ Bot Speed</span><strong>${speedLabel}</strong>
+               </button>`
+            : ''
+        }
+        ${
+          canFullscreen
+            ? `<button type="button" class="mobile-sheet-tile ${isFullscreen ? 'is-on' : ''}" data-action="toggle-fullscreen">
+                 <span>${isFullscreen ? uiIcon('fullscreenExit') : uiIcon('fullscreen')} Fullscreen</span><strong>${isFullscreen ? 'ON' : 'OFF'}</strong>
                </button>`
             : ''
         }
@@ -7968,6 +8035,12 @@ function renderActionBanner() {
     const keptText = s.destination
       ? '<strong>Destination</strong> is always kept.'
       : 'no Destination (Path Deck empty).';
+    const humans = s.players.filter(p => !p.isBot);
+    const isSoloHumanBreaker = humans.length === 1 && humans[0].index === myIdx;
+    const desktopTieText = isSoloHumanBreaker
+      ? '<strong>You</strong> break ties.'
+      : `Torchbearer (${esc(leader.name)}) breaks ties.`;
+    const mobileTieText = isSoloHumanBreaker ? 'You break ties.' : 'Torchbearer breaks ties.';
     return `
       <div class="action-banner">
         <div class="action-banner-text">
@@ -7976,12 +8049,12 @@ function renderActionBanner() {
               !myVote
                 ? `Click <strong>King's Road</strong> (${mainCount} encounter${mainCount === 1 ? '' : 's'}) or <strong>Dreadwood</strong> (${shortCount} encounter${shortCount === 1 ? '' : 's'}) on the signpost to point!`
                 : 'Waiting for remaining votes...'
-            } Unchosen route is discarded (Bosses join The Convergence!); ${keptText} Torchbearer (${esc(leader.name)}) breaks ties.
+            } Unchosen route is discarded (Bosses join The Convergence!); ${keptText} ${desktopTieText}
           </span>
           <span class="mobile-only-inline">
             <strong>${gateCleared ? 'Fork Vote!' : 'Travel Vote!'}</strong> ${
               !myVote
-                ? 'Tap <strong>King\'s Road</strong> or <strong>Dreadwood</strong> below. Torchbearer breaks ties.'
+                ? `Tap <strong>King's Road</strong> or <strong>Dreadwood</strong> below. ${mobileTieText}`
                 : 'Waiting for remaining votes...'
             }
           </span>
@@ -9584,7 +9657,7 @@ function renderPlayerDock() {
         showMobileHandTabs
           ? `<div class="mobile-hand-tabs" role="tablist">
                <button type="button" class="mobile-hand-tab ${activeHandTab === 'path' ? 'is-active' : ''}" data-action="switch-mobile-hand-tab" data-tab="path">🗺 Path (${me.pathHand.length}/3)</button>
-               <button type="button" class="mobile-hand-tab ${activeHandTab === 'maiden' ? 'is-active' : ''} ${me.maidenHand.length > 0 ? 'has-cards' : ''}" data-action="switch-mobile-hand-tab" data-tab="maiden">♥ Maiden (${me.maidenHand.length})</button>
+               <button type="button" class="mobile-hand-tab ${activeHandTab === 'maiden' ? 'is-active' : ''} ${me.maidenHand.length > 0 || me.companion ? 'has-cards' : ''}" data-action="switch-mobile-hand-tab" data-tab="maiden">♥ Maiden (${me.maidenHand.length + (me.companion ? 1 : 0)})</button>
                <button type="button" class="mobile-hand-tab ${activeHandTab === 'treasure' ? 'is-active' : ''} ${me.treasureHand.length > 0 ? 'has-cards' : ''}" data-action="switch-mobile-hand-tab" data-tab="treasure">💰 Loot (${me.treasureHand.length})</button>
              </div>`
           : ''
@@ -9663,8 +9736,22 @@ function renderPlayerDock() {
           <div class="hand-group-label">Maiden (${me.maidenHand.length}/1)</div>
           <div class="hand-cards-row fanned-row" data-hand-row="maiden">
             ${
+              me.companion
+                ? `<div class="hand-card fanned-card mobile-companion-card" data-companion-uid="${esc(me.companion.uid)}">
+                     <div class="hand-card-thumb has-live-card" data-action="inspect-seat-slot" data-player="${me.index}" data-slot="companion" title="${esc(me.companion.name)} (Active Companion)">
+                       ${renderGameCard(me.companion, 'maiden', { mode: 'compact' })}
+                     </div>
+                     <div class="hand-card-body">
+                       <div class="hand-card-actions">
+                         <button type="button" class="mobile-companion-pill" data-action="inspect-seat-slot" data-player="${me.index}" data-slot="companion">${me.companionLocked ? '💍 BOUND' : '♥ COMPANION'}</button>
+                       </div>
+                     </div>
+                   </div>`
+                : ''
+            }
+            ${
               me.maidenHand.length === 0
-                ? `<div style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Maiden</div>`
+                ? `<div class="${me.companion ? 'mobile-hide-when-companion' : ''}" style="font-size:11px;color:var(--text-dim);padding:12px 6px">No Maiden</div>`
                 : me.maidenHand
                     .map((m, idx) => {
                       const mid = (me.maidenHand.length - 1) / 2;
@@ -11870,6 +11957,7 @@ function render() {
     <main class="workspace" data-phase="${s.phase}">
       <div class="tabletop ${s.phase === 'battle' && ui.mobileBattleTab === 'cards' ? 'is-mobile-battle-cards' : ''}">
         ${renderMobileAllyStrip()}
+        ${renderMobileActionTicker()}
         <section class="bots-row ${seatCount === 2 ? 'is-duo' : ''}">
           ${topSeatsHtml}
         </section>
@@ -12570,6 +12658,12 @@ appEl.addEventListener('click', e => {
 
     case 'toggle-sfx':
       sfx.toggleMute();
+      render();
+      break;
+
+    case 'toggle-fullscreen':
+      toggleFullscreen();
+      if (ui.mobileSheet?.kind === 'menu') ui.mobileSheet = null;
       render();
       break;
 
@@ -13691,6 +13785,11 @@ window.addEventListener('keydown', e => {
   } else if (e.key === 'm' || e.key === 'M') {
     sfx.toggleMute();
     render();
+  } else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (isFullscreenSupported()) {
+      e.preventDefault();
+      toggleFullscreen();
+    }
   } else if (e.key === 'g' || e.key === 'G') {
     if (!canUseGodmode()) return;
     ui.godmode = !ui.godmode;
@@ -13734,5 +13833,8 @@ window.addEventListener('keydown', e => {
     }
   }
 });
+
+document.addEventListener('fullscreenchange', () => render());
+document.addEventListener('webkitfullscreenchange', () => render());
 
 render();

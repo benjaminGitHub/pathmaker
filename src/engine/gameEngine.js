@@ -1302,8 +1302,14 @@ function resolvePathVote(state) {
   if (countMain > countShort) winner = 'main';
   else if (countShort > countMain) winner = 'shortcut';
   else {
-    winner = state.votes[state.leaderIndex];
-    tieBreak = ` (Tie broken by Torchbearer ${state.players[state.leaderIndex].name})`;
+    const humans = state.players.filter(p => !p.isBot);
+    if (humans.length === 1 && state.votes[humans[0].index]) {
+      winner = state.votes[humans[0].index];
+      tieBreak = ` (Tie broken by ${humans[0].name})`;
+    } else {
+      winner = state.votes[state.leaderIndex];
+      tieBreak = ` (Tie broken by Torchbearer ${state.players[state.leaderIndex].name})`;
+    }
   }
 
   const loserLabel = winner === 'main' ? 'Dreadwood' : "King's Road";

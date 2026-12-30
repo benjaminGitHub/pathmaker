@@ -119,6 +119,14 @@ const ICON_PATHS = {
           fill="rgba(218,176,100,0.2)" stroke="#f0cc80" stroke-width="1.5" stroke-linejoin="round"/>
     <path d="M7.6 9.6h8.8M7.6 13h5.8" stroke="#f5d996" stroke-width="1.5" stroke-linecap="round"/>
   `,
+  fullscreen: `
+    <path d="M4.5 9.2V4.5h4.7M19.5 9.2V4.5h-4.7M4.5 14.8v4.7h4.7M19.5 14.8v4.7h-4.7"
+          fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  `,
+  fullscreenExit: `
+    <path d="M9.2 4.5v4.7H4.5M14.8 4.5v4.7h4.7M9.2 19.5v-4.7H4.5M14.8 19.5v-4.7h4.7"
+          fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  `,
 };
 
 export function uiIcon(name, extraClass = '') {
