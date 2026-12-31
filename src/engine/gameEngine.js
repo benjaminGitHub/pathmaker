@@ -47,6 +47,20 @@ export function getClockwiseIndices(state, startIdx = state?.leaderIndex || 0) {
   return out;
 }
 
+export function getClockwiseGroupOrder(state, startIdx = state?.leaderIndex || 0) {
+  const order = getClockwiseIndices(state, startIdx);
+  const humans = (state?.players || []).filter(p => !p.isBot);
+  if (humans.length === 1) {
+    const hIdx = humans[0].index;
+    const pos = order.indexOf(hIdx);
+    if (pos > 0) {
+      order.splice(pos, 1);
+      order.unshift(hIdx);
+    }
+  }
+  return order;
+}
+
 function poss(name) {
   return name === 'You' ? 'Your' : `${name}'s`;
 }
@@ -1762,6 +1776,7 @@ export function useBackgroundAbility(state, playerIndex, targetArg = null) {
   const id = p.background.id;
 
   if (id === 'heroic') {
+    if (p.alignment >= 3) return false;
     p.background.used = true;
     deltaAlignment(state, playerIndex, 2, 'Heroic Background');
     return true;
@@ -2181,7 +2196,15 @@ export function finishCurrentPathCard(state) {
       .filter(e => e && (e.kind === 'event' || e.kind === 'combat' || e.kind === 'warn'))
       .map(e => String(e.text || '').trim())
       .filter(Boolean);
-    const summaryLines = rawLogs.slice(-3);
+    const humanNames = state.players.filter(pl => !pl.isBot).map(pl => pl.name);
+    const summaryLines = rawLogs.slice(-4);
+    const humanSkipLine = rawLogs.find(line =>
+      humanNames.some(hn => line.includes(`${hn} cannot `) || line.includes(`${hn} need`) || line.includes(`${hn} are already`) || line.includes(`${hn} have no`))
+    );
+    if (humanSkipLine && !summaryLines.includes(humanSkipLine)) {
+      summaryLines.unshift(humanSkipLine);
+      if (summaryLines.length > 4) summaryLines.pop();
+    }
     if (summaryLines.length === 0) {
       summaryLines.push(
         tr.mode === 'light' && tr.card.lightEffect
@@ -2825,7 +2848,7 @@ function resolveEventCard(state, card, mode) {
       'event',
       `Traveling Merchant (King's Road): Reveals ${peeked.length} wares — ${peeked.map(t => t.name).join(', ')}.`
     );
-    const queue = getClockwiseIndices(state, leader.index);
+    const queue = getClockwiseGroupOrder(state, leader.index);
     if (!promptNextTravelingMerchantShopper(state, card, peeked, queue)) {
       for (const t of peeked) state.treasureDiscard.push(t);
       addLog(state, 'event', `Traveling Merchant (King's Road): No players have a Treasure to trade — wares discarded.`);
@@ -2874,7 +2897,7 @@ function resolveEventCard(state, card, mode) {
         return done();
       }
     }
-    const queue = getClockwiseIndices(state, leader.index);
+    const queue = getClockwiseGroupOrder(state, leader.index);
     const groupMeta = { mode, revealerIndex: leader.index, anyAccepted: false };
     promptNextGroupEventPlayer(state, card, queue, groupMeta);
     return;
@@ -3102,9 +3125,26 @@ function promptNextGroupEventPlayer(state, card, queue, groupMeta = {}) {
     options.push({ id: 'skip', label: 'Walk Away', desc: 'Do nothing.' });
   }
 
-  // If the only option is 'skip', auto-advance cleanly
+  // If the only option is 'skip', auto-advance cleanly with a clear explanation
   if (options.length === 1 && options[0].id === 'skip') {
-    addLog(state, 'event', `${card.name}: ${p.name} has no eligible action.`);
+    let skipReason = `${p.name} has no eligible action.`;
+    if (card.id === 'magic_tower' || card.id === 'chapel') {
+      skipReason =
+        p.treasureHand.length > 0 && payable.length === 0
+          ? `${p.name} cannot pay (held Treasure cannot be spent).`
+          : `${p.name} cannot pay (no Treasure in hand).`;
+    } else if (card.id === 'inn' && roadMode === 'light') {
+      skipReason =
+        p.hp >= p.maxHp
+          ? `${p.name} is already at full HP.`
+          : `${p.name} cannot pay (no Treasure in hand).`;
+    } else if (card.id === 'dark_shrine') {
+      skipReason =
+        roadMode === 'light'
+          ? `${p.name === 'You' ? 'You need' : `${p.name} needs`} 2 Grace to become a Knight.`
+          : `${p.name} has no Maiden to offer.`;
+    }
+    addLog(state, 'event', `${card.name}: ${skipReason}`);
     promptNextGroupEventPlayer(state, card, rest, meta);
     return;
   }
@@ -3435,6 +3475,7 @@ export function resolvePendingPrompt(state, optionId, aiReason = null, paymentUi
         const cid = optionId.replace('class_', '');
         grantPlayerClass(state, p.index, cid);
         if (groupMeta.mode === 'light' && cid === 'mage') {
+          addLog(state, 'event', `Magic Tower (King's Road): ${p.name} paid ${spentLabel} and claimed the Mage spot!`);
           nextQueue = []; // King's Road: "One player may spend 1 Treasure to become a Mage."
         }
       } else if (optionId.startsWith('peek_camp_')) {

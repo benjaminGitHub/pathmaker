@@ -5221,7 +5221,7 @@ function dispatchAction(action, payload = {}) {
   return changed;
 }
 
-const PAUSE_BOT_MODALS = new Set(['setup', 'astrologist', 'evasive', 'heal_target', 'smoke_bomb', 'loaded_die', 'camp_viewer', 'discard_viewer']);
+const PAUSE_BOT_MODALS = new Set(['setup', 'astrologist', 'evasive', 'heal_target', 'smoke_bomb', 'loaded_die', 'camp_viewer', 'discard_viewer', 'bg_confirm']);
 
 function isBotPausedByUI() {
   return Boolean(
@@ -11469,7 +11469,63 @@ function renderModals() {
     `;
   }
 
-  // 3. Heal Target / Smoke Bomb / Astrologist / Evasive Modals
+  // 3. Background Confirm / Heal Target / Smoke Bomb / Astrologist / Evasive Modals
+  if (ui.activeModal === 'bg_confirm') {
+    const me = s.players[myIdx];
+    const bg = me?.background;
+    if (!bg) return '';
+    const isHeroic = bg.id === 'heroic';
+    const isAntihero = bg.id === 'antihero';
+    const isFirebrand = bg.id === 'firebrand';
+    const curGrace = Math.max(0, Math.min(2, me.alignment - 1));
+    const nextGrace = Math.min(2, curGrace + 2);
+    const heroicAtMax = isHeroic && me.alignment >= 3;
+    const isPostRollBattle = s.phase === 'battle' && s.battle?.substep === 'post_roll' && s.battle?.lastRoll?.playerIndex === myIdx;
+
+    let previewLine = bg.ability;
+    let extraNote = '';
+    if (isHeroic) {
+      if (heroicAtMax) {
+        previewLine = 'You are already at Max Grace (2/2)! Save Heroic for when you drop to 0 or 1 Grace.';
+      } else {
+        previewLine = `Grace: ${curGrace}/2 → ${nextGrace}/2 (Max Grace — grants +1 Amber die on future rolls).`;
+        if (curGrace === 1) {
+          extraNote = 'Note: Grace caps at 2/2, so activating from 1 Grace raises you to 2/2 (+1 net).';
+        }
+        if (isPostRollBattle) {
+          extraNote = `${extraNote ? `${extraNote} ` : ''}You already rolled this turn — the +1 Amber die applies to your next roll.`;
+        }
+      }
+    } else if (isAntihero) {
+      previewLine = '+3 Purple dice added to your next attack roll.';
+    } else if (isFirebrand) {
+      previewLine = '+3 Amber dice added to your next attack roll.';
+    }
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-card" style="max-width:430px">
+          <div class="modal-header"><h2>✦ ${esc(bg.name)} Background</h2></div>
+          <div class="modal-body" style="display:flex;flex-direction:column;gap:10px">
+            <div style="font-size:13px;color:var(--text-dim)">${esc(bg.ability)}</div>
+            <div style="padding:10px 12px;border-radius:8px;background:rgba(240,204,128,0.10);border:1px solid rgba(240,204,128,0.34);font-size:13px;color:#fae9c2;line-height:1.4">
+              <strong>${esc(previewLine)}</strong>
+              ${extraNote ? `<div style="margin-top:6px;font-size:11.5px;color:var(--text-dim)">${esc(extraNote)}</div>` : ''}
+            </div>
+          </div>
+          <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" class="btn btn-sm" data-action="close-modal">Cancel</button>
+            ${
+              !heroicAtMax && !bg.used
+                ? `<button type="button" class="btn btn-sm btn-primary" data-action="confirm-instant-background">Use ${esc(bg.name)} (Once/Game)</button>`
+                : ''
+            }
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   if (ui.activeModal === 'heal_target') {
     const { source, uid } = ui.pendingItemAction || {};
     const isBless = false;
@@ -13609,9 +13665,32 @@ appEl.addEventListener('click', e => {
         ui.activeModal = 'evasive';
         render();
       } else {
-        dispatchAction('use-background');
+        pauseBotTimer();
+        ui.activeModal = 'bg_confirm';
+        render();
       }
       break;
+
+    case 'confirm-instant-background': {
+      const bgId = me.background?.id;
+      ui.activeModal = null;
+      if (dispatchAction('use-background')) {
+        if (bgId === 'heroic') {
+          ui.eventFx?.pendingFloaters?.push({ targetType: 'seat', seatIndex: myIdx, text: '☀ Grace → 2/2', tone: 'gold' });
+          launchPendingEventFloaters();
+        } else if (bgId === 'antihero') {
+          ui.eventFx?.pendingFloaters?.push({ targetType: 'seat', seatIndex: myIdx, text: '+3 Purple Dice', tone: 'gold' });
+          launchPendingEventFloaters();
+        } else if (bgId === 'firebrand') {
+          ui.eventFx?.pendingFloaters?.push({ targetType: 'seat', seatIndex: myIdx, text: '+3 Amber Dice', tone: 'gold' });
+          launchPendingEventFloaters();
+        }
+      } else {
+        render();
+        scheduleBotIfNeeded();
+      }
+      break;
+    }
 
     case 'toggle-evasive-card': {
       const k = target.dataset.key;
