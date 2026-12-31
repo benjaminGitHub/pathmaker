@@ -495,6 +495,21 @@ function mat4Perspective(fovRad, aspect, near, far) {
   return out;
 }
 
+function mat4Frustum(l, r, b, t, near, far) {
+  const rl = r - l;
+  const tb = t - b;
+  const fn = far - near;
+  const out = new Float32Array(16);
+  out[0] = (2 * near) / rl;
+  out[5] = (2 * near) / tb;
+  out[8] = (r + l) / rl;
+  out[9] = (t + b) / tb;
+  out[10] = -(far + near) / fn;
+  out[11] = -1;
+  out[14] = -(2 * far * near) / fn;
+  return out;
+}
+
 function mat4Multiply(a, b) {
   const out = new Float32Array(16);
   for (let col = 0; col < 4; col++) {
@@ -593,6 +608,8 @@ export class WebGLDiceBoxRenderer {
     this.maxTextures = this.compactMode ? 16 : 48;
     this.textures = new Map();
     this.onContextRestored = null;
+    this.attachedTrayEl = null;
+    this.inOverlay = false;
 
     this._onContextLost = e => {
       e.preventDefault();
@@ -624,8 +641,15 @@ export class WebGLDiceBoxRenderer {
   }
 
   detachFromTray(trayEl = null, { keepMounted = false } = {}) {
-    const parent = trayEl || this.canvas.parentElement;
-    if (parent) parent.classList.remove('has-webgl-dice');
+    const candidates = [trayEl, this.attachedTrayEl, this.canvas.parentElement];
+    for (const el of candidates) {
+      if (el && el !== document.body && el.classList) {
+        el.classList.remove('has-webgl-dice');
+      }
+    }
+    this.attachedTrayEl = null;
+    this.inOverlay = false;
+    this.canvas.classList.remove('is-flight-overlay');
     this.canvas.style.display = 'none';
     if (!keepMounted && this.canvas.parentElement) {
       this.canvas.parentElement.removeChild(this.canvas);
@@ -727,9 +751,35 @@ export class WebGLDiceBoxRenderer {
       this.detachFromTray(trayEl, { keepMounted: this.contextLost });
       return false;
     }
+    if (this.attachedTrayEl && this.attachedTrayEl !== trayEl) {
+      this.attachedTrayEl.classList.remove('has-webgl-dice');
+    }
+    this.attachedTrayEl = trayEl;
+    this.inOverlay = false;
+    this.canvas.classList.remove('is-flight-overlay');
     this.canvas.style.display = '';
     if (this.canvas.parentElement !== trayEl) {
       trayEl.prepend(this.canvas);
+    }
+    trayEl.classList.add('has-webgl-dice');
+    return true;
+  }
+
+  attachToOverlay(trayEl) {
+    if (!trayEl) return false;
+    if (!this.isReady()) {
+      this.detachFromTray(trayEl, { keepMounted: this.contextLost });
+      return false;
+    }
+    if (this.attachedTrayEl && this.attachedTrayEl !== trayEl) {
+      this.attachedTrayEl.classList.remove('has-webgl-dice');
+    }
+    this.attachedTrayEl = trayEl;
+    this.inOverlay = true;
+    this.canvas.classList.add('is-flight-overlay');
+    this.canvas.style.display = '';
+    if (this.canvas.parentElement !== document.body) {
+      document.body.appendChild(this.canvas);
     }
     trayEl.classList.add('has-webgl-dice');
     return true;
@@ -768,42 +818,79 @@ export class WebGLDiceBoxRenderer {
     return tex;
   }
 
-  renderFrame(w, h, items) {
+  renderFrame(w, h, items, overlay = null) {
     if (!this.isReady()) {
       this.detachFromTray();
       return false;
     }
     if (w < 20 || h < 20) return false;
     const gl = this.gl;
-    // Cap DPR at 2x on mobile to avoid excessive GPU backbuffer memory while keeping crisp edges
+    const useOverlay = Boolean(overlay && overlay.vw >= 40 && overlay.vh >= 40);
+    const canvasW = useOverlay ? overlay.vw : w;
+    const canvasH = useOverlay ? overlay.vh : h;
+
+    // Cap DPR cleanly: in full-viewport overlay mode keep backbuffer lightweight for silky 60fps
     const rawDpr = window.devicePixelRatio || 1;
-    const dpr = this.compactMode ? Math.min(rawDpr, 2) : Math.max(2, Math.min(rawDpr, 3));
-    const bw = Math.max(1, Math.round(w * dpr));
-    const bh = Math.max(1, Math.round(h * dpr));
+    const dpr = useOverlay
+      ? this.compactMode
+        ? Math.min(rawDpr, 2)
+        : Math.min(rawDpr, 1.5)
+      : this.compactMode
+        ? Math.min(rawDpr, 2)
+        : Math.max(2, Math.min(rawDpr, 3));
+    const bw = Math.max(1, Math.round(canvasW * dpr));
+    const bh = Math.max(1, Math.round(canvasH * dpr));
 
     if (this.canvas.width !== bw || this.canvas.height !== bh) {
       this.canvas.width = bw;
       this.canvas.height = bh;
     }
 
+    gl.disable(gl.SCISSOR_TEST);
     gl.viewport(0, 0, bw, bh);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     if (!items || items.length === 0) return true;
 
-    // Gentle 22-deg tabletop overhead perspective: keeps dice faces well-centered near tray edges
-    // while clearly revealing 3D depth, tumbling sides, and vertical bounce height
+    // Gentle 22-deg tabletop overhead perspective anchored above the tray center.
+    // In overlay mode, an off-axis frustum spans the full viewport while projecting every
+    // pixel inside the tray identically to tray mode — zero snap on handoff!
     const fovRad = (22 * Math.PI) / 180;
     const camDist = (h * 0.5) / Math.tan(fovRad * 0.5);
-    const proj = mat4Perspective(fovRad, w / h, Math.max(10, camDist * 0.15), camDist * 3.0);
+    const near = Math.max(10, camDist * 0.12);
+    const far = camDist * 3.2;
+    let proj;
+    if (useOverlay) {
+      const trayCx = overlay.trayLeft + w * 0.5;
+      const trayCy = overlay.trayTop + h * 0.5;
+      const scale = near / camDist;
+      proj = mat4Frustum(
+        -trayCx * scale,
+        (canvasW - trayCx) * scale,
+        (trayCy - canvasH) * scale,
+        trayCy * scale,
+        near,
+        far
+      );
+    } else {
+      proj = mat4Perspective(fovRad, w / h, near, far);
+    }
     const view = mat4Translate(0, 0, -camDist);
     const vp = mat4Multiply(proj, view);
 
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    // 1. Pass 1: Soft grounded felt drop shadows
+    // 1. Pass 1: Soft grounded felt drop shadows (scissored strictly to the felt interior in overlay mode)
+    if (useOverlay) {
+      const scX = Math.max(0, Math.round(overlay.trayLeft * dpr));
+      const scY = Math.max(0, Math.round((canvasH - (overlay.trayTop + h)) * dpr));
+      const scW = Math.max(0, Math.min(bw - scX, Math.round(w * dpr)));
+      const scH = Math.max(0, Math.min(bh - scY, Math.round(h * dpr)));
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(scX, scY, scW, scH);
+    }
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.useProgram(this.shadowProg);
@@ -829,7 +916,11 @@ export class WebGLDiceBoxRenderer {
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
 
-    // 2. Pass 2: True 3D rounded-edge d6 dice meshes
+    if (useOverlay) {
+      gl.disable(gl.SCISSOR_TEST);
+    }
+
+    // 2. Pass 2: True 3D rounded-edge d6 dice meshes (unclipped across tabletop during flight!)
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.enable(gl.CULL_FACE);

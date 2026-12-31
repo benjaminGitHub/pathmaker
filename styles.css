@@ -7671,6 +7671,14 @@ button.prompt-card-action-tag:active {
   z-index: 3;
 }
 
+.dice-box-webgl-canvas.is-flight-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 65;
+}
+
 /* When WebGL renders the rounded 3D dice, keep DOM hitboxes transparent & pixel-aligned */
 .dice-tray.has-webgl-dice .die-cube.is-box-die {
   z-index: 4 !important;

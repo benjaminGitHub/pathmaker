@@ -2392,6 +2392,8 @@ function clampNum(v, lo, hi) {
 
 function getDiceRollOrigin(key, playerIndex = null) {
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 900;
+  const D = getDiceBoxDieSize();
+  const dims = measureDiceBoxDims();
   const trayEl =
     appEl.querySelector('.wooden-felt-tray .dice-tray') || appEl.querySelector('.wooden-felt-tray');
   const trayRect = trayEl ? trayEl.getBoundingClientRect() : null;
@@ -2407,31 +2409,56 @@ function getDiceRollOrigin(key, playerIndex = null) {
   if (hasTrayRect && srcEl) {
     const srcRect = srcEl.getBoundingClientRect();
     if (srcRect.width > 10 && srcRect.height > 10) {
-      const dx = srcRect.left + srcRect.width * 0.5 - (trayRect.left + trayRect.width * 0.5);
-      const dy = srcRect.top + srcRect.height * 0.5 - (trayRect.top + trayRect.height * 0.5);
-      const len = Math.hypot(dx, dy);
-      if (len > 12) {
-        return { nx: dx / len, ny: dy / len };
+      const trayCx = trayRect.left + trayRect.width * 0.5;
+      const trayCy = trayRect.top + trayRect.height * 0.5;
+      const dx = srcRect.left + srcRect.width * 0.5 - trayCx;
+      const dy = srcRect.top + srcRect.height * 0.5 - trayCy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 12) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        // Cap extreme ultrawide distances while keeping exact board origin on phones & laptops
+        const launchDist = Math.min(dist, 560);
+        return {
+          nx,
+          ny,
+          startX: trayRect.width * 0.5 + nx * launchDist - D * 0.5,
+          startY: trayRect.height * 0.5 + ny * launchDist - D * 0.5,
+        };
       }
     }
   }
 
-  // Deterministic fallback when DOM isn't mounted yet (e.g., first frame entering battle)
+  // Deterministic tabletop fallback when DOM isn't mounted yet (e.g., first frame entering battle)
+  const w = dims.w;
+  const h = dims.h;
+  const makeFallback = (nx, ny, dist) => {
+    const len = Math.hypot(nx, ny) || 1;
+    const ux = nx / len;
+    const uy = ny / len;
+    return {
+      nx: ux,
+      ny: uy,
+      startX: w * 0.5 + ux * dist - D * 0.5,
+      startY: h * 0.5 + uy * dist - D * 0.5,
+    };
+  };
+
   if (key === 'danger') {
-    return isMobile ? { nx: 0, ny: -1 } : { nx: -1, ny: 0 };
+    return isMobile ? makeFallback(0, -1, h * 0.5 + 115) : makeFallback(-1, 0, w * 0.5 + 185);
   }
   if (typeof playerIndex === 'number' && ui.state?.players?.length) {
     const n = ui.state.players.length;
     if (playerIndex === ui.mySeatIndex) {
-      return isMobile ? { nx: 0, ny: 1 } : { nx: -0.45, ny: 0.89 };
+      return isMobile ? makeFallback(0, 1, h * 0.5 + 125) : makeFallback(-0.45, 0.89, 280);
     }
     const off = (playerIndex - ui.mySeatIndex + n) % n;
-    if (n === 2) return { nx: 0, ny: -1 };
-    if (off === 1) return { nx: -0.78, ny: -0.62 };
-    if (off === 2) return { nx: 0, ny: -1 };
-    return { nx: 0.78, ny: -0.62 };
+    if (n === 2) return makeFallback(0, -1, h * 0.5 + 145);
+    if (off === 1) return makeFallback(-0.78, -0.62, isMobile ? 220 : 340);
+    if (off === 2) return makeFallback(0, -1, isMobile ? 190 : 250);
+    return makeFallback(0.78, -0.62, isMobile ? 220 : 310);
   }
-  return { nx: 1, ny: 0 };
+  return makeFallback(1, 0, w * 0.5 + 90);
 }
 
 function generateDiceBoxTrajectories(count, w, h, existingPositions = [], origin = null) {
@@ -2491,7 +2518,7 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = [], origin
     finals.push(chosen);
   }
 
-  // Outer launch rim geometry (in die top-left coords: [-D..w] x [-D..h])
+  // Rim entry & felt touchdown geometry (in die top-left coords)
   const ocx = (w - D) * 0.5;
   const ocy = (h - D) * 0.5;
   const ohx = (w + D) * 0.5;
@@ -2502,9 +2529,27 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = [], origin
   const tEdge = Math.min(tEdgeX, tEdgeY);
   const edgeAnchorX = ocx + nx * tEdge;
   const edgeAnchorY = ocy + ny * tEdge;
-  const perpX = hitHorizRail ? 1 : 0;
-  const perpY = hitHorizRail ? 0 : 1;
-  const maxSpread = hitHorizRail ? Math.min(w * 0.24, 110) : Math.min(h * 0.34, 72);
+  const railTanX = hitHorizRail ? 1 : 0;
+  const railTanY = hitHorizRail ? 0 : 1;
+  const maxLandSpread = hitHorizRail ? Math.min(spanX * 0.30, 115) : Math.min(spanY * 0.32, 64);
+
+  // Inner felt entry anchor (just inside the rim along the throw direction)
+  const innerCx = (minX + maxX) * 0.5;
+  const innerCy = (minY + maxY) * 0.5;
+  const innerHx = spanX * 0.5;
+  const innerHy = spanY * 0.5;
+  const tInX = Math.abs(nx) > 1e-4 ? innerHx / Math.abs(nx) : Infinity;
+  const tInY = Math.abs(ny) > 1e-4 ? innerHy / Math.abs(ny) : Infinity;
+  const tIn = Math.min(tInX, tInY);
+  const innerRimX = innerCx + nx * tIn;
+  const innerRimY = innerCy + ny * tIn;
+
+  // Board launch anchor (actual player board center if provided, else outside rim)
+  const hasExplicitStart = Number.isFinite(origin?.startX) && Number.isFinite(origin?.startY);
+  const boardAnchorX = hasExplicitStart ? origin.startX : edgeAnchorX + nx * 70;
+  const boardAnchorY = hasExplicitStart ? origin.startY : edgeAnchorY + ny * 70;
+  const handPerpX = -ny;
+  const handPerpY = nx;
 
   const xMargin = Math.min(18, spanX * 0.12);
   const yMargin = Math.min(12, spanY * 0.10);
@@ -2563,7 +2608,6 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = [], origin
 
   function projectToWall(p0, dirX, dirY, wall) {
     const wd = WALL_DEFS[wall];
-    // Slight angular spread so each die in a handful takes its own energetic line
     const spreadAng = (Math.random() * 2 - 1) * 0.44;
     const ca = Math.cos(spreadAng);
     const sa = Math.sin(spreadAng);
@@ -2591,32 +2635,46 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = [], origin
     return { x: clampNum(bx, minX + xMargin, maxX - xMargin), y: wy, wall };
   }
 
-  // 2. Build a directional entry path from the rolling player's board with 1, 2, or 3 cushion rebounds
+  // 2. Build a two-phase throw: airborne toss from rolling player's board over the rim -> felt touchdown -> 1..3 cushion rebounds
   return finals.map(({ fx, fy, finalRot }, idx) => {
     const bounces = 1 + Math.floor(Math.random() * 3); // 1, 2, or 3 wall bounces
     const handFrac = count > 1 ? ((idx + 0.5) / count) * 2 - 1 : 0;
-    const spread = (handFrac * 0.68 + (Math.random() * 0.64 - 0.32)) * maxSpread;
-    const outDist = 18 + Math.random() * 28;
-    const baseSx = clampNum(edgeAnchorX + perpX * spread, -D, w);
-    const baseSy = clampNum(edgeAnchorY + perpY * spread, -D, h);
-    const sx = baseSx + nx * outDist;
-    const sy = baseSy + ny * outDist;
+
+    // Cohesive handful lift-off centered on the rolling player's board
+    const handLateral = handFrac * 20 + (Math.random() * 14 - 7);
+    const handDepth = Math.random() * 22 - 11;
+    const sx = boardAnchorX + handPerpX * handLateral + nx * handDepth;
+    const sy = boardAnchorY + handPerpY * handLateral + ny * handDepth;
+
+    // First felt touchdown inside the entry side of the green felt
+    const landSpread = (handFrac * 0.62 + (Math.random() * 0.56 - 0.28)) * maxLandSpread;
+    const inDepth = (0.16 + Math.random() * 0.16) * Math.min(spanX, spanY);
+    const landX = clampNum(innerRimX + railTanX * landSpread + tvx * inDepth, minX + xMargin * 0.5, maxX - xMargin * 0.5);
+    const landY = clampNum(innerRimY + railTanY * landSpread + tvy * inDepth, minY + yMargin * 0.5, maxY - yMargin * 0.5);
 
     const startPt = { x: sx, y: sy, wall: null };
+    const landPt = { x: landX, y: landY, wall: 'felt' };
     const endPt = { x: fx, y: fy, wall: null };
-    const waypoints = [startPt];
+    const waypoints = [startPt, landPt];
 
     const wallSeq = [firstWallPool[Math.floor(Math.random() * firstWallPool.length)]];
     for (let b = 1; b < bounces; b++) {
       wallSeq.push(pickNextWall(wallSeq[b - 1]));
     }
 
+    // Incoming velocity on the felt right after touchdown
+    const airDx = landX - sx;
+    const airDy = landY - sy;
+    const airDist = Math.hypot(airDx, airDy);
+    const feltVx = airDist > 1 ? airDx / airDist : tvx;
+    const feltVy = airDist > 1 ? airDy / airDist : tvy;
+
     if (bounces === 1) {
-      waypoints.push(reflectOnWall(startPt, endPt, wallSeq[0], 0));
+      waypoints.push(reflectOnWall(landPt, endPt, wallSeq[0], 0));
     } else {
-      let curPt = startPt;
-      let curVx = tvx;
-      let curVy = tvy;
+      let curPt = landPt;
+      let curVx = feltVx;
+      let curVy = feltVy;
       for (let b = 0; b < bounces; b++) {
         const wall = wallSeq[b];
         const nextPt =
@@ -2629,7 +2687,6 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = [], origin
         const segLen = Math.hypot(segDx, segDy) || 1;
         curVx = segDx / segLen;
         curVy = segDy / segLen;
-        // Reflect outgoing velocity across the struck cushion
         if (WALL_DEFS[wall].isX) curVx = -curVx;
         else curVy = -curVy;
         curPt = nextPt;
@@ -2646,12 +2703,13 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = [], origin
     for (let k = 1; k < waypoints.length; k++) {
       const dx = waypoints[k].x - waypoints[k - 1].x;
       const dy = waypoints[k].y - waypoints[k - 1].y;
-      totalDist += Math.hypot(dx, dy);
+      const dSeg = Math.hypot(dx, dy);
+      totalDist += dSeg;
       cumDist.push(totalDist);
-      // True rolling-without-slipping direction in CSS 3D coords:
-      // moving right (dx > 0) pitches top face right (+rotateY); moving up (dy < 0) pitches top face up (+rotateX)
-      cumRy.push(cumRy[k - 1] + dx * degPerPx);
-      cumRx.push(cumRx[k - 1] - dy * degPerPx);
+      // Airborne segment spins briskly (~0.75x surface roll rate); felt segments roll without slipping
+      const spinMul = k === 1 ? 0.72 : 1.0;
+      cumRy.push(cumRy[k - 1] + dx * degPerPx * spinMul);
+      cumRx.push(cumRx[k - 1] - dy * degPerPx * spinMul);
     }
 
     const rawEndRx = cumRx[cumRx.length - 1];
@@ -2671,8 +2729,11 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = [], origin
     const corrRy = targetEndRy - rawEndRy;
 
     const spinSign = Math.random() < 0.5 ? -1 : 1;
-    const totalYawDeg = spinSign * (95 + bounces * 42 + Math.random() * 90);
+    const totalYawDeg = spinSign * (120 + bounces * 45 + Math.random() * 95);
     const wobbleSign = Math.random() < 0.5 ? -1 : 1;
+
+    const airFrac = clampNum(0.24 + (airDist / 900) * 0.12, 0.24, 0.36);
+    const peakHopZ = clampNum(64 + airDist * 0.085, 68, 108);
 
     return {
       fx,
@@ -2686,6 +2747,10 @@ function generateDiceBoxTrajectories(count, w, h, existingPositions = [], origin
       corrRx,
       corrRy,
       totalDist: Math.max(1, totalDist),
+      airDist: Math.max(1, cumDist[1]),
+      rollDist: Math.max(1, totalDist - cumDist[1]),
+      airFrac,
+      peakHopZ,
       totalYawDeg,
       wobbleSign,
       bouncedIdx: 0,
@@ -2713,21 +2778,18 @@ function getDieCubeFaces(color, topFace) {
   };
 }
 
-function sampleDiceHopHeight(localT, bounces) {
-  if (localT <= 0.24) {
-    const p = localT / 0.24;
-    return 44 * (1 - p * p);
+function sampleDiceHopHeight(rollT, bounces) {
+  // Post-touchdown felt micro-bounces (rollT in 0..1 after initial felt landing)
+  if (rollT <= 0.34) {
+    const p = rollT / 0.34;
+    return 4 * p * (1 - p) * (20 + bounces * 2.4);
   }
-  if (localT <= 0.50) {
-    const p = (localT - 0.24) / 0.26;
-    return 4 * p * (1 - p) * (20 + bounces * 2.5);
-  }
-  if (localT <= 0.72) {
-    const p = (localT - 0.50) / 0.22;
+  if (rollT <= 0.64) {
+    const p = (rollT - 0.34) / 0.30;
     return 4 * p * (1 - p) * (9.5 + bounces * 1.1);
   }
-  if (localT <= 0.87) {
-    const p = (localT - 0.72) / 0.15;
+  if (rollT <= 0.85) {
+    const p = (rollT - 0.64) / 0.21;
     return 4 * p * (1 - p) * 3.6;
   }
   return 0;
@@ -2802,7 +2864,7 @@ function sampleDiceBoxPose(meta, elapsed, liveW, liveH) {
       yaw: b.finalRot - b.totalYawDeg,
       rx: 0,
       ry: 0,
-      hopZ: 44,
+      hopZ: 18,
       opacity: 0,
       u: 0,
       segIdx: 0,
@@ -2819,45 +2881,77 @@ function sampleDiceBoxPose(meta, elapsed, liveW, liveH) {
       hopZ: 0,
       opacity: 1,
       u: 1,
-      segIdx: b.waypoints.length - 1,
+      segIdx: b.bounces,
     };
   }
 
-  // Smooth decelerating physics ease: brisk entry from right, loses momentum across felt & wall impacts
-  const u = 1 - Math.pow(1 - localT, 2.35);
-  const targetD = u * b.totalDist;
-  let segIdx = 1;
-  while (segIdx < b.cumDist.length - 1 && b.cumDist[segIdx] < targetD) {
-    segIdx++;
-  }
-  const segStartD = b.cumDist[segIdx - 1];
-  const segLen = Math.max(0.001, b.cumDist[segIdx] - segStartD);
-  const segFrac = clampNum((targetD - segStartD) / segLen, 0, 1);
-  const p0 = b.waypoints[segIdx - 1];
-  const p1 = b.waypoints[segIdx];
-  const rawX = p0.x + (p1.x - p0.x) * segFrac;
-  const rawY = p0.y + (p1.y - p0.y) * segFrac;
-  const scaled = scaleBoxCoord(rawX, rawY, b.refW, b.refH, liveW, liveH);
+  const airFrac = b.airFrac || 0.28;
+  const airDist = b.airDist || b.cumDist[1] || 1;
+  const rollDist = b.rollDist || Math.max(1, b.totalDist - airDist);
+  const peakHopZ = b.peakHopZ || 82;
 
-  // Path-coupled 3D tumbling around world X & Y axes + smooth final-settle rock onto the felt
-  const segRx = b.cumRx[segIdx - 1] + (b.cumRx[segIdx] - b.cumRx[segIdx - 1]) * segFrac;
-  const segRy = b.cumRy[segIdx - 1] + (b.cumRy[segIdx] - b.cumRy[segIdx - 1]) * segFrac;
-  let rx = segRx + u * b.corrRx;
-  let ry = segRy + u * b.corrRy;
-  if (localT > 0.86) {
-    const wt = (localT - 0.86) / 0.14;
+  let rawX;
+  let rawY;
+  let segRx;
+  let segRy;
+  let uRot;
+  let hopZ;
+  let wallBounceIdx = 0;
+
+  if (localT <= airFrac) {
+    // Phase 1: Airborne toss from the rolling player's board arcing high over the wooden tray rim
+    const a = localT / airFrac;
+    const ae = a * (1.08 - 0.08 * a);
+    const p0 = b.waypoints[0];
+    const p1 = b.waypoints[1];
+    rawX = p0.x + (p1.x - p0.x) * ae;
+    rawY = p0.y + (p1.y - p0.y) * ae;
+    segRx = b.cumRx[0] + (b.cumRx[1] - b.cumRx[0]) * ae;
+    segRy = b.cumRy[0] + (b.cumRy[1] - b.cumRy[0]) * ae;
+    uRot = (ae * airDist) / b.totalDist;
+    // Parabolic rim-clearing arc: lifts off board at 18px, peaks over the wood rim, lands cleanly at 0
+    hopZ = (1 - a) * (18 * (1 - a) + 4 * peakHopZ * a);
+    wallBounceIdx = 0;
+  } else {
+    // Phase 2: Felt touchdown, rapid deceleration, wooden cushion rebounds, and settle wobble
+    const rt = clampNum((localT - airFrac) / Math.max(0.01, 1 - airFrac), 0, 1);
+    const uRoll = 1 - Math.pow(1 - rt, 2.25);
+    const targetD = airDist + uRoll * rollDist;
+    let segIdx = 2;
+    while (segIdx < b.cumDist.length - 1 && b.cumDist[segIdx] < targetD) {
+      segIdx++;
+    }
+    const segStartD = b.cumDist[segIdx - 1];
+    const segLen = Math.max(0.001, b.cumDist[segIdx] - segStartD);
+    const segFrac = clampNum((targetD - segStartD) / segLen, 0, 1);
+    const p0 = b.waypoints[segIdx - 1];
+    const p1 = b.waypoints[segIdx];
+    rawX = p0.x + (p1.x - p0.x) * segFrac;
+    rawY = p0.y + (p1.y - p0.y) * segFrac;
+    segRx = b.cumRx[segIdx - 1] + (b.cumRx[segIdx] - b.cumRx[segIdx - 1]) * segFrac;
+    segRy = b.cumRy[segIdx - 1] + (b.cumRy[segIdx] - b.cumRy[segIdx - 1]) * segFrac;
+    uRot = targetD / b.totalDist;
+    const bounceAge = elapsed - b.lastBounceMs;
+    const wallKickZ = bounceAge >= 0 && bounceAge < 115 ? Math.sin((bounceAge / 115) * Math.PI) * 9 : 0;
+    hopZ = sampleDiceHopHeight(rt, b.bounces) + wallKickZ;
+    // Number of wooden rim cushions passed so far (segIdx=2 is felt->wall1, segIdx=3 is wall1->wall2, ...)
+    wallBounceIdx = Math.max(0, segIdx - 2);
+  }
+
+  const scaled = scaleBoxCoord(rawX, rawY, b.refW, b.refH, liveW, liveH);
+  let rx = segRx + uRot * b.corrRx;
+  let ry = segRy + uRot * b.corrRy;
+  if (localT > 0.88) {
+    const wt = (localT - 0.88) / 0.12;
     const wobble = Math.sin(wt * Math.PI * 2) * (1 - wt) * 6.5 * b.wobbleSign;
     rx += wobble;
     ry -= wobble * 0.7;
   }
 
-  const yaw = b.finalRot - (1 - u) * b.totalYawDeg;
-  const bounceAge = elapsed - b.lastBounceMs;
-  const wallKickZ = bounceAge >= 0 && bounceAge < 115 ? Math.sin((bounceAge / 115) * Math.PI) * 9 : 0;
-  const hopZ = sampleDiceHopHeight(localT, b.bounces) + wallKickZ;
-  const opacity = clampNum(localT * 7.5, 0.28, 1);
+  const yaw = b.finalRot - (1 - uRot) * b.totalYawDeg;
+  const opacity = clampNum(localT * 18, 0.28, 1);
 
-  return { x: scaled.x, y: scaled.y, yaw, rx, ry, hopZ, opacity, u, segIdx: segIdx - 1 };
+  return { x: scaled.x, y: scaled.y, yaw, rx, ry, hopZ, opacity, u: uRot, segIdx: wallBounceIdx };
 }
 
 function startDiceAnimation(key, rollId, dice, origin = null) {
@@ -2878,8 +2972,8 @@ function startDiceAnimation(key, rollId, dice, origin = null) {
     };
   }
 
-  const baseDur = reduced ? 110 : isDiceBox ? (isFast ? 380 : 740) : isFast ? 320 : 620;
-  const stagger = reduced ? 0 : isDiceBox ? (isFast ? 30 : 60) : isFast ? 28 : 58;
+  const baseDur = reduced ? 110 : isDiceBox ? (isFast ? 450 : 880) : isFast ? 320 : 620;
+  const stagger = reduced ? 0 : isDiceBox ? (isFast ? 28 : 55) : isFast ? 28 : 58;
 
   let maxEndMs = now;
   const meta = dice.map((d, idx) => {
@@ -2888,9 +2982,9 @@ function startDiceAnimation(key, rollId, dice, origin = null) {
     const rotMid = -Math.round(rotStart * 0.36);
     const rotHop = Math.round(rotStart * 0.16);
     const xStart = dir * (14 + ((idx * 11 + rollId * 7) % 18));
-    const delayMs = Math.min(idx * stagger, isFast ? 140 : 280);
+    const delayMs = Math.min(idx * stagger, isFast ? 140 : 260);
     const box = boxTrajs ? boxTrajs[idx] : null;
-    const bounceExtra = !reduced && box ? box.bounces * (isFast ? 62 : 108) : 0;
+    const bounceExtra = !reduced && box ? box.bounces * (isFast ? 56 : 96) : 0;
     const durationMs = baseDur + bounceExtra + (reduced ? 0 : ((idx * 37 + rollId * 13) % 70));
     const endMs = now + delayMs + durationMs;
     if (endMs > maxEndMs) maxEndMs = endMs;
@@ -2947,7 +3041,7 @@ function appendBonusDiceAnimation(key, rollId, dice, startIdx, origin = null) {
     ],
   };
 
-  const baseDur = reduced ? 110 : isFast ? 330 : 630;
+  const baseDur = reduced ? 110 : isFast ? 400 : 760;
   const stagger = reduced ? 0 : isFast ? 28 : 56;
   const meta = dice.map((d, idx) => {
     if (idx < startIdx) {
@@ -3465,6 +3559,7 @@ function syncWebGLDiceBoxFrame(now = performance.now()) {
   if (!b || s.phase !== 'battle') {
     ui.diceAnim.rollPromptKey = null;
     ui.diceAnim.rollPromptStartMs = null;
+    if (gl.inOverlay) gl.detachFromTray();
     return false;
   }
 
@@ -3476,22 +3571,48 @@ function syncWebGLDiceBoxFrame(now = performance.now()) {
   ui.diceAnim.rollPromptStartMs = null;
 
   const tray = appEl.querySelector('.wooden-felt-tray .dice-tray.is-dice-box');
-  if (!tray) return false;
+  if (!tray) {
+    if (gl.inOverlay) gl.detachFromTray();
+    return false;
+  }
 
   const trayKey = tray.dataset.diceTray;
-  if (trayKey !== 'danger' && trayKey !== 'attack') return false;
+  if (trayKey !== 'danger' && trayKey !== 'attack') {
+    if (gl.inOverlay) gl.detachFromTray();
+    return false;
+  }
 
   const dice = trayKey === 'danger' ? b.redDice : b.lastRoll?.dice;
   const rollId = trayKey === 'danger' ? b.dangerRollId : b.lastRoll?.rollId;
-  if (!Array.isArray(dice) || dice.length === 0) return false;
+  if (!Array.isArray(dice) || dice.length === 0) {
+    if (gl.inOverlay) gl.detachFromTray(tray);
+    return false;
+  }
 
   const liveW = tray.clientWidth;
   const liveH = tray.clientHeight;
   if (liveW < 20 || liveH < 20) return false;
 
-  if (!gl.attachToTray(tray)) return false;
-
   const anim = ui.diceAnim.active[trayKey];
+  const hasRollingDice = Boolean(anim && anim.meta?.some(m => !m.landed && m.box));
+  const noBlockingOverlay =
+    !ui.activeModal &&
+    !ui.inspectedCard &&
+    !ui.storyScene &&
+    !ui.mobileSheet &&
+    !ui.mobileLogOpen;
+  let overlayOpts = null;
+  if (hasRollingDice && noBlockingOverlay && !prefersReducedMotion()) {
+    const rect = tray.getBoundingClientRect();
+    const vw = window.innerWidth || 0;
+    const vh = window.innerHeight || 0;
+    if (rect.width >= 20 && rect.height >= 20 && vw >= 40 && vh >= 40) {
+      overlayOpts = { vw, vh, trayLeft: rect.left, trayTop: rect.top };
+    }
+  }
+
+  const attached = overlayOpts ? gl.attachToOverlay(tray) : gl.attachToTray(tray);
+  if (!attached) return false;
   const layoutKey = rollId != null ? `${trayKey}:${rollId}` : anim ? `${trayKey}:${anim.rollId}` : null;
   const layout = layoutKey ? ui.diceAnim.settledLayouts[layoutKey] : null;
   const dieSize = getDiceBoxDieSize();
@@ -3624,7 +3745,7 @@ function syncWebGLDiceBoxFrame(now = performance.now()) {
     });
   }
 
-  const ok = gl.renderFrame(liveW, liveH, items);
+  const ok = gl.renderFrame(liveW, liveH, items, overlayOpts);
   if (!ok) gl.detachFromTray(tray);
   return ok;
 }
@@ -3657,8 +3778,7 @@ function ensureDiceAnimLoop() {
       const liveH = tray?.clientHeight || 0;
       const dieSize = anim.isDiceBox ? getDiceBoxDieSize() : 40;
       const framePoses = anim.isDiceBox ? new Array(anim.dice.length) : null;
-      const feltThresholds = [0.24, 0.50, 0.72];
-      const feltIntensities = [0.82, 0.48, 0.26];
+      const feltIntensities = [0.88, 0.48, 0.26];
 
       for (let idx = 0; idx < anim.dice.length; idx++) {
         const die = anim.dice[idx];
@@ -3728,10 +3848,13 @@ function ensureDiceAnimLoop() {
                 sfx.dieWallBounce(wallIntensity, pan);
               }
 
-              // Felt floor hop touchdown SFX
+              // Felt floor hop touchdown SFX (first thud at exact airborne touchdown airFrac, then micro-bounces)
               const localT = (elapsed - meta.delayMs) / Math.max(1, meta.durationMs);
+              const airFrac = meta.box.airFrac || 0.28;
+              const rollSpan = Math.max(0.01, 1 - airFrac);
+              const fThresh = [airFrac, airFrac + rollSpan * 0.34, airFrac + rollSpan * 0.64];
               const fIdx = meta.box.feltBounceIdx || 0;
-              if (fIdx < feltThresholds.length && localT >= feltThresholds[fIdx]) {
+              if (fIdx < fThresh.length && localT >= fThresh[fIdx]) {
                 meta.box.feltBounceIdx = fIdx + 1;
                 sfx.dieFeltBounce(feltIntensities[fIdx], pan);
               }
