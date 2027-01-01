@@ -224,7 +224,7 @@ export const CLASS_PAIRS = [
       img: 'assets/art/classes/dark_knight.webp',
       dice: { purple: 2 },
       effect1: 'Add 2 Purple dice to attack rolls.',
-      effect2: 'After dealing damage, restore 1 hit point.',
+      effect2: 'When you roll a Red blank, all hits do 1 additional damage.',
       condition: '',
       flipTo: 'dark_acolyte',
     },

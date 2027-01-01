@@ -4593,8 +4593,12 @@ export function previewRollOutcome(state) {
       classBonusDamage += 3;
       triggers.push({ kind: 'dmg', text: 'Assassin: Purple+Black blank → +3 damage!' });
     }
-    if (cls.id === 'dark_knight' && hitDamage + classBonusDamage > 0) {
-      triggers.push({ kind: 'dark_knight_heal', amount: 1, text: 'Dark Knight: Dealt damage → Restore 1 HP!' });
+    if (cls.id === 'dark_knight' && bb.red >= 1 && counts.totalHits > 0) {
+      classBonusDamage += counts.totalHits;
+      triggers.push({
+        kind: 'dmg',
+        text: `Dark Knight: Red blank → +${counts.totalHits} damage (+1 per hit)!`,
+      });
     }
   }
 
@@ -4704,8 +4708,6 @@ function continueAttackTriggers(state, triggers, ctx) {
 
     if (tr.kind === 'heal_all') {
       for (let i = 0; i < getPlayerCount(state); i++) healPlayer(state, i, tr.amount, 'Dawnmender');
-    } else if (tr.kind === 'dark_knight_heal') {
-      healPlayer(state, playerIndex, tr.amount, 'Dark Knight');
     } else if (tr.kind === 'priest_align') {
       const others = state.players.filter(pl => pl.index !== playerIndex);
       state.pendingPrompt = {

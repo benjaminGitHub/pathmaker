@@ -105,8 +105,14 @@ function assessBossReadiness(state) {
     // Class burst & sustain
     if (p.classId === 'white_mage' && blu > 0) sustainCount += 1.5;
     else if (p.classId === 'red_mage' && p.alignment > 1) sustainCount += 1.2;
-    else if (p.classId === 'dark_knight') sustainCount += 0.8;
-    else if (['soulflayer', 'black_mage', 'assassin', 'sniper', 'veteran'].includes(p.classId)) {
+    else if (p.classId === 'dark_knight') {
+      const red = pool.red || 0;
+      if (red > 0) {
+        const pRedBlank = 1 - Math.pow(0.5, red);
+        const expHits = blk * 0.5 + amb * 0.33 + blu * 0.33 + pur * 0.67;
+        estDpr += pRedBlank * expHits;
+      }
+    } else if (['soulflayer', 'black_mage', 'assassin', 'sniper', 'veteran'].includes(p.classId)) {
       estDpr += 0.9;
     }
 
@@ -1797,7 +1803,14 @@ function handleBotBattlePostRoll(state, botIdx) {
       out.totalDamage < b.enemyHp &&
       (out.selfDamage >= bot.hp || (out.selfDamage > 0 && bot.hp - out.selfDamage <= 1 && (b.enemy.isBoss || b.enemy.danger >= 5)));
 
-    if (nonRedBlankIdx >= 0 && out.totalDamage < b.enemyHp && out.totalDamage + 1 >= b.enemyHp) {
+    const dkHits = bot.classId === 'dark_knight' ? b.lastRoll.dice.filter(d => d.face === 'hit').length : 0;
+    const dkCanRedBlankFlip =
+      bot.classId === 'dark_knight' && redInjIdx >= 0 && (out.blanksByColor?.red || 0) === 0 && dkHits > 0;
+
+    if (dkCanRedBlankFlip && out.totalDamage < b.enemyHp && out.totalDamage + dkHits >= b.enemyHp) {
+      addLog(state, 'bot', `${bot.name} uses Loaded Die for Dark Knight lethal!`, `Turns Red Claw → Blank for +${dkHits} damage to finish ${b.enemy.name}.`);
+      playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: redInjIdx, newFace: 'blank' });
+    } else if (nonRedBlankIdx >= 0 && out.totalDamage < b.enemyHp && out.totalDamage + 1 >= b.enemyHp) {
       addLog(state, 'bot', `${bot.name} uses Loaded Die for lethal blow!`, `Turns Blank → Hit to finish ${b.enemy.name}.`);
       playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: nonRedBlankIdx, newFace: 'hit' });
     } else if (lethalOrNearLethalSelf) {
@@ -1808,6 +1821,9 @@ function handleBotBattlePostRoll(state, botIdx) {
         addLog(state, 'bot', `${bot.name} uses Loaded Die to survive!`, 'Turns Blank → Block to prevent K.O.');
         playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: nonRedBlankIdx, newFace: 'block' });
       }
+    } else if (b.enemy.isBoss && dkCanRedBlankFlip && dkHits >= 2 && out.totalDamage < b.enemyHp) {
+      addLog(state, 'bot', `${bot.name} uses Loaded Die for Dark Knight surge!`, `Turns Red Claw → Blank for +${dkHits} damage vs ${b.enemy.name}.`);
+      playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: redInjIdx, newFace: 'blank' });
     } else if (b.enemy.isBoss && nonRedBlankIdx >= 0 && out.totalDamage < b.enemyHp) {
       addLog(state, 'bot', `${bot.name} uses Loaded Die against Boss!`, `Turns Blank → Hit to pressure ${b.enemy.name}.`);
       playConsumableTreasure(state, botIdx, loaded.uid, { dieIndex: nonRedBlankIdx, newFace: 'hit' });
