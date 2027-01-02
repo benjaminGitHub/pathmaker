@@ -2549,13 +2549,24 @@ function resolveEventCard(state, card, mode) {
 
   if (id === 'trailblaze') {
     const destIdx = state.activePath.findIndex(sl => sl && sl.isDestination);
-    if (destIdx < 0) {
+    const isAtDest = destIdx >= 0 && destIdx === state.pathProgress;
+    const activeDestSlot = destIdx > state.pathProgress ? state.activePath[destIdx] : null;
+    // On Gatehouse Approach, Gatehouse resolves before Fork Voting so state.activePath only
+    // contains the Gatehouse slot while the map's Destination lives in state.destination.
+    const destSlot = isAtDest
+      ? state.activePath[destIdx]
+      : activeDestSlot && activeDestSlot.card
+        ? activeDestSlot
+        : state.destination && state.destination.card
+          ? state.destination
+          : null;
+
+    if (!destSlot || !destSlot.card) {
       addLog(state, 'event', 'Trailblaze: No Destination on the map (Path Deck is empty).');
       return done();
     }
-    const isAtDest = destIdx === state.pathProgress;
+
     if (isAtDest) {
-      const destSlot = state.activePath[destIdx];
       state.pathDiscard.push(card);
       const newDest = drawFromPathDeck(state);
       if (!newDest || newDest.id === 'trailblaze') {
@@ -2563,11 +2574,9 @@ function resolveEventCard(state, card, mode) {
         if (state.status === 'playing') finishCurrentPathCard(state);
         return;
       }
-      if (destSlot) {
-        destSlot.card = newDest;
-        destSlot.faceUp = true;
-        destSlot.resolved = false;
-      }
+      destSlot.card = newDest;
+      destSlot.faceUp = true;
+      destSlot.resolved = false;
       if (state.destination) {
         state.destination.card = newDest;
         state.destination.faceUp = true;
@@ -2600,11 +2609,7 @@ function resolveEventCard(state, card, mode) {
       resolveRevealedCardWithAlignment(state, newDest, mode);
       return;
     }
-    const destSlot = destIdx > state.pathProgress ? state.activePath[destIdx] : null;
-    if (!destSlot || !destSlot.card) {
-      addLog(state, 'event', 'Trailblaze: No Destination ahead to replace.');
-      return done();
-    }
+
     const oldDest = destSlot.card;
     // Preserve the setup rule that Bosses remain in the second half of the Path Deck until reached:
     // drawFromPathDeck() pops from the end of pathDeck, so indices > highestBossIdx are the remaining top half.
@@ -2627,7 +2632,11 @@ function resolveEventCard(state, card, mode) {
     if (newDest) {
       destSlot.card = newDest;
       destSlot.faceUp = true;
-      if (state.destination) {
+      if (activeDestSlot && activeDestSlot !== destSlot) {
+        activeDestSlot.card = newDest;
+        activeDestSlot.faceUp = true;
+      }
+      if (state.destination && state.destination !== destSlot) {
         state.destination.card = newDest;
         state.destination.faceUp = true;
       }
