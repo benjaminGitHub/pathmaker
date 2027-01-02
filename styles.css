@@ -7656,6 +7656,7 @@ button.prompt-card-action-tag:active {
 .wooden-felt-tray .dice-tray:not(.is-dice-box) {
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
   width: 100%;
@@ -7739,6 +7740,7 @@ button.prompt-card-action-tag:active {
   position: relative;
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   width: 100%;
@@ -12739,6 +12741,30 @@ button.scenic-zone-head:hover .scenic-zone-name {
     flex: 1 1 auto !important;
     height: auto !important;
     min-height: 92px !important;
+  }
+
+  .wooden-felt-tray .dice-tray.tray-roll-prompt {
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    justify-content: flex-end !important;
+    padding: 4px 8px 6px !important;
+    gap: 3px !important;
+  }
+
+  .wooden-felt-tray .tray-roll-prompt .roll-prompt-stage {
+    flex: 1 1 0 !important;
+    min-height: 36px !important;
+  }
+
+  .wooden-felt-tray .tray-roll-prompt .roll-prompt-cta {
+    flex: 0 0 auto;
+    gap: 3px !important;
+    max-width: 100%;
+  }
+
+  .wooden-felt-tray .tray-roll-prompt .roll-prompt-pill {
+    padding: 4px 12px !important;
+    font-size: 11px !important;
   }
 
   .loaded-die-tip {
