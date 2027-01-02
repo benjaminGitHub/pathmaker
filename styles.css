@@ -10757,6 +10757,10 @@ button.scenic-zone-head:hover .scenic-zone-name {
 .mobile-place-popover,
 .mobile-only-inline,
 .mobile-hand-tabs,
+.magic-drawer-handles,
+.magic-drawer-backdrop,
+.magic-drawer-caption,
+.mobile-hero-drawer,
 .mobile-lane-head,
 .mobile-lane-vote-btn,
 .mobile-gate-note,
@@ -10771,6 +10775,7 @@ button.scenic-zone-head:hover .scenic-zone-name {
   box-shadow: 0 0 10px rgba(248, 216, 130, 0.35);
 }
 
+.magic-drawer-body,
 .mobile-lanes-converge,
 .mobile-lanes-stack,
 .mobile-route-lane,
@@ -11045,7 +11050,7 @@ button.scenic-zone-head:hover .scenic-zone-name {
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    padding: 5px 6px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 5px 6px calc(82px + env(safe-area-inset-bottom, 0px)) !important;
     gap: 5px !important;
     flex: 1;
     overflow: visible !important;
@@ -11279,6 +11284,7 @@ button.scenic-zone-head:hover .scenic-zone-name {
   }
 
   .mobile-ally-pill {
+    position: relative;
     background: linear-gradient(180deg, rgba(50, 29, 21, 0.96), rgba(31, 18, 13, 0.98));
     border: 1px solid rgba(214, 174, 102, 0.38);
     border-radius: 9px;
@@ -11290,6 +11296,57 @@ button.scenic-zone-head:hover .scenic-zone-name {
     color: #f5e7cb;
     cursor: pointer;
     min-width: 0;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  }
+
+  .mobile-ally-pill.is-ally-card-landed {
+    border-color: #f8d882;
+    box-shadow: 0 0 14px rgba(248, 216, 130, 0.65);
+    transform: translateY(-1px);
+  }
+
+  .mobile-ally-float-tag {
+    position: absolute;
+    left: 50%;
+    bottom: -22px;
+    transform: translateX(-50%);
+    background: linear-gradient(180deg, #432b19, #24150c);
+    border: 1px solid #f4cc76;
+    color: #fff2cc;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+    z-index: 52;
+    box-shadow: 0 5px 14px rgba(0, 0, 0, 0.65);
+    pointer-events: none;
+    animation: mobileAllyFloatTag 2.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .mobile-ally-float-tag.tone-maiden {
+    background: linear-gradient(180deg, #5d263b, #30131e);
+    border-color: #f598b4;
+    color: #ffe3ec;
+  }
+
+  .mobile-ally-float-tag.tone-arcane {
+    background: linear-gradient(180deg, #42245c, #241234);
+    border-color: #c591ff;
+    color: #f4e8ff;
+  }
+
+  .mobile-ally-float-tag.tone-bad {
+    background: linear-gradient(180deg, #642121, #351010);
+    border-color: #ff8e80;
+    color: #ffe1dc;
+  }
+
+  @keyframes mobileAllyFloatTag {
+    0% { opacity: 0; transform: translate(-50%, 6px) scale(0.86); }
+    14% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+    78% { opacity: 1; transform: translate(-50%, -1px) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -8px) scale(0.95); }
   }
 
   .mobile-ally-pill.is-active {
@@ -11773,13 +11830,43 @@ button.scenic-zone-head:hover .scenic-zone-name {
     display: none !important;
   }
 
-  /* 5. Compact Bottom Hand Dock + Zero-Scroll Hand Tabs + Tap-to-Place Popover */
-  .player-dock {
-    position: relative;
+  /* 5. Mobile Magic Collapsible Character Drawer + 4 Compartment Handles + Tap-to-Place Popover */
+  .magic-drawer-backdrop {
+    display: block !important;
+    position: fixed;
+    inset: 0;
+    z-index: 43;
+    background: rgba(8, 5, 4, 0.42);
+    backdrop-filter: blur(1px);
+    animation: magicBackdropIn 260ms ease both;
+    transition: opacity 320ms ease;
+  }
+
+  .magic-drawer-backdrop.is-tucking {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @keyframes magicBackdropIn {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+
+  .player-dock.is-magic-drawer {
+    position: fixed !important;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 44;
     display: flex !important;
     flex-direction: column;
-    gap: 5px !important;
-    padding: 6px 7px 7px !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
     overflow: visible !important;
   }
 
@@ -11794,29 +11881,442 @@ button.scenic-zone-head:hover .scenic-zone-name {
   .mobile-step-bot-bar {
     display: flex;
     width: 100%;
-    padding-bottom: 2px;
+    padding: 0 7px 6px;
   }
 
   .mobile-step-bot-btn {
     width: 100%;
-    min-height: 40px;
+    min-height: 38px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 800;
     letter-spacing: 0.02em;
     border-radius: 9px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 240, 200, 0.32);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 240, 200, 0.34);
   }
 
-  .mobile-self-bar {
+  /* 4 Tactile Brass Drawer Handles along Top Lip */
+  .magic-drawer-handles {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 0 6px;
+    position: relative;
+    z-index: 46;
+    transform: translateY(1px);
+  }
+
+  .magic-handle {
+    border-radius: 11px 11px 0 0;
+    border: 1.5px solid rgba(206, 166, 98, 0.44);
+    border-bottom: none;
+    background: linear-gradient(180deg, #352319 0%, #231610 100%);
+    color: #cdb692;
+    padding: 5px 2px 5px;
+    font-size: 10.5px;
+    font-weight: 800;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    position: relative;
+    white-space: nowrap;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.45);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s ease, border-color 0.22s ease, box-shadow 0.25s ease, color 0.2s ease;
+  }
+
+  .magic-handle.has-cards {
+    color: #f4e2c2;
+    border-color: rgba(226, 182, 102, 0.56);
+  }
+
+  .magic-handle-bar {
+    width: 18px;
+    height: 2.5px;
+    border-radius: 99px;
+    background: rgba(230, 192, 122, 0.42);
+    transition: width 0.22s ease, background 0.22s ease;
+  }
+
+  .magic-handle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    line-height: 1.1;
+  }
+
+  .magic-handle-label em {
+    font-style: normal;
+    opacity: 0.85;
+    font-size: 10px;
+  }
+
+  .magic-handle.is-active {
+    background: linear-gradient(180deg, #563822 0%, #312015 100%);
+    border-color: #f4cd78;
+    color: #fff3d4;
+    transform: translateY(-2px);
+    box-shadow: 0 -6px 18px rgba(244, 205, 120, 0.3);
+  }
+
+  .magic-handle.is-active .magic-handle-bar {
+    width: 28px;
+    background: #ffe08c;
+  }
+
+  .magic-handle.handle-hero.is-glowing {
+    border-color: #c591ff;
+    background: linear-gradient(180deg, #43235d 0%, #271438 100%);
+    color: #f4e8ff;
+    box-shadow: 0 -4px 20px rgba(197, 145, 255, 0.65);
+  }
+
+  .magic-handle.handle-path.is-glowing {
+    border-color: #79e5a6;
+    background: linear-gradient(180deg, #1f4d35 0%, #143122 100%);
+    color: #dfffe9;
+    box-shadow: 0 -4px 20px rgba(121, 229, 166, 0.62);
+  }
+
+  .magic-handle.handle-maiden.is-glowing {
+    border-color: #f598b4;
+    background: linear-gradient(180deg, #5b2638 0%, #361622 100%);
+    color: #ffe3ec;
+    box-shadow: 0 -4px 20px rgba(245, 152, 180, 0.65);
+  }
+
+  .magic-handle.handle-treasure.is-glowing {
+    border-color: #f9d46e;
+    background: linear-gradient(180deg, #5c4218 0%, #36250e 100%);
+    color: #fff3cc;
+    box-shadow: 0 -4px 20px rgba(249, 212, 110, 0.68);
+  }
+
+  .magic-handle-badge {
+    position: absolute;
+    top: -8px;
+    right: 3px;
+    font-size: 9px;
+    font-weight: 900;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: #f0c25c;
+    color: #1f130a;
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+    animation: magicBadgePop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes magicBadgePop {
+    0% { transform: scale(0); }
+    100% { transform: scale(1); }
+  }
+
+  /* Inflating / Tucking Drawer Compartment Body */
+  .magic-drawer-body {
+    display: none !important;
+  }
+
+  .player-dock.is-magic-drawer.is-drawer-open .magic-drawer-body {
+    display: block !important;
+    background: linear-gradient(180deg, #2d1e15 0%, #1b110c 100%);
+    border-top: 1.5px solid rgba(232, 190, 112, 0.62);
+    box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.78);
+    padding: 8px 8px 8px;
+    max-height: min(300px, 50dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform-origin: bottom center;
+    position: relative;
+    z-index: 45;
+  }
+
+  .player-dock.is-magic-drawer.is-drawer-open.is-drawer-opening .magic-drawer-body {
+    animation: magicDrawerInflate 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    overflow: hidden;
+  }
+
+  @keyframes magicDrawerInflate {
+    0% {
+      max-height: 0;
+      opacity: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      transform: translateY(14px);
+    }
+    18% {
+      opacity: 0.92;
+    }
+    100% {
+      max-height: 300px;
+      opacity: 1;
+      padding-top: 8px;
+      padding-bottom: 8px;
+      transform: translateY(0);
+    }
+  }
+
+  .player-dock.is-magic-drawer.is-drawer-open.is-drawer-swapping .magic-drawer-body > :not(.magic-drawer-caption) {
+    animation: magicDrawerSwap 220ms ease-out both;
+  }
+
+  @keyframes magicDrawerSwap {
+    0% { opacity: 0.25; transform: translateY(6px); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+
+  .player-dock.is-magic-drawer.is-drawer-tucking .magic-drawer-body {
+    animation: magicDrawerTuck 380ms cubic-bezier(0.32, 0.72, 0.22, 1) forwards;
+    overflow: hidden !important;
+    pointer-events: none;
+  }
+
+  @keyframes magicDrawerTuck {
+    0% {
+      max-height: 300px;
+      opacity: 1;
+      padding-top: 8px;
+      padding-bottom: 8px;
+      transform: translateY(0);
+    }
+    100% {
+      max-height: 0;
+      opacity: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      transform: translateY(10px);
+    }
+  }
+
+  .player-dock.is-magic-drawer.is-drag-tucked .magic-drawer-body {
+    max-height: 0 !important;
+    opacity: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    overflow: hidden !important;
+    transition: max-height 240ms ease, opacity 180ms ease, padding 220ms ease;
+    pointer-events: none;
+  }
+
+  .magic-drawer-caption {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
+    font-size: 11px;
+    font-weight: 800;
+    color: #f3d79e;
+  }
+
+  .magic-drawer-caption-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
+  .magic-drawer-tuck-btn {
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: #3b281c;
+    border: 1px solid rgba(207, 164, 90, 0.45);
+    color: #f3dfb8;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* Hero Compartment Interior (Class + 3D Flip, Equipment, Background, Grace Track, Dice) */
+  .mobile-hero-drawer {
+    display: none;
+  }
+
+  .player-dock.is-magic-drawer.mobile-dtab-hero .mobile-hero-drawer {
+    display: flex !important;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .player-dock.is-magic-drawer.mobile-dtab-hero .hand-groups {
+    display: none !important;
+  }
+
+  .mobile-hero-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    align-items: start;
+  }
+
+  .mobile-hero-slot {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .mobile-hero-slot-label {
+    font-size: 9.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #cfb790;
+    text-align: center;
+  }
+
+  .mobile-hero-card-wrap {
+    width: 100%;
+    aspect-ratio: 5 / 6.05;
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .mobile-hero-card-wrap.is-used-bg {
+    opacity: 0.55;
+    filter: grayscale(0.55);
+  }
+
+  .mobile-hero-empty-slot {
+    width: 100%;
+    aspect-ratio: 5 / 6.05;
+    border-radius: 8px;
+    border: 1.5px dashed rgba(214, 174, 102, 0.3);
+    background: rgba(16, 10, 7, 0.48);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: rgba(240, 222, 188, 0.48);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+
+  /* 3D Class Flip inside Hero Drawer */
+  .magic-class-flip-scene {
+    width: 100%;
+    aspect-ratio: 5 / 6.05;
+    perspective: 800px;
+  }
+
+  .magic-class-flip-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 760ms cubic-bezier(0.34, 1.38, 0.64, 1);
+  }
+
+  .magic-class-flip-inner.is-flipped {
+    transform: rotateY(180deg);
+  }
+
+  .magic-class-flip-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .magic-class-flip-face.is-back {
+    transform: rotateY(180deg);
+    box-shadow: 0 0 18px rgba(197, 145, 255, 0.65);
+  }
+
+  .mobile-hero-meta-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    background: rgba(17, 10, 7, 0.72);
+    border: 1px solid rgba(206, 166, 98, 0.25);
+  }
+
+  .mobile-hero-grace-track {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .mh-grace-step {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 5px;
+    color: rgba(226, 206, 174, 0.5);
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .mh-grace-step.is-now {
+    color: #fff2cf;
+    background: rgba(206, 166, 98, 0.26);
+    border: 1px solid rgba(232, 192, 112, 0.62);
+  }
+
+  .mh-grace-step.is-now.is-dark {
+    color: #e6ccff;
+    background: rgba(126, 62, 168, 0.36);
+    border-color: rgba(197, 145, 255, 0.68);
+  }
+
+  .mh-grace-step.is-now.is-light {
+    color: #fff5cc;
+    background: rgba(196, 148, 46, 0.36);
+    border-color: #f8d87a;
+  }
+
+  .mobile-hero-dice-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .mobile-hero-die-chip {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 5px;
+    border-radius: 5px;
+    color: #fff;
+  }
+  .mobile-hero-die-chip.die-black { background: #302d32; border: 1px solid #756f7a; }
+  .mobile-hero-die-chip.die-purple { background: #6b3a8a; border: 1px solid #b884dc; }
+  .mobile-hero-die-chip.die-amber { background: #9c6827; border: 1px solid #e6b46a; }
+  .mobile-hero-die-chip.die-blue { background: #2c5f9e; border: 1px solid #7eb2f0; }
+  .mobile-hero-die-chip.die-red { background: #a82e2e; border: 1px solid #f07b7b; }
+
+  .mobile-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  /* Permanent Slim Bottom Hero Footer */
+  .mobile-self-bar {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
     width: 100%;
+    padding: 6px 9px calc(6px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, #251811 0%, #150d09 100%);
+    border-top: 1px solid rgba(206, 166, 98, 0.34);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.55);
+    position: relative;
+    z-index: 46;
   }
 
   .mobile-self-id {
@@ -11888,65 +12388,12 @@ button.scenic-zone-head:hover .scenic-zone-name {
   }
 
   .mobile-self-bg-btn {
-    min-height: 32px !important;
-    padding: 4px 8px !important;
+    min-height: 30px !important;
+    padding: 3px 8px !important;
     font-size: 10.5px !important;
   }
 
-  .mobile-btab-pill {
-    min-height: 32px;
-    padding: 4px 8px;
-    border-radius: 8px;
-    background: #2b1d14;
-    border: 1px solid rgba(214, 174, 102, 0.55);
-    color: #f7e4be;
-    font-size: 10.5px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .mobile-btab-pill.is-active {
-    background: #533619;
-    border-color: #f8d882;
-    color: #fff4d2;
-  }
-
-  /* Compact 1-Row Hand Category Tabs (keeps Mapping & Travel Vote strictly zero-scroll!) */
-  .mobile-hand-tabs {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 5px;
-    width: 100%;
-  }
-
-  .mobile-hand-tab {
-    min-height: 28px;
-    padding: 3px 6px;
-    border-radius: 7px;
-    background: rgba(25, 16, 11, 0.9);
-    border: 1px solid rgba(176, 138, 86, 0.3);
-    color: #b7a286;
-    font-size: 10px;
-    font-weight: 700;
-    cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .mobile-hand-tab.has-cards {
-    color: #f2ddb8;
-    border-color: rgba(214, 174, 102, 0.52);
-  }
-
-  .mobile-hand-tab.is-active {
-    background: linear-gradient(180deg, #4b3119 0%, #2f1e10 100%);
-    border-color: #ecc673;
-    color: #fff2ce;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-  }
-
-  /* Floating Tap-to-Place Popover directly above Hand Dock (zero scrolling!) */
+  /* Floating Tap-to-Place Popover directly above Drawer (zero scrolling!) */
   .mobile-place-popover {
     display: block;
     position: absolute;
@@ -12021,7 +12468,7 @@ button.scenic-zone-head:hover .scenic-zone-name {
     color: #f0dfc0;
   }
 
-  /* Compact 3-Column Hand inside Dock */
+  /* Compact 3-Column Hand inside Magic Drawer */
   .hand-groups {
     display: flex !important;
     flex-direction: column;
@@ -12030,22 +12477,17 @@ button.scenic-zone-head:hover .scenic-zone-name {
     padding: 0 !important;
   }
 
-  .player-dock:not(.is-battle-dock) .hand-group-label {
+  .player-dock.is-magic-drawer .hand-group-label {
     display: none;
   }
 
-  .player-dock.mobile-htab-path .hand-group-maiden,
-  .player-dock.mobile-htab-path .hand-group-treasure,
-  .player-dock.mobile-htab-maiden .hand-group-path,
-  .player-dock.mobile-htab-maiden .hand-group-treasure,
-  .player-dock.mobile-htab-treasure .hand-group-path,
-  .player-dock.mobile-htab-treasure .hand-group-maiden {
+  .player-dock.is-magic-drawer.mobile-dtab-path .hand-group-maiden,
+  .player-dock.is-magic-drawer.mobile-dtab-path .hand-group-treasure,
+  .player-dock.is-magic-drawer.mobile-dtab-maiden .hand-group-path,
+  .player-dock.is-magic-drawer.mobile-dtab-maiden .hand-group-treasure,
+  .player-dock.is-magic-drawer.mobile-dtab-treasure .hand-group-path,
+  .player-dock.is-magic-drawer.mobile-dtab-treasure .hand-group-maiden {
     display: none !important;
-  }
-
-  .hand-group-label {
-    font-size: 10px;
-    margin-bottom: 3px;
   }
 
   .hand-cards-row.fanned-row {
@@ -12103,23 +12545,6 @@ button.scenic-zone-head:hover .scenic-zone-name {
 
   .mobile-hide-when-companion {
     display: none !important;
-  }
-
-  /* During Battle, toggle Cards tray cleanly while keeping Enemy HP visible at top */
-  .player-dock.is-battle-dock.mobile-btab-skills .hand-groups {
-    display: none !important;
-  }
-
-  .player-dock.is-battle-dock.mobile-btab-cards .hand-group-path {
-    display: none !important;
-  }
-
-  .tabletop.is-mobile-battle-cards .battle-controls-col {
-    display: none !important;
-  }
-
-  .tabletop.is-mobile-battle-cards .center-board.playmat-felt {
-    flex: 0 0 auto !important;
   }
 
   /* 6. Single-Screen Mobile Battle Arena & Full-Width 3D Dice Box */

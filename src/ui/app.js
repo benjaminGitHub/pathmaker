@@ -72,6 +72,34 @@ const ui = {
   mobileBattleTab: 'skills', // 'skills' | 'cards'
   lastBattleKey: '',
   mobileHandTab: 'path', // 'path' | 'maiden' | 'treasure'
+  magicDrawer: {
+    open: false,
+    tab: 'path', // 'hero' | 'path' | 'maiden' | 'treasure'
+    manual: false,
+    animState: 'closed', // 'closed' | 'opening' | 'open' | 'swapping' | 'tucking'
+    animSeq: 0,
+    glowTab: null,
+    glowUntil: 0,
+    badge: null, // { tab, text, until }
+    autoCloseTimer: null,
+    tuckTimer: null,
+    openDoneTimer: null,
+    flipTimer: null,
+    maidenModalTimer: null,
+    holdUntil: 0,
+    maidenHoldUntil: 0,
+    pendingDrawDelayMs: 0,
+    lastAutoTurnKey: '',
+    lastPhase: '',
+    classFlip: null, // { fromClassId, toClassId, flipped, seq }
+    justEquippedUid: null,
+    trackerInitialized: false,
+    prevMyClassId: null,
+    prevMyEquipUid: null,
+    prevAllyClassIds: {},
+    prevAllyEquipUids: {},
+    pendingAllyBadges: [],
+  },
   suppressClickUntil: 0,
   loadedDieActiveUid: null,
   loadedDieSelectedIndex: null,
@@ -1478,6 +1506,7 @@ function resetDiceAnim() {
   da.renderedEventToastRollId = null;
   ui.mobileBattleTab = 'skills';
   ui.lastBattleKey = '';
+  resetMagicDrawerState();
   ui.audioPrev = null;
   ui.seenRevealId = null;
   ui.revealedCardNotice = null;
@@ -5702,6 +5731,426 @@ function syncCardFlipsBeforeRender() {
   ft.classes = curClasses;
 }
 
+function isMobileViewport() {
+  return typeof window !== 'undefined' && window.innerWidth <= 900;
+}
+
+function resetMagicDrawerState() {
+  const md = ui.magicDrawer;
+  if (!md) return;
+  if (md.autoCloseTimer) clearTimeout(md.autoCloseTimer);
+  if (md.tuckTimer) clearTimeout(md.tuckTimer);
+  if (md.openDoneTimer) clearTimeout(md.openDoneTimer);
+  if (md.flipTimer) clearTimeout(md.flipTimer);
+  if (md.maidenModalTimer) clearTimeout(md.maidenModalTimer);
+  md.open = false;
+  md.tab = 'path';
+  md.manual = false;
+  md.animState = 'closed';
+  md.glowTab = null;
+  md.glowUntil = 0;
+  md.badge = null;
+  md.autoCloseTimer = null;
+  md.tuckTimer = null;
+  md.openDoneTimer = null;
+  md.flipTimer = null;
+  md.maidenModalTimer = null;
+  md.holdUntil = 0;
+  md.maidenHoldUntil = 0;
+  md.pendingDrawDelayMs = 0;
+  md.lastAutoTurnKey = '';
+  md.lastPhase = '';
+  md.classFlip = null;
+  md.justEquippedUid = null;
+  md.trackerInitialized = false;
+  md.prevMyClassId = null;
+  md.prevMyEquipUid = null;
+  md.prevAllyClassIds = {};
+  md.prevAllyEquipUids = {};
+  md.pendingAllyBadges = [];
+}
+
+function openMobileMagicDrawer(tab, opts = {}) {
+  const md = ui.magicDrawer;
+  if (!md) return;
+  const validTab = ['hero', 'path', 'maiden', 'treasure'].includes(tab) ? tab : 'path';
+  const wasOpen = md.open && md.animState !== 'tucking';
+  const prevTab = md.tab;
+
+  if (md.autoCloseTimer) {
+    clearTimeout(md.autoCloseTimer);
+    md.autoCloseTimer = null;
+  }
+  if (md.tuckTimer) {
+    clearTimeout(md.tuckTimer);
+    md.tuckTimer = null;
+  }
+  if (md.openDoneTimer) {
+    clearTimeout(md.openDoneTimer);
+    md.openDoneTimer = null;
+  }
+
+  md.open = true;
+  md.tab = validTab;
+  if (validTab === 'path' || validTab === 'maiden' || validTab === 'treasure') {
+    ui.mobileHandTab = validTab;
+  }
+  if (opts.manual) {
+    md.manual = true;
+  } else if (opts.manual === false) {
+    md.manual = false;
+  }
+
+  const reduced = prefersReducedMotion();
+  const inflateMs = reduced ? 60 : 560;
+  md.animSeq = (md.animSeq || 0) + 1;
+  const seq = md.animSeq;
+
+  if (!wasOpen) {
+    md.animState = reduced ? 'open' : 'opening';
+    if (!reduced) {
+      md.openDoneTimer = setTimeout(() => {
+        md.openDoneTimer = null;
+        if (md.animSeq === seq && md.open && md.animState === 'opening') {
+          md.animState = 'open';
+          const dock = appEl.querySelector('.player-dock');
+          if (dock) dock.classList.remove('is-drawer-opening');
+        }
+      }, inflateMs + 40);
+    }
+  } else if (prevTab !== validTab) {
+    md.animState = reduced ? 'open' : 'swapping';
+    if (!reduced) {
+      md.openDoneTimer = setTimeout(() => {
+        md.openDoneTimer = null;
+        if (md.animSeq === seq && md.open && md.animState === 'swapping') {
+          md.animState = 'open';
+          const dock = appEl.querySelector('.player-dock');
+          if (dock) dock.classList.remove('is-drawer-swapping');
+        }
+      }, 240);
+    }
+  } else {
+    md.animState = 'open';
+  }
+
+  const now = Date.now();
+  if (opts.glow) {
+    md.glowTab = validTab;
+    md.glowUntil = now + (opts.glowMs || 1900);
+  }
+  if (opts.badge) {
+    md.badge = { tab: validTab, text: opts.badge, until: now + (opts.badgeMs || 2600) };
+  }
+  if (opts.holdMs && opts.holdMs > 0) {
+    md.holdUntil = Math.max(md.holdUntil || 0, now + opts.holdMs);
+  }
+  if (opts.autoCloseMs && opts.autoCloseMs > 0 && !md.manual) {
+    md.autoCloseTimer = setTimeout(() => {
+      md.autoCloseTimer = null;
+      if (md.animSeq === seq && md.open && !md.manual) {
+        closeMobileMagicDrawer({ auto: true });
+      }
+    }, opts.autoCloseMs);
+  }
+}
+
+function closeMobileMagicDrawer(opts = {}) {
+  const md = ui.magicDrawer;
+  if (!md || !md.open) return;
+  if (opts.auto && md.manual) return;
+  if (opts.auto && ui.dragState?.active) return;
+
+  if (md.autoCloseTimer) {
+    clearTimeout(md.autoCloseTimer);
+    md.autoCloseTimer = null;
+  }
+  if (md.openDoneTimer) {
+    clearTimeout(md.openDoneTimer);
+    md.openDoneTimer = null;
+  }
+  if (md.tuckTimer) {
+    clearTimeout(md.tuckTimer);
+    md.tuckTimer = null;
+  }
+
+  const finishClose = () => {
+    md.open = false;
+    md.manual = false;
+    md.animState = 'closed';
+    md.classFlip = null;
+    md.justEquippedUid = null;
+    ui.mobileSelectedPathUid = null;
+    if (opts.render !== false) {
+      render();
+      scheduleBotIfNeeded();
+    }
+  };
+
+  const dock = appEl.querySelector('.player-dock');
+  if (opts.immediate || prefersReducedMotion() || !isMobileViewport() || !dock) {
+    finishClose();
+    return;
+  }
+
+  md.animState = 'tucking';
+  md.animSeq = (md.animSeq || 0) + 1;
+  const seq = md.animSeq;
+  dock.classList.remove('is-drawer-opening', 'is-drawer-swapping');
+  dock.classList.add('is-drawer-tucking');
+  const backdrop = appEl.querySelector('.magic-drawer-backdrop');
+  if (backdrop) backdrop.classList.add('is-tucking');
+
+  md.tuckTimer = setTimeout(() => {
+    md.tuckTimer = null;
+    if (md.animSeq !== seq) return;
+    finishClose();
+  }, 390);
+}
+
+function syncMagicDrawerBeforeRender() {
+  const s = ui.state;
+  const md = ui.magicDrawer;
+  if (!s || !md) return;
+
+  const myIdx = ui.mySeatIndex;
+  const me = s.players?.[myIdx] || null;
+  const preGame = isPreGameOverlayOpen();
+
+  const curMyClassId = me?.classId || null;
+  const curMyEquipUid = me?.equipment?.uid || null;
+  const curAllyClassIds = {};
+  const curAllyEquipUids = {};
+  for (const pl of s.players || []) {
+    if (pl.index === myIdx) continue;
+    curAllyClassIds[pl.index] = pl.classId || null;
+    curAllyEquipUids[pl.index] = pl.equipment?.uid || null;
+  }
+
+  const updateTrackers = () => {
+    md.trackerInitialized = !preGame;
+    md.prevMyClassId = curMyClassId;
+    md.prevMyEquipUid = curMyEquipUid;
+    md.prevAllyClassIds = curAllyClassIds;
+    md.prevAllyEquipUids = curAllyEquipUids;
+    md.lastPhase = s.phase;
+  };
+
+  md.pendingDrawDelayMs = 0;
+
+  if (preGame || s.status !== 'playing' || !me) {
+    if (md.open && (preGame || s.status !== 'playing')) {
+      closeMobileMagicDrawer({ immediate: true, render: false });
+    }
+    updateTrackers();
+    return;
+  }
+
+  if (!isMobileViewport()) {
+    updateTrackers();
+    return;
+  }
+
+  const now = Date.now();
+  const reduced = prefersReducedMotion();
+  const isFast = ui.botSpeed === 'fast';
+  const wasOpen = md.open && md.animState !== 'tucking';
+  const prevTab = md.tab;
+  const isMyPlacementNow =
+    s.phase === 'placement' &&
+    s.activePlayerIndex === myIdx &&
+    !me.isBot &&
+    !s.pendingPrompt &&
+    !ui.activeModal &&
+    !ui.storyScene;
+  const isCouncilTurnNow =
+    Boolean(s.pendingPrompt && s.pendingPrompt.type === 'council_pick' && s.pendingPrompt.playerIndex === myIdx && !me.isBot);
+
+  if (md.trackerInitialized) {
+    // 1. Ally Pill Mirror badges for Class flips / Equipment pickups on mobile
+    for (const pl of s.players) {
+      if (pl.index === myIdx) continue;
+      const prevCls = md.prevAllyClassIds[pl.index] || null;
+      const prevEq = md.prevAllyEquipUids[pl.index] || null;
+      if (pl.classId && pl.classId !== prevCls) {
+        const cDef = CLASS_BY_ID[pl.classId];
+        md.pendingAllyBadges.push({
+          seat: pl.index,
+          text: `→ ${cDef?.name || 'Class'}!`,
+          tone: 'arcane',
+        });
+      } else if (pl.equipment?.uid && pl.equipment.uid !== prevEq) {
+        md.pendingAllyBadges.push({
+          seat: pl.index,
+          text: `⚔ ${pl.equipment.name}`,
+          tone: 'gold',
+        });
+      }
+    }
+
+    // 2. Local Player Class Gain / 3D Class Flip -> Auto-open Hero drawer!
+    if (curMyClassId && curMyClassId !== md.prevMyClassId) {
+      const prevCls = md.prevMyClassId;
+      const inflateDelay = wasOpen && prevTab === 'hero' ? 140 : reduced ? 40 : 620;
+      const totalHold = reduced ? 320 : isFast ? 1550 : 2550;
+      if (md.flipTimer) {
+        clearTimeout(md.flipTimer);
+        md.flipTimer = null;
+      }
+      openMobileMagicDrawer('hero', {
+        manual: false,
+        glow: true,
+        badge: prevCls ? 'FLIP!' : 'CLASS!',
+        holdMs: totalHold,
+        autoCloseMs: totalHold + 100,
+      });
+      if (prevCls && !reduced) {
+        const flipSeq = md.animSeq;
+        md.classFlip = { fromClassId: prevCls, toClassId: curMyClassId, flipped: false, seq: flipSeq };
+        md.flipTimer = setTimeout(() => {
+          md.flipTimer = null;
+          if (!md.classFlip || md.classFlip.seq !== flipSeq) return;
+          md.classFlip.flipped = true;
+          const flipEl = document.getElementById('mobile-hero-class-flip');
+          if (flipEl) flipEl.classList.add('is-flipped');
+          try {
+            sfx.cardFlip();
+          } catch (_) {}
+        }, inflateDelay);
+      } else {
+        md.classFlip = null;
+      }
+    } else if (curMyEquipUid && curMyEquipUid !== md.prevMyEquipUid) {
+      // 3. Local Player Equipped New Gear -> Auto-open Hero drawer!
+      md.justEquippedUid = curMyEquipUid;
+      const holdMs = reduced ? 240 : isFast ? 1300 : 1950;
+      openMobileMagicDrawer('hero', {
+        manual: false,
+        glow: true,
+        badge: 'EQUIP',
+        holdMs,
+        autoCloseMs: holdMs + 80,
+      });
+    }
+
+    // 4. Local Player Newly Drawn Cards -> Inflate matching compartment BEFORE card glides in!
+    const localDraws = (ui.pendingDrawAnims || []).filter(a => a && a.isLocal);
+    if (localDraws.length > 0) {
+      const hasMaiden = localDraws.some(a => a.deckKind === 'maiden');
+      const hasLoot = localDraws.some(a => a.deckKind === 'treasure');
+      const hasPath = localDraws.some(a => a.deckKind === 'path');
+      const targetTab = hasMaiden ? 'maiden' : hasLoot ? 'treasure' : hasPath ? 'path' : null;
+
+      if (targetTab) {
+        const needInflate = !(wasOpen && prevTab === targetTab);
+        const inflateWait = reduced ? 0 : needInflate ? 500 : 90;
+        const flightMs = reduced ? 120 : isFast ? 260 : 520;
+        md.pendingDrawDelayMs = inflateWait;
+
+        if (targetTab === 'maiden') {
+          const settleHold = reduced ? 200 : isFast ? 520 : 820;
+          const modalDelay = inflateWait + flightMs + settleHold;
+          openMobileMagicDrawer('maiden', {
+            manual: false,
+            glow: true,
+            badge: '+1 ♥',
+            holdMs: modalDelay + 120,
+            autoCloseMs: 0, // stays open behind the Maiden Received modal!
+          });
+          if (ui.receivedMaidenNotice) {
+            md.maidenHoldUntil = Math.max(md.maidenHoldUntil || 0, now + modalDelay);
+            if (md.maidenModalTimer) clearTimeout(md.maidenModalTimer);
+            md.maidenModalTimer = setTimeout(() => {
+              md.maidenModalTimer = null;
+              if (Date.now() >= (md.maidenHoldUntil || 0)) {
+                md.maidenHoldUntil = 0;
+              }
+              render();
+            }, modalDelay + 25);
+          }
+        } else if (targetTab === 'treasure') {
+          const holdMs = inflateWait + flightMs + (reduced ? 250 : isFast ? 750 : 1250);
+          openMobileMagicDrawer('treasure', {
+            manual: false,
+            glow: true,
+            badge: '+1 💰',
+            holdMs,
+            autoCloseMs: holdMs + 80,
+          });
+        } else if (targetTab === 'path') {
+          const holdMs = inflateWait + flightMs + (reduced ? 200 : isFast ? 600 : 950);
+          openMobileMagicDrawer('path', {
+            manual: false,
+            glow: true,
+            badge: '+1 🗺',
+            holdMs: isMyPlacementNow ? inflateWait + flightMs : holdMs,
+            autoCloseMs: isMyPlacementNow ? 0 : holdMs + 80,
+          });
+        }
+      }
+    }
+  }
+
+  // 5. Auto-open Path drawer when it becomes your turn to Map (or Council pick)
+  if (isMyPlacementNow) {
+    const turnKey = `${s.turnNumber}:${s.activePlayerIndex}:${me.pathHand.length}`;
+    if (turnKey !== md.lastAutoTurnKey) {
+      md.lastAutoTurnKey = turnKey;
+      if (!md.open || md.tab !== 'path') {
+        openMobileMagicDrawer('path', {
+          manual: false,
+          glow: true,
+          badge: 'TURN',
+          autoCloseMs: 0,
+        });
+      }
+    }
+  } else if (isCouncilTurnNow) {
+    if (!md.open) {
+      openMobileMagicDrawer(ui.mobileHandTab || 'path', { manual: false, glow: true, badge: 'PICK', autoCloseMs: 0 });
+    }
+  } else if (
+    md.open &&
+    !md.manual &&
+    !ui.receivedMaidenNotice &&
+    md.lastPhase !== s.phase &&
+    (s.phase === 'voting' || s.phase === 'battle') &&
+    now >= (md.holdUntil || 0)
+  ) {
+    // Gently tuck drawer on phase transition into Voting or Battle so playmat/dice arena are wide open
+    closeMobileMagicDrawer({ immediate: true, render: false });
+  }
+
+  updateTrackers();
+}
+
+function spawnMobileAllyBadge(seatIndex, text, tone = 'gold') {
+  if (!isMobileViewport()) return;
+  const pill = appEl.querySelector(`.mobile-ally-pill[data-mobile-seat="${seatIndex}"]`);
+  if (!pill) return;
+  pill.classList.remove('is-ally-card-landed');
+  void pill.offsetWidth;
+  pill.classList.add('is-ally-card-landed');
+  setTimeout(() => pill.classList.remove('is-ally-card-landed'), 1450);
+
+  const badge = document.createElement('div');
+  badge.className = `mobile-ally-float-tag tone-${tone}`;
+  badge.textContent = text;
+  pill.appendChild(badge);
+  setTimeout(() => badge.remove(), 2200);
+}
+
+function launchPendingAllyBadges() {
+  const md = ui.magicDrawer;
+  if (!md || !md.pendingAllyBadges?.length) return;
+  const items = md.pendingAllyBadges.splice(0, md.pendingAllyBadges.length);
+  items.forEach((item, idx) => {
+    setTimeout(() => {
+      spawnMobileAllyBadge(item.seat, item.text, item.tone);
+    }, idx * 140);
+  });
+}
+
 function collectPlayerOwnedUids(state) {
   const set = new Set();
   for (const pl of state.players) {
@@ -5910,79 +6359,106 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
 
   const reduced = prefersReducedMotion();
   const isFast = ui.botSpeed === 'fast';
+  const isMob = isMobileViewport();
+  const drawerDelayMs = isMob && !reduced ? ui.magicDrawer?.pendingDrawDelayMs || 0 : 0;
+  if (ui.magicDrawer) ui.magicDrawer.pendingDrawDelayMs = 0;
+
   const staggerMs = reduced ? 20 : isFast ? 70 : 120;
-  const flightMs = reduced ? 120 : isFast ? 250 : 440;
+  const flightMs = reduced ? 120 : isFast ? 260 : isMob ? 520 : 440;
+
+  const resolveDestEl = item => {
+    if (item.isLocal && item.targetUid) {
+      return (
+        appEl.querySelector(`.hand-card[data-hand-uid="${CSS.escape(item.targetUid)}"]`) ||
+        appEl.querySelector(`[data-hand-row="${item.deckKind}"]`)
+      );
+    }
+    if (item.isCamp) {
+      return (
+        appEl.querySelector(`[data-camp-slot="${item.targetCampIdx}"]`) ||
+        appEl.querySelector('.camp-zone-box')
+      );
+    }
+    if (item.targetSeat !== undefined) {
+      return (
+        appEl.querySelector(`[data-bot-hand-pile="${item.targetSeat}:${item.deckKind}"]`) ||
+        getVisibleSeatEl(item.targetSeat)
+      );
+    }
+    return null;
+  };
 
   queue.forEach((item, idx) => {
-    const src = getDeckPileSourceRect(item.deckKind);
-    let destEl = null;
-    if (item.isLocal && item.targetUid) {
-      destEl =
-        appEl.querySelector(`.hand-card[data-hand-uid="${CSS.escape(item.targetUid)}"]`) ||
-        appEl.querySelector(`[data-hand-row="${item.deckKind}"]`);
-    } else if (item.isCamp) {
-      destEl =
-        appEl.querySelector(`[data-camp-slot="${item.targetCampIdx}"]`) ||
-        appEl.querySelector('.camp-zone-box');
-    } else if (item.targetSeat !== undefined) {
-      destEl =
-        appEl.querySelector(`[data-bot-hand-pile="${item.targetSeat}:${item.deckKind}"]`) ||
-        getVisibleSeatEl(item.targetSeat);
+    const initialDestEl = resolveDestEl(item);
+    const localDrawerWait = item.isLocal ? drawerDelayMs : 0;
+    const delay = (reduced ? 0 : Math.max(extraDelayMs, localDrawerWait)) + idx * staggerMs;
+
+    // Hide newly drawn local card or Camp slot immediately so it never flashes before the flight lands
+    if (
+      !reduced &&
+      initialDestEl &&
+      ((item.isLocal && initialDestEl.classList.contains('hand-card')) ||
+        (item.isCamp && initialDestEl.classList.contains('camp-slot')))
+    ) {
+      initialDestEl.classList.add('draw-card-incoming');
     }
 
-    const delay = (reduced ? 0 : extraDelayMs) + idx * staggerMs;
-    const destRect = destEl ? destEl.getBoundingClientRect() : null;
-    const hasGeometry = Boolean(src && destRect && (destRect.width > 0 || destRect.height > 0));
+    const startLaunch = () => {
+      const src = getDeckPileSourceRect(item.deckKind);
+      const destEl = resolveDestEl(item) || initialDestEl;
+      const destRect = destEl ? destEl.getBoundingClientRect() : null;
+      const hasGeometry = Boolean(src && destRect && (destRect.width > 0 || destRect.height > 0));
 
-    if (reduced || !hasGeometry) {
-      setTimeout(() => {
+      if (reduced || !hasGeometry) {
         try {
           sfx.cardDraw({ kind: item.deckKind, isBoss: item.isBoss, isLocal: item.isLocal });
         } catch (_) {}
+        if (initialDestEl) initialDestEl.classList.remove('draw-card-incoming');
         if (item.isLocal && destEl) {
+          destEl.classList.remove('draw-card-incoming');
           destEl.classList.add('draw-card-arrived', `draw-arrived-${item.deckKind}`);
           if (item.isBoss) destEl.classList.add('is-boss-arrived');
           setTimeout(() => {
             destEl.classList.remove('draw-card-arrived', `draw-arrived-${item.deckKind}`, 'is-boss-arrived');
           }, 520);
         }
-      }, delay);
-      return;
-    }
+        return;
+      }
 
-    // Hide the newly drawn local card or Camp slot card cleanly until the flying card arrives
-    if ((item.isLocal && destEl.classList.contains('hand-card')) || (item.isCamp && destEl.classList.contains('camp-slot'))) {
-      destEl.classList.add('draw-card-incoming');
-    }
+      if (
+        (item.isLocal && destEl.classList.contains('hand-card')) ||
+        (item.isCamp && destEl.classList.contains('camp-slot'))
+      ) {
+        destEl.classList.add('draw-card-incoming');
+      }
 
-    const startW = Math.max(44, Math.min(68, src.rect.width || 56));
-    const startH = Math.round(startW * 1.4);
-    const startX = src.rect.left + src.rect.width / 2 - startW / 2;
-    const startY = src.rect.top + src.rect.height / 2 - startH / 2;
+      const startW = Math.max(44, Math.min(68, src.rect.width || 56));
+      const startH = Math.round(startW * 1.4);
+      const startX = src.rect.left + src.rect.width / 2 - startW / 2;
+      const startY = src.rect.top + src.rect.height / 2 - startH / 2;
 
-    const endX = destRect.left + destRect.width / 2 - startW / 2;
-    const endY = destRect.top + destRect.height / 2 - startH / 2;
-    const dx = endX - startX;
-    const dy = endY - startY;
-    const midX = dx * 0.48;
-    const midY = dy * 0.4 - Math.min(64, Math.max(24, Math.hypot(dx, dy) * 0.14));
-    const endScale = item.isLocal
-      ? Math.max(1.05, Math.min(1.55, (destRect.width || startW) / startW))
-      : item.isCamp
-        ? Math.max(0.75, Math.min(1.2, (destRect.width || startW) / startW))
-        : 0.66;
-    const tiltDeg = dx >= 0 ? 10 : -10;
-    const backArt = item.isBoss ? BACKS.boss : BACKS[item.deckKind] || BACKS.path;
+      const endX = destRect.left + destRect.width / 2 - startW / 2;
+      const endY = destRect.top + destRect.height / 2 - startH / 2;
+      const dx = endX - startX;
+      const dy = endY - startY;
+      const midX = dx * 0.48;
+      const midY = dy * 0.4 - Math.min(64, Math.max(24, Math.hypot(dx, dy) * 0.14));
+      const endScale = item.isLocal
+        ? Math.max(1.05, Math.min(1.55, (destRect.width || startW) / startW))
+        : item.isCamp
+          ? Math.max(0.75, Math.min(1.2, (destRect.width || startW) / startW))
+          : 0.66;
+      const tiltDeg = dx >= 0 ? 10 : -10;
+      const backArt = item.isBoss ? BACKS.boss : BACKS[item.deckKind] || BACKS.path;
 
-    const fly = document.createElement('div');
-    fly.className = `draw-flight-card draw-kind-${item.deckKind} ${item.isBoss ? 'is-boss-draw' : ''}`;
-    fly.style.width = `${startW}px`;
-    fly.style.height = `${startH}px`;
-    fly.style.left = `${Math.round(startX)}px`;
-    fly.style.top = `${Math.round(startY)}px`;
-    fly.innerHTML = `<img src="${artUrl(backArt)}" alt="" draggable="false" />`;
+      const fly = document.createElement('div');
+      fly.className = `draw-flight-card draw-kind-${item.deckKind} ${item.isBoss ? 'is-boss-draw' : ''}`;
+      fly.style.width = `${startW}px`;
+      fly.style.height = `${startH}px`;
+      fly.style.left = `${Math.round(startX)}px`;
+      fly.style.top = `${Math.round(startY)}px`;
+      fly.innerHTML = `<img src="${artUrl(backArt)}" alt="" draggable="false" />`;
 
-    const startLaunch = () => {
       document.body.appendChild(fly);
       // Tactile recoil lift & glow on source deck pile
       if (src.el) {
@@ -6003,7 +6479,7 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
             opacity: 0.98,
           },
           {
-            transform: `translate3d(${Math.round(midX)}px, ${Math.round(midY)}px, 0) scale(${(Math.max(1.14, endScale * 1.06)).toFixed(3)}) rotate(${tiltDeg}deg)`,
+            transform: `translate3d(${Math.round(midX)}px, ${Math.round(midY)}px, 0) scale(${Math.max(1.14, endScale * 1.06).toFixed(3)}) rotate(${tiltDeg}deg)`,
             opacity: 1,
             offset: 0.5,
           },
@@ -6024,19 +6500,9 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
         if (cleaned) return;
         cleaned = true;
         fly.remove();
-        let liveDest = null;
-        if (item.isLocal && item.targetUid) {
-          liveDest =
-            appEl.querySelector(`.hand-card[data-hand-uid="${CSS.escape(item.targetUid)}"]`) ||
-            appEl.querySelector(`[data-hand-row="${item.deckKind}"]`);
-        } else if (item.isCamp) {
-          liveDest =
-            appEl.querySelector(`[data-camp-slot="${item.targetCampIdx}"]`) ||
-            appEl.querySelector('.camp-zone-box');
-        } else if (item.targetSeat !== undefined) {
-          liveDest =
-            appEl.querySelector(`[data-bot-hand-pile="${item.targetSeat}:${item.deckKind}"]`) ||
-            getVisibleSeatEl(item.targetSeat);
+        const liveDest = resolveDestEl(item);
+        if (initialDestEl && initialDestEl !== liveDest) {
+          initialDestEl.classList.remove('draw-card-incoming');
         }
         if (destEl && destEl !== liveDest) {
           destEl.classList.remove('draw-card-incoming');
@@ -6051,7 +6517,7 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
           } catch (_) {}
           setTimeout(() => {
             liveDest.classList.remove('draw-card-arrived', `draw-arrived-${item.deckKind}`, 'is-boss-arrived');
-          }, 520);
+          }, 680);
         } else if (liveDest) {
           liveDest.classList.remove('draw-card-incoming', 'draw-target-bump');
           void liveDest.offsetWidth;
@@ -6060,6 +6526,19 @@ function launchPendingDrawAnims(extraDelayMs = 0) {
             try {
               sfx.cardHandSnap({ kind: 'maiden', isBoss: false });
             } catch (_) {}
+          } else if (!item.isLocal && isMob && item.targetSeat !== undefined) {
+            const label =
+              item.deckKind === 'treasure'
+                ? '+1 💰'
+                : item.deckKind === 'maiden'
+                  ? '+1 ♥'
+                  : item.isBoss
+                    ? '+1 ☠ Boss'
+                    : null;
+            if (label) {
+              const tone = item.isBoss ? 'bad' : item.deckKind === 'maiden' ? 'maiden' : 'gold';
+              spawnMobileAllyBadge(item.targetSeat, label, tone);
+            }
           }
           setTimeout(() => liveDest.classList.remove('draw-target-bump'), 380);
         }
@@ -6435,7 +6914,8 @@ function getRemainingEventFxMs() {
   const drawHold = Math.max(0, (ui.drawTracker?.botHoldUntil || 0) - now);
   const travelHold = Math.max(0, (ui.travelAnim?.botHoldUntil || 0) - now);
   const convHold = Math.max(0, (ui.convergenceAnim?.holdUntil || 0) - now);
-  const baseHold = Math.max(roundHold, flipHold, placeHold, drawHold, travelHold, convHold);
+  const drawerHold = Math.max(0, (ui.magicDrawer?.holdUntil || 0) - now);
+  const baseHold = Math.max(roundHold, flipHold, placeHold, drawHold, travelHold, convHold, drawerHold);
   if (!ef) return baseHold;
   if (ef.spotlightPaused && ef.spotlight) return Math.max(550, baseHold);
   return Math.max(baseHold, Math.max(0, (ef.holdUntil || 0) - now));
@@ -7343,6 +7823,7 @@ function cancelPathDrag() {
     d.ghostEl.parentNode.removeChild(d.ghostEl);
   }
   document.body.classList.remove('is-dragging-path-card');
+  appEl.querySelector('.player-dock.is-drag-tucked')?.classList.remove('is-drag-tucked');
   appEl.querySelectorAll('.dragging-source').forEach(el => el.classList.remove('dragging-source'));
   ui.dragState = null;
 }
@@ -9790,6 +10271,108 @@ function renderMobilePlacePopover(s, me, isMyPlacement) {
   `;
 }
 
+function renderMobileHeroDrawer(s, me, myCls, myPool, canUseBg, canUseIgnoreInjuryDock, myRealPendingX) {
+  const md = ui.magicDrawer;
+  const flip = md?.classFlip || null;
+  const showFlip = Boolean(flip && flip.fromClassId && flip.toClassId && CLASS_BY_ID[flip.fromClassId] && CLASS_BY_ID[flip.toClassId]);
+  const fromCls = showFlip ? CLASS_BY_ID[flip.fromClassId] : null;
+  const toCls = showFlip ? CLASS_BY_ID[flip.toClassId] : null;
+  const isEquipArrived = Boolean(md?.justEquippedUid && me.equipment?.uid === md.justEquippedUid);
+
+  const classSlotHtml = showFlip
+    ? `
+      <div class="mobile-hero-slot">
+        <div class="mobile-hero-slot-label">Class · Flip!</div>
+        <div class="magic-class-flip-scene">
+          <div id="mobile-hero-class-flip" class="magic-class-flip-inner ${flip.flipped ? 'is-flipped' : ''}">
+            <div class="magic-class-flip-face is-front" data-action="inspect-seat-slot" data-player="${me.index}" data-slot="class">
+              ${renderGameCard(fromCls, 'class', { mode: 'compact' })}
+            </div>
+            <div class="magic-class-flip-face is-back" data-action="inspect-seat-slot" data-player="${me.index}" data-slot="class">
+              ${renderGameCard(toCls, 'class', { mode: 'compact' })}
+            </div>
+          </div>
+        </div>
+      </div>`
+    : myCls
+      ? `
+        <div class="mobile-hero-slot">
+          <div class="mobile-hero-slot-label">Class</div>
+          <div class="mobile-hero-card-wrap has-live-card" data-action="inspect-seat-slot" data-player="${me.index}" data-slot="class" title="${esc(myCls.name)}">
+            ${renderGameCard(myCls, 'class', { mode: 'compact' })}
+          </div>
+        </div>`
+      : `
+        <div class="mobile-hero-slot">
+          <div class="mobile-hero-slot-label">Class</div>
+          <div class="mobile-hero-empty-slot"><span>⚔</span><span>No Class</span></div>
+        </div>`;
+
+  const equipSlotHtml = me.equipment
+    ? `
+      <div class="mobile-hero-slot">
+        <div class="mobile-hero-slot-label">Equipment</div>
+        <div class="mobile-hero-card-wrap has-live-card ${isEquipArrived ? 'draw-card-arrived draw-arrived-treasure' : ''}" data-action="inspect-seat-slot" data-player="${me.index}" data-slot="equipment" title="${esc(me.equipment.name)}">
+          ${renderGameCard(me.equipment, 'treasure', { mode: 'compact' })}
+        </div>
+      </div>`
+    : `
+      <div class="mobile-hero-slot">
+        <div class="mobile-hero-slot-label">Equipment</div>
+        <div class="mobile-hero-empty-slot"><span>🛡</span><span>No Gear</span></div>
+      </div>`;
+
+  const bgSlotHtml = `
+    <div class="mobile-hero-slot">
+      <div class="mobile-hero-slot-label">Background</div>
+      <div class="mobile-hero-card-wrap has-live-card ${me.background.used ? 'is-used-bg' : ''}" data-action="inspect-seat-slot" data-player="${me.index}" data-slot="background" title="${esc(me.background.name)}">
+        ${renderGameCard(me.background, 'background', { mode: 'compact' })}
+      </div>
+    </div>`;
+
+  const diceChips = ['black', 'purple', 'amber', 'blue', 'red']
+    .filter(c => (myPool[c] || 0) > 0)
+    .map(c => `<span class="mobile-hero-die-chip die-${c}">${myPool[c]}${c[0].toUpperCase()}</span>`)
+    .join('');
+
+  const quickActions = [
+    canUseBg
+      ? `<button type="button" class="btn btn-xs btn-primary" data-action="use-background">✦ Use ${esc(me.background.name)}</button>`
+      : '',
+    canUseIgnoreInjuryDock
+      ? `<button type="button" class="btn btn-xs btn-rogue-dodge" data-action="use-ignore-injury">${me.classId === 'rogue' ? `🗡 Dodge ${myRealPendingX}✕` : `🧥 Ignore ${Math.min(2, myRealPendingX)}✕`}</button>`
+      : '',
+    me.classId === 'dark_acolyte' && me.maidenHand.length > 0 && s.status === 'playing'
+      ? `<button type="button" class="btn btn-xs btn-danger" data-action="dark-acolyte-ascend">Sacrifice Maiden → Dark Knight</button>`
+      : '',
+    me.classId === 'red_mage' && me.alignment > 1 && s.status === 'playing'
+      ? `<button type="button" class="btn btn-xs btn-emerald" data-action="open-red-mage-heal">Spend 1 Grace → Heal 2 HP</button>`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('');
+
+  const graceIdx = Math.max(0, Math.min(2, (me.alignment || 2) - 1));
+  return `
+    <div class="mobile-hero-drawer">
+      <div class="mobile-hero-cards-grid">
+        ${classSlotHtml}
+        ${equipSlotHtml}
+        ${bgSlotHtml}
+      </div>
+      <div class="mobile-hero-meta-row">
+        <div class="mobile-hero-grace-track" title="Grace Track (0-2)">
+          <span class="mh-grace-step ${graceIdx === 0 ? 'is-now is-dark' : ''}">💀0</span>
+          <span class="mh-grace-step ${graceIdx === 1 ? 'is-now' : ''}">✦1</span>
+          <span class="mh-grace-step ${graceIdx === 2 ? 'is-now is-light' : ''}">☀2</span>
+        </div>
+        <div class="mobile-hero-dice-row" title="Attack Dice Pool">${diceChips}</div>
+      </div>
+      ${quickActions ? `<div class="mobile-hero-actions">${quickActions}</div>` : ''}
+    </div>
+  `;
+}
+
 function renderPlayerDock() {
   const s = ui.state;
   const myIdx = ui.mySeatIndex;
@@ -9803,7 +10386,6 @@ function renderPlayerDock() {
     !me.background.used &&
     s.status === 'playing' &&
     (me.background.timing === 'anytime' || (me.background.timing === 'battle' && isBattle));
-  const mobileCardsCount = me.maidenHand.length + me.treasureHand.length;
   const myShownHp = getDisplayedPlayerHp(me.index);
   const myPendingX = isBattle ? getDisplayedPendingInjury(me.index) : 0;
   const myRealPendingX = isBattle ? getPlayerPendingInjuries(s, me.index) : 0;
@@ -9816,8 +10398,37 @@ function renderPlayerDock() {
   const myPool = getPlayerAttackDicePool(s, me.index);
   const myCls = getClassDef(me);
 
+  const md = ui.magicDrawer;
+  const now = Date.now();
   const activeHandTab = ui.mobileHandTab || 'path';
-  const showMobileHandTabs = !isBattle;
+  const drawerOpen = Boolean(md?.open);
+  const drawerTab = md?.tab || 'path';
+  const drawerAnimCls =
+    md?.animState === 'opening'
+      ? 'is-drawer-opening'
+      : md?.animState === 'swapping'
+        ? 'is-drawer-swapping'
+        : md?.animState === 'tucking'
+          ? 'is-drawer-tucking'
+          : '';
+  const glowTab = md && now < (md.glowUntil || 0) ? md.glowTab : null;
+  const activeBadge = md && md.badge && now < (md.badge.until || 0) ? md.badge : null;
+  const renderHandleBadge = tab =>
+    activeBadge && activeBadge.tab === tab
+      ? `<span class="magic-handle-badge">${esc(activeBadge.text)}</span>`
+      : '';
+
+  const drawerCaptionTitle =
+    drawerTab === 'hero'
+      ? `⚔ Your Hero Board · ${me.alignment === 3 ? '☀ 2 Grace' : me.alignment === 1 ? '💀 0 Grace' : '✦ 1 Grace'}`
+      : drawerTab === 'path'
+        ? isMyPlacement
+          ? '🗺 Your Turn — Drag a card up to any road slot!'
+          : `🗺 Path Hand (${me.pathHand.length}/3)`
+        : drawerTab === 'maiden'
+          ? `♥ Companion & Maiden Hand`
+          : `💰 Treasure Hand (${me.treasureHand.length}/2)`;
+
   const mobileStepBotActor =
     mp.mode !== 'guest' && ui.botSpeed === 'step' ? getNextBotActor(s) : null;
   const mobileStepBotPlayer = mobileStepBotActor ? s.players[mobileStepBotActor.playerIndex] : null;
@@ -9830,7 +10441,8 @@ function renderPlayerDock() {
     : '';
 
   return `
-    <section class="player-dock ${isCouncilTurn ? 'is-council-picking' : ''} ${isBattle ? `is-battle-dock mobile-btab-${ui.mobileBattleTab}` : `mobile-htab-${activeHandTab}`} ${s.phase === 'voting' ? 'is-voting-dock' : ''}">
+    ${drawerOpen && md.manual ? `<div class="magic-drawer-backdrop" data-action="close-mobile-drawer"></div>` : ''}
+    <section class="player-dock is-magic-drawer ${drawerOpen ? 'is-drawer-open' : 'is-drawer-closed'} ${drawerAnimCls} mobile-dtab-${drawerTab} ${isCouncilTurn ? 'is-council-picking' : ''} ${isBattle ? `is-battle-dock mobile-btab-${ui.mobileBattleTab}` : `mobile-htab-${activeHandTab}`} ${s.phase === 'voting' ? 'is-voting-dock' : ''}">
       ${renderMobilePlacePopover(s, me, isMyPlacement)}
 
       ${
@@ -9844,53 +10456,29 @@ function renderPlayerDock() {
           : ''
       }
 
-      <!-- Compact Mobile Hero Strip (shown <= 900px; desktop uses full renderCharacterMat below) -->
-      <div class="mobile-self-bar" data-mobile-seat="${me.index}">
-        <button type="button" class="mobile-self-id" data-action="open-mobile-sheet" data-sheet="ally" data-player="${me.index}" title="Tap to inspect your Class, Equipment &amp; Companion">
-          <img class="mobile-self-avatar" src="${artUrl(me.portrait)}" alt="${esc(me.name)}" />
-          <div class="mobile-self-meta">
-            <div class="mobile-self-name-row">
-              <strong>YOU</strong>
-              ${s.leaderIndex === me.index ? `<span class="mobile-self-leader">${renderTorchbearerIcon('is-sm')}</span>` : ''}
-              <span class="mobile-self-hp" data-mobile-hp="${me.index}">${'♥'.repeat(Math.max(0, myShownHp))}</span>
-              <span class="mobile-self-status" title="Grace (${Math.max(0, me.alignment - 1)}/2)">${me.alignment === 3 ? '☀2' : me.alignment === 1 ? '💀0' : '✦1'}</span>
-            </div>
-            <div class="mobile-self-sub">
-              ${esc(myCls ? myCls.name : me.background.name)}${me.equipment ? ` · ${esc(me.equipment.name)}` : ''} · <span>${Object.values(myPool).reduce((a, c) => a + c, 0)}d</span>
-            </div>
-          </div>
+      <!-- 4 Magic Drawer Handles along the top lip (mobile <= 900px only) -->
+      <div class="magic-drawer-handles" role="tablist" aria-label="Character Drawer">
+        <button type="button" class="magic-handle handle-hero ${drawerOpen && drawerTab === 'hero' ? 'is-active' : ''} ${glowTab === 'hero' ? 'is-glowing' : ''} ${myCls || me.equipment ? 'has-cards' : ''}" data-action="toggle-mobile-drawer" data-tab="hero" aria-selected="${drawerOpen && drawerTab === 'hero' ? 'true' : 'false'}">
+          <span class="magic-handle-bar"></span>
+          <span class="magic-handle-label">⚔ Hero</span>
+          ${renderHandleBadge('hero')}
         </button>
-        <div class="mobile-self-controls">
-          <span class="mobile-ally-badge mobile-self-claw-badge ${myPendingX >= myShownHp ? 'is-lethal' : 'is-claws'}" data-mobile-self-threat="${me.index}" style="${isBattle && myPendingX > 0 ? '' : 'display:none'}">🩸 ${myPendingX}</span>
-          ${
-            canUseIgnoreInjuryDock
-              ? `<button type="button" class="btn btn-xs btn-rogue-dodge" data-action="use-ignore-injury">${me.classId === 'rogue' ? `🗡 Dodge ${myRealPendingX}✕` : `🧥 -${Math.min(2, myRealPendingX)}✕`}</button>`
-              : ''
-          }
-          ${
-            canUseBg
-              ? `<button type="button" class="btn btn-xs btn-primary mobile-self-bg-btn" data-action="use-background">✦ ${esc(me.background.name)}</button>`
-              : ''
-          }
-          ${
-            isBattle
-              ? `<button type="button" class="mobile-btab-pill ${ui.mobileBattleTab === 'cards' ? 'is-active' : ''}" data-action="switch-mobile-battle-tab" data-tab="${ui.mobileBattleTab === 'cards' ? 'skills' : 'cards'}">
-                   ${ui.mobileBattleTab === 'cards' ? '⚔ Arena' : `🃏 Cards (${mobileCardsCount})`}
-                 </button>`
-              : ''
-          }
-        </div>
+        <button type="button" class="magic-handle handle-path ${drawerOpen && drawerTab === 'path' ? 'is-active' : ''} ${glowTab === 'path' || isMyPlacement ? 'is-glowing' : ''} ${me.pathHand.length > 0 ? 'has-cards' : ''}" data-action="toggle-mobile-drawer" data-tab="path" aria-selected="${drawerOpen && drawerTab === 'path' ? 'true' : 'false'}">
+          <span class="magic-handle-bar"></span>
+          <span class="magic-handle-label">🗺 Path <em>${me.pathHand.length}</em></span>
+          ${renderHandleBadge('path')}
+        </button>
+        <button type="button" class="magic-handle handle-maiden ${drawerOpen && drawerTab === 'maiden' ? 'is-active' : ''} ${glowTab === 'maiden' ? 'is-glowing' : ''} ${me.maidenHand.length > 0 || me.companion ? 'has-cards' : ''}" data-action="toggle-mobile-drawer" data-tab="maiden" aria-selected="${drawerOpen && drawerTab === 'maiden' ? 'true' : 'false'}">
+          <span class="magic-handle-bar"></span>
+          <span class="magic-handle-label">♥ Maiden <em>${me.maidenHand.length + (me.companion ? 1 : 0)}</em></span>
+          ${renderHandleBadge('maiden')}
+        </button>
+        <button type="button" class="magic-handle handle-treasure ${drawerOpen && drawerTab === 'treasure' ? 'is-active' : ''} ${glowTab === 'treasure' ? 'is-glowing' : ''} ${me.treasureHand.length > 0 ? 'has-cards' : ''}" data-action="toggle-mobile-drawer" data-tab="treasure" aria-selected="${drawerOpen && drawerTab === 'treasure' ? 'true' : 'false'}">
+          <span class="magic-handle-bar"></span>
+          <span class="magic-handle-label">💰 Loot <em>${me.treasureHand.length}</em></span>
+          ${renderHandleBadge('treasure')}
+        </button>
       </div>
-
-      ${
-        showMobileHandTabs
-          ? `<div class="mobile-hand-tabs" role="tablist">
-               <button type="button" class="mobile-hand-tab ${activeHandTab === 'path' ? 'is-active' : ''}" data-action="switch-mobile-hand-tab" data-tab="path">🗺 Path (${me.pathHand.length}/3)</button>
-               <button type="button" class="mobile-hand-tab ${activeHandTab === 'maiden' ? 'is-active' : ''} ${me.maidenHand.length > 0 || me.companion ? 'has-cards' : ''}" data-action="switch-mobile-hand-tab" data-tab="maiden">♥ Maiden (${me.maidenHand.length + (me.companion ? 1 : 0)})</button>
-               <button type="button" class="mobile-hand-tab ${activeHandTab === 'treasure' ? 'is-active' : ''} ${me.treasureHand.length > 0 ? 'has-cards' : ''}" data-action="switch-mobile-hand-tab" data-tab="treasure">💰 Loot (${me.treasureHand.length})</button>
-             </div>`
-          : ''
-      }
 
       <div class="desktop-self-mat-wrap">
         ${renderCharacterMat(me, false)}
@@ -9917,6 +10505,13 @@ function renderPlayerDock() {
           }
         </div>
       </div>
+
+      <div class="magic-drawer-body">
+        <div class="magic-drawer-caption">
+          <span class="magic-drawer-caption-text">${esc(drawerCaptionTitle)}</span>
+          <button type="button" class="magic-drawer-tuck-btn" data-action="close-mobile-drawer">Tuck ▾</button>
+        </div>
+        ${renderMobileHeroDrawer(s, me, myCls, myPool, canUseBg, canUseIgnoreInjuryDock, myRealPendingX)}
 
       <div class="hand-groups">
         <div class="hand-group hand-group-path">
@@ -10088,6 +10683,38 @@ function renderPlayerDock() {
                     .join('')
             }
           </div>
+        </div>
+      </div>
+      </div>
+
+      <!-- Permanent Slim Mobile Hero Footer (shown <= 900px; tapping avatar toggles Hero drawer) -->
+      <div class="mobile-self-bar" data-mobile-seat="${me.index}">
+        <button type="button" class="mobile-self-id" data-action="toggle-mobile-drawer" data-tab="hero" title="Tap to open or tuck your Hero Board">
+          <img class="mobile-self-avatar" src="${artUrl(me.portrait)}" alt="${esc(me.name)}" />
+          <div class="mobile-self-meta">
+            <div class="mobile-self-name-row">
+              <strong>YOU</strong>
+              ${s.leaderIndex === me.index ? `<span class="mobile-self-leader">${renderTorchbearerIcon('is-sm')}</span>` : ''}
+              <span class="mobile-self-hp" data-mobile-hp="${me.index}">${'♥'.repeat(Math.max(0, myShownHp))}</span>
+              <span class="mobile-self-status" title="Grace (${Math.max(0, me.alignment - 1)}/2)">${me.alignment === 3 ? '☀2' : me.alignment === 1 ? '💀0' : '✦1'}</span>
+            </div>
+            <div class="mobile-self-sub">
+              ${esc(myCls ? myCls.name : me.background.name)}${me.equipment ? ` · ${esc(me.equipment.name)}` : ''} · <span>${Object.values(myPool).reduce((a, c) => a + c, 0)}d</span>
+            </div>
+          </div>
+        </button>
+        <div class="mobile-self-controls">
+          <span class="mobile-ally-badge mobile-self-claw-badge ${myPendingX >= myShownHp ? 'is-lethal' : 'is-claws'}" data-mobile-self-threat="${me.index}" style="${isBattle && myPendingX > 0 ? '' : 'display:none'}">🩸 ${myPendingX}</span>
+          ${
+            canUseIgnoreInjuryDock
+              ? `<button type="button" class="btn btn-xs btn-rogue-dodge" data-action="use-ignore-injury">${me.classId === 'rogue' ? `🗡 Dodge ${myRealPendingX}✕` : `🧥 -${Math.min(2, myRealPendingX)}✕`}</button>`
+              : ''
+          }
+          ${
+            canUseBg
+              ? `<button type="button" class="btn btn-xs btn-primary mobile-self-bg-btn" data-action="use-background">✦ ${esc(me.background.name)}</button>`
+              : ''
+          }
         </div>
       </div>
     </section>
@@ -10742,9 +11369,11 @@ function renderModals() {
   }
 
   // 1b-iii. Local Maiden Received Detail Modal (private to the recipient — shows full card details on receipt!)
+  const maidenHoldReady = !isMobileViewport() || Date.now() >= (ui.magicDrawer?.maidenHoldUntil || 0);
   if (
     ui.receivedMaidenNotice &&
     ui.receivedMaidenNotice.card &&
+    maidenHoldReady &&
     s.status === 'playing' &&
     !ui.activeModal &&
     !ui.storyScene
@@ -12174,6 +12803,7 @@ function render() {
   syncCardFlipsBeforeRender();
   syncMapPlacementsBeforeRender();
   syncCardDrawsBeforeRender();
+  syncMagicDrawerBeforeRender();
   syncEventFxBeforeRender();
   syncRoundStartBeforeRender();
   syncTravelAnimBeforeRender();
@@ -12422,6 +13052,7 @@ function render() {
 
   const launchedMapPlace = launchPendingMapPlaceAnims();
   launchPendingDrawAnims(launchedMapPlace ? 220 : 0);
+  launchPendingAllyBadges();
   launchRoundStartAnims();
   launchPendingConvergenceAnims();
   launchPendingEventFloaters();
@@ -12836,6 +13467,29 @@ appEl.addEventListener('click', e => {
       break;
     }
 
+    case 'toggle-mobile-drawer': {
+      const tab = target.dataset.tab;
+      if (tab === 'hero' || tab === 'path' || tab === 'maiden' || tab === 'treasure') {
+        sfx.uiClick();
+        if (ui.magicDrawer?.open && ui.magicDrawer.tab === tab && ui.magicDrawer.animState !== 'tucking') {
+          closeMobileMagicDrawer({ manual: true });
+        } else {
+          if (tab !== 'path') ui.mobileSelectedPathUid = null;
+          openMobileMagicDrawer(tab, { manual: true });
+          render();
+        }
+      }
+      break;
+    }
+
+    case 'close-mobile-drawer': {
+      if (ui.magicDrawer?.open) {
+        sfx.uiClick();
+        closeMobileMagicDrawer({ manual: true });
+      }
+      break;
+    }
+
     case 'switch-mobile-battle-tab': {
       ui.mobileBattleTab = target.dataset.tab === 'cards' ? 'cards' : 'skills';
       sfx.uiClick();
@@ -12913,6 +13567,9 @@ appEl.addEventListener('click', e => {
       const slotIdx = Number(target.dataset.slot);
       ui.mobileSelectedPathUid = null;
       if (uid && pathKey && Number.isInteger(slotIdx)) {
+        if (isMobileViewport() && ui.magicDrawer?.open) {
+          closeMobileMagicDrawer({ immediate: true, render: false });
+        }
         dispatchAction('place-path-card', { uid, pathKey, slotIdx });
       }
       break;
@@ -12925,6 +13582,9 @@ appEl.addEventListener('click', e => {
       const slotIdx = Number(target.dataset.slot);
       ui.mobileSelectedPathUid = null;
       if (pathKey && Number.isInteger(slotIdx)) {
+        if (isMobileViewport() && ui.magicDrawer?.open) {
+          closeMobileMagicDrawer({ immediate: true, render: false });
+        }
         dispatchAction('place-path-card', { uid, pathKey, slotIdx });
       }
       break;
@@ -13171,15 +13831,31 @@ appEl.addEventListener('click', e => {
     case 'dismiss-received-maiden':
       if (target.classList.contains('modal-backdrop') && e.target !== target) break;
       ui.receivedMaidenNotice = ui.receivedMaidenQueue.shift() || null;
+      if (ui.magicDrawer) ui.magicDrawer.maidenHoldUntil = 0;
       render();
+      if (!ui.receivedMaidenNotice && isMobileViewport() && ui.magicDrawer?.open && !ui.magicDrawer.manual) {
+        setTimeout(() => {
+          if (!ui.receivedMaidenNotice && ui.magicDrawer?.open && !ui.magicDrawer.manual) {
+            closeMobileMagicDrawer({ auto: true });
+          }
+        }, 420);
+      }
       scheduleBotIfNeeded();
       break;
 
     case 'received-maiden-companion': {
       const uid = target.dataset.uid;
       ui.receivedMaidenNotice = ui.receivedMaidenQueue.shift() || null;
+      if (ui.magicDrawer) ui.magicDrawer.maidenHoldUntil = 0;
       if (uid) {
         dispatchAction('set-companion', { uid });
+        if (!ui.receivedMaidenNotice && isMobileViewport() && ui.magicDrawer?.open && !ui.magicDrawer.manual) {
+          setTimeout(() => {
+            if (!ui.receivedMaidenNotice && ui.magicDrawer?.open && !ui.magicDrawer.manual) {
+              closeMobileMagicDrawer({ auto: true });
+            }
+          }, 720);
+        }
       } else {
         render();
         scheduleBotIfNeeded();
@@ -14002,6 +14678,12 @@ window.addEventListener('pointermove', e => {
 
   e.preventDefault();
   positionDragGhost(d.ghostEl, e.clientX, e.clientY, d.offsetX, d.offsetY);
+  if (isMobileViewport() && d.dragKind === 'path' && d.startY - e.clientY > 24) {
+    const dock = appEl.querySelector('.player-dock.is-magic-drawer.is-drawer-open');
+    if (dock && !dock.classList.contains('is-drag-tucked')) {
+      dock.classList.add('is-drag-tucked');
+    }
+  }
   setHoveredDropSlot(findDropSlotAt(e.clientX, e.clientY));
 });
 
@@ -14026,6 +14708,9 @@ window.addEventListener('pointerup', e => {
 
   if (dragKind === 'path' && pathKey && Number.isInteger(slotIdx)) {
     ui.lastDragDropPoint = { x: e.clientX, y: e.clientY, at: Date.now() };
+    if (isMobileViewport() && ui.magicDrawer?.open) {
+      closeMobileMagicDrawer({ immediate: true, render: false });
+    }
     dispatchAction('place-path-card', { uid, pathKey, slotIdx });
   } else if (dragKind === 'maiden' && dropZone === 'camp') {
     dispatchAction('rescue-maiden', { uid });
