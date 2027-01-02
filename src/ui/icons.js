@@ -127,6 +127,13 @@ const ICON_PATHS = {
     <path d="M9.2 4.5v4.7H4.5M14.8 4.5v4.7h4.7M9.2 19.5v-4.7H4.5M14.8 19.5v-4.7h4.7"
           fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
   `,
+  path: `
+    <path d="M3.5 6.2l5.6-2.2 5.8 2.2 5.6-2.2v13.8l-5.6 2.2-5.8-2.2-5.6 2.2V6.2z"
+          fill="#c9a56e" stroke="#3b2611" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M9.1 4v13.8M14.9 6.2V20" stroke="#5c3c1b" stroke-width="1.2" opacity="0.72"/>
+    <path d="M6.4 13.8c1.6-2.8 3.8-1.4 5.6-3.2 1.4-1.4 3.2-.6 5.3-2.2"
+          fill="none" stroke="#6b2e1b" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2.2 2"/>
+  `,
 };
 
 export function uiIcon(name, extraClass = '') {

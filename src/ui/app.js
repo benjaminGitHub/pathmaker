@@ -8286,7 +8286,8 @@ function renderMobileSheets() {
     if (!p) return '';
     const cls = getClassDef(p);
     const pool = getPlayerAttackDicePool(s, p.index);
-    const hasBoss = p.pathHand.some(c => c.isBoss);
+    const bossInHand = p.pathHand.filter(c => c?.isBoss).length;
+    const hasBoss = bossInHand > 0;
     const shownHp = getDisplayedPlayerHp(p.index);
     const stLabel = statusLabel(p.alignment);
     title = `${p.name} · ${stLabel}`;
@@ -8296,7 +8297,12 @@ function renderMobileSheets() {
         <div class="mobile-ally-sheet-info">
           <div class="mobile-ally-sheet-hp">HP: <strong>${'♥'.repeat(Math.max(0, shownHp))}</strong> (${shownHp}/${p.maxHp}) ${s.leaderIndex === p.index ? `· ${renderTorchbearerIcon('is-sm')} Torchbearer` : ''}</div>
           <div class="mobile-ally-sheet-dice">Attack Dice: ${renderDicePoolChips(pool)}</div>
-          <div class="mobile-ally-sheet-counts">Path: ${p.pathHand.length}/3 · Maiden: ${p.maidenHand.length}/1 · Treasures: ${p.treasureHand.length}/2</div>
+          <div class="mobile-ally-sheet-counts" aria-label="Cards in hand">
+            <span class="ally-hand-chip ${p.pathHand.length > 0 ? 'has-cards' : 'is-empty'}" title="Path cards in hand: ${p.pathHand.length}/3">${uiIcon('path')}<strong>${p.pathHand.length}/3</strong></span>
+            ${hasBoss ? `<span class="ally-hand-chip is-boss" title="Holding ${bossInHand} crimson-backed Boss card${bossInHand > 1 ? 's' : ''}">${uiIcon('dreadwood')}<strong>${bossInHand}</strong></span>` : ''}
+            <span class="ally-hand-chip is-maiden ${p.maidenHand.length > 0 ? 'has-cards' : 'is-empty'}" title="Maidens in hand: ${p.maidenHand.length}/1">${uiIcon('maiden')}<strong>${p.maidenHand.length}/1</strong></span>
+            <span class="ally-hand-chip is-treasure ${p.treasureHand.length > 0 ? 'has-cards' : 'is-empty'}" title="Treasures in hand: ${p.treasureHand.length}/2">${uiIcon('treasure')}<strong>${p.treasureHand.length}/2</strong></span>
+          </div>
         </div>
       </div>
       ${hasBoss ? `<div class="mobile-ally-boss-alert">⚠ Holding a crimson-backed Boss card!</div>` : ''}
@@ -8426,14 +8432,14 @@ function renderCharacterMat(p, isTopRow) {
       handHtml = `
         <div class="bot-hand-strip">
           <div class="bot-hand-hidden">
-            <span class="mini-back-stack" data-bot-hand-pile="${p.index}:path"><img class="mini-back-img" src="${artUrl(BACKS.path)}" alt="" /> Path: <strong>${normalPathInHand}</strong></span>
+            <span class="mini-back-stack ally-hand-chip ${normalPathInHand > 0 ? 'has-cards' : 'is-empty'}" data-bot-hand-pile="${p.index}:path" title="Path cards in hand: ${normalPathInHand}/3">${uiIcon('path')}<strong>${normalPathInHand}</strong></span>
             ${
               bossInHand > 0
-                ? `<span class="mini-back-stack is-boss-hand" title="${esc(p.name)} is holding ${bossInHand} Boss card${bossInHand > 1 ? 's' : ''} (distinct Boss card back)"><img class="mini-back-img" src="${artUrl(BACKS.boss)}" alt="Boss card back" /> Boss: <strong>${bossInHand}</strong></span>`
+                ? `<span class="mini-back-stack is-boss-hand ally-hand-chip is-boss" title="${esc(p.name)} is holding ${bossInHand} Boss card${bossInHand > 1 ? 's' : ''} (distinct Boss card back)"><img class="mini-back-img" src="${artUrl(BACKS.boss)}" alt="Boss card back" /><strong>${bossInHand}</strong></span>`
                 : ''
             }
-            <span class="mini-back-stack" data-bot-hand-pile="${p.index}:maiden"><img class="mini-back-img" src="${artUrl(BACKS.maiden)}" alt="" /> Maiden: <strong>${p.maidenHand.length}</strong></span>
-            <span class="mini-back-stack" data-bot-hand-pile="${p.index}:treasure"><img class="mini-back-img" src="${artUrl(BACKS.treasure)}" alt="" /> Treasure: <strong>${p.treasureHand.length}</strong></span>
+            <span class="mini-back-stack ally-hand-chip is-maiden ${p.maidenHand.length > 0 ? 'has-cards' : 'is-empty'}" data-bot-hand-pile="${p.index}:maiden" title="Maidens in hand: ${p.maidenHand.length}/1">${uiIcon('maiden')}<strong>${p.maidenHand.length}</strong></span>
+            <span class="mini-back-stack ally-hand-chip is-treasure ${p.treasureHand.length > 0 ? 'has-cards' : 'is-empty'}" data-bot-hand-pile="${p.index}:treasure" title="Treasures in hand: ${p.treasureHand.length}/2">${uiIcon('treasure')}<strong>${p.treasureHand.length}</strong></span>
           </div>
         </div>
       `;

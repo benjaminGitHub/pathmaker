@@ -10971,8 +10971,63 @@ button.scenic-zone-head:hover .scenic-zone-name {
 }
 
 .mobile-ally-sheet-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.ally-hand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(24, 15, 11, 0.78);
+  border: 1px solid rgba(206, 166, 98, 0.34);
   font-size: 11px;
-  color: #bda88c;
+  line-height: 1;
+  color: #e6d2ae;
+  white-space: nowrap;
+}
+
+.ally-hand-chip .ui-ico {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.ally-hand-chip strong {
+  font-weight: 800;
+  color: #faecd0;
+}
+
+.ally-hand-chip.is-empty {
+  opacity: 0.56;
+  border-color: rgba(180, 150, 110, 0.22);
+}
+
+.ally-hand-chip.is-maiden.has-cards {
+  background: rgba(92, 34, 54, 0.52);
+  border-color: rgba(242, 152, 182, 0.62);
+  color: #ffe0ea;
+}
+
+.ally-hand-chip.is-treasure.has-cards {
+  background: rgba(94, 68, 22, 0.52);
+  border-color: rgba(246, 206, 102, 0.64);
+  color: #fff0c4;
+}
+
+.ally-hand-chip.is-boss {
+  background: rgba(114, 22, 26, 0.58);
+  border-color: rgba(235, 114, 102, 0.74);
+  color: #ffd6c4;
+}
+
+.ally-hand-chip.is-boss strong {
+  color: #ffe28a;
 }
 
 .mobile-ally-boss-alert {
