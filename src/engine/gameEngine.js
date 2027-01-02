@@ -1336,18 +1336,19 @@ function resolvePathVote(state) {
 
 // ---------- START-OF-TURN & PLAYER ACTIONS ----------
 
-export function equipTreasureFromHand(state, playerIndex, treasureUid) {
+export function equipTreasureFromHand(state, playerIndex, treasureUid, aiReason = '') {
   if (state.status !== 'playing' || state.phase === 'battle') return false;
   const p = state.players[playerIndex];
   const idx = p.treasureHand.findIndex(t => t.uid === treasureUid && t.type === 'Equipment');
   if (idx < 0) return false;
   const [eq] = p.treasureHand.splice(idx, 1);
+  const logKind = p.isBot ? 'bot' : 'event';
   if (p.equipment) {
     const old = p.equipment;
     discardTreasureCard(state, old);
-    addLog(state, 'event', `${p.name} replaces ${old.name} with ${eq.name}.`);
+    addLog(state, logKind, `${p.name} replaces ${old.name} with ${eq.name}.`, aiReason);
   } else {
-    addLog(state, 'event', `${p.name} equips ${eq.name}.`);
+    addLog(state, logKind, `${p.name} equips ${eq.name}.`, aiReason);
   }
   p.equipment = eq;
   checkAlignmentTriggers(state, playerIndex);

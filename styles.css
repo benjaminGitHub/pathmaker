@@ -38,6 +38,7 @@ body {
   font-size: 13px;
   line-height: 1.4;
   overflow: hidden;
+  overflow-x: clip;
 }
 
 h1,
@@ -67,7 +68,9 @@ button:disabled {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  width: 100vw;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: clip;
 }
 
 /* ---------- TOP HUD BAR ---------- */
@@ -10316,27 +10319,31 @@ button.scenic-zone-head:hover .scenic-zone-name {
 .primer-card {
   width: min(94vw, 880px);
   max-height: 92vh;
-  overflow-y: auto;
+  max-height: 92dvh;
+  overflow: hidden;
   border-radius: 18px;
   border: 1.5px solid rgba(226, 188, 114, 0.48);
-  background: linear-gradient(180deg, rgba(23, 16, 12, 0.96) 0%, rgba(15, 10, 8, 0.98) 100%);
+  background: linear-gradient(180deg, rgba(23, 16, 12, 0.98) 0%, rgba(15, 10, 8, 0.99) 100%);
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.74),
     inset 0 1px 0 rgba(255, 240, 200, 0.14);
-  padding: 20px 26px;
+  padding: 18px 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .primer-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding-bottom: 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid rgba(217, 179, 108, 0.24);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 4;
 }
 
 .primer-brand {
@@ -10379,11 +10386,15 @@ button.scenic-zone-head:hover .scenic-zone-name {
 }
 
 .primer-body {
-  min-height: 310px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 14px;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 2px 2px 4px;
 }
 
 .primer-two-col {
@@ -10710,8 +10721,11 @@ button.scenic-zone-head:hover .scenic-zone-name {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid rgba(217, 179, 108, 0.24);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 4;
 }
 
 .primer-counter {
@@ -10723,7 +10737,36 @@ button.scenic-zone-head:hover .scenic-zone-name {
 @media (max-width: 760px) {
   .welcome-gate-card,
   .primer-card {
-    padding: 16px;
+    padding: 12px 13px;
+    gap: 9px;
+  }
+  .primer-header {
+    gap: 6px;
+    padding-bottom: 8px;
+  }
+  .primer-brand {
+    font-size: 12px;
+  }
+  .primer-steps {
+    order: 3;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 4px;
+    padding-bottom: 1px;
+  }
+  .primer-steps::-webkit-scrollbar {
+    display: none;
+  }
+  .primer-step-pill {
+    flex-shrink: 0;
+    padding: 3px 9px;
+    font-size: 11px;
+  }
+  .primer-footer .btn {
+    min-height: 38px;
+    padding: 6px 12px;
   }
   .welcome-pillars,
   .primer-two-col {
@@ -12606,23 +12649,23 @@ button.scenic-zone-head:hover .scenic-zone-name {
   .battle-arena {
     display: flex !important;
     flex-direction: column !important;
-    gap: 6px !important;
+    gap: 5px !important;
   }
 
   .enemy-stage {
     display: grid !important;
-    grid-template-columns: 74px minmax(0, 1fr) !important;
+    grid-template-columns: 62px minmax(0, 1fr) !important;
     grid-template-rows: auto auto !important;
-    gap: 4px 8px !important;
+    gap: 3px 7px !important;
     align-items: center;
     width: 100% !important;
-    padding: 6px !important;
+    padding: 4px 6px !important;
   }
 
   .enemy-card-frame {
     grid-row: 1 / 3;
-    width: 74px !important;
-    max-width: 74px !important;
+    width: 62px !important;
+    max-width: 62px !important;
   }
 
   .enemy-stage > button.enemy-rules-box[data-action="open-camp"] {
@@ -12633,11 +12676,11 @@ button.scenic-zone-head:hover .scenic-zone-name {
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
-    height: 22px !important;
+    height: 20px !important;
   }
 
   .enemy-hp-label {
-    font-size: 11px !important;
+    font-size: 10.5px !important;
     left: 0;
     right: 0;
     text-align: center;
@@ -12647,9 +12690,9 @@ button.scenic-zone-head:hover .scenic-zone-name {
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
-    font-size: 10.5px !important;
-    padding: 5px 7px !important;
-    line-height: 1.3 !important;
+    font-size: 10px !important;
+    padding: 4px 6px !important;
+    line-height: 1.28 !important;
   }
 
   /* Hide duplicate Pending Injuries table on mobile (live Claws sit on 3-col ally strip & self bar!) */
@@ -12660,21 +12703,28 @@ button.scenic-zone-head:hover .scenic-zone-name {
   .battle-controls-col {
     display: flex !important;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
   }
 
   .battle-section {
-    padding: 6px 7px !important;
+    padding: 5px 6px !important;
+  }
+
+  .battle-section h3,
+  .battle-section-header {
+    margin-bottom: 4px !important;
+    font-size: 11px !important;
   }
 
   .wooden-felt-tray {
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
-    min-height: 196px !important;
-    height: 206px !important;
-    padding: 6px !important;
+    min-height: 140px !important;
+    height: 148px !important;
+    padding: 4px !important;
     margin: 0 !important;
+    overflow: hidden;
   }
 
   .wooden-felt-tray .dice-tray,
@@ -12682,8 +12732,26 @@ button.scenic-zone-head:hover .scenic-zone-name {
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
-    height: 100% !important;
-    min-height: 180px !important;
+    flex: 1 1 auto !important;
+    height: auto !important;
+    min-height: 92px !important;
+  }
+
+  .loaded-die-tip {
+    display: none !important;
+  }
+
+  .wooden-felt-tray .tray-confirm-bar {
+    padding: 3px 6px !important;
+    gap: 4px !important;
+    font-size: 9.5px !important;
+    line-height: 1.2 !important;
+    flex-wrap: wrap;
+    text-align: center;
+  }
+
+  .wooden-felt-tray .tray-confirm-sub {
+    font-size: 9px !important;
   }
 
   .wooden-felt-tray canvas {
@@ -12692,12 +12760,27 @@ button.scenic-zone-head:hover .scenic-zone-name {
 
   .tray-roll-cta-pill,
   .tray-confirm-pill {
-    max-width: calc(100% - 16px) !important;
-    min-height: 44px;
-    padding: 8px 14px !important;
-    font-size: 11.5px !important;
+    max-width: calc(100% - 12px) !important;
+    min-height: 36px;
+    padding: 6px 12px !important;
+    font-size: 11px !important;
     white-space: normal;
     text-align: center;
+  }
+
+  .outcome-preview {
+    margin-top: 4px !important;
+    padding: 5px 7px !important;
+    font-size: 10.5px !important;
+    line-height: 1.28 !important;
+  }
+
+  .battle-controls-col .battle-summary-row,
+  .battle-controls-col .dice-result-summary,
+  .battle-controls-col .battle-action-row {
+    margin-top: 4px !important;
+    gap: 4px !important;
+    font-size: 11px !important;
   }
 
   /* 7. Welcome & Lobby Thumb-Safe Above-the-Fold CTAs */
@@ -13994,24 +14077,34 @@ button.scenic-zone-head:hover .scenic-zone-name {
 .story-seal-btn {
   position: absolute;
   left: 50%;
-  bottom: -18px;
+  bottom: -17px;
   transform: translateX(-50%);
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 38% 32%, #312a24 0%, #14110f 76%);
-  border: 2px solid #6b563a;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.78), inset 0 0 0 1.5px rgba(235, 206, 148, 0.22);
-  display: flex;
+  width: auto;
+  min-width: 82px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 38% 32%, #362c24 0%, #15110e 78%);
+  border: 2px solid #7d623d;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.78), inset 0 0 0 1.5px rgba(235, 206, 148, 0.24);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #f5dfad;
+  white-space: nowrap;
   cursor: pointer;
   z-index: 25;
   transition: transform 0.18s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .story-seal-btn:hover {
-  transform: translateX(-50%) scale(1.09);
-  border-color: #d8b26a;
+  transform: translateX(-50%) scale(1.06);
+  border-color: #e4be73;
+  color: #fff2cc;
 }
 .story-seal-btn.is-ready {
   border-color: #c89d54;
@@ -15697,5 +15790,93 @@ body.is-game-paused .round-start-banner {
   }
 }
 
+/* =====================================================================
+   AUDIT POLISH: DESKTOP 1280px HEADER FIT, CHRONICLE OFFSET & MOBILE CODEX
+   ===================================================================== */
+@media (min-width: 901px) {
+  .log-sidebar,
+  .mobile-drawer-backdrop {
+    top: 44px;
+  }
+}
 
+@media (min-width: 901px) and (max-width: 1440px) {
+  .top-bar {
+    padding: 5px 8px;
+    gap: 5px;
+    min-height: 44px;
+    max-width: 100vw;
+    overflow: hidden;
+  }
 
+  .top-bar .brand-group {
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .top-bar .brand-title {
+    font-size: 12.5px;
+    letter-spacing: 0.03em;
+  }
+
+  .top-bar .phase-badge {
+    padding: 2px 6px;
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .top-bar .hud-counters {
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .top-bar .counter-chip {
+    padding: 2px 5px;
+    font-size: 10px;
+    gap: 3px;
+  }
+
+  .top-bar .hud-controls {
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .top-bar .btn {
+    padding: 4px 6px;
+    font-size: 10.5px;
+    gap: 3px;
+  }
+
+  .top-bar .speed-select {
+    padding: 3px 5px;
+    font-size: 10.5px;
+    max-width: 112px;
+  }
+}
+
+@media (max-width: 560px) {
+  .codex-pair {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .codex-face {
+    align-items: center;
+  }
+
+  .codex-face-card {
+    max-width: 256px;
+    margin: 0 auto;
+  }
+
+  .codex-deck-grid {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .codex-card-tile {
+    width: 100%;
+    max-width: 274px;
+  }
+}

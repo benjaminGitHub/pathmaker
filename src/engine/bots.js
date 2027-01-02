@@ -1283,8 +1283,8 @@ function runBotOutOfBattlePrep(state, botIdx, { quietHold = false } = {}) {
   for (const t of [...bot.treasureHand]) {
     if (t.type === 'Equipment') {
       if (!bot.equipment || scoreEquipment(t, bot) > scoreEquipment(bot.equipment, bot)) {
-        addLog(state, 'bot', `${bot.name} equips ${t.name}.`, `Upgrade over ${bot.equipment ? bot.equipment.name : 'empty slot'}.`);
-        equipTreasureFromHand(state, botIdx, t.uid);
+        const reason = `Upgrade over ${bot.equipment ? bot.equipment.name : 'empty slot'}.`;
+        equipTreasureFromHand(state, botIdx, t.uid, reason);
       }
     }
   }

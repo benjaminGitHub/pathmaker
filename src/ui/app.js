@@ -672,11 +672,7 @@ function openStoryScene(sceneId, { variantId = null, vars = null, onComplete } =
           <span class="story-hint">Click to Continue</span>
         </div>
         <button type="button" class="story-seal-btn" data-story-advance="1" aria-label="Continue">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="7.5" r="2" fill="#e7cfa0"/>
-            <circle cx="7.5" cy="15.5" r="2" fill="#e7cfa0"/>
-            <circle cx="16.5" cy="15.5" r="2" fill="#e7cfa0"/>
-          </svg>
+          <span>Next ▸</span>
         </button>
       </div>
     </div>
@@ -2008,7 +2004,7 @@ function syncSeatFavorDom(playerIndex, favorVal) {
   slider.classList.toggle('is-light', v >= 3);
   slider.classList.toggle('is-neutral', v === 2);
   slider.title = rule.desc;
-  const dieTag = v >= 3 ? '<span class="status-badge-die">+1Y</span>' : v <= 1 ? '<span class="status-badge-die">+1R</span>' : '';
+  const dieTag = v >= 3 ? '<span class="status-badge-die">+1A</span>' : v <= 1 ? '<span class="status-badge-die">+1R</span>' : '';
   slider.innerHTML = `<span class="status-badge-icon">${rule.icon}</span><span class="status-badge-label">${rule.label}</span>${dieTag}`;
 }
 
@@ -8392,7 +8388,7 @@ function renderCharacterMat(p, isTopRow) {
   const shownFavor = getDisplayedPlayerFavor(p.index);
   const statusRule = ALIGNMENT_RULES[shownFavor] || ALIGNMENT_RULES[2];
   const alignModeCls = shownFavor <= 1 ? 'is-dark' : shownFavor >= 3 ? 'is-light' : 'is-neutral';
-  const dieTag = shownFavor >= 3 ? '<span class="status-badge-die">+1Y</span>' : shownFavor <= 1 ? '<span class="status-badge-die">+1R</span>' : '';
+  const dieTag = shownFavor >= 3 ? '<span class="status-badge-die">+1A</span>' : shownFavor <= 1 ? '<span class="status-badge-die">+1R</span>' : '';
   const alignPips = `
     <span class="favor-slider status-badge grace-card-slot ${alignModeCls}" data-favor-slider="${p.index}" title="${esc(statusRule.desc)}">
       <span class="status-badge-icon">${statusRule.icon}</span>
@@ -8523,7 +8519,7 @@ function renderCharacterMat(p, isTopRow) {
         <img class="seat-avatar" src="${artUrl(p.portrait)}" alt="${esc(p.name)}" />
         <div class="seat-identity">
           <div class="seat-name-row">
-            <span class="seat-name">${esc(p.name)}${isMe ? ' (You)' : ''}</span>
+            <span class="seat-name">${esc(p.name)}${isMe && p.name.trim().toLowerCase() !== 'you' ? ' (You)' : ''}</span>
             ${isLeader ? `<span class="leader-medallion" title="Torchbearer — places 1 road card face-up anywhere, breaks ties, reveals encounters, rolls Danger &amp; takes the first hit">${renderTorchbearerIcon('is-sm')} Torchbearer</span>` : ''}
             ${
               (s.phase === 'placement' || s.phase === 'pathing') && s.activePlayerIndex === p.index && !isLeader
@@ -9413,11 +9409,11 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
         const mainLaneHeaderHtml = isVoting
           ? canClickSignpost
             ? `<button type="button" class="mobile-lane-vote-btn is-main ${myVote === 'main' ? 'is-my-vote' : ''}" data-action="vote" data-path="main" title="Tap to vote King's Road (${mainVoteCount} encounter${mainVoteCount === 1 ? '' : 's'})">
-                 <span class="mobile-lane-vote-label">${uiIcon('crown')} ${myVote === 'main' ? "Voted King's Rd" : "Vote King's Rd"} · ${mainVoteCount}</span>
+                 <span class="mobile-lane-vote-label">${uiIcon('crown')} ${myVote === 'main' ? "Voted King's Rd" : "Vote King's Rd"} (${mainVoteCount} ${mainVoteCount === 1 ? 'stop' : 'stops'})</span>
                  ${renderLaneVoters(votersMain, false)}
                </button>`
             : `<div class="mobile-lane-vote-btn is-main is-static ${myVote === 'main' ? 'is-my-vote' : ''}">
-                 <span class="mobile-lane-vote-label">${uiIcon('crown')} King's Road · ${mainVoteCount}</span>
+                 <span class="mobile-lane-vote-label">${uiIcon('crown')} King's Road (${mainVoteCount} ${mainVoteCount === 1 ? 'stop' : 'stops'})</span>
                  ${renderLaneVoters(votersMain, false)}
                </div>`
           : `<div class="mobile-lane-head is-main">
@@ -9428,11 +9424,11 @@ function renderScenicPathBoard({ isTravel = false } = {}) {
         const shortLaneHeaderHtml = isVoting
           ? canClickSignpost
             ? `<button type="button" class="mobile-lane-vote-btn is-dread ${myVote === 'shortcut' ? 'is-my-vote' : ''}" data-action="vote" data-path="shortcut" title="Tap to vote Dreadwood (${shortVoteCount} encounter${shortVoteCount === 1 ? '' : 's'})">
-                 <span class="mobile-lane-vote-label">${uiIcon('dreadwood')} ${myVote === 'shortcut' ? 'Voted Dreadwood' : 'Vote Dreadwood'} · ${shortVoteCount}</span>
+                 <span class="mobile-lane-vote-label">${uiIcon('dreadwood')} ${myVote === 'shortcut' ? 'Voted Dreadwood' : 'Vote Dreadwood'} (${shortVoteCount} ${shortVoteCount === 1 ? 'stop' : 'stops'})</span>
                  ${renderLaneVoters(votersShort, true)}
                </button>`
             : `<div class="mobile-lane-vote-btn is-dread is-static ${myVote === 'shortcut' ? 'is-my-vote' : ''}">
-                 <span class="mobile-lane-vote-label">${uiIcon('dreadwood')} Dreadwood · ${shortVoteCount}</span>
+                 <span class="mobile-lane-vote-label">${uiIcon('dreadwood')} Dreadwood (${shortVoteCount} ${shortVoteCount === 1 ? 'stop' : 'stops'})</span>
                  ${renderLaneVoters(votersShort, true)}
                </div>`
           : `<div class="mobile-lane-head is-dread">
@@ -10143,7 +10139,7 @@ function renderBattleArena() {
                   `;
                 }
                 if (!showDangerInTray && b.lastRoll && isMyPostRoll && myLoadedDie) {
-                  return `<div style="margin-top:6px;font-size:11px;color:var(--brass)">Tip: You hold Loaded Die — click any rolled die above to change its face!</div>`;
+                  return `<div class="loaded-die-tip" style="margin-top:6px;font-size:11px;color:var(--brass)">Tip: You hold Loaded Die — click any rolled die above to change its face!</div>`;
                 }
                 return '';
               })()}
@@ -11396,7 +11392,7 @@ function renderModals() {
       Boolean(c.canCompanion) &&
       !me?.companion;
     const statusBadge = c.isWitch
-      ? `<div class="rule-block" style="border-color:#d95353;background:rgba(180,45,45,0.22)"><strong style="color:#ff9c9c">⚠ WITCH CARD (Private to You)</strong><div style="margin-top:3px;font-size:12px">Do not send her into Camp by mistake — 1 Witch wipes Camp at 4/4, and 2+ Witches loses the game. Consider purging her at Chapel or Dark Shrine!</div></div>`
+      ? `<div class="rule-block" style="border-color:#d95353;background:rgba(180,45,45,0.22)"><strong style="color:#ff9c9c">⚠ WITCH CARD (Private to You)</strong><div style="margin-top:3px;font-size:12px">Do not send her into Camp by mistake — 1 Witch wipes Camp at 4/4, and 2+ Witches loses the game. Consider purging her at Chapel or Shrine!</div></div>`
       : `<div class="rule-block" style="border-color:#6cc291;background:rgba(50,145,95,0.18)"><strong style="color:#8ee0b1">♥ SAFE MAIDEN (Added to Your Hand)</strong><div style="margin-top:3px;font-size:12px">Rescue her face-down into Camp toward the 4-Maiden win, keep her in hand for her Play effect, or set her as your Companion outside battle.</div></div>`;
     const companionRestrictionNote =
       !c.canCompanion && !c.companionEffect
@@ -12447,7 +12443,7 @@ function renderModals() {
     let tabSubtitle = '';
     let tabBodyHtml = '';
     if (tab === 'classes') {
-      tabSubtitle = `${CLASS_PAIRS.length} unique double-sided Class cards (${CLASS_PAIRS.length * 2} faces). If another player gains a Class you hold, the card moves to them.`;
+      tabSubtitle = `${CLASS_PAIRS.length} unique double-sided Class cards (${CLASS_PAIRS.length * 2} faces). If another player gains a Class you hold, the card moves to them. Tap any card to inspect.`;
       tabBodyHtml = `
         <div class="codex-grid">
           ${CLASS_PAIRS.map(pair => {
@@ -12678,8 +12674,8 @@ function renderModals() {
             </div>
             <div class="rule-block">
               <div class="rule-block-label">3-Phase Turn Loop (Mapping → Travel → Battle)</div>
-              <div><strong>1. Mapping:</strong> At the start of each round, flip the top card of the Path Deck face up onto <strong>Destination</strong>. Then each player takes 1 turn going clockwise starting with the Torchbearer (all players draw back up to 3 Path cards at the start of Mapping — cards are not redrawn immediately upon placement). On the Torchbearer's turn, place <strong>1 Path card face up</strong> onto <strong>any open road space</strong> (<strong>King's Road 1–3</strong> or <strong>Dreadwood</strong>). Each remaining player places <strong>1 Path card face down</strong> into any remaining open road space. <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
-              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> (4 encounters) or <strong>💀 Dreadwood</strong> (2 encounters); the Torchbearer breaks ties. The unchosen route is discarded immediately (Bosses join The Convergence), while the <strong>Destination</strong> is always kept and resolved last. The Torchbearer flips and resolves each encounter in order, using the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Dreadwood). When the Destination is resolved, pass the Torch clockwise for the next Round!</div>
+              <div><strong>1. Mapping:</strong> At the start of each round, all players draw back up to <strong>3 Path cards</strong> (cards are not redrawn mid-Mapping after placing) and the top card of the Path Deck flips face up onto <strong>Destination</strong>. Going clockwise from the Torchbearer, each player places a Path card onto an open road space (2 placements each in 2P Duo). The Torchbearer's first placement goes <strong>face up</strong>; all other placements go <strong>face down</strong>. <strong>Boss cards have a distinct crimson card back</strong>, so everyone can see when a Boss is held, on top of the Path deck, or placed face down.</div>
+              <div style="margin-top:4px"><strong>2. Travel:</strong> All players vote by pointing to <strong>👑 King's Road</strong> or <strong>💀 Dreadwood</strong> (4 vs 2 stops on Classic Crossroads; counts vary by Playmat); the Torchbearer breaks ties. The unchosen route is discarded immediately (Bosses join The Convergence), while the <strong>Destination</strong> is always kept and resolved last. The Torchbearer flips and resolves each encounter in order, using the voted road's matching colored banner (<strong>👑</strong> on King's Road, <strong>💀</strong> on Dreadwood). When the Destination is resolved, pass the Torch clockwise for the next Round!</div>
               <div style="margin-top:4px"><strong>3. Battle:</strong> The Torchbearer rolls Red Danger dice equal to Danger Value. Assign rolled Claw <strong>dice</strong> clockwise (Double Claws first, then Single Claws): Tanks (Soldier, Knight, Paladin, Shield) each claim 1 Double Claw die first (clockwise from the Torchbearer, max 1 per player, skipping their first normal pass). Then remaining Claw dice go clockwise from the Torchbearer. Attacks resolve clockwise; Hits reduce Enemy HP (0 = victory!) and Shields block Pending Injuries (including Claws from your own Red attack dice).</div>
             </div>
             <div class="rule-block">
