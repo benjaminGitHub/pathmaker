@@ -10443,7 +10443,7 @@ function renderPlayerDock() {
     : '';
 
   return `
-    ${drawerOpen && md.manual ? `<div class="magic-drawer-backdrop" data-action="close-mobile-drawer"></div>` : ''}
+    ${drawerOpen && md.manual && !(isMyPlacement && ui.mobileSelectedPathUid) ? `<div class="magic-drawer-backdrop" data-action="close-mobile-drawer"></div>` : ''}
     <section class="player-dock is-magic-drawer ${drawerOpen ? 'is-drawer-open' : 'is-drawer-closed'} ${drawerAnimCls} mobile-dtab-${drawerTab} ${isCouncilTurn ? 'is-council-picking' : ''} ${isBattle ? `is-battle-dock mobile-btab-${ui.mobileBattleTab}` : `mobile-htab-${activeHandTab}`} ${s.phase === 'voting' ? 'is-voting-dock' : ''}">
       ${renderMobilePlacePopover(s, me, isMyPlacement)}
 
